@@ -53,7 +53,7 @@ export async function mount(main, ctx) {
   // original markup is restored on unmount so a second mount starts from the same page.
   function enhance(root, label) {
     const original = root.innerHTML;
-    const replay = createReplay(root, { scope, label });
+    const replay = createReplay(root, { scope, label, motion: ctx.motion });
     scope.add(() => {
       replay.destroy();
       root.classList.remove('replay');
@@ -227,17 +227,60 @@ export async function mount(main, ctx) {
     }
   }
 
-  function renderFeatured(state, at) {
-    const root = $('[data-featured] [data-replay-root]', main);
-    const noteEl = $('[data-featured-note]', main);
+  // ---- the featured board and the selected games beside it --------------------------------------------
+
+  const switchBox = $('[data-game-switch]', main);
+  const switchList = $('[data-game-switch-list]', main);
+  let switchEntries = [];
+  let featuredId = null;
+  let featuredSource = { state: 'static', at: 0 };
+
+  // The featured game first, then the rule-based picks, each once.
+  function switchFor(list) {
+    const out = [];
+    const pick = list.length ? featuredGame(list) : null;
+    if (pick) out.push({ title: 'Featured', reason: pick.reason, game: pick.game });
+    for (const p of selectGames(list)) {
+      if (!out.some((e) => e.game.id === p.game.id)) out.push({ title: p.title, reason: p.rule, game: p.game });
+    }
+    return out;
+  }
+
+  function markSwitch() {
+    for (const b of switchList.querySelectorAll('[data-switch]')) {
+      if (b.dataset.switch === featuredId) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    }
+  }
+
+  function renderSwitch() {
+    switchEntries = switchFor(games);
+    switchBox.hidden = !switchEntries.length;
+    switchList.replaceChildren(...switchEntries.map(({ title, game }) => el('li', {},
+      el('button', { type: 'button', class: 'switch-row', 'data-switch': game.id, 'aria-label': `${title}: ${gameLabel(game)}. Show it on the board above.` },
+        el('span', { class: 'switch-kind' }, title),
+        el('span', { class: 'switch-open' }, game.opening),
+        el('span', { class: 'switch-meta' }, `${game.result === 'win' ? 'Won' : game.result === 'loss' ? 'Lost' : 'Drawn'} · ${day(game.endTime)}`)))));
+    markSwitch();
+  }
+
+  function showFeatured(entry, startAt) {
+    const { game, reason } = entry;
+    const { state, at } = featuredSource;
+    if (!loadGameInto(featuredReplay, game, { startAt })) return false;
+    featuredId = game.id;
+    markSwitch();
     const kicker = $('[data-featured-kicker]', main);
-    const replay = featuredReplay;
-    const pick = games.length ? featuredGame(games) : null;
-    if (!pick || touched.has(root)) return;
-    const { game, reason } = pick;
-    if (!loadGameInto(replay, game, { startAt: 'end' })) return;
     if (kicker) kicker.textContent = state === 'saved' ? 'Game from a saved copy' : 'Game from Chess.com';
-    noteEl.textContent = `${reason} Played ${DATE.format(new Date(game.endTime * 1000))}, ${game.timeClass}, as ${game.color}: ${game.resultText.toLowerCase()}${game.opponentRating != null ? `, opponent rated ${NUMBER.format(game.opponentRating)}` : ''}.${state === 'saved' ? ` From the copy saved in this browser on ${DATE_TIME.format(new Date(at))}.` : ''}`;
+    $('[data-featured-note]', main).textContent = `${reason} Played ${DATE.format(new Date(game.endTime * 1000))}, ${game.timeClass}, as ${game.color}: ${game.resultText.toLowerCase()}${game.opponentRating != null ? `, opponent rated ${NUMBER.format(game.opponentRating)}` : ''}.${state === 'saved' ? ` From the copy saved in this browser on ${DATE_TIME.format(new Date(at))}.` : ''}`;
+    return true;
+  }
+
+  function renderFeatured(state, at) {
+    featuredSource = { state, at };
+    renderSwitch();
+    const first = switchEntries[0];
+    if (!first || first.title !== 'Featured' || touched.has(featuredRoot)) return;
+    showFeatured(first, 'end');
   }
 
   function renderGames(r) {
@@ -294,6 +337,7 @@ export async function mount(main, ctx) {
 
   const featuredRoot = $('[data-featured] [data-replay-root]', main);
   const featuredReplay = enhance(featuredRoot, featuredRoot.dataset.label || 'Game replay');
+  scope.add(() => { switchList.replaceChildren(); switchBox.hidden = true; });
   const scotch = OPENINGS.find((o) => o.key === 'scotch');
   featuredReplay.load(readGame(scotch.line), { source: { label: 'Scotch Game on Chess.com', url: scotch.page, note: '(the opening page; this line is a demonstration)' }, startAt: 'end' });
 
@@ -326,6 +370,12 @@ export async function mount(main, ctx) {
     if (row) { openGame(row.dataset.game); return; }
     const open = t.closest('[data-open-game]');
     if (open) { openGame(open.dataset.openGame); return; }
+    const swap = t.closest('[data-switch]');
+    if (swap) {
+      const entry = switchEntries.find((e) => e.game.id === swap.dataset.switch);
+      if (entry && showFeatured(entry, 'start')) touched.add(featuredRoot);
+      return;
+    }
     if (t.closest('[data-more]')) { shown += PAGE; renderList(); return; }
     const show = t.closest('[data-show-games]');
     if (show) {
