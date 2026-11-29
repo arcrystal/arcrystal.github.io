@@ -1,0 +1,32 @@
+{
+  "size": "1440x900",
+  "mode": "reduced",
+  "elapsedMs": 1284,
+  "initial": {
+    "loading": false,
+    "inert": false,
+    "focus": ""
+  },
+  "loaded": {
+    "status": {
+      "stage": "motion",
+      "ready": false,
+      "percent": 23.48
+    },
+    "ice": false,
+    "ink": false,
+    "inert": false,
+    "paused": false
+  },
+  "card": null,
+  "problems": {
+    "consoleErrors": [],
+    "exceptions": [],
+    "logErrors": [],
+    "failedRequests": [],
+    "blockedByTest": 0,
+    "httpErrors": [],
+    "external": [],
+    "fixtures": 0
+  }
+}

@@ -42,12 +42,13 @@ test('a breathing cap keeps its pigment: what it gains in area it loses in thick
   assert.ok(Math.sign(swell(b, 0, 0, 0) - 0) !== Math.sign(swell(b, 0, 0, 1)) || Math.abs(swell(b, 0, 0, 0)) < 1e-3);
 });
 
-test('nothing pulses: every repeating motion takes several screens of scroll; the rest only goes forward', () => {
+test('the shorter scene keeps its cap breath gradual and its remaining motion forward', () => {
   const h = holdFor('ink', HOLD.pin), T = h.pin * HOLD.pin + h.leadIn, screens = P => inkRaw(P, HOLD.pin) * T;
-  // The slowest scroll through the event is where a screen covers least P; even there a breath takes three.
+  // The plume and filling intervals grow while the cap keeps its P period. Even at
+  // the slowest stretch it still takes at least one and a half screens.
   let least = Infinity;
   for (let P = .56; P < .76; P += .005) least = Math.min(least, .01 / (screens(P + .005) - screens(P - .005)));
-  assert.ok(BREATH.period / least >= 3, `a breath per ${(BREATH.period / least).toFixed(1)} screens`);
+  assert.ok(BREATH.period / least >= 1.5, `a breath per ${(BREATH.period / least).toFixed(1)} screens`);
   let prevSpin = -1, prevOrbit = -1;
   for (let P = .5; P < .85; P += .001) {
     const s = spinAt(P), o = orbitAt(P);

@@ -26,13 +26,13 @@ export function birthSites(aspect){
   const sites=DROPS.map((drop,i)=>{
     const pick=available.findIndex(k=>Number(!slots[k].black)===drop.white);
     const slot=available.splice(pick,1)[0],piece=slots[slot],type=TYPES[piece.type],h=TALL[type];
-    const stagger=i<2?0:.831+.00465*(i-2)+.016*random();
+    const stagger=i<2?0:.878+.00335*(i-2)+.009*random();
     // D8's crown sweeps across the dark rim of the incoming board. Give
     // its fine prongs their clear-water interval before the first flights.
-    const birth=i===0?.802:i===1?.840:type==='Q'&&piece.black?.859:stagger;
-    const duration=i===0?.150:.072+.028*random(),depart=birth+duration+.009+.012*random();
-    const formPeak=i===0?.768:birth-.027-.010*Math.cos(drop.seed);
-    const formStart=i===0?.722:formPeak-.073-.017*Math.sin(1.7*drop.seed);
+    const birth=i===0?.858:i===1?.886:type==='Q'&&piece.black?.907:stagger;
+    const duration=i===0?.118:.050+.018*random(),depart=birth+duration+.009+.012*random();
+    const formPeak=i===0?.824:birth-.023-.006*Math.cos(drop.seed);
+    const formStart=i===0?.775:Math.max(.802+.003*random(),formPeak-.061-.010*Math.sin(1.7*drop.seed));
     // Every piece is down before the water sinks (ink-tank.js DRAIN): the last flights are eased shorter,
     // never under LANDED.flight, all down by LANDED.by, while the waterline is still falling.
     const land=landBy(depart,depart+.071+.029*random());
@@ -310,7 +310,7 @@ const foregroundColumns = new Map([
 // study (its texture is that study, glsl/living-ink.js LATE), rolling and swaying as the other plumes do,
 // slowing as a vortex ring does, then letting go into the water's own currents.
 const LATE_BY_ID=new Map(LATE.map((l,k)=>[l.id,{...l,k}]));
-export const lateShown=(drop,P)=>ease(drop.hit+.02,drop.hit+.07,P)*(1-ease(.635,.70,P));
+export const lateShown=(drop,P)=>ease(drop.hit+.02,drop.hit+.07,P)*(1-ease(.69,.765,P));
 function lateRail(drop,late,v,rail,P,aspect,cam){
   const t=clamp((P-drop.hit-.02)/(.64-drop.hit-.02)),fall=1-(1-t)**2.2;
   const tall=(.60+.05*(late.k%2))*Math.min(1,aspect);

@@ -1,0 +1,67 @@
+{
+  "floatRendering": false,
+  "stages": [
+    {
+      "P": null,
+      "ready": true,
+      "status": {
+        "stage": "ready",
+        "ready": true,
+        "percent": 99
+      },
+      "glError": 0
+    },
+    {
+      "P": 0.65,
+      "ready": true,
+      "status": {
+        "stage": "ready",
+        "ready": true,
+        "percent": 99
+      },
+      "glError": 0
+    },
+    {
+      "P": 0.9,
+      "ready": true,
+      "status": {
+        "stage": "ready",
+        "ready": true,
+        "percent": 99
+      },
+      "glError": 0
+    },
+    {
+      "P": 1.16,
+      "ready": true,
+      "status": {
+        "stage": "ready",
+        "ready": true,
+        "percent": 99
+      },
+      "glError": 0
+    },
+    {
+      "P": 0.65,
+      "ready": true,
+      "status": {
+        "stage": "ready",
+        "ready": true,
+        "percent": 99
+      },
+      "glError": 0
+    }
+  ],
+  "problems": {
+    "consoleErrors": [],
+    "exceptions": [],
+    "logErrors": [],
+    "failedRequests": [],
+    "blockedByTest": 0,
+    "httpErrors": [],
+    "external": [
+      "https://api.chess.com/pub/player/<user>/stats"
+    ],
+    "fixtures": 0
+  }
+}

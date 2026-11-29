@@ -13,9 +13,10 @@ import { launch, parseSize } from './cdp.mjs';
 const { values: o } = parseArgs({ options: {
   size: { type: 'string', default: '1440x900@2' },
   base: { type: 'string', default: 'http://127.0.0.1:8100' },
+  out: { type: 'string', default: 'scene-shots/handoff' },
 } });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const OUT = 'scene-shots/handoff', AT = [0.9, 1.0, 1.06, 1.12, 1.16, 1.18, 1.196, 1.2], LIMIT = 12, LAST = 1.196;
+const OUT = o.out, AT = [0.9, 1.0, 1.06, 1.12, 1.16, 1.18, 1.196, 1.2], LIMIT = 12, LAST = 1.196;
 fs.mkdirSync(OUT, { recursive: true });
 const browser = await launch({ preset: 'gpu' });
 try {
@@ -37,12 +38,13 @@ try {
       scrollTo({ top: T - a + L.inkRaw(P,pin) * (R + a + b), behavior: 'instant' });
     };
   });
-  const rects = {};
+  const rects = {},states = {};
   for (const P of AT) {
     await page.eval(P => window.__seek(P), P);
     await sleep(2500);
     rects[P] = await page.eval(() => { const r = document.querySelector('.band[data-style="ink"] .pv-board-wrap').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); });
     await page.screenshot(`${OUT}/P${P}.png`);
+    states[P]=await page.eval(async()=>(await import('/static/site/scene/scene.js')).getScene()?.inkState?.());
   }
   const res = await page.eval(async (rects, dpr, out) => {
     const load = u => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
@@ -61,7 +63,12 @@ try {
     return res;
   }, rects, dpr, OUT);
   for (const P of AT) console.log(`P ${P.toFixed(3)}  box ${res[P].box}  mean ${res[P].mean}  off ${res[P].off}%`);
+  const last=states[LAST],complete=last?.occupancy.completed.filter(Boolean).length??0,delayed=last?.delayed.filter(Boolean).length??0;
+  console.log(`Arrival volumes: ${complete}/32; delayed flights: ${delayed}`);
+  fs.writeFileSync(`${OUT}/states.json`,JSON.stringify(states,null,2));
+  if(complete!==32||delayed)process.exitCode=1;
   if (res[LAST].mean > LIMIT) { console.log(`P ${LAST} is off by ${res[LAST].mean} (> ${LIMIT})`); process.exitCode = 1; }
   const pr = page.problems();
   if (pr.exceptions.length || pr.consoleErrors.length) { console.log('problems', JSON.stringify(pr).slice(0, 1500)); process.exitCode = 1; }
 } finally { await browser.close(); }
+process.exit(process.exitCode??0);

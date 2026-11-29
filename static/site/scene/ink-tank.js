@@ -11,7 +11,7 @@ export const CAMERA={start:.416,end:.565,above:[.30,.60,.76,0],below:[1.072,.092
 export const CLEAR=Object.freeze([1.04,1.196]);
 // Screens of desktop scroll: the pause on the opening pose, the sink (its first SPLIT of them while the far
 // line crosses the pieces, the rest for the page), and the last of the sheen.
-const PAUSE=.4,SINK=1.5,SPLIT=.6,LAST=.1,EMPTY=-.80;
+const PAUSE=.2,SINK=.75,SPLIT=.6,LAST=.05,EMPTY=-.80;
 const TABLE=128;
 const screens=P=>{const h=holdFor('ink',HOLD.pin);return inkRaw(P,HOLD.pin)*(h.pin*HOLD.pin+h.leadIn);};
 function atScreens(target,lo,hi){

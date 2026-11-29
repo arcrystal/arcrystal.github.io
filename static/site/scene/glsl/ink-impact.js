@@ -98,7 +98,9 @@ void main(){
    pivot=root;
    lo=vec2(-2.9,-5.);hi=vec2(2.9,3.25);
  }else if(draw==1){
-   if(age<0. || past>=.009)return;
+   // Contact transfers the whole charge to the plunging pigment. A solid
+   // airborne bead never follows it below the free surface.
+   if(age<0. || past>=0.)return;
    pivot=air;
    lo=vec2(-1.47,-1.73);hi=-lo;
  }else{
@@ -106,7 +108,7 @@ void main(){
    // Mirror the approaching drop about the contact plane. The contact
    // dimple, crown and submerged wake inherit exactly the same point.
    pivot=contact;
-   lo=vec2(-3.5,-3.95);hi=vec2(3.5,2.9);
+   lo=vec2(-3.5,-6.8);hi=vec2(3.5,2.9);
    // (Once the camera is under the surface the entry is seen from below, hanging from the waterline:
    // ink-impact's fourth look.)
    below=smoothstep(.55,.85,cam.w);
@@ -177,37 +179,39 @@ vec4 wetLip(vec2 uv){
  col*=1.-.30*smoothstep(.60,1.26,h);
  return vec4(col*coverage,coverage);
 }
-// Seen from under the surface, a bead punches through it trailing a cavity of air. The cavity's skin
-// mirrors the lit ceiling of the water (total internal reflection), so it is silver; it stretches,
-// pinches (the varicose Rayleigh–Plateau mode, a wavelength about nine of its radii) and lets go of a few
-// bubbles that rise back to the ceiling, while the bead itself goes on down into its plume.
+// At contact the paint entrains water and becomes a downward, folded plume.
+// There is no submerged lacquered bead. A short silver cavity marks the
+// surface crossing while the absorbing core stretches into curling mist.
 vec4 entryFromBelow(float white,float aa,float past,float seed){
- float t=clamp(past/.05,0.,1.),go=1.-smoothstep(.7,1.,t);
+ float t=clamp(past/.067,0.,1.),go=1.-smoothstep(.52,1.,t);
  if(past<0.)return vec4(0);
- // The cavity: a soft silver sheath, brightest at its rim, pinching as it stretches.
- vec2 q=(p-vec2(.08*sin(seed),-1.05-1.9*t))/vec2(.62+.25*(1.-t),1.15+1.5*t*(1.-t));
- float r=length(q),pinch=smoothstep(.45,.75,t)*(.5+.5*cos(6.2832*(q.y*.5+.5)*1.6));
- float cav=(1.-smoothstep(.7,1.,r))*(1.-pinch*.85);
- float rim=exp(-pow((r-.9)/.12,2.))*(1.-pinch*.85);
- vec3 silver=mix(vec3(.66,.68,.70),vec3(.95,.94,.90),.5+.5*q.y);
- vec4 c=vec4(silver*(.28*cav+.55*rim),.28*cav+.5*rim)*go;
- // The bead going on down below it: a lacquered sphere.
- vec2 b=(p-vec2(0.,-2.1-1.6*t))/.78;
- float bead=1.-smoothstep(1.-aa*3.,1.,length(b));
- if(bead>0.){
-   vec3 n=normalize(vec3(b,sqrt(max(.001,1.-dot(b,b)))));
-   vec3 ink=lacquer(n,white,seed);
-   c=vec4(ink*bead+c.rgb*(1.-bead),bead+c.a*(1.-bead));
+ float front=.45+5.2*(1.-exp(-4.2*t)),depth=-p.y;
+ float v=clamp(depth/front,0.,1.25);
+ float cap=exp(-pow((v-.78)/.19,2.));
+ float bend=(.15*sin(6.5*v-7.*t+seed)+.12*sin(11.*v+seed))*v;
+ float width=.12+.30*v+.50*cap;
+ float across=(p.x-bend)/width;
+ float extent=smoothstep(-.09,.12,depth)*(1.-smoothstep(.90,1.13,v));
+ float folds=.65+.35*cos(5.8*v+2.4*across-8.*t+seed);
+ float density=exp(-2.6*across*across)*extent*(.34+.66*cap)*folds;
+ // Two counter-rolling skirts peel off the dense core. Their shoulders
+ // dissolve into thin filaments, already moving down at first contact.
+ for(int k=0;k<2;k++){
+   float side=k==0?-1.:1.,turn=6.3*v-5.4*t+seed+.8*float(k);
+   float rail=bend+side*(.18+.90*cap)*(1.+.26*sin(turn));
+   float skirt=exp(-pow((p.x-rail)/(.09+.17*v),2.))*extent;
+   density+=skirt*(.12+.34*cap)*(.65+.35*cos(turn+v*4.));
  }
- // Bubbles: let go at the pinch, rising, each a bright ring with a glint.
- for(int k=0;k<3;k++){
-   float fk=float(k),rise=max(0.,t-.55)*(2.6+.9*fk);
-   vec2 bp=(p-vec2((fk-1.)*.55+.12*sin(seed+fk),-1.6+rise))/(.16+.05*fk);
-   float ring=exp(-pow((length(bp)-.82)/.16,2.))*step(.55,t)*go;
-   float glint=exp(-dot(bp-vec2(-.35,.35),bp-vec2(-.35,.35))*18.)*step(.55,t)*go;
-   c=vec4(c.rgb+vec3(.9)*(ring*.55+glint*.6)*(1.-c.a),c.a+(ring*.5+glint*.4)*(1.-c.a));
- }
- return c*go;
+ float fog=exp(-pow((p.x-bend)/(.45+.73*v),2.))*extent*(.08+.13*cap);
+ float alpha=(1.-exp(-2.2*density-fog))*go;
+ vec3 ink=mix(vec3(.022,.014,.021),vec3(.79,.77,.71),white);
+ float foldLight=pow(max(0.,sin(5.8*v+2.4*across-8.*t+seed)),5.)*exp(-abs(across)*1.3);
+ ink+=vec3(.34,.31,.28)*foldLight*.15;
+ // The bright rim belongs to the entry cavity, and closes before the
+ // mist finishes entraining. It never encloses a surviving paint sphere.
+ vec2 cavity=(p-vec2(.035*sin(seed),-.18-.36*t))/vec2(.56,.19+.22*t);
+ float rim=exp(-pow((length(cavity)-1.)/(.11+aa),2.))*(1.-smoothstep(.15,.48,t))*.22;
+ return vec4(ink*alpha+vec3(.75,.75,.72)*rim*(1.-alpha),alpha+rim*(1.-alpha));
 }
 void main(){
  if(part==0){o=wetLip(p);return;}
@@ -237,16 +241,15 @@ void main(){
    float tooth=exp(-pow((length(vec2(p.x,(p.y-.46*fingers*eject)/.42))-crownR)/(.14+aa),2.))
       *fingers*eject*slip;
    float hollow=exp(-dot(rim,rim)/(.34+2.1*t))*slip*(1.-t);
-   // A tiny falling head can be seen through the dimple before the pigment
-   // enters the worker's underwater volume. Keep this glimpse subordinate.
-   float wetAge=clamp(past/.065,0.,1.);
-   vec2 under=(p-vec2(.09*sin(wetAge*4.+seed)*wetAge,-.25-2.25*wetAge))/vec2(.36+.48*wetAge,.40+.74*wetAge);
-   float below=exp(-dot(under,under)*1.5)*slip*(1.-smoothstep(.14,1.,wetAge))*.21;
+   // The same plunging mist is visible through the dimple from above.
+   // Its depth and curling skirt agree with the underwater entry.
+   vec4 plunge=entryFromBelow(white,aa,past,seed)*.24;
    col=mix(vec3(.048,.021,.025),vec3(.65,.56,.51),white);
-   alpha=mirror+.32*hollow+below;
+   alpha=mirror+.32*hollow;
    vec3 light=vec3(.81,.72,.64)*(.56+.44*max(0.,-rim.x/max(.0001,length(rim))));
    float shine=clamp(.57*lip+.40*tooth,0.,.87);
-   vec4 crown=vec4(col*alpha*(1.-shine)+light*shine,alpha*(1.-shine)+shine)*(1.-below);
+   vec4 crown=vec4(col*alpha*(1.-shine)+light*shine,alpha*(1.-shine)+shine);
+   crown=plunge+crown*(1.-plunge.a);
    o=below>0.?o+crown*(1.-o.a):crown;
    if(o.a<.002)discard;
    return;
@@ -291,7 +294,7 @@ void main(){
    bulb=length(b)-1.;d=bulb;
  }
  alpha=1.-smoothstep(-aa,aa,d);
- if(part==2)alpha*=1.-smoothstep(-.001,.007,past);
+ if(part==2 && past>=0.)discard;
  if(alpha<.002)discard;
  vec2 edgeNormal=normalize(vec2(dFdx(d),dFdy(d))+vec2(.00001));
  float slope=exp(-max(0.,-d)*2.25);

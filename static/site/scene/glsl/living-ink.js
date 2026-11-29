@@ -1,9 +1,11 @@
 import { PIECE_SHAPES, PIECE_MATERIAL } from './board3d.js';
 import { LATE } from '../ink-tank.js';
+import { INK_FLUID_MATERIAL } from './ink-fluid-material.js';
 
 // Each draw is scissored to one posed piece. Its optical depth travels with
 // the shaded hit, so the participating medium can be integrated on either side.
 export const INK_PIECE = PIECE_SHAPES + PIECE_MATERIAL + /* glsl */ `
+${INK_FLUID_MATERIAL}
 uniform vec4 uPose; // center px, px per model unit, camera distance
 uniform vec4 uTurn; // yaw, roll, camera elevation, growth
 uniform vec4 uModel; // type, black, height, optical depth
@@ -12,6 +14,26 @@ uniform vec3 uNuclei[3];
 uniform float uSeed;
 uniform vec2 uInkOrientation; // index of the pigment study and its birth yaw
 uniform vec2 uCure; // the liquid front's radius (model units: living-ink-plan.js fillRadius), how far it has set
+uniform bool uGuideMode;
+uniform bool uEntryGuideMode;
+uniform int uPieceId;
+uniform bool uOccEnabled;
+uniform bool uOccFull; // GPU-measured filled volume and wet age, never the scroll clock
+uniform float uOccFill,uOccInletWidth;
+uniform bool uHasOccStats;
+// The packed cache carries both halves of a 32-bit word.
+uniform highp sampler2D uOccStats,uOccRenderTexture;
+uniform bool uUsePackedVolume;
+uniform sampler2D uOccupancy,uOccCapacity;
+uniform vec4 uOccFrame; // first material cell, cells per axis, width, first shared capacity cell
+uniform sampler2D uLiveDye,uLiveDeposit;
+uniform sampler2DArray uLiveLayers,uLiveAttributes;
+uniform sampler2DArray uLiveLightLayers;
+uniform bool uUseCachedLight;
+uniform int uLiveLayerCount;
+uniform vec2 uFigureSize;
+uniform vec4 uGather; // formation onset, material lock, live-dye share, reserved
+uniform float uProgress;
 vec3 rotatePiece(vec3 p) {
   float c=cos(uTurn.y), s=sin(uTurn.y);
   p.xy=mat2(c,s,-s,c)*p.xy;
@@ -19,6 +41,31 @@ vec3 rotatePiece(vec3 p) {
   p.xz=mat2(c,s,-s,c)*p.xz;
   return p;
 }
+// Trilinear reconstruction is local to one object's cells; neighboring
+// packed pieces cannot bleed into its volume. R is deposited mass, G its
+// mass-weighted age. Capacity includes the cut cells at the exact cavity.
+vec2 occupiedAt(vec3 q){
+ int n=int(uOccFrame.y),W=int(uOccFrame.z);if(n<1)return vec2(0);
+ vec3 uv=vec3((q.x+.55)/1.1,q.y/uModel.z,(q.z+.55)/1.1);
+ if(any(lessThan(uv,vec3(0)))||any(greaterThan(uv,vec3(1))))return vec2(0);
+ vec3 p=uv*float(n)-.5,f=fract(p);ivec3 base=ivec3(floor(p));
+ float mass=0.,capacity=0.,moment=0.;
+ for(int k=0;k<8;k++){
+  ivec3 c=base+ivec3(k&1,(k>>1)&1,(k>>2)&1);
+  if(any(lessThan(c,ivec3(0)))||any(greaterThanEqual(c,ivec3(n))))continue;
+  float w=((k&1)==0?1.-f.x:f.x)*((k&2)==0?1.-f.y:f.y)*((k&4)==0?1.-f.z:f.z);
+  int index=int(uOccFrame.x)+c.x+n*(c.y+n*c.z);ivec2 at=ivec2(index%W,index/W);
+  if(uUsePackedVolume && !uEntryGuideMode){
+   vec2 a=unpackHalf2x16(floatBitsToUint(texelFetch(uOccRenderTexture,at,0).r));
+   mass+=w*a.r;moment+=w*a.r*a.g;capacity+=w;
+  }else{
+   vec2 a=texelFetch(uOccupancy,at,0).rg;int capIndex=int(uOccFrame.w)+c.x+n*(c.y+n*c.z);float cap=texelFetch(uOccCapacity,ivec2(capIndex%W,capIndex/W),0).r;
+   mass+=w*a.r;moment+=w*a.g;capacity+=w*cap;
+  }
+ }
+ return vec2(clamp(mass/max(capacity,1e-8),0.,1.),moment/max(mass,1e-8));
+}
+vec2 occupiedWorld(vec3 p){return occupiedAt(rotatePiece(p)+vec3(0.,uModel.z*.5,0.));}
 // The solid fills its own shape as a liquid (living-ink-plan.js FILL): a front leaves the three
 // landmarks (the second and third wet a little later), its radius set by the pigment deposited, so the
 // volume filled is that share of the solid. It seeps: the dense folds of the piece's own study fill ahead,
@@ -33,7 +80,10 @@ float deposit(vec3 p) {
   float t=uModel.x, h=uModel.z;
   vec3 q=rotatePiece(p); q.y+=h*.5;
   float d=shape(int(t),q);
-  if(uCure.y>.999) return d;
+  // Live material uses this only as an invisible cavity bound. The ray
+  // below integrates occupied cells and can hit an internal liquid branch
+  // or nothing at all; it never shades an empty completed outer shell.
+  if(uGuideMode || uEntryGuideMode || uOccEnabled || uCure.y>.999) return d;
   vec3 c=q-vec3(0.,h*.5,0.);
   float r=frontAt(c),g=uTurn.w;
   // Viscous fingers about the piece's axis, winding as they climb, gone as it fills.
@@ -56,6 +106,11 @@ vec2 pigmentAt(int type,vec3 q,float y,out vec2 towardLight){
   return studyUV(type,uInkOrientation.x,uInkOrientation.y,q,y,towardLight);
 }
 void main(){
+  vec4 collected=uHasOccStats?texelFetch(uOccStats,ivec2(max(0,uPieceId-1),0),0):vec4(uOccFill,2.,float(uOccFull),0.);
+  bool occFull=uHasOccStats?(collected.r>.995&&collected.g>.8&&collected.b>.975):uOccFull;
+  // Supplied cavities withdraw both guides together while their material
+  // cures. Their entry depth must not mask a still-hungry piece behind it.
+  if((uGuideMode||uEntryGuideMode)&&uHasOccStats&&collected.r>.995&&collected.b>.975)discard;
   vec2 offset=(gl_FragCoord.xy-uPose.xy)/uPose.z;
   float el=uTurn.z;
   vec3 right=vec3(1,0,0), up=vec3(0,cos(el),-sin(el)), fwd=vec3(0,-sin(el),-cos(el));
@@ -67,21 +122,117 @@ void main(){
   float t=along-sqrt(chord),end=along+sqrt(chord),d;
   vec3 p;
   // Thin tines and the cross's arms need small steps near them; the hit is relative to the pixel's size.
-  float hitAt=max(.0007,.6/uPose.z);
+  float hitAt=max(.0007,.55/uPose.z);
   for(int i=0;i<96;i++){
     p=origin+t*ray; d=deposit(p); if(d<hitAt || t>end)break;
-    t+=max(.0006,d*(uTurn.w>.98?.8:.64));
+    t+=max(.0006,d*(uGuideMode || uEntryGuideMode || uOccEnabled || uTurn.w>.98?.8:.64));
   }
   if(d>1.2*hitAt || t>end)discard;
+  if(uEntryGuideMode || (uGuideMode && uOccEnabled)){
+    vec3 entry=rotatePiece(p)+vec3(0.,uModel.z*.5,0.);
+    // Inlets begin on internal molecular branches and widen with collected
+    // volume. Keeping each receiving point on the incident camera ray
+    // preserves the incoming filament's projected position exactly.
+    vec3 localOrigin=rotatePiece(origin)+vec3(0.,uModel.z*.5,0.),localRay=rotatePiece(ray);
+    float nearest=1e9;vec3 receiving=entry;
+    for(int branch=1;branch<3;branch++){
+      vec3 a=uNuclei[0]+vec3(0.,uModel.z*.5,0.),b=uNuclei[branch]+vec3(0.,uModel.z*.5,0.),v=b-a,w=localOrigin-a;
+      float vd=dot(v,localRay),along=clamp((dot(v,w)-vd*dot(localRay,w))/max(1e-6,dot(v,v)-vd*vd),0.,1.);
+      vec3 spine=a+along*v,at=localOrigin+dot(spine-localOrigin,localRay)*localRay;
+      float distance=length(at-spine);
+      if(distance<nearest){nearest=distance;receiving=shape(int(uModel.x),at)<0.?at:entry;}
+    }
+    float reach=max(.035,uOccInletWidth)+.62*pow(clamp(collected.r,0.,1.),1.6);
+    if(nearest>reach)discard;
+    // Once a branch contains liquid, feed available space along that same
+    // ray instead of repeatedly offering ink to its already full core.
+    // The intake front moves outward with supplied mass, including the
+    // rear half of the body, while the projected filament stays registered.
+    if(uEntryGuideMode){
+      float front=smoothstep(.25,.95,collected.r),best=-1.;vec3 target=receiving;
+      for(int k=0;k<5;k++){
+        float f=k==0?-.65:k==1?-.25:k==2?0.:k==3?.5:1.;
+        vec3 candidate=mix(receiving,entry,f);
+        if(shape(int(uModel.x),candidate)>hitAt)continue;
+        float room=1.-occupiedAt(candidate).x;
+        float score=room/(1.+2.*abs(f-front));
+        if(score>best){best=score;target=candidate;}
+      }
+      // Once the connected branches have supplied the body, also accept
+      // ink into its remaining depth. Some flank rays miss the molecular
+      // spine entirely; repeating the surface point would strand a small
+      // rear pocket even with ample pigment directly in front of it.
+      if(collected.r>.55)for(int k=0;k<6;k++){
+        vec3 candidate=entry+localRay*(.025+.085*float(k));
+        if(shape(int(uModel.x),candidate)>0.)continue;
+        float score=.98*(1.-occupiedAt(candidate).x);
+        if(score>best){best=score;target=candidate;}
+      }
+      entry=target;
+      o=vec4(clamp(vec3((entry.x+.55)/1.1,entry.y/uModel.z,(entry.z+.55)/1.1),0.,1.),float(uPieceId)/32.);
+      float entryDepth=clamp(uModel.w+.021*dot(p,-fwd),.01,.98);gl_FragDepth=1.-entryDepth;return;
+    }
+  }
+  float volumeCoverage=1.,wetDensity=1.,wetAge=2.;
+  vec3 cavityHit=p;
+  if(uOccEnabled && !uGuideMode && !occFull){
+    // The unfilled part of the cavity is never a visible shell. Integrate
+    // only pigment that is actually present, including translucent internal
+    // branches and the near and far walls of a partly filled body.
+    float stepSize=max(1.1,uModel.z)/max(1.,uOccFrame.y)*.62;
+    float opacity=0.,densityMoment=0.,ageMoment=0.;vec3 hitMoment=vec3(0.);
+    for(int i=0;i<112;i++){
+      if(t>end||opacity>.9985)break;
+      vec3 at=origin+t*ray,q0=rotatePiece(at)+vec3(0.,uModel.z*.5,0.);
+      float cavity=shape(int(uModel.x),q0);
+      if(cavity>stepSize*.25){t+=max(stepSize,cavity*.8);continue;}
+      vec2 matter=occupiedAt(q0);float density=matter.x;
+      float extinction=24.*pow(density,1.18)/max(.008,1.008-density);
+      float inside=1.-smoothstep(-.0007,hitAt,cavity);
+      float alpha=1.-exp(-extinction*stepSize*inside),weight=(1.-opacity)*alpha;
+      hitMoment+=weight*at;densityMoment+=weight*density;ageMoment+=weight*matter.y;opacity+=weight;
+      t+=stepSize;
+    }
+    if(opacity<.00008)discard;
+    p=hitMoment/max(opacity,1e-8);wetDensity=densityMoment/max(opacity,1e-8);wetAge=ageMoment/max(opacity,1e-8);volumeCoverage=opacity;
+    // At saturation the same optical hit converges to the precise board
+    // surface, rather than fading a second model in behind the filaments.
+    float surface=occupiedWorld(cavityHit).x;
+    p=mix(p,cavityHit,smoothstep(.975,.999,surface));
+  }
+  float depth=clamp(uModel.w+.021*dot(p,-fwd),.01,.98);
+  gl_FragDepth=1.-depth;
+  if(uGuideMode){
+    // The collecting field is the complete sculpture through the same lens,
+    // before a liquid front occupies it. No enlarged proxy or center-point
+    // attractor can detach the flow from these actual pixel contours.
+    float need=uHasOccStats?1.-.65*smoothstep(.985,.9995,collected.r):1.;
+    if(uHasOccStats&&collected.r>.995&&collected.b>.975)need=0.;
+    if(need<.002)discard;
+    vec2 pigment=(uModel.y>.5?vec2(1,0):vec2(0,1))*need;
+    o=vec4(pigment,clamp(uGather.x,0.,1.)*need,1.);return;
+  }
   vec2 e=vec2(.003,0);
-  vec3 n=normalize(vec3(deposit(p+e.xyy)-deposit(p-e.xyy),deposit(p+e.yxy)-deposit(p-e.yxy),deposit(p+e.yyx)-deposit(p-e.yyx)));
+  vec3 normalAt=uOccEnabled&&!occFull?cavityHit:p;
+  vec3 n=normalize(vec3(deposit(normalAt+e.xyy)-deposit(normalAt-e.xyy),deposit(normalAt+e.yxy)-deposit(normalAt-e.yxy),deposit(normalAt+e.yyx)-deposit(normalAt-e.yyx)));
+  if(uOccEnabled && !occFull){
+    float delta=max(1.1,uModel.z)/max(1.,uOccFrame.y)*.32;vec3 ex=vec3(delta,0,0),ey=vec3(0,delta,0),ez=vec3(0,0,delta);
+    vec3 gradient=-vec3(occupiedWorld(p+ex).x-occupiedWorld(p-ex).x,occupiedWorld(p+ey).x-occupiedWorld(p-ey).x,occupiedWorld(p+ez).x-occupiedWorld(p-ez).x);
+    // Dilute volume has scattering, not a polished interface at an arbitrary
+    // density maximum. Do not normalize numerical ripples at its center into
+    // a lattice of specular beads. A resolved, cohesive front gains normals.
+    float cohesive=smoothstep(.025,.18,length(gradient))*smoothstep(.18,.70,wetDensity);
+    vec3 liquidNormal=length(gradient)>1e-5?normalize(gradient):-ray;
+    vec3 volumeNormal=normalize(mix(-ray,liquidNormal,cohesive));
+    n=normalize(mix(volumeNormal,n,smoothstep(.88,.998,wetDensity)));
+  }
   vec3 q=rotatePiece(p)+vec3(0.,uModel.z*.5,0.);
   bool black=uModel.y>.5;
   int type=int(uModel.x);
   // (The same ink under the lacquer as the board's own piece: glsl/board3d.js studyInk.)
   gInk=studyInk(type,uInkOrientation.x,uInkOrientation.y,q,uModel.z);
   vec3 c=finishPiece(black,q,n,-ray,1.,.9,0.);
-  if(uCure.y<.999){
+  if(!uOccEnabled && uCure.y<.999){
     // Where the ink has not set it is liquid: wet black ink, or milky ivory (cornstarch, oobleck), its
     // edge a bright meniscus. The setting front runs out from the landmarks; in a band behind it the
     // jammed suspension is matte and creased, and a glint rides it. Behind that, the lacquer.
@@ -114,8 +265,58 @@ void main(){
   // Exposed as the board exposes its own pieces (glsl/board3d.js tone), so a solid is the same at touchdown.
   c*=.82; c=pow(clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.),vec3(1./2.2));
   float coverage=1.;
-  float depth=clamp(uModel.w+.021*dot(p,-fwd),.01,.98);
-  gl_FragDepth=1.-depth;
+  if(uOccEnabled && !occFull){
+    vec2 uv=gl_FragCoord.xy/uFigureSize;
+    vec4 incident=vec4(0);
+    if(wetAge<.55){
+      if(uUseCachedLight){for(int z=0;z<6;z++){if(z>=uLiveLayerCount)break;vec4 light=texture(uLiveLightLayers,vec3(uv,float(z)));incident=light+incident*(1.-light.a);}}
+      else incident=uLiveLayerCount>0?inkLayersLight(uLiveLayers,uLiveAttributes,uv,uLiveLayerCount,uProgress):inkFluidLight(uLiveDye,uv,uProgress);
+    }
+    vec3 incidentColor=incident.rgb/max(incident.a,1e-5);
+    vec3 v=-ray;float nv=max(dot(n,v),0.),fres=.04+.96*pow(1.-nv,5.);
+    vec3 wet=black?vec3(.009,.011,.015)*(.45+.55*max(dot(n,LKEY),0.))+fres*env(reflect(-v,n))*.7+lamp(n,v,LKEY,KEY,vec3(.04),.105)
+                 :vec3(.66,.69,.67)*(.48+.52*max((dot(n,LKEY)+.4)/1.4,0.))+fres*env(reflect(-v,n))*.38+lamp(n,v,LKEY,KEY,vec3(.04),.19)*.55;
+    wet=mix(black?vec3(.064,.072,.080):vec3(.59,.63,.64),wet,smoothstep(.24,.82,wetDensity));
+    // Dilute branches scatter softly; collected liquid develops its own wet
+    // reflections only after the incident carrier has entered the volume.
+    wet+=vec3(.065,.075,.081)*(1.-wetDensity)*pow(1.-nv,2.);
+    wet*=.82;wet=pow(clamp((wet*(2.51*wet+.03))/(wet*(2.43*wet+.59)+.14),0.,1.),vec3(1./2.2));
+    float incidentShare=incident.a>1e-4?.76*(1.-smoothstep(.08,.55,wetAge)):0.;
+    wet=mix(wet,incidentColor,incidentShare);
+    float cured=smoothstep(.18,.8,wetAge)*smoothstep(.78,.997,wetDensity);
+    c=mix(wet,c,cured);coverage=volumeCoverage;
+  }else if(!uOccEnabled && uCure.y<.999 && uGather.z>.0001){
+    vec2 screenUV=gl_FragCoord.xy/uFigureSize;
+    vec2 incoming=max(vec2(0),texture(uLiveDye,screenUV).rg);
+    vec2 stored=max(vec2(0),texture(uLiveDeposit,screenUV).rg);
+    vec2 dye=incoming+stored;
+    float own=black?dye.r:dye.g,other=black?dye.g:dye.r;
+    // The first film has the exact display color of the incident current.
+    // Its optical thickness grows continuously from available pigment; the
+    // three-dimensional material takes over only as that suspension sets.
+    vec4 incident=inkFluidLight(uLiveDye,screenUV,uProgress);
+    vec4 coating=inkFluidLight(uLiveDeposit,screenUV,uProgress);
+    float incomingOwn=black?incoming.r:incoming.g,storedOwn=black?stored.r:stored.g;
+    float retained=storedOwn/max(1e-5,incomingOwn+storedOwn);
+    vec3 liquidColor=mix(incident.rgb/max(incident.a,1e-5),coating.rgb/max(coating.a,1e-5),retained);
+    float localPigment=max(0.,own-.10*other);
+    float film=1.-exp(-1.6*localPigment);
+    vec3 local=q-vec3(0.,uModel.z*.5,0.);
+    float localDistance=frontAt(local);
+    float filled=smoothstep(-.045,.045,uCure.x-localDistance);
+    float setRadius=mix(-.05,uCure.x+.07,max(uCure.y,uGather.y));
+    float lock=smoothstep(-.055,.055,setRadius-localDistance)
+      *smoothstep(.015,.92,max(uCure.y,uGather.y));
+    float optical=film*clamp(uGather.x,0.,1.)*mix(.20,.96,filled);
+    // Fully cured pixels reconstruct exactly the same material as the board.
+    // Before that, a pigment-free cell remains transparent rather than
+    // displaying a separate opaque solid above the live fluid.
+    coverage=mix(optical,1.,lock);
+    float sculpt=filled*smoothstep(.035,.35,uTurn.w)*(.32+.68*lock);
+    vec3 filmShade=liquidColor;
+    c=mix(filmShade,c,sculpt);
+    coverage=mix(1.,coverage,clamp(uGather.z,0.,1.));
+  }
   o=vec4(c*coverage,coverage);
 }`;
 
@@ -144,6 +345,9 @@ uniform sampler2D uFigureDepth,uSheetDepth;
 uniform vec2 uSize;
 uniform vec3 uCells;
 uniform float uProgress,uKey,uBreath,uAspect,uFlowPhase;
+uniform int uRaySteps;
+uniform bool uSeedOnly; // Integrate the same optical column once to initialize the live dyes.
+uniform vec2 uSeedRange; // One normalized depth interval of the coupled carrier.
 ${suspendedCurrent}
 uniform float uSpin; // the event's clock (ink-swirl.js spinAt): only ever forward
 layout(location=0) out vec4 rear;
@@ -181,6 +385,7 @@ void main(){
   vec2 uv=gl_FragCoord.xy/uSize;
   float pieceZ=max(1.-texture(uFigureDepth,uv).r,texture(uSheetDepth,uv).a);
   rear=vec4(0);front=vec4(0);
+  vec2 pigment=vec2(0);
   if(uProgress<.131 || uProgress>1.145)return;
   // Sample in optical order, from the far wall toward the observer. The
   // high-frequency structure is attached to the transported density envelope.
@@ -191,8 +396,11 @@ void main(){
   vec2 rolling=flicker*vec2(.028*sin(.76*uFlowPhase+uv.y*4.),.023*cos(.59*uFlowPhase+uv.x*5.));
   // The mist's fine detail drifts on, steadily, with the event's clock: it streams, it does not pulse.
   float boil=uSpin;
+  int samples=uSeedOnly?36:clamp(uRaySteps,18,36);
   for(int i=0;i<36;i++){
-    float z=(float(i)+.5+.10*stagger)/36.;
+    if(i>=samples)break;
+    float z=(float(i)+.5+.10*stagger)/float(samples);
+    if(uSeedOnly && (z<uSeedRange.x || z>=uSeedRange.y))continue;
     vec2 drift=mix(currentFar,currentNear,z);
     vec3 p=vec3(uv-drift,z);
 
@@ -240,11 +448,15 @@ void main(){
               +vec3(.21,.2,.19)*backlight*edge*(1.-.6*(1.-transmission))*mix(.45,1.,ivoryShare);
     emission*=.72+.34*incidence;
     float envelope=smoothstep(.003,.10,max(coarse.x,coarse.y));
-    float a=1.-exp(-total*.55*envelope);
+    float a=1.-exp(-total*.55*envelope*36./float(samples));
+    pigment+=vec2(black,white)*.55*envelope;
     vec4 sampleLight=vec4(emission*a,a);
     if(pieceZ>0. && z>pieceZ)front=sampleLight+front*(1.-a);
     else rear=sampleLight+rear*(1.-a);
   }
+  // The resolved sheets carry the dense caps. Keep the diffuse column as a
+  // dilute solvent fringe when it becomes a two-dimensional concentration.
+  if(uSeedOnly){rear=vec4(pigment,0,1);front=vec4(0);}
 }`;
 
 // Material sheets are indexed periodic grids. Their thickness and folds travel
@@ -258,7 +470,7 @@ precision highp float;
 uniform highp usampler2DArray uMesh;
 uniform int uOrder[32],uCols,uRows;
 uniform vec4 uVaporFigure[32];
-uniform float uKey,uProgress,uBreath,uFlowPhase;
+uniform float uKey,uProgress,uBreath,uFlowPhase,uLiveFluid;
 uniform vec2 uSize;
 ${suspendedCurrent}
 out vec3 position;
@@ -271,6 +483,10 @@ vec4 material(ivec2 uv){
 }
 void main(){
  int slab=gl_VertexID/(uCols*uRows),i=gl_InstanceID,col=gl_VertexID%uCols,row=(gl_VertexID/uCols)%uRows;
+ int id=uOrder[i];figure=uVaporFigure[id];
+ if(uLiveFluid>.999 && uProgress<figure.y-.012){
+   gl_Position=vec4(2,2,0,1);amount=0.;return;
+ }
  ivec2 uv=ivec2(col,row+uRows*i);
  vec4 data=vec4(0);vec3 p=vec3(0);surfaceNormal=vec3(0,0,1);
  if(slab==4){data=material(uv);
@@ -282,7 +498,7 @@ void main(){
  p=data.xyz*2.-.5;
  }
  cloth=vec2(float(col)/float(uCols-1),float(row)/float(uRows-1));
- int id=uOrder[i];ivory=float(id%2);seed=float(id)*1.719;sourceId=float(id);section=float(slab);figure=uVaporFigure[id];
+ ivory=float(id%2);seed=float(id)*1.719;sourceId=float(id);section=float(slab);
  if(slab<4){
    vec4 left=material(ivec2(uCols,uv.y)),right=material(ivec2(uCols+1,uv.y));
    vec4 far=material(ivec2(uCols+2,uv.y)),near=material(ivec2(uCols+3,uv.y));
@@ -317,7 +533,10 @@ float inkFold(float X,float A,float k,float ph){
 ${LATE_GLSL}
 uniform sampler2D uFigures,uFigureDepth,uMist,uPigment,uKnightPigment,uFigurePigment;
 uniform bool uDepthOnly;
+uniform bool uSeedOnly;
+uniform vec2 uSeedRange;
 uniform vec2 uSize;uniform float uProgress,uBreath,uFlowPhase;
+uniform float uLiveFluid;
 uniform float uRollUp; // how far the plume heads' caps have rolled up (ink-swirl.js rollUp): 0 … 1, never back
 uniform vec4 uBreathe; // the caps' breath (ink-swirl.js breath): its depth, then the phases of l = 0, 2, 3
 in vec3 position;in vec2 cloth;in float amount;in vec3 surfaceNormal;
@@ -326,9 +545,18 @@ flat in vec4 figure;
 out vec4 o;
 void main(){
  if(amount<.002)discard;
+ if(uSeedOnly && (position.z<uSeedRange.x || position.z>=uSeedRange.y))discard;
  vec2 uv=gl_FragCoord.xy/uSize;
  float visible=1.;
- if(!uDepthOnly && 1.-texture(uFigureDepth,uv).r>position.z){
+ // The free photographic carriers yield to transported dye. Each family's
+ // anatomical membrane grows out of that dye on its own formation clock.
+ float gather=smoothstep(figure.y-.012,figure.z,uProgress);
+ // Once transported dye owns the scene, its exact sculpted receiver supplies
+ // the precursor film. The photographic carrier cannot return as a second,
+ // independently projected chess silhouette during collection.
+ visible*=1.-uLiveFluid;
+ if(visible<.002)discard;
+ if(!uSeedOnly && !uDepthOnly && 1.-texture(uFigureDepth,uv).r>position.z){
    visible=1.-texture(uFigures,uv).a;
    if(visible<.002)discard;
  }
@@ -343,9 +571,9 @@ void main(){
    // The dark nose rolls one way; its solvent-rich skirt rises past it on
    // the other side. Sampling material coordinates keeps the narrow stem
    // connected as the sheet folds and opens.
-   float free=smoothstep(.43,.555,uProgress)*(1.-smoothstep(.682,.778,uProgress));
+   float free=smoothstep(.43,.555,uProgress)*(1.-smoothstep(.72,.82,uProgress));
    // A late head is its study: the rolls only stir it, so it stays the picture it was drawn as.
-   float lateStudy=LATE[int(sourceId)],isLate=lateStudy>=0.?smoothstep(.50,.53,uProgress)*(1.-smoothstep(.635,.70,uProgress)):0.;
+   float lateStudy=LATE[int(sourceId)],isLate=lateStudy>=0.?smoothstep(.50,.53,uProgress)*(1.-smoothstep(.69,.765,uProgress)):0.;
    free*=1.-.6*isLate;
    float turn=(uProgress-.505)*34.+seed*.35+.57*uFlowPhase;
    float left=.33+.077*sin(turn*.64);
@@ -458,6 +686,7 @@ void main(){
    thick*=1.-lift*(.66+.31*smoothstep(.15,.83,channel));
    float alpha=(1.-exp(-thick))*visible;
    if(alpha<.001)discard;
+   if(uSeedOnly){o=vec4(-log(max(.0001,1.-alpha))*vec2(1.-ivory,ivory),0,0);return;}
    if(uDepthOnly){
      if(alpha<.06)discard;
      gl_FragDepth=1.-position.z;o=vec4(0,0,0,position.z);return;
@@ -527,6 +756,7 @@ void main(){
  vec3 color=mix(black,milk,ivory)+vec3(.17,.12,.105)*edge;
  float fog=texture(uMist,uv).a;
  alpha*=1.-.29*fog*(1.-position.z);
+ if(uSeedOnly){o=vec4(-log(max(.0001,1.-alpha))*vec2(1.-ivory,ivory),0,0);return;}
  o=vec4(color*alpha,alpha);
 }`;
 export const INK_THREAD_FRAGMENT=/* glsl */`#version 300 es

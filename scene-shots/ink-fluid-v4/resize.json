@@ -1,0 +1,41 @@
+{
+  "size": "1440x900",
+  "mode": "ink-resize",
+  "elapsedMs": 18081,
+  "initial": {
+    "loading": true,
+    "inert": true,
+    "focus": "loading-enter",
+    "status": "Bringing the motion together"
+  },
+  "loaded": {
+    "status": {
+      "stage": "ready",
+      "ready": true,
+      "percent": 99
+    },
+    "ice": true,
+    "ink": true,
+    "inert": false,
+    "paused": false
+  },
+  "inkProbe": {
+    "jobs": 3,
+    "cancelled": 2,
+    "packets": 93,
+    "draws": 403
+  },
+  "card": null,
+  "problems": {
+    "consoleErrors": [],
+    "exceptions": [],
+    "logErrors": [],
+    "failedRequests": [],
+    "blockedByTest": 0,
+    "httpErrors": [],
+    "external": [
+      "https://api.chess.com/pub/player/<user>/stats"
+    ],
+    "fixtures": 0
+  }
+}

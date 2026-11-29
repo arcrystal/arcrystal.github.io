@@ -22,6 +22,9 @@ import { createLivingInk } from './living-ink.js';
 import { drainUniforms, boxCamera } from './ink-drain.js';
 import { INK_IMPACT_VERTEX, INK_IMPACT_FRAGMENT, INK_RIPPLE_VERTEX, INK_RIPPLE_FRAGMENT, INK_EMERGE_VERTEX } from './glsl/ink-impact.js';
 import { INK_VOLUME, INK_PIECE, INK_SHEET_VERTEX, INK_SHEET_FRAGMENT, INK_THREAD_FRAGMENT, INK_WAKE_VERTEX } from './glsl/living-ink.js';
+import { INK_SIM_PROGRAMS } from './glsl/ink-sim.js';
+import { INK_OCCUPANCY_PROGRAMS } from './glsl/ink-occupancy.js';
+import { INK_FLUID_DRAW,INK_FLUID_LIGHT } from './glsl/ink-fluid.js';
 import { VERTEX } from './glsl/index.js';
 import { UNIT_PROGRAMS } from './glsl/units.js';
 import { transitP, carveMaze, vortexPlan, vortexPlanTexels } from '../lerp.js';
@@ -114,6 +117,10 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     gl.disable(gl.BLEND);
   }
   const jobs = [
+    ...INK_SIM_PROGRAMS.map(j=>({...j,vs:VERTEX})),
+    ...INK_OCCUPANCY_PROGRAMS.map(j=>({vs:VERTEX,...j})),
+    {name:'inkFluidDraw',vs:VERTEX,fs:INK_FLUID_DRAW},
+    {name:'inkFluidLight',vs:VERTEX,fs:INK_FLUID_LIGHT},
     ...Object.entries(UNIT_PROGRAMS).map(([name, def]) => ({ name, vs: def.vs, fs: def.fs, def })),
     { name: 'unmixSeen', vs: VERTEX, fs: INK_VOLUME },
     { name: 'inkImpact', vs: INK_IMPACT_VERTEX, fs: INK_IMPACT_FRAGMENT },
@@ -497,6 +504,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     // W × H screen).
     bake,
     inkReady: () => inkFits(),
+    inkState: detailed => liquid.stats(detailed),
     // The board for a click into Chess: where it stands, and its ink (null until drawn).
     inkClick: (W, H) => (inkB.mask ? { box: inkB.at || inkBox(W, H), mask: inkB.mask } : null),
     inkBoard(box, W, H) { if (box) { inkB.box = box; inkB.W = W; inkB.H = H; } },

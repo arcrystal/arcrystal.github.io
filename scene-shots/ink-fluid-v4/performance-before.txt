@@ -1,0 +1,27 @@
+ink at 1440x900 ×2, canvas 1817×1148
+  P -0.2 … 0       22 frames  p50 16.7  p90 16.8  worst 502  over 20 ms: 2  ←
+  P 0 … 0.2        59 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.2 … 0.4      75 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.4 … 0.6      96 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.6 … 0.8     173 frames  p50 16.7  p90 16.8  worst 83.3  over 20 ms: 12  ←
+  P 0.8 … 1       106 frames  p50 16.7  p90 16.7  worst 33.4  over 20 ms: 5  ←
+  P 1 … 1.2       128 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+    502 ms ending at P -0.116: long frame 702.6 ms (render 1.1) 
+    183.3 ms ending at P -0.051: long frame 188.5 ms (render 1.1) 
+    33.4 ms ending at P 0.688
+    33.3 ms ending at P 0.693
+    33.3 ms ending at P 0.697
+    33.4 ms ending at P 0.701
+    33.3 ms ending at P 0.707
+    33.3 ms ending at P 0.714
+    33.3 ms ending at P 0.721
+    33.3 ms ending at P 0.726
+    50 ms ending at P 0.737
+    33.3 ms ending at P 0.752
+    33.3 ms ending at P 0.762
+    83.3 ms ending at P 0.776: long frame 105.6 ms (render 84.6) util.js?v=fe478eb7a6:loop 84
+    33.4 ms ending at P 0.895
+    33.4 ms ending at P 0.908
+    33.4 ms ending at P 0.918
+    33.4 ms ending at P 0.936
+    33.3 ms ending at P 0.961

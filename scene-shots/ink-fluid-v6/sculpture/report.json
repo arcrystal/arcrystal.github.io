@@ -1,0 +1,323 @@
+{
+  "atlas": {
+    "width": 1024,
+    "height": 63,
+    "n": 40
+  },
+  "suppliedGuide": {
+    "alpha": 0,
+    "visible": 0,
+    "opaque": 0
+  },
+  "suppliedEntry": {
+    "alpha": 0,
+    "visible": 0,
+    "opaque": 0
+  },
+  "fractionalPackedError": 0,
+  "intakeAgreement": [
+    {
+      "type": "K",
+      "fill": 0,
+      "mismatch": 0,
+      "receiving": 3124
+    },
+    {
+      "type": "K",
+      "fill": 0.5,
+      "mismatch": 0,
+      "receiving": 6498
+    },
+    {
+      "type": "K",
+      "fill": 0.98,
+      "mismatch": 0,
+      "receiving": 6791
+    },
+    {
+      "type": "Q",
+      "fill": 0,
+      "mismatch": 0,
+      "receiving": 2197
+    },
+    {
+      "type": "Q",
+      "fill": 0.5,
+      "mismatch": 0,
+      "receiving": 5509
+    },
+    {
+      "type": "Q",
+      "fill": 0.98,
+      "mismatch": 0,
+      "receiving": 6492
+    },
+    {
+      "type": "B",
+      "fill": 0,
+      "mismatch": 0,
+      "receiving": 2263
+    },
+    {
+      "type": "B",
+      "fill": 0.5,
+      "mismatch": 0,
+      "receiving": 5451
+    },
+    {
+      "type": "B",
+      "fill": 0.98,
+      "mismatch": 0,
+      "receiving": 5644
+    },
+    {
+      "type": "N",
+      "fill": 0,
+      "mismatch": 0,
+      "receiving": 2693
+    },
+    {
+      "type": "N",
+      "fill": 0.5,
+      "mismatch": 0,
+      "receiving": 8704
+    },
+    {
+      "type": "N",
+      "fill": 0.98,
+      "mismatch": 0,
+      "receiving": 10141
+    },
+    {
+      "type": "R",
+      "fill": 0,
+      "mismatch": 0,
+      "receiving": 2468
+    },
+    {
+      "type": "R",
+      "fill": 0.5,
+      "mismatch": 0,
+      "receiving": 5949
+    },
+    {
+      "type": "R",
+      "fill": 0.98,
+      "mismatch": 0,
+      "receiving": 6399
+    },
+    {
+      "type": "P",
+      "fill": 0,
+      "mismatch": 0,
+      "receiving": 1880
+    },
+    {
+      "type": "P",
+      "fill": 0.5,
+      "mismatch": 0,
+      "receiving": 4181
+    },
+    {
+      "type": "P",
+      "fill": 0.98,
+      "mismatch": 0,
+      "receiving": 4313
+    }
+  ],
+  "empty": [
+    {
+      "P": 0.78,
+      "alpha": 0,
+      "visible": 0,
+      "opaque": 0
+    },
+    {
+      "P": 0.9,
+      "alpha": 0,
+      "visible": 0,
+      "opaque": 0
+    },
+    {
+      "P": 1.04,
+      "alpha": 0,
+      "visible": 0,
+      "opaque": 0
+    },
+    {
+      "P": 1.19,
+      "alpha": 0,
+      "visible": 0,
+      "opaque": 0
+    }
+  ],
+  "partial": {
+    "packedError": 0,
+    "filament": {
+      "alpha": 1712.1601380705833,
+      "visible": 4296,
+      "opaque": 0
+    },
+    "half": {
+      "alpha": 4741.04545879364,
+      "visible": 4996,
+      "opaque": 4581
+    },
+    "oblique": {
+      "alpha": 4111.813374638557,
+      "visible": 4327,
+      "opaque": 4013
+    },
+    "final": {
+      "alpha": 10141,
+      "visible": 10141,
+      "opaque": 10141
+    },
+    "emptyBodyPixels": 5145,
+    "partialBodyPixels": 4996
+  },
+  "supply": [
+    {
+      "density": 0,
+      "alpha": 0,
+      "visible": 0,
+      "opaque": 0
+    },
+    {
+      "density": 0.1,
+      "alpha": 1012.9188304543495,
+      "visible": 4778,
+      "opaque": 0
+    },
+    {
+      "density": 0.35,
+      "alpha": 3279.25825047493,
+      "visible": 4916,
+      "opaque": 419
+    },
+    {
+      "density": 0.7,
+      "alpha": 4491.164770245552,
+      "visible": 4974,
+      "opaque": 3895
+    },
+    {
+      "density": 1,
+      "alpha": 4741.04545879364,
+      "visible": 4996,
+      "opaque": 4581
+    }
+  ],
+  "endpoints": [
+    {
+      "type": "K",
+      "black": true,
+      "mismatch": 0,
+      "maxChannelError": 0,
+      "meanColorError": 0,
+      "pixels": 6791
+    },
+    {
+      "type": "K",
+      "black": false,
+      "mismatch": 0,
+      "maxChannelError": 0,
+      "meanColorError": 0,
+      "pixels": 6791
+    },
+    {
+      "type": "Q",
+      "black": true,
+      "mismatch": 0,
+      "maxChannelError": 0,
+      "meanColorError": 0,
+      "pixels": 6492
+    },
+    {
+      "type": "Q",
+      "black": false,
+      "mismatch": 0,
+      "maxChannelError": 0,
+      "meanColorError": 0,
+      "pixels": 6492
+    },
+    {
+      "type": "B",
+      "black": true,
+      "mismatch": 0,
+      "maxChannelError": 0,
+      "meanColorError": 0,
+      "pixels": 5644
+    },
+    {
+      "type": "B",
+      "black": false,
+      "mismatch": 0,
+      "maxChannelError": 0,
+      "meanColorError": 0,
+      "pixels": 5644
+    },
+    {
+      "type": "N",
+      "black": true,
+      "mismatch": 0,
+      "maxChannelError": 0,
+      "meanColorError": 0,
+      "pixels": 10141
+    },
+    {
+      "type": "N",
+      "black": false,
+      "mismatch": 0,
+      "maxChannelError": 0,
+      "meanColorError": 0,
+      "pixels": 10141
+    },
+    {
+      "type": "R",
+      "black": true,
+      "mismatch": 0,
+      "maxChannelError": 0,
+      "meanColorError": 0,
+      "pixels": 6399
+    },
+    {
+      "type": "R",
+      "black": false,
+      "mismatch": 0,
+      "maxChannelError": 0,
+      "meanColorError": 0,
+      "pixels": 6399
+    },
+    {
+      "type": "P",
+      "black": true,
+      "mismatch": 0,
+      "maxChannelError": 0,
+      "meanColorError": 0,
+      "pixels": 4313
+    },
+    {
+      "type": "P",
+      "black": false,
+      "mismatch": 0,
+      "maxChannelError": 0,
+      "meanColorError": 0,
+      "pixels": 4313
+    }
+  ],
+  "stoppedSupply": {
+    "before": {
+      "alpha": 4741.04545879364,
+      "visible": 4996,
+      "opaque": 4581
+    },
+    "after": {
+      "alpha": 4741.04545879364,
+      "visible": 4996,
+      "opaque": 4581
+    },
+    "maxGrowth": 0
+  },
+  "glError": 0
+}

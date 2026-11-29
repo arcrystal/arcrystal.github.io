@@ -18,6 +18,7 @@ const { values: o } = parseArgs({ options: {
   base: { type: 'string', default: 'http://127.0.0.1:8100' },
   strict: { type: 'boolean', default: false },
   passes: { type: 'string', default: '1' },
+  cpu: { type: 'string', default: '1' },
 } });
 const [width, height] = o.size.split('x').map(Number);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -27,6 +28,7 @@ let over = 0;
 try {
   // Narrow sides (≤ 500 px) are phones: touch and a mobile viewport, as cdp.mjs parseSize has them.
   const page = await browser.newPage({ width, height, deviceScaleFactor: Number(o.dpr), mobile: Math.min(width, height) <= 500 });
+  if(Number(o.cpu)>1)await page.send('Emulation.setCPUThrottlingRate',{rate:Number(o.cpu)});
   await page.goto(`${o.base}/`, { waitUntil: 'load', timeout: 30000 });
   await page.waitFor(() => /\bgl\b/.test(document.documentElement.className), { timeout: 20000 });
   await page.waitFor(() => !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
@@ -69,11 +71,16 @@ try {
     for (const sl of slow) sl.near = tasks.filter(t => t.at < sl.at && t.at + t.ms > sl.at - sl.ms - 5).map(({ ms, render, scripts }) => ({ ms: +ms.toFixed(1), render, scripts }));
     const stat = v => { const s = [...v].sort((x, y) => x - y); return s.length ? { frames: s.length, p50: +s[s.length >> 1].toFixed(1), p90: +s[Math.floor(s.length * 0.9)].toFixed(1), worst: +s[s.length - 1].toFixed(1), over20: s.filter(x => x > 20).length } : null; };
     const cv = document.querySelector('canvas.scene');
-    return { canvas: cv ? [cv.width, cv.height] : null, slow, stretches: out.map((v, i) => ({ P: `${edges[i]} … ${edges[i + 1]}`, ...stat(v) })) };
+    const ink=style==='ink'?(await import('/static/site/scene/scene.js')).getScene()?.inkState?.(true):null;
+    return { canvas: cv ? [cv.width, cv.height] : null, ink, slow, stretches: out.map((v, i) => ({ P: `${edges[i]} … ${edges[i + 1]}`, ...stat(v) })) };
   }, o.seam, Number(o.secs));
   if (res.error) { console.error(res.error); process.exitCode = 1; }
   else {
     console.log(`${o.seam} at ${o.size} ×${o.dpr}, canvas ${res.canvas?.join('×')}${Number(o.passes) > 1 ? `, pass ${pass}` : ''}`);
+    if(res.ink)console.log(`  Completed volumes: ${res.ink.occupancy.completed.filter(Boolean).length}/32; delayed flights: ${res.ink.delayed.filter(Boolean).length}; simulation ${(res.ink.simulationBytes/1048576).toFixed(2)} MiB; actual filled min ${Math.min(...res.ink.occupancy.filled).toFixed(4)}`);
+    if(res.ink?.occupancy.filled.some(x=>x<.995))console.log('  Unfilled: '+JSON.stringify(res.ink.occupancy.filled.map((mass,id)=>({id,mass})).filter(x=>x.mass<.995)));
+    if(res.ink?.fluid.freePigment)console.log('  Free pigment: '+JSON.stringify(res.ink.fluid.freePigment));
+    if(res.ink&&(res.ink.occupancy.completed.some(x=>!x)||res.ink.occupancy.filled.some(x=>x<.995)||res.ink.delayed.some(Boolean)))over++;
     for (const s of res.stretches) {
       if (!s.frames) continue;
       const bad = s.over20 > 0 || s.p90 > 17.5;
@@ -85,3 +92,4 @@ try {
   }
 } finally { await browser.close(); }
 if (o.strict && over) process.exitCode = 1;
+process.exit(process.exitCode??0);

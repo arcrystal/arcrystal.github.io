@@ -1,0 +1,139 @@
+{
+  "grid": {
+    "nx": 128,
+    "ny": 128,
+    "dx": 512,
+    "dy": 512
+  },
+  "bytes": 8126984,
+  "projection": {
+    "referenceIterations": 400,
+    "before": {
+      "rms": 5.798842691808523,
+      "max": 15.42578125
+    },
+    "after": {
+      "rms": 0.0038443310978294684,
+      "max": 0.015625
+    },
+    "reduction": 0.000662947988442589
+  },
+  "dye": {
+    "seconds": 2,
+    "pressure": "production default",
+    "initial": {
+      "black": 2882.4258570075035,
+      "ivory": 1647.0963100790977
+    },
+    "final": {
+      "black": 2881.593419368073,
+      "ivory": 1647.4135375864075
+    },
+    "drift": {
+      "black": -0.00028879758950502973,
+      "ivory": 0.0001925980316807016
+    },
+    "finite": true,
+    "min": 0,
+    "max": 0.25440096855163574,
+    "circleBefore": {
+      "rms": 0.0074887596584368235,
+      "max": 0.0625
+    },
+    "circleAfter": {
+      "rms": 0.04480879440962639,
+      "max": 0.1826171875
+    }
+  },
+  "attraction": {
+    "seconds": 3,
+    "before": {
+      "distance": [
+        0.14023905669816245,
+        0.14023906615236353
+      ],
+      "inside": [
+        0.0000033863495388303777,
+        0.0000033863495264929105
+      ],
+      "nearestFinite": true
+    },
+    "after": {
+      "distance": [
+        0.06056918525845233,
+        0.047289715572802545
+      ],
+      "inside": [
+        0.4256364748499944,
+        0.5099806229482853
+      ],
+      "nearestFinite": true
+    },
+    "finite": true
+  },
+  "deposition": {
+    "seconds": 1,
+    "deposited": {
+      "black": 440.21420991420746,
+      "ivory": 466.26070165634155
+    },
+    "remaining": {
+      "black": 2245.24999014381,
+      "ivory": 1652.782658001244
+    },
+    "finite": true
+  },
+  "layered": {
+    "grid": {
+      "nx": 128,
+      "ny": 128,
+      "dx": 256,
+      "dy": 256,
+      "ax": 64,
+      "ay": 64,
+      "layers": 4
+    },
+    "layerCount": 4,
+    "bytes": 4985424,
+    "initial": {
+      "black": 1111.8216013908386,
+      "ivory": 263.53310292959213
+    },
+    "final": {
+      "black": 1111.5049318671227,
+      "ivory": 263.459519803524
+    },
+    "drift": {
+      "black": -0.00028482044540224224,
+      "ivory": -0.0002792177728343083
+    },
+    "split": [
+      555.9108006954193,
+      0,
+      0,
+      555.9108006954193
+    ],
+    "maxLiquid": 0.77392578125,
+    "opticalPhase": {
+      "maxAlphaDifference": 0,
+      "supportMismatch": 0
+    },
+    "removal": {
+      "fraction": 0.2,
+      "before": {
+        "black": 1111.5049318671227,
+        "ivory": 263.459519803524
+      },
+      "after": {
+        "black": 889.1848360300064,
+        "ivory": 210.76782882213593
+      },
+      "error": {
+        "black": 0.000017192423662604206,
+        "ivory": 8.083948412895836e-7
+      }
+    },
+    "finite": true
+  },
+  "glError": 0
+}

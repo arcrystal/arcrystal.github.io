@@ -1,0 +1,21 @@
+ink at 1440x900 ×2, canvas 2160×1350, pass 1
+  Completed volumes: 32/32; delayed flights: 0; simulation 22.22 MiB; actual filled min 0.9984
+  Free pigment: [0.04238127650351089,0.021283150048475363]
+  P -0.2 … 0       46 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0 … 0.2        45 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.2 … 0.4      56 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.4 … 0.6      79 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.6 … 0.8     216 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.8 … 1       177 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 1 … 1.2       101 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+ink at 1440x900 ×2, canvas 2160×1350, pass 2
+  Completed volumes: 32/32; delayed flights: 0; simulation 22.22 MiB; actual filled min 0.9972
+  Free pigment: [0.01506022742287314,0.007320865921064979]
+  P -0.2 … 0       46 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0 … 0.2        45 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.2 … 0.4      56 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.4 … 0.6      78 frames  p50 16.7  p90 16.7  worst 33.3  over 20 ms: 1  ←
+  P 0.6 … 0.8     216 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.8 … 1       177 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 1 … 1.2       101 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+    33.3 ms ending at P 0.553

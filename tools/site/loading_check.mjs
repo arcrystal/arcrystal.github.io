@@ -168,3 +168,4 @@ try {
  fs.writeFileSync(path.join(o.out,'report.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
  if(o.mode!=='failed-shell'){assert.equal(result.problems.consoleErrors.length,0);assert.equal(result.problems.exceptions.length,0);}
 }finally{await browser.close();}
+process.exit(process.exitCode??0);

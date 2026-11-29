@@ -14,6 +14,12 @@ Google Chrome already on the machine over the DevTools protocol.
 | `scene_check.mjs` | the WebGL scene headless: screenshots of the hero, the crystal filled with each world, each band, each seam with the meeting line at a quarter, half and three quarters of the screen, and each destination's hero: `node tools/site/scene_check.mjs --out DIR [--only NAME] [--preset nowebgl] [--reduced-motion] [--size 390x844]` |
 | `ink_profiles.mjs` | Chess's solid pieces measured from the ink studies their vapor figures are made of: writes `static/site/scene/staunton-ink.js` (outlines, details, registration charts) and `staunton-relief.js` (the knight's carved relief): `node tools/site/ink_profiles.mjs` (site served) |
 | `track_check.mjs` | Racing finale: exact progress captures, reverse playback, shard-draw verification and frame pacing; `--lifecycle` also checks rapid resize and click navigation. Supports `--size`, `--out`, `--preset` and `--reduced-motion`. |
+| `ink_fluid_check.mjs`, `ink_phase_check.mjs` | Production transport/conservation and frozen-carrier material-phase continuity checks on the GPU. |
+| `ink_occupancy_check.mjs`, `ink_piece_check.mjs` | Capacity-limited pigment transactions, stopped-supply conservation, aligned intake guides, partial volumes and the fully supplied sculpture endpoint. |
+| `ink_live_check.mjs` | First-entry framebuffer safety, visible flow at fixed scroll, reverse/direct seeks and actual occupied-volume drawing; accepts `--size` and `--out`. |
+| `ink_fallback_check.mjs` | Prepared rendering with unavailable float attachments, including first entry, late arrival and reverse seeks. |
+| `ink_film.mjs` | Real-time forward, held and reverse recordings, with stage-state JSON; accepts `--size`, `--script`, `--name` and `--out`. |
+| `seam_perf.mjs` | Timed seam playback and collection completion; accepts `--passes`, `--secs`, `--cpu`, `--size`, `--dpr` and `--strict`. |
 | `tests/*.test.mjs` | unit tests: `node --test tools/site/tests/*.test.mjs` |
 | `trace_route.py` | traces a Strava route screenshot into a vector polyline (`static/site/route-birkie.json`) |
 | `serve.mjs` | static server close to GitHub Pages: `node tools/site/serve.mjs --port 8100` |

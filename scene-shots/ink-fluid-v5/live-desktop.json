@@ -1,0 +1,144 @@
+{
+  "size": "1280x800@1",
+  "initial": {
+    "steps": 2,
+    "mix": 0,
+    "scrollY": 0,
+    "error": 0,
+    "ready": true
+  },
+  "fixedScroll": {
+    "seconds": 2.2,
+    "steps": 175,
+    "difference": {
+      "mean": 47.56675000000012,
+      "changed": 0.889
+    }
+  },
+  "phases": [
+    {
+      "P": 0.18,
+      "steps": 2,
+      "mix": 0,
+      "scrollY": 26891,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.49,
+      "steps": 2,
+      "mix": 0,
+      "scrollY": 28469,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.59,
+      "steps": 2,
+      "mix": 0,
+      "scrollY": 29130,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.66,
+      "steps": 36,
+      "mix": 0.18863216543790928,
+      "scrollY": 30571,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.755,
+      "steps": 72,
+      "mix": 1,
+      "scrollY": 32125,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.78,
+      "steps": 282,
+      "mix": 1,
+      "scrollY": 32268,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.84,
+      "steps": 309,
+      "mix": 1,
+      "scrollY": 32710,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.91,
+      "steps": 334,
+      "mix": 0.9523661211848421,
+      "scrollY": 33558,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.98,
+      "steps": 357,
+      "mix": 0.8590802897805213,
+      "scrollY": 34346,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 1.08,
+      "steps": 385,
+      "mix": 0.9523661211848421,
+      "scrollY": 34914,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 1.14,
+      "steps": 414,
+      "mix": 1,
+      "scrollY": 35809,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 1.198,
+      "steps": 414,
+      "mix": 1,
+      "scrollY": 36266,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.92,
+      "steps": 437,
+      "mix": 0.8946631998028121,
+      "scrollY": 33688,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.755,
+      "steps": 465,
+      "mix": 0.9523661211848421,
+      "scrollY": 32125,
+      "error": 0,
+      "ready": true
+    }
+  ],
+  "problems": {
+    "consoleErrors": [],
+    "exceptions": [],
+    "logErrors": [],
+    "failedRequests": [],
+    "blockedByTest": 0,
+    "httpErrors": [],
+    "external": [
+      "https://api.chess.com/pub/player/<user>/stats"
+    ],
+    "fixtures": 0
+  }
+}

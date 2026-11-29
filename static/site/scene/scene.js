@@ -133,7 +133,7 @@ function createScene() {
   addEventListener('blur', () => { ptrTarget = 0; });
 
   // ---- drawing --------------------------------------------------------------------------------
-  let dewSeam = false;
+  let dewSeam = false,inkSeam=false;
   function resize() {
     const w = vpW, h = vpH;
     let d = Math.min(devicePixelRatio || 1, w < 900 ? 1.25 : 1.5) * scale;
@@ -141,6 +141,10 @@ function createScene() {
     if (effect) d = Math.min(d, Math.sqrt(EFFECT_PX / Math.max(1, w * h)));
     // Very large screens (over 2.5 M CSS px) a little lower still: the dew is right at a frame there.
     if (dewSeam) d = Math.min(d, Math.sqrt((w * h > 2.5e6 ? DEW_PX_BIG : DEW_PX) / Math.max(1, w * h)));
+    // The layered material and its receiver share one stable optical grid.
+    // Choose this composite budget before the first droplet, not at a phase
+    // boundary where a governor resize would interrupt the transformation.
+    if (inkSeam) d = Math.min(d, Math.sqrt(2e6 / Math.max(1,w*h)));
     if (w === cssW && h === cssH && d === dpr) return;
     cssW = w; cssH = h; dpr = d;
     canvas.width = Math.max(1, Math.round(w * d));
@@ -262,6 +266,7 @@ function createScene() {
     // Racing's dew is held to its pixel budget whether scrolled through or clicked into.
     // (So does the White Mountains' seam, Racing → Outdoors: a raymarch at every point.)
     dewSeam = effect ? !!effect.racing : states.some(s => s.mode === 6 && s.p > 0 && s.p < 1 && ((s.a === STYLE_ID.cosmos && s.b === STYLE_ID.glass) || (s.a === STYLE_ID.glass && s.b === STYLE_ID.folio)));
+    inkSeam=!effect&&states.some(s=>s.mode===6&&s.a===STYLE_ID.darkroom&&s.b===STYLE_ID.ink);
     resize();
     const front = effect?.front ? effect.state() : null;
     const behind = !front && effect?.behind ? effect.state() : null;
@@ -513,6 +518,7 @@ function createScene() {
     setInkBoard(box) { inkBoardBox = box; },
     // Whether that fluid is baked (for the tools).
     inkReady: () => !!transit?.inkReady(),
+    inkState: detailed => transit?.inkState(detailed),
   };
   // Compile once the page has painted.
   api.compiled = new Promise(r => requestAnimationFrame(() => setTimeout(() => compile().then(r), 0)));

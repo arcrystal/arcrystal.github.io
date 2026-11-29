@@ -1,0 +1,20 @@
+ink at 1440x900 ×2, canvas 2138×1350, pass 1
+  P -0.2 … 0       62 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0 … 0.2        59 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.2 … 0.4      75 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.4 … 0.6      95 frames  p50 16.7  p90 16.7  worst 33.3  over 20 ms: 1  ←
+  P 0.6 … 0.8     188 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.8 … 1       108 frames  p50 16.7  p90 16.7  worst 33.4  over 20 ms: 3  ←
+  P 1 … 1.2       129 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+    33.3 ms ending at P 0.592
+    33.4 ms ending at P 0.931
+    33.4 ms ending at P 0.946
+    33.3 ms ending at P 0.957
+ink at 1440x900 ×2, canvas 2138×1350, pass 2
+  P -0.2 … 0       61 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0 … 0.2        60 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.2 … 0.4      75 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.4 … 0.6      96 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.6 … 0.8     188 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.8 … 1       111 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 1 … 1.2       129 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0

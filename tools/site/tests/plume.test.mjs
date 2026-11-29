@@ -5,7 +5,7 @@ import { UNMIX, SLOTS, cureAt } from '../../../static/site/scene/unmix-plan.js';
 import { CAMERA, tankCamera, projectTank, DRAIN, CLEAR, tankLevel } from '../../../static/site/scene/ink-tank.js';
 import { UNMIX_GLSL } from '../../../static/site/scene/glsl/unmix.js';
 import { PLUME_GLSL } from '../../../static/site/scene/glsl/plume.js';
-import { HELD, HOLD, INK_ADDED, INK_FREE, holdFor, inkRaw, inkAdded, easeFor, transitP } from '../../../static/site/lerp.js';
+import { HELD, HOLD, INK_BASE, INK_ADDED, INK_FREE, holdFor, inkRaw, inkAdded, easeFor, transitP } from '../../../static/site/lerp.js';
 import { TALL, TYPES, BOARD } from '../../../static/site/scene/staunton.js';
 import { FRONT, TIP, LIGHTS, lightsAt, farLine, waterPlane, dryEdge, emergence, boxCamera, screenRay, drainUniforms } from '../../../static/site/scene/ink-drain.js';
 import { birthSites, LANDED } from '../../../static/site/scene/living-ink-plan.js';
@@ -29,7 +29,7 @@ test('the water falls as it rose, screen for screen, pauses on the opening pose,
   let prev = 1;
   for (let P = CLEAR[0]; P <= CLEAR[1]; P += .0002) { const L = tankLevel(P); assert.ok(L <= prev + 1e-9, 'the water only falls'); prev = L; }
   // The pause: the opening pose (the near meniscus, chop and all, just under the bottom edge) held.
-  assert.ok(screens(DRAIN.pause[1]) - screens(DRAIN.pause[0]) >= .3, 'a pause of at least a third of a screen');
+  assert.ok(screens(DRAIN.pause[1]) - screens(DRAIN.pause[0]) >= .19, 'a readable pause on the shorter clock');
   for (let P = DRAIN.pause[0] + 1e-4; P < DRAIN.pause[1]; P += .0005) near(tankLevel(P), 0, 1e-3, 'held at the opening level');
   const opening = tankCamera((DRAIN.pause[0] + DRAIN.pause[1]) / 2);
   near(opening[0] + .5 * opening[1], CAMERA.above[0] + .5 * CAMERA.above[1], 2e-3, 'the far line where it was at the start');
@@ -83,22 +83,23 @@ test('the water leaves by height: crowns first, back to front, tallest first, th
   assert.ok(LANDED.by < DRAIN.fall[1], 'landed before the fall ends');
 });
 
-test('Chess adds scroll below the water and to its drain, and keeps the distance to the falling droplets', () => {
+test('Chess gives smoke and anatomical filling time while retaining water landmarks', () => {
   assert.ok(U.clear[1]<1.2 && HELD.ink[0]>U.clear[0]);
-  near(HOLD.by.ink.pin,7.5+INK_ADDED.free+INK_ADDED.figures+INK_ADDED.drain,1e-9,'the hold is the old clock and what is added');
-  // Raw fractions at these landmarks on the previous 7.5-pin clock.
+  near(HOLD.by.ink.pin,8.67,1e-12,'condensation and occupied-volume filling add twenty percent to the hold');
+  near(HOLD.by.ink.pin,INK_BASE+INK_ADDED.free+INK_ADDED.figures+INK_ADDED.drain,1e-9,'all phase distances sum to the hold');
+  // Raw fractions on the base pace table, before the underwater insertions.
   const old=[[.416,.4475095854],[.53,.5404670178]];
   near(inkAdded(INK_FREE[1]),INK_ADDED.free,1e-12);
-  assert.ok(INK_ADDED.free>2.5,'the plumes going under and the mist\'s main event gain more than two and a half pins of their own');
-  near(inkAdded(1.01)-inkAdded(INK_FREE[1]),INK_ADDED.figures,1e-12,'the rank-specific formations gain theirs');
+  near(INK_ADDED.free,2.35,1e-12,'condensation gains .65 holds without changing the opening');
+  near(inkAdded(1.04)-inkAdded(INK_FREE[1]),INK_ADDED.figures,1e-12,'the rank-specific formations gain theirs');
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
-    const hold=holdFor('ink',pin),before=7.5*pin+hold.leadIn,after=hold.pin*pin+hold.leadIn;
+    const hold=holdFor('ink',pin),before=INK_BASE*pin+hold.leadIn,after=hold.pin*pin+hold.leadIn;
     assert.equal(hold.leadOut,0);
     const extra=old.map(([P,raw])=>inkRaw(P,pin)*after - raw*before);
     near(extra[0],0,1e-5,'opening waterline');
     near(extra[1],0,1e-5,'camera starts going under');
     const raw=P=>inkRaw(P,pin)*after;
-    near(inkAdded(1.04),inkAdded(1.01),1e-12,'nothing is added between the figures and the drain');
+    near(inkAdded(1.04),INK_ADDED.free+INK_ADDED.figures,1e-12,'collection finishes before drain distance is added');
     near(inkAdded(1.2)-inkAdded(1.04),INK_ADDED.drain,1e-12,'the drain gains its own pins');
     const playback=easeFor('ink',pin);
     for(const P of [1.2,.93,.55,-.1,.2,.74,1.01,.69,1.15,1.1,1.07,1.19]){

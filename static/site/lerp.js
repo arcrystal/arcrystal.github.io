@@ -72,7 +72,7 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 // scale on the pin; leadIn, leadOut). A negative leadOut finishes before the next band enters.
 export const HOLD = {
   pin: 1.75, pinTouch: 0.9, leadIn: 0.95, leadOut: 0.2,
-  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 4.4 }, ink: { pin: 12.8 } },
+  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 4.4 }, ink: { pin: 8.67 } },
 };
 // Racing's, Photography's and Chess's bands surface in place inside their transitions (home.js wraps
 // each with its hold): the hold ends, and the band scrolls on, at the transition's very end. HELD: the P
@@ -156,24 +156,24 @@ function invertHold(raw, pin, distanceAt) {
 export const glassEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,glassRaw);
 export const folioEase = FOLIO_TABLE.ease, folioRaw = FOLIO_TABLE.inverse;
 export const darkroomEase = DARKROOM_TABLE.ease, darkroomRaw = DARKROOM_TABLE.inverse;
-// Insert distance inside the submerged shot, and for the drain (scene/ink-drain.js),
-// which falls as the water rose and then sinks through the board. A drop reaches the
-// water at the same scroll position as before. Every join has zero added slope and curvature.
-// Pins of scroll added to Chess's hold, each over its own window of P.
-export const INK_ADDED = Object.freeze({ free: 2.6, figures: 1.15, drain: 1.55 });
+// Give the smoky plumes and anatomical filling room to unfold. The opening,
+// descent and drain retain their perspective and progress landmarks. The
+// extra distance joins with zero added slope and curvature.
+export const INK_BASE = 3.75;
+export const INK_ADDED = Object.freeze({ free: 2.35, figures: 1.795, drain: .775 });
 // The free window: the plumes going under and the mist's main event (scene/ink-swirl.js).
-export const INK_FREE = Object.freeze([.53, .745]);
+export const INK_FREE = Object.freeze([.53, .775]);
 function accumulatedDistance(P, start, end) {
   const t=clamp01((P-start)/(end-start));
   return t*t*t*(10+t*(-15+6*t));
 }
 // The pins added by P.
 export function inkAdded(P) {
-  return INK_ADDED.free*accumulatedDistance(P,...INK_FREE)+INK_ADDED.figures*accumulatedDistance(P,.745,1.01)
+  return INK_ADDED.free*accumulatedDistance(P,...INK_FREE)+INK_ADDED.figures*accumulatedDistance(P,INK_FREE[1],1.04)
     +INK_ADDED.drain*accumulatedDistance(P,1.04,1.196);
 }
 export function inkRaw(P,pin=HOLD.pin) {
-  const original=7.5*pin+HOLD.leadIn;
+  const original=INK_BASE*pin+HOLD.leadIn;
   return (INK_TABLE.inverse(P)*original+inkAdded(P)*pin)/(original+inkAdded(1.2)*pin);
 }
 export const inkEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,inkRaw);

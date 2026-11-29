@@ -300,6 +300,11 @@ vec3 groundUnmix(vec2 q, vec2 px, float P) {
   }
   vec4 rear=texture(uFlow,uv)*pigmentThrough, front=texture(uGas,uv)*pigmentThrough;
   vec4 piece=texture(uTexA,uv), lines=texture(uTexB,uv)*pigmentThrough;
+  // The incident current and its first wet film pass through the same bath
+  // color transform; separate grading cannot shift pixels at condensation.
+  float pigmentGrey=.85*smoothstep(.71,.775,P);
+  rear.rgb=mix(rear.rgb,vec3(dot(rear.rgb,vec3(.2126,.7152,.0722))),pigmentGrey);
+  front.rgb=mix(front.rgb,vec3(dot(front.rgb,vec3(.2126,.7152,.0722))),pigmentGrey);
   col=rear.rgb+col*(1.-rear.a);
   col=mix(piece.rgb,vec3(dot(piece.rgb,vec3(.2126,.7152,.0722))),.85)+col*(1.-piece.a);
   col=lines.rgb+col*(1.-lines.a);
