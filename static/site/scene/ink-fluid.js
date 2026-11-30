@@ -8,7 +8,12 @@ import { DROPS,PRECIPITATION,smooth,seeded,carrierPoint,carrierDepth } from './i
 export const INK_FLUID=Object.freeze({
   window:Object.freeze([.127,1.196]),
   phase:Object.freeze([.655,.82]),
-  step:1/60,maxSteps:1,jump:.06,reverse:.012,
+  // Physics steps on the film's own seconds (ink-clock.js tau): fixed steps,
+  // at most two a frame; the remainder is drawn by a backtrace (uResidual).
+  step:1/60,maxSteps:2,jump:.06,reverse:.012,
+  // A small reverse is continuous; one that brings landed drops back into
+  // the air (or goes far) rebuilds the water from the drops.
+  reverseHit:.03,reverseFar:.06,
   reverseKeys:Object.freeze([.99,.92,.84,.755,.665]),
   jets:Object.freeze({gap:Object.freeze([.5,1.2]),life:Object.freeze([.28,.62]),max:6}),
   // An impact's downward momentum lasts this long (seconds of visible time).
@@ -182,7 +187,7 @@ export function createInkDrive(seed=19711,layers=6){
 
 export function createInkFluid(gl,coarse,programs){
   let sim=null,mobile=null,width=0,height=0,drive=null;
-  let seededOnce=false,lastP=null,lastTime=null,age=0,accumulator=0,shown=0,steps=0,packets=0;
+  let seededOnce=false,lastP=null,lastTime=null,age=0,accumulator=0,shown=0,steps=0,packets=0,peak=null,stepped=0,frameRate=1/60;
   const active=P=>P>INK_FLUID.window[0]&&P<INK_FLUID.window[1];
   function prepare(w,h){
     const phone=coarse||w<700;
@@ -193,16 +198,22 @@ export function createInkFluid(gl,coarse,programs){
   function needsSeed(P,time,w=width,h=height){
     if(!active(P))return false;
     return !seededOnce||w!==width||h!==height||lastP===null||
-      P-lastP>INK_FLUID.jump||P-lastP< -INK_FLUID.reverse||
+      P-lastP>INK_FLUID.jump||reversedPast(P)||
       reverseCheckpoint(lastP,P)||
       time<(lastTime??time)||time-(lastTime??time)>2;
+  }
+  // How far back from the furthest progress since the water was built.
+  function reversedPast(P){
+    if(peak===null||P>=peak)return false;
+    if(peak-P>INK_FLUID.reverseFar)return true;
+    return peak-P>INK_FLUID.reverseHit&&PRECIPITATION.some(d=>d.hit>P+INK_FLUID.reverseHit&&d.hit<=peak);
   }
   function advance(P,dt,w,h,meta,poses,extra,velocity){
     const state=drive.step(P,dt,w,h,meta?.sites,poses,velocity);
     if(state.packets.length){sim.splat(state.packets,{aspect:w/h});packets+=state.packets.length;}
     Object.assign(state,extra);sim.step(dt,state);steps++;age+=dt;
   }
-  function update({P,time,w,h,meta,poses,figuresTexture,guideTexture,guideVersion=0,scrollVelocity=0,warming=false}){
+  function update({P,time,w,h,meta,poses,figuresTexture,guideTexture,guideVersion=0,scrollVelocity=0,warming=false,frameDt=1/60}){
     const restart=needsSeed(P,time,w,h);
     if(!prepare(w,h)||!active(P)){
       if(!active(P)){seededOnce=false;shown=age=accumulator=0;drive=null;}
@@ -210,7 +221,7 @@ export function createInkFluid(gl,coarse,programs){
     }
     const extra={figures:figuresTexture,guide:guideTexture,guideKey:`${P}:${guideVersion}`};
     if(restart||!seededOnce){
-      sim.seed({progress:P});drive=createInkDrive(19711,sim.layerCount);seededOnce=true;age=accumulator=0;steps=0;packets=0;
+      sim.seed({progress:P});drive=createInkDrive(19711,sim.layerCount);seededOnce=true;age=accumulator=0;steps=0;packets=0;peak=P;
       // Rebuild every landed drop as its packet would be by now, then let the
       // water carry them for a few steps before this frame is shown.
       const rebuilt=drive.rebuild(P,w/h,meta?.sites);
@@ -222,16 +233,24 @@ export function createInkFluid(gl,coarse,programs){
       lastP=P;lastTime=time;
     }
     const dt=warming?INK_FLUID.step:clamp(time-(lastTime??time),0,.05);
-    accumulator=Math.min(accumulator+dt,INK_FLUID.step*INK_FLUID.maxSteps);
-    const count=Math.min(INK_FLUID.maxSteps,Math.floor((accumulator+1e-8)/INK_FLUID.step));
+    // A second step in one frame only on a slow display (30 Hz): at 60 Hz the
+    // budget holds one step, so a fast scroll's film rate is capped at 1×.
+    // (Judged on the sustained frame interval, so one slow frame cannot
+    // cascade into another.)
+    frameRate+=(clamp(frameDt,1/240,.1)-frameRate)*Math.min(1,frameDt/1.5);
+    const most=frameRate>1/40?INK_FLUID.maxSteps:1;
+    // (A partial step carries over: the film's seconds are not lost.)
+    accumulator=Math.min(accumulator+dt,INK_FLUID.step*(most+1));
+    const count=Math.min(most,Math.floor((accumulator+1e-8)/INK_FLUID.step));
     for(let i=0;i<count;i++)advance(P,INK_FLUID.step,w,h,meta,poses,extra,scrollVelocity);
     accumulator=Math.max(0,accumulator-count*INK_FLUID.step);
+    stepped=count;peak=Math.max(peak??P,P);
     shown=warming?0:fluidMix(P);
     lastP=P;lastTime=time;
     return shown;
   }
   function reset(){
-    sim?.reset();seededOnce=false;lastP=lastTime=null;shown=age=accumulator=0;drive=null;steps=0;packets=0;
+    sim?.reset();seededOnce=false;lastP=lastTime=null;shown=age=accumulator=0;drive=null;steps=0;packets=0;peak=null;stepped=0;
   }
   // Opt-in diagnostics only: never read the carrier during a production frame.
   function measure(){
@@ -249,6 +268,8 @@ export function createInkFluid(gl,coarse,programs){
   }
   return {prepare,update,needsSeed,reset,measure,ready:()=>!!sim?.ready(),
     get texture(){return sim?.texture??null;},get mix(){return shown;},
+    // Physical seconds since the last step (drawn by a backtrace), and whether this frame stepped.
+    get residual(){return accumulator;},get stepSeconds(){return INK_FLUID.step;},get stepped(){return stepped;},get velocity(){return sim?.velocity??null;},
     get layers(){return sim?.layers??null;},get attributes(){return sim?.attributes??null;},
     get layerCount(){return sim?.layerCount??(coarse||width>0&&width<700?4:6);},
     get slab(){return sim?.size?slabDepth(sim.size):.3;},

@@ -27,7 +27,8 @@ import { INK_OCCUPANCY_PROGRAMS } from './glsl/ink-occupancy.js';
 import { INK_FLUID_DRAW,INK_FLUID_LIGHT } from './glsl/ink-fluid.js';
 import { VERTEX } from './glsl/index.js';
 import { UNIT_PROGRAMS } from './glsl/units.js';
-import { transitP, carveMaze, vortexPlan, vortexPlanTexels } from '../lerp.js';
+import { transitP, carveMaze, vortexPlan, vortexPlanTexels, HOLD } from '../lerp.js';
+import { createInkClock } from './ink-clock.js';
 import { SPOTS, FREEZE, CLICK } from './dew-plan.js';
 
 // Upper style id - lower style id (scene.js STYLE_ID) → the seam, each told apart by its process.
@@ -405,8 +406,16 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     if (!inkB.box) return;
     liquid.prepare(W,H,inkB.box,b3);
   }
-  function unmixPass(s,f) {
-    return liquid.draw(transitP(s.p),s.region[2],s.region[3],s.board?.rect || inkB.box,f.time,board3d?.(),s);
+  // Chess plays as a film (ink-clock.js): the scroll moves its story on, and at rest it goes on in
+  // slow motion. The seam is drawn at the story's progress Q, on the film's own seconds.
+  const inkClock = createInkClock();
+  let inkStory = null;
+  function unmixPass(s,f,dt) {
+    const P = transitP(s.p), pin = coarse || s.region[2] < 700 ? HOLD.pinTouch : HOLD.pin;
+    const c = inkClock.update({ P, dt, vel: s.vel || 0, pin, now: f.now });
+    s.p = (c.Q + 0.2) / 1.4; s.inkQ = c.Q; s.inkF = c.F; s.inkRate = c.rho; s.inkDt = dt;
+    inkStory = { P, Q: c.Q, F: c.F, rho: c.rho, tau: c.tau, at: f.now };
+    return liquid.draw(c.Q,s.region[2],s.region[3],s.board?.rect || inkB.box,c.tau,board3d?.(),s);
   }
 
   let frame = 0;
@@ -504,7 +513,9 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     // W × H screen).
     bake,
     inkReady: () => inkFits(),
-    inkState: detailed => liquid.stats(detailed),
+    inkState: detailed => ({ ...liquid.stats(detailed), clock: inkStory }),
+    // Chess's film clock as last drawn (home.js: the header and caption follow its story, not the scroll).
+    inkStory: () => inkStory,
     // The board for a click into Chess: where it stands, and its ink (null until drawn).
     inkClick: (W, H) => (inkB.mask ? { box: inkB.at || inkBox(W, H), mask: inkB.mask } : null),
     inkBoard(box, W, H) { if (box) { inkB.box = box; inkB.W = W; inkB.H = H; } },
@@ -532,7 +543,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
       const whole = can && (fresh || was.whole);
       tiers.set(K.id, { whole, seen: f.now });
       if (!whole) return false;
-      if (K.id === 'unmix') return unmixPass(s, f);
+      if (K.id === 'unmix') return unmixPass(s, f, dt);
       if (K.live) return true;
       // The dew is seen through drops and frost: its worlds' snapshots can be coarser on big screens.
       const ts = (K.id === 'dew' ? (w > 1800 ? 0.36 : coarse ? 0.45 : 0.5) : coarse || w > 1800 ? 0.5 : 0.6) * Math.max(0.5, f.scale);

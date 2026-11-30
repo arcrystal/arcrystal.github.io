@@ -42,7 +42,9 @@ export function createLivingInk(gl,coarse,programs){
   let registration=null,volume=null,mesh=null,grid=null,indices=null,ripples=null,noise=null,noiseData=null,cam=null,camAspect=0;
   let layers=null,figures=null,threads=null,air=null,warmFence=null,warmed=false,sheetLayout=null;
   let fluidLayers=null,displayLayers=null,guide=null,entry=null;
-  let lightLayers=null,lightFramebuffer=null,lightKey='',lightWidth=0,lightHeight=0;
+  // Two light caches: the water's last two steps. Between steps the draw
+  // blends them, each carried along the water (glsl/ink-fluid.js uBlend).
+  let lightLayers=null,lightPrevious=null,lightFramebuffer=null,lightKey='',lightWidth=0,lightHeight=0,lightPair=false;
   const delayed=new Uint8Array(32),flightDelay=new Float64Array(32);
   // Instance zero draws the wet lip. Each other record describes one physical
   // drop for both the airborne silhouette and its water-surface impulse.
@@ -281,14 +283,18 @@ export function createLivingInk(gl,coarse,programs){
   }
   function bind(unit,type,tex,loc){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(type,tex);gl.uniform1i(loc,unit);}
   function target(t){gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb);gl.viewport(0,0,t.w,t.h);}
-  function shadeFluid(P){
+  function shadeFluid(P,paired=false){
     const size=fluid.stats.size,p=programs.inkFluidLight;if(!size||!p)return;
     const W=size.dx,H=size.dy,count=fluid.layerCount,key=`${W}:${H}:${count}`;
     if(key!==lightKey){
-      if(lightLayers)gl.deleteTexture(lightLayers);
+      if(lightLayers)gl.deleteTexture(lightLayers);if(lightPrevious)gl.deleteTexture(lightPrevious);
       lightLayers=allocate(gl.TEXTURE_2D_ARRAY,gl.RGBA16F,W,H,count,gl.LINEAR);
-      lightFramebuffer??=gl.createFramebuffer();lightKey=key;lightWidth=W;lightHeight=H;
+      lightPrevious=allocate(gl.TEXTURE_2D_ARRAY,gl.RGBA16F,W,H,count,gl.LINEAR);
+      lightFramebuffer??=gl.createFramebuffer();lightKey=key;lightWidth=W;lightHeight=H;lightPair=false;paired=false;
     }
+    // A step keeps the last light as the previous one; a rebuild has none.
+    if(paired){const t=lightPrevious;lightPrevious=lightLayers;lightLayers=t;}
+    lightPair=paired;
     gl.bindFramebuffer(gl.FRAMEBUFFER,lightFramebuffer);gl.viewport(0,0,W,H);gl.useProgram(p.p);
     gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.disable(gl.SCISSOR_TEST);
     bind(0,gl.TEXTURE_2D_ARRAY,fluid.layers,p.U.uLayers);bind(1,gl.TEXTURE_2D_ARRAY,fluid.attributes,p.U.uAttributes);
@@ -298,8 +304,9 @@ export function createLivingInk(gl,coarse,programs){
       for(let k=0;k<4;k++){const enabled=base+k<count;gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+k,enabled?lightLayers:null,0,enabled?base+k:0);buffers.push(enabled?gl.COLOR_ATTACHMENT0+k:gl.NONE);}
       gl.drawBuffers(buffers);gl.uniform1i(p.U.uLayerBase,base);gl.drawArrays(gl.TRIANGLES,0,3);
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);lightShadedAt=fluid.stats.steps;
   }
+  let lightShadedAt=-1;
   function draw(P,w,h,box,time,board,s){
     if(!meta||!ledger||uploaded!==KEYS||!board?.ready())return false;
     activeBoard=board;
@@ -443,14 +450,20 @@ export function createLivingInk(gl,coarse,programs){
     if(hasFluid){
       const before=fluid.stats.steps;
       const beforeAge=fluid.stats.age;
-      fluid.update({P,time,w,h,meta,poses,figuresTexture:figures.textures[0],guideTexture:guideActive?guide.textures[0]:null,guideVersion:occupancy.version,scrollVelocity:s.vel||0,warming:!!s.warming});
+      fluid.update({P,time,w,h,meta,poses,figuresTexture:figures.textures[0],guideTexture:guideActive?guide.textures[0]:null,guideVersion:occupancy.version,scrollVelocity:s.vel||0,warming:!!s.warming,frameDt:s.inkDt??1/60});
       const ticks=Math.max(0,fluid.stats.steps-(reconstruct?0:before));
       if(guideActive&&occupancy.ready()&&ticks){
         occupancy.process({guide:entry.textures[0],source:fluid.texture,w,h,poses,sites:meta.sites,P,dt:Math.max(0,fluid.stats.age-(reconstruct?0:beforeAge))});
         fluid.applyRemoval(occupancy.removal);
       }
     }
-    if(hasFluid){shadeFluid(P);paintPieces(0);}
+    // The light is re-shaded only when the water has stepped (in slow motion,
+    // every few frames); between steps the draw blends the last two (uBlend).
+    if(hasFluid){
+      const rebuilt=reconstruct||s.warming||lightShadedAt<0||fluid.stats.steps<lightShadedAt||fluid.stats.steps-lightShadedAt>1;
+      if(rebuilt||lightShadedAt!==fluid.stats.steps)shadeFluid(P,!rebuilt);
+      paintPieces(0);
+    }
     const useFluid=hasFluid && (fluid.mix>.0001 || s.warming && P>.127 && P<END);
     if(!useFluid || fluid.mix<.999){
       target(layers);gl.useProgram(view.p);
@@ -473,6 +486,9 @@ export function createLivingInk(gl,coarse,programs){
       bind(3,gl.TEXTURE_2D,figures.textures[0],dye.U.uFigures);bind(4,gl.TEXTURE_2D,figures.depthTexture,dye.U.uFigureDepth);
       bind(5,gl.TEXTURE_2D_ARRAY,fluid.layers,dye.U.uLayers);bind(6,gl.TEXTURE_2D_ARRAY,fluid.attributes,dye.U.uAttributes);
       bind(7,gl.TEXTURE_2D_ARRAY,lightLayers,dye.U.uLightLayers);
+      bind(8,gl.TEXTURE_2D_ARRAY,fluid.velocity,dye.U.uVelocity);bind(9,gl.TEXTURE_2D_ARRAY,lightPrevious,dye.U.uLightPrevious);
+      // How far the film is from the last step towards the next (0 … 1), and a step's seconds.
+      gl.uniform1f(dye.U.uBlend,s.warming||!lightPair?1:Math.min(1,fluid.residual/fluid.stepSeconds));gl.uniform1f(dye.U.uStepSeconds,fluid.stepSeconds);
       gl.uniform1i(dye.U.uLayered,1);gl.uniform1i(dye.U.uLayerCount,fluid.layerCount);
       gl.uniform2f(dye.U.uSize,flowTarget.w,flowTarget.h);gl.uniform1f(dye.U.uMix,fluid.mix);gl.uniform1f(dye.U.uProgress,P);
       // The carrier is stored as the underwater camera sees it; show it through this one.
@@ -550,13 +566,13 @@ export function createLivingInk(gl,coarse,programs){
     return true;
   }
   return {prepare,draw,ready:()=>warmed,progress:()=>uploaded/KEYS,failed:()=>failed,
-    stats:(detailed=false)=>({fluid:detailed?{...fluid.stats,...fluid.measure()}:fluid.stats,occupancy:detailed?{...occupancy.stats,...occupancy.measure()}:occupancy.stats,simulationBytes:fluid.bytes+(occupancy.bytes||0),opticalCacheBytes:lightWidth*lightHeight*fluid.layerCount*8,delayed:Array.from(delayed)}),
+    stats:(detailed=false)=>({fluid:detailed?{...fluid.stats,...fluid.measure()}:fluid.stats,occupancy:detailed?{...occupancy.stats,...occupancy.measure()}:occupancy.stats,simulationBytes:fluid.bytes+(occupancy.bytes||0),opticalCacheBytes:2*lightWidth*lightHeight*fluid.layerCount*8,delayed:Array.from(delayed)}),
     get textures(){const light=displayLayers||layers;return [light.textures[0],light.textures[1],figures.textures[0],threads.textures[0],ripples.textures[0],air.textures[0],bathRoom];},
     dispose(){
       stop();
       fluid.dispose();
       occupancy.dispose();
-      if(lightLayers)gl.deleteTexture(lightLayers);if(lightFramebuffer)gl.deleteFramebuffer(lightFramebuffer);
+      if(lightLayers)gl.deleteTexture(lightLayers);if(lightPrevious)gl.deleteTexture(lightPrevious);if(lightFramebuffer)gl.deleteFramebuffer(lightFramebuffer);
       for(const target of [ripples,sheetDepth,layers,figures,threads,air,fluidLayers,guide,entry])release(target);
       for(const tex of [pigment,knightPigment,figurePigment,bathRoom,noise])if(tex)gl.deleteTexture(tex);
       gl.deleteVertexArray(dripGeometry);gl.deleteBuffer(dripEvents);gl.deleteBuffer(dripCorners);

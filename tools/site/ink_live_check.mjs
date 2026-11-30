@@ -56,7 +56,11 @@ try{
  await sleep(2200);
  const b=await page.screenshot(path.join(o.out,'held-after.png')),after=await state();
  assert.equal(after.scrollY,before.scrollY,'scroll must stay fixed');
- assert.ok(after.steps-before.steps>=60,'the live solver advances while scroll is fixed');
+ // At rest the film plays on in slow motion (scene/ink-clock.js): the water steps at the rest rate.
+ const {INK_CLOCK}=await import('../../static/site/scene/ink-clock.js');
+ const expected=INK_CLOCK.water*INK_CLOCK.rest*2.2*60,steps=after.steps-before.steps;
+ assert.ok(steps>=.5*expected,`the live solver advances while scroll is fixed (${steps} steps, ${expected.toFixed(1)} expected)`);
+ assert.ok(steps<=2*expected+3,`at rest the water runs in slow motion (${steps} steps, ${expected.toFixed(1)} expected)`);
  assert.equal(after.layers,parseSize(o.size).width<700?4:6,'the same depth-layered carrier renders all material phases');
  assert.equal(after.error,0);
  const difference=await page.eval(async(a,b)=>{
@@ -68,7 +72,8 @@ try{
    for(let i=0;i<x.length;i+=4){const d=(Math.abs(x[i]-y[i])+Math.abs(x[i+1]-y[i+1])+Math.abs(x[i+2]-y[i+2]))/3;sum+=d;if(d>3)changed++;}
    return {mean:sum/(x.length/4),changed:changed/(x.length/4)};
  },a.buffer.toString('base64'),b.buffer.toString('base64'));
- assert.ok(difference.mean>.4&&difference.changed>.02,'ink visibly moves, beyond subpixel grain');
+ console.log('held difference',JSON.stringify(difference));
+ assert.ok(difference.mean>.1&&difference.changed>.005,'ink visibly moves in slow motion, beyond subpixel grain');
  for(const P of [.78,.84,.91,.98,1.08,1.14,1.198,.92,.755]){
    await page.eval(P=>window.__seek(P),P);await sleep(450);
    const s=await state();assert.equal(s.error,0,`seek P${P}`);assert.equal(s.ready,true);phases.push({P,...s});

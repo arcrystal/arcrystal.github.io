@@ -10,11 +10,15 @@ export const INK_FLUID_DRAW=/* glsl */`#version 300 es
 precision highp float;
 uniform sampler2D uDye,uRear,uFront,uFigures,uFigureDepth;
 uniform highp sampler2DArray uLayers,uAttributes;
-uniform highp sampler2DArray uLightLayers;
+uniform highp sampler2DArray uLightLayers,uLightPrevious,uVelocity;
 uniform int uLayerCount;
 uniform bool uLayered;
 uniform vec2 uSize;
-uniform float uMix,uProgress,uAspect;
+// The film between two steps of the water (in slow motion a step comes only
+// every few frames): uBlend 0 … 1 from the previous step's light to the
+// current one, each carried along its own water velocity (cells per second)
+// to this moment, so every frame is made of real states (no jumps at a step).
+uniform float uMix,uProgress,uAspect,uBlend,uStepSeconds;
 uniform vec4 uCam;
 layout(location=0) out vec4 rear;
 layout(location=1) out vec4 front;
@@ -23,13 +27,20 @@ ${INK_FLUID_MATERIAL}
 // Cubic B-spline reconstruction (four bilinear taps) of the shaded slab: the
 // light cache is several screen pixels per cell, and plain bilinear shows its
 // cells as stair-steps along every crisp liquid edge.
-vec4 smoothLight(vec2 uv,int z){
- vec2 size=vec2(textureSize(uLightLayers,0).xy),p=uv*size-.5,i=floor(p),f=p-i;
+vec4 smoothLight(highp sampler2DArray light,vec2 uv,int z){
+ vec2 size=vec2(textureSize(light,0).xy),p=uv*size-.5,i=floor(p),f=p-i;
  vec2 w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f*f+3.*f*f*f)/6.,w2=(1.+3.*f+3.*f*f-3.*f*f*f)/6.,w3=f*f*f/6.;
  vec2 g0=w0+w1,g1=w2+w3,h0=(i-.5+w1/g0)/size,h1=(i+1.5+w3/g1)/size;
  float k=float(z);
- return g0.y*(g0.x*texture(uLightLayers,vec3(h0,k))+g1.x*texture(uLightLayers,vec3(h1.x,h0.y,k)))
-       +g1.y*(g0.x*texture(uLightLayers,vec3(h0.x,h1.y,k))+g1.x*texture(uLightLayers,vec3(h1,k)));
+ return g0.y*(g0.x*texture(light,vec3(h0,k))+g1.x*texture(light,vec3(h1.x,h0.y,k)))
+       +g1.y*(g0.x*texture(light,vec3(h0.x,h1.y,k))+g1.x*texture(light,vec3(h1,k)));
+}
+vec4 filmLight(vec2 c,int z,vec2 texel){
+ vec2 at=vec2(c.x,min(c.y,1.-.5*texel.y));
+ if(uBlend>=.999)return smoothLight(uLightLayers,at,z);
+ vec2 travel=uStepSeconds*texture(uVelocity,vec3(at,float(z))).xy/vec2(textureSize(uVelocity,0).xy);
+ vec4 previous=smoothLight(uLightPrevious,at-uBlend*travel,z),current=smoothLight(uLightLayers,at+(1.-uBlend)*travel,z);
+ return mix(previous,current,uBlend);
 }
 void main(){
  vec2 uv=gl_FragCoord.xy/uSize;
@@ -45,7 +56,7 @@ void main(){
   vec3 c=carrierFromScreen(uv,center,uCam,uAspect);
   float inside=smoothstep(-.004,.004,c.z)*smoothstep(-texel.x,0.,c.x)*smoothstep(-texel.x,0.,1.-c.x)*smoothstep(-texel.y,0.,c.y);
   if(inside<=0.)continue;
-  vec4 ink=smoothLight(vec2(c.x,min(c.y,1.-.5*texel.y)),z)*inside;
+  vec4 ink=filmLight(c.xy,z,texel)*inside;
   // Each slab is clipped continuously by the receiving surface depth.
   float nearShare=depth>.001?smoothstep(depth-.5/float(uLayerCount),depth+.5/float(uLayerCount),center)*(1.-piece):0.;
   float af=1.-pow(max(1e-6,1.-ink.a),nearShare),ar=1.-pow(max(1e-6,1.-ink.a),1.-nearShare);

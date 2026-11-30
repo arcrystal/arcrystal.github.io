@@ -361,6 +361,9 @@ export function mount(main, ctx) {
   // ---- header ink: the ink of whatever passes under it ---------------------------------------------
   const inks = Object.fromEntries(Object.entries(ctx.styles?.styles || {}).map(([k, s]) => [k, s.colors.ink]));
   let headInk = null, wetEdge = false;
+  // Chess plays as a film (scene/ink-clock.js): at rest its story creeps a little ahead of the scroll.
+  // The header and the caption follow the story the canvas shows.
+  const inkLead = () => { const st = getScene()?.inkStory?.(); return st && performance.now() - st.at < 400 ? st.Q - st.P : 0; };
   function headerInk(sy) {
     const y = sy + headH / 2;
     let style = 'house', filterOverhead = false;
@@ -375,7 +378,7 @@ export function mount(main, ctx) {
         }else if(s.style==='ink'){
           const pin=coarse.matches||vw<700?HOLD.pinTouch:HOLD.pin,L=holdFor('ink',pin);
           const raw=holdAt(sy,s.hold.top,s.hold.h,vh,L.leadIn,L.leadOut).p;
-          const P=transitP(easeFor('ink',pin)(raw));
+          const P=transitP(easeFor('ink',pin)(raw))+inkLead();
           style=P<.545?'darkroom':'ink';
           filterOverhead=P>0 && P<.545;
         }else style=y<s.hold.top+s.hold.h/2?sections[i-1].style:s.style;
@@ -508,7 +511,7 @@ export function mount(main, ctx) {
             if (c.stick) {
               // The caption goes as the band begins to surface (Racing's shader crystallizes its card
               // from the ice a little before).
-              if (cap) cap.el.style.visibility = transitP(p) > HELD[c.style][0] - 0.06 ? 'hidden' : '';
+              if (cap) cap.el.style.visibility = transitP(p) + (c.style === 'ink' ? inkLead() : 0) > HELD[c.style][0] - 0.06 ? 'hidden' : '';
               const up = c.stick.shift || 0;
               const bandY = scrollY < c.stick.top + up ? c.stick.top - scrollY : Math.min(-up, c.stick.top + c.stick.span - up - scrollY);
               if (c.card) { card = [c.card[0], c.card[1] + bandY, c.card[2], c.card[3]]; cardR = c.card[4]; cardRot = c.card[5]; }

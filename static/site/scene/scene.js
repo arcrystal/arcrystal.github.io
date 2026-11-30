@@ -519,6 +519,7 @@ function createScene() {
     // Whether that fluid is baked (for the tools).
     inkReady: () => !!transit?.inkReady(),
     inkState: detailed => transit?.inkState(detailed),
+    inkStory: () => transit?.inkStory?.() ?? null,
   };
   // Compile once the page has painted.
   api.compiled = new Promise(r => requestAnimationFrame(() => setTimeout(() => compile().then(r), 0)));

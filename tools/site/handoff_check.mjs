@@ -46,22 +46,24 @@ try {
     await page.screenshot(`${OUT}/P${P}.png`);
     states[P]=await page.eval(async()=>(await import('/static/site/scene/scene.js')).getScene()?.inkState?.());
   }
-  const res = await page.eval(async (rects, dpr, out) => {
-    const load = u => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
-    const px = async (P, r) => {
-      const i = await load(`/${out}/P${P}.png?${Math.random()}`), c = new OffscreenCanvas(r[2] * dpr, r[3] * dpr), x = c.getContext('2d');
-      x.drawImage(i, -r[0] * dpr, -r[1] * dpr);
-      return x.getImageData(0, 0, c.width, c.height).data;
-    };
-    const ref = await px(1.2, rects[1.2]), res = {};
-    for (const P of Object.keys(rects)) {
-      const d = await px(P, rects[P]);
-      let sum = 0, big = 0, n = 0;
-      for (let k = 0; k < d.length; k += 4) { const e = (Math.abs(d[k] - ref[k]) + Math.abs(d[k + 1] - ref[k + 1]) + Math.abs(d[k + 2] - ref[k + 2])) / 3; sum += e; if (e > 24) big++; n++; }
-      res[P] = { box: rects[P].join(','), mean: +(sum / n).toFixed(2), off: +(100 * big / n).toFixed(1) };
-    }
-    return res;
-  }, rects, dpr, OUT);
+  // The photographs are handed to the page as data (scene-shots is gitignored, so the server keeps it private).
+  const shot = P => `data:image/png;base64,${fs.readFileSync(`${OUT}/P${P}.png`).toString('base64')}`;
+  await page.eval(async (src, r, dpr) => {
+    const i = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; });
+    const c = new OffscreenCanvas(r[2] * dpr, r[3] * dpr), x = c.getContext('2d');
+    x.drawImage(i, -r[0] * dpr, -r[1] * dpr);
+    window.__handoffRef = x.getImageData(0, 0, c.width, c.height).data;
+  }, shot(1.2), rects[1.2], dpr);
+  const res = {};
+  for (const P of Object.keys(rects)) res[P] = await page.eval(async (src, r, dpr) => {
+    const i = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; });
+    const c = new OffscreenCanvas(r[2] * dpr, r[3] * dpr), x = c.getContext('2d');
+    x.drawImage(i, -r[0] * dpr, -r[1] * dpr);
+    const d = x.getImageData(0, 0, c.width, c.height).data, ref = window.__handoffRef;
+    let sum = 0, big = 0, n = 0;
+    for (let k = 0; k < d.length; k += 4) { const e = (Math.abs(d[k] - ref[k]) + Math.abs(d[k + 1] - ref[k + 1]) + Math.abs(d[k + 2] - ref[k + 2])) / 3; sum += e; if (e > 24) big++; n++; }
+    return { box: r.join(','), mean: +(sum / n).toFixed(2), off: +(100 * big / n).toFixed(1) };
+  }, shot(P), rects[P], dpr);
   for (const P of AT) console.log(`P ${P.toFixed(3)}  box ${res[P].box}  mean ${res[P].mean}  off ${res[P].off}%`);
   const last=states[LAST],complete=last?.occupancy.completed.filter(Boolean).length??0,delayed=last?.delayed.filter(Boolean).length??0;
   console.log(`Arrival volumes: ${complete}/32; delayed flights: ${delayed}`);
