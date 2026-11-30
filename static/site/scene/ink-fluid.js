@@ -55,11 +55,12 @@ export const PLUME=Object.freeze({
 });
 // On a narrower frame (a phone's is .46 screen heights wide) heads shrink with
 // the square root of its width against 16:10, so the frame keeps clear water.
-export function plumeHead(site,aspect=1.6){
+// plume: PLUME, or a variant of it (the drive's options.plume, for probes).
+export function plumeHead(site,aspect=1.6,plume=PLUME){
   const size=site?.size??.15;
-  return clamp(.8*size,...PLUME.head)*Math.sqrt(Math.min(1,aspect/1.6));
+  return clamp(.8*size,...plume.head)*Math.sqrt(Math.min(1,aspect/1.6));
 }
-export function dropPacket(drop,aspect,layers,age=0,site=null,seconds=null){
+export function dropPacket(drop,aspect,layers,age=0,site=null,seconds=null,plume=PLUME){
   const parent=DROPS[drop.parent]??drop;
   const z=clamp(drop.z,.02,.98),x=clamp(drop.x,.02,.98);
   const surface=carrierPoint(x,0,z,aspect)[1];
@@ -67,29 +68,31 @@ export function dropPacket(drop,aspect,layers,age=0,site=null,seconds=null){
   const release=Math.max((surface-.97)/.99,0)+.02+.05*drop.plunge;
   const level=clamp(site?carrierDepth(site.y,z)+.04*(drop.plunge-.26):.17+.70*parent.plunge+.10*(drop.plunge-.26),.2,.95);
   const t=seconds??30*Math.max(0,age);
-  const settle=1-Math.exp(-t/PLUME.descent);
+  const settle=1-Math.exp(-t/plume.descent);
   const depth=release+(level-release)*settle;
   const [cx,cy]=carrierPoint(x,depth,z,aspect);
-  const first=drop.parent===drop.id,Rh=plumeHead(site,aspect);
-  const radius0=PLUME.ball*Rh*(first?1:Math.cbrt(PLUME.refill));
-  const radius=radius0*(1+1.6*(1-Math.exp(-t/PLUME.spread)));
+  const first=drop.parent===drop.id,Rh=plumeHead(site,aspect,plume);
+  const radius0=plume.ball*Rh*(first?1:Math.cbrt(plume.refill));
+  const radius=radius0*(1+1.6*(1-Math.exp(-t/plume.spread)));
   // A head is three-dimensional: as it spreads its concentration falls with the
   // cube of its radius, so a rebuilt (aged) packet carries the ink a live one did.
-  const peak=PLUME.peak*(.85+.15*smooth(.008,.028,drop.radius))*(radius0/radius)**3;
+  const peak=plume.peak*(.85+.15*smooth(.008,.028,drop.radius))*(radius0/radius)**3;
   return {x:clamp(cx,.01,.99),y:clamp(cy,.01,.99),radius,head:Rh,layer:z*layers-.5,
     black:drop.white?0:peak,ivory:drop.white?peak:0,top:Math.min(.997,surface)-.04,
     seed:(drop.seed/TAU+.618*drop.id)%1,level,z,
     age:Math.min(60,t),
-    impulse:(PLUME.impulse[0]+PLUME.impulse[1]*drop.plunge)*Math.exp(-t/.3)};
+    impulse:(plume.impulse[0]+plume.impulse[1]*drop.plunge)*Math.exp(-t/.3)};
 }
 
 // Pure controller, also used by the numerical/behaviour tests. The only evolving
 // inputs are a seeded random walk and elapsed seconds (the film's: ink-clock.js
 // tau). The tank is quiet: broad slow modes keep the water alive, every drop
 // brings its own momentum, and nothing else stirs it, so the plumes stay hefty.
-// options.only: a set of drop ids to release (the plume probe's isolated plumes).
+// options.only: a set of drop ids to release (the plume probe's isolated plumes);
+// options.plume: PLUME fields to vary, options.frame: the water's constants to
+// vary, options.modes: a scale on the broad modes (the tank probe's variants).
 export function createInkDrive(seed=19711,layers=8,options={}){
-  const random=seeded(seed);
+  const random=seeded(seed),plume=options.plume?{...PLUME,...options.plume}:PLUME,modeScale=options.modes??1;
   const normal=()=>Math.sqrt(-2*Math.log(Math.max(1e-12,random())))*Math.cos(TAU*random());
   const sources=new Float32Array(4*INK_FLUID.sources),sourceMotion=new Float32Array(sources.length);
   const sinks=new Float32Array(4*INK_FLUID.sinks),sinkMotion=new Float32Array(sinks.length);
@@ -98,17 +101,19 @@ export function createInkDrive(seed=19711,layers=8,options={}){
   const released=new Uint8Array(PRECIPITATION.length),impulses=[];
   const frame={sources,sourceMotion,sourceCount:0,sinks,sinkMotion,sinkCount:0,modes,modeDepth,vortices,vortexCount:0,clear:0,
     confinement:.8,buoyancy:.42,drag:.10,dragLate:1.2,impulseRate:8,energyTarget:.0025,packets:[],figures:null,guide:null,guideKey:0};
+  const energy=options.frame?.energyTarget??null;
+  if(options.frame)Object.assign(frame,options.frame);
   let elapsed=0,packetCount=0;
   // Only the broad modes: the short ones tore the heads into haze.
   for(let i=0;i<INK_FLUID.modes;i++){
     const k=TAU/[.26,.38,.57,.82,1.12,1.48][i],angle=TAU*random();
-    modes.set([k*Math.cos(angle),k*Math.sin(angle),TAU*random(),i<2?0:.3*(.020+.014*random())],4*i);
+    modes.set([k*Math.cos(angle),k*Math.sin(angle),TAU*random(),i<2?0:modeScale*.3*(.020+.014*random())],4*i);
     modeDepth[i]=k*(.35+.5*random())*(random()<.5?-1:1);
   }
   function release(drop,aspect,age=0,sites=null,seconds=null){
     released[drop.id]=1;packetCount++;
-    const packet=dropPacket(drop,aspect,layers,age,sites?.[drop.parent],seconds);
-    if(packet.impulse>.01)impulses.push({x:packet.x,y:packet.y+.05*packet.radius,z:packet.z,radius:PLUME.core*packet.head,vy:-packet.impulse,birth:elapsed});
+    const packet=dropPacket(drop,aspect,layers,age,sites?.[drop.parent],seconds,plume);
+    if(packet.impulse>.01)impulses.push({x:packet.x,y:packet.y+.05*packet.radius,z:packet.z,radius:plume.core*packet.head,vy:-packet.impulse,birth:elapsed});
     return packet;
   }
   // A seek: every drop that has already landed, as its packet would be by now.
@@ -135,7 +140,7 @@ export function createInkDrive(seed=19711,layers=8,options={}){
       const u=(elapsed-k.birth)/INK_FLUID.impulse,weight=(1-u)*(1-u);
       // It travels with the head (never pulling at the surface, which would
       // draw the stem into hairs).
-      const age=elapsed-k.birth,fall=-k.vy*PLUME.carry*(1-Math.exp(-age/PLUME.carry));
+      const age=elapsed-k.birth,fall=-k.vy*plume.carry*(1-Math.exp(-age/plume.carry));
       const n=frame.sourceCount++;
       sources.set([k.x,Math.max(.01,k.y-fall),k.radius,weight],4*n);sourceMotion.set([0,k.vy,0,k.z],4*n);
     }
@@ -161,8 +166,9 @@ export function createInkDrive(seed=19711,layers=8,options={}){
       const amp=.3*(.020+.006*Math.sin(i*1.7))*.55;
       modes[4*i+3]+=(amp-modes[4*i+3])*.5*dt+.001*Math.sqrt(dt)*normal();
       modes[4*i+3]=clamp(modes[4*i+3],.0035,.0135);
+      if(modeScale!==1)modes[4*i+3]=modeScale*amp;
     }
-    frame.energyTarget=P<.70?.0025:.004;
+    frame.energyTarget=energy??(P<.70?.0025:.004);
     frame.progress=P;frame.elapsed=elapsed;frame.dissipation=0;
     // A late solvent loss finishes only the faint residue, after individual
     // volumes have accepted their material.
