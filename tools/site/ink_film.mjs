@@ -52,7 +52,7 @@ try {
   for (const s of steps) {
     if (s.kind === 'rest') { await p.eval(P => window.__seek(P), s.v[0]); await new Promise(r => setTimeout(r, s.v[1] * 1000)); }
     else await p.eval((a, z, secs) => new Promise(done => { let t0; const tick = t => { t0 ??= t; const k = Math.min(1, (t - t0) / (secs * 1000)); window.__scrollInk(a, z, k); if (k < 1) requestAnimationFrame(tick); else done(); }; requestAnimationFrame(tick); }), s.v[0], s.v[1], s.v[2]);
-    stages.push({...s,state:await p.eval(async()=>(await import('/static/site/scene/scene.js')).getScene()?.inkState?.()),glError:await p.eval(()=>document.querySelector('canvas.scene')?.getContext('webgl2')?.getError())});
+    stages.push({...s,state:await p.eval(async()=>(await import('/static/site/scene/scene.js')).getScene()?.inkState?.(true)),glError:await p.eval(()=>document.querySelector('canvas.scene')?.getContext('webgl2')?.getError())});
   }
   await new Promise(r => setTimeout(r, 200));
   await p.send('Page.stopScreencast'); off();

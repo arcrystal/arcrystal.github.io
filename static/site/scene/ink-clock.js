@@ -51,6 +51,13 @@ export function playPace(P,pin=HOLD.pin){
   const x=clamp((P+.2)/1.4)*(table.length-1),i=Math.min(table.length-2,Math.floor(x));
   return table[i]+(table[i+1]-table[i])*(x-i);
 }
+// Visible seconds of Play the page between two story moments (a rebuilt plume's age).
+export function playSeconds(a,b,pin=HOLD.pin){
+  if(!(b>a))return 0;
+  const n=Math.max(2,Math.ceil((b-a)/.005));let t=0;
+  for(let i=0;i<n;i++)t+=(b-a)/n/Math.max(1e-4,playPace(a+(i+.5)*(b-a)/n,pin));
+  return t;
+}
 // The lead the story may hold over the scroll: none before the drops come or
 // once the band is taking over (so the drain and the surfacing stay on scroll).
 export const leadLimit=Q=>INK_CLOCK.lead*smooth(.10,.14,Q)*(1-smooth(1.0,1.03,Q));

@@ -47,7 +47,7 @@ void main(){
  rear=vec4(0);front=vec4(0);
  float piece=texture(uFigures,uv).a,depth=1.-texture(uFigureDepth,uv).r;
  vec2 texel=1./vec2(textureSize(uLightLayers,0).xy);
- for(int z=0;z<6;z++){
+ for(int z=0;z<8;z++){
   if(z>=uLayerCount)break;
   float center=(float(z)+.5)/float(uLayerCount);
   // Under the free surface only; nothing outside the stored volume.

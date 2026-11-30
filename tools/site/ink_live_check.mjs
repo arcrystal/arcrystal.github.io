@@ -61,7 +61,7 @@ try{
  const expected=INK_CLOCK.water*INK_CLOCK.rest*2.2*60,steps=after.steps-before.steps;
  assert.ok(steps>=.5*expected,`the live solver advances while scroll is fixed (${steps} steps, ${expected.toFixed(1)} expected)`);
  assert.ok(steps<=2*expected+3,`at rest the water runs in slow motion (${steps} steps, ${expected.toFixed(1)} expected)`);
- assert.equal(after.layers,parseSize(o.size).width<700?4:6,'the same depth-layered carrier renders all material phases');
+ assert.equal(after.layers,parseSize(o.size).width<700?4:8,'the same depth-layered carrier renders all material phases');
  assert.equal(after.error,0);
  const difference=await page.eval(async(a,b)=>{
    const pixels=async src=>{

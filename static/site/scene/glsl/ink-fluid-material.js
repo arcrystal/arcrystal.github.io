@@ -59,7 +59,10 @@ float inkColumnAt(sampler2DArray field,vec2 uv,float layer,int count){
  float l=clamp(layer,0.,float(count-1)),l0=floor(l);int a=int(l0),b=min(a+1,count-1);
  return mix(dot(inkLayerDye(field,uv,a),vec2(1)),dot(inkLayerDye(field,uv,b),vec2(1)),l-l0);
 }
+// A layer's depth in screen heights (desktop: eight in a .30 slab; phone: four in .19).
+float inkLayerDepth(int count){return (count>4?.30:.19)/float(count);}
 vec4 inkLayerLight(sampler2DArray field,sampler2DArray attributes,vec2 uv,int layer,int count,float P){
+ float depth=inkLayerDepth(count);
  vec2 d=inkLayerDye(field,uv,layer);
  float total=d.x+d.y;
  if(total<1e-6)return vec4(0);
@@ -87,7 +90,7 @@ vec4 inkLayerLight(sampler2DArray field,sampler2DArray attributes,vec2 uv,int la
  // its flat margins fainter (lighting of the resolved field; mean-preserving).
  float ridge=clamp(4.*(total-ring)/(.10+.6*total),-1.,1.);
  // Very dilute residue reads as clear water; resolved material keeps Beer--Lambert.
- float tau=(.90*d.x+.65*d.y)*lump*(.25+.75*smoothstep(.05,.45,total))*(1.+.25*ridge*(1.-dense)),a=1.-exp(-tau);
+ float tau=depth/.05*(.90*d.x+.65*d.y)*lump*(.25+.75*smoothstep(.05,.45,total))*(1.+.25*ridge*(1.-dense)),a=1.-exp(-tau);
  float white=d.y/max(total,1e-6)*exp(-.38*d.x);
  vec2 bump=vec2(inkNoise((m+vec3(.008,0,0))*30.)-n1,inkNoise((m+vec3(0,.008,0))*30.)-n1)*sign(.5-n1);
  float behind=dot(inkLayerDye(field,uv,max(0,layer-1)),vec2(1));
@@ -97,11 +100,11 @@ vec4 inkLayerLight(sampler2DArray field,sampler2DArray attributes,vec2 uv,int la
  vec2 slope=grad/(.25+total);
  vec3 normal=normalize(vec3(-mix(grad*.45,slope*1.1,liquid)-bump*fresh*min(total,2.)*mix(3.,.8,liquid),.85+.18*(ahead-behind)));
  vec3 light=normalize(vec3(-.48,.67,.55));
- // Self-shadow: the ink between this cell and the lamp (a slab is ~.05 screen heights deep).
+ // Self-shadow: the ink between this cell and the lamp, through the layers' depth.
  vec3 toLamp=normalize(vec3(-.30,.84,.45));float shade=0.;
  for(int i=1;i<=5;i++){
   float s=.006*float(i)+.003*float(i*i);
-  shade+=inkColumnAt(field,uv+toLamp.xy*s/aspect,float(layer)+toLamp.z*s/.05,count)*(.006+.006*float(i));
+  shade+=inkColumnAt(field,uv+toLamp.xy*s/aspect,float(layer)+toLamp.z*s/depth,count)*(.006+.006*float(i))*depth/.05;
  }
  float T=exp(-16.*shade);
  float diffuse=.62+.38*max(0.,dot(normal,light));
@@ -124,6 +127,6 @@ vec4 inkLayerLight(sampler2DArray field,sampler2DArray attributes,vec2 uv,int la
  return vec4(color*a,a);
 }
 vec4 inkLayersLight(sampler2DArray field,sampler2DArray attributes,vec2 uv,int count,float P){
- vec4 light=vec4(0);for(int z=0;z<6;z++){if(z>=count)break;vec4 sampleLight=inkLayerLight(field,attributes,uv,z,count,P);light=sampleLight+light*(1.-sampleLight.a);}return light;
+ vec4 light=vec4(0);for(int z=0;z<8;z++){if(z>=count)break;vec4 sampleLight=inkLayerLight(field,attributes,uv,z,count,P);light=sampleLight+light*(1.-sampleLight.a);}return light;
 }
 `;

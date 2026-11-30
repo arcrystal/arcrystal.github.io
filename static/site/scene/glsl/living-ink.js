@@ -269,7 +269,7 @@ void main(){
     vec2 uv=gl_FragCoord.xy/uFigureSize;
     vec4 incident=vec4(0);
     if(wetAge<.55){
-      if(uUseCachedLight){for(int z=0;z<6;z++){if(z>=uLiveLayerCount)break;vec4 light=texture(uLiveLightLayers,vec3(uv,float(z)));incident=light+incident*(1.-light.a);}}
+      if(uUseCachedLight){for(int z=0;z<8;z++){if(z>=uLiveLayerCount)break;vec4 light=texture(uLiveLightLayers,vec3(uv,float(z)));incident=light+incident*(1.-light.a);}}
       else incident=uLiveLayerCount>0?inkLayersLight(uLiveLayers,uLiveAttributes,uv,uLiveLayerCount,uProgress):inkFluidLight(uLiveDye,uv,uProgress);
     }
     vec3 incidentColor=incident.rgb/max(incident.a,1e-5);

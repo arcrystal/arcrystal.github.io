@@ -32,7 +32,7 @@ try{
   const at=(x,y,z)=>4*(x+nx*(y+ny*z));
   const mass=data=>{let black=0,ivory=0;for(let i=0;i<data.length;i+=4){black+=data[i];ivory+=data[i+1];}return {black,ivory};};
   const finite=data=>data.every(Number.isFinite);
-  const R=3; // ink-sim.js CARRIER.depthCell
+  const R=sim.size.depthCell; // ink-sim.js CARRIER depthCell
   function divergence(v){
    let sum=0,max=0;
    for(let z=0;z<L;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
@@ -145,27 +145,31 @@ try{
   for(let i=0;i<180;i++)sim.step(1/60,{guide,guideKey:1,confinement:0,buoyancy:0,progress:.9});
   const gathered=sim.inspect(true),gatherAfter=collection(gathered.layers);
   const attraction={before:gatherBefore,after:gatherAfter,finite:finite(gathered.layers)};
-  // 9. Cohesion: in the liquid stage a broad, uneven haze is drawn across the
-  // flow into ribbons. The same water with cohesion off is the control: the
-  // ink is conserved, stays bounded, and its concentration becomes more uneven.
-  const haze=new Float32Array(dx*dy*L*2);
-  for(let z=2;z<4;z++)for(let y=0;y<dy;y++)for(let x=0;x<dx;x++){
-   const X=(x+.5)/dx,Y=(y+.5)/dy,k=2*(x+dx*(y+dy*z)),band=Math.exp(-(((Y-.5)/.16)**8))*Math.exp(-(((X-.5)/.32)**8));
-   haze[k]=.3*band*(1+.25*Math.sin(X*41+z)*Math.sin(Y*37-z));haze[k+1]=.2*band*(1+.25*Math.cos(X*29-z)*Math.sin(Y*43));
+  // 9. A fat plume: one drop, its own jet, in quiet water. Its ink is conserved; its
+  // head falls a long way, slowing, while its cap widens; nothing collapses towards
+  // the concentration ceiling (hairs) or runs away.
+  sim.seed({progress:PRECIPITATION[0].hit});
+  const {birthSites}=await import('/static/site/scene/living-ink-plan.js');
+  const plumeSites=birthSites(aspect),plumeDrive=createInkDrive(19711,L,{only:new Set([0])});
+  const headOf=data=>{
+   const f=new Float32Array(dx*dy);for(let z=0;z<L;z++)for(let i=0;i<dx*dy;i++)f[i]+=data[4*(z*dx*dy+i)];
+   const rows=new Float64Array(dy);let all=0;for(let y=0;y<dy;y++)for(let x=0;x<dx;x++){rows[y]+=f[x+dx*y];all+=f[x+dx*y];}
+   let acc=0,cut=0;for(let y=0;y<dy;y++){acc+=rows[y];if(acc>=.3*all){cut=y;break;}}
+   let m=0,my=0,mx=0,mxx=0;for(let y=0;y<=cut;y++)for(let x=0;x<dx;x++){const c=f[x+dx*y],X=(x+.5)/dx*aspect;m+=c;my+=c*(y+.5)/dy;mx+=c*X;mxx+=c*X*X;}
+   const cx=mx/m;return {y:my/m,width:2.355*Math.sqrt(Math.max(0,mxx/m-cx*cx)),all};
+  };
+  let plumeState=plumeDrive.step(PRECIPITATION[0].hit,1/60,1440,900,plumeSites,[]);sim.splat(plumeState.packets,{aspect});
+  const plumeTrack=[];let plumePeak=0;
+  for(let k=0;k<=12;k++){
+   if(k)for(let i=0;i<30;i++){plumeState=plumeDrive.step(PRECIPITATION[0].hit,1/60,1440,900,plumeSites,[]);sim.step(1/60,plumeState);}
+   const d=sim.inspect(true).layers,h=headOf(d);for(let i=0;i<d.length;i+=4)plumePeak=Math.max(plumePeak,d[i]);
+   plumeTrack.push({t:k/2,y:+h.y.toFixed(4),width:+h.width.toFixed(4),mass:h.all,finite:finite(d)});
   }
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY,layerTexture);gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RG16F,dx,dy,L,0,gl.RG,gl.FLOAT,haze);
-  function ribbons(gather){
-   sim.seed({layers:layerTexture,progress:.78});sim.setVelocity(projected);
-   const start=mass(sim.inspect(true).layers);
-   for(let i=0;i<120;i++)sim.step(1/60,{confinement:0,buoyancy:0,progress:.78,gather});
-   const d=sim.inspect(true).layers,end=mass(d);let n=0,s=0,s2=0,peak=0;
-   for(let i=0;i<d.length;i+=4){const c=d[i]+d[i+1];peak=Math.max(peak,c);if(c<.02)continue;n++;s+=c;s2+=c*c;}
-   const mean=s/Math.max(1,n);
-   return {drift:(end.black+end.ivory)/(start.black+start.ivory)-1,unevenness:Math.sqrt(Math.max(0,s2/Math.max(1,n)-mean*mean))/Math.max(mean,1e-9),peak,finite:finite(d)};
-  }
-  const cohesion={off:ribbons(0),on:ribbons(undefined)};
+  const fatPlume={track:plumeTrack,travel:plumeTrack[0].y-Math.min(...plumeTrack.map(t=>t.y)),
+   early:plumeTrack[1].y>plumeTrack[0].y?0:plumeTrack[0].y-plumeTrack[2].y,late:plumeTrack[4].y-plumeTrack[8].y,
+   widening:plumeTrack[8].width/plumeTrack[1].width,drift:plumeTrack.at(-1).mass/plumeTrack[0].mass-1,peak:plumePeak,finite:plumeTrack.every(t=>t.finite)};
   const error=gl.getError(),bytes=sim.bytes;sim.dispose();
-  return {grid:sim.size??{nx,ny,dx,dy,layers:L,slab},bytes,projection:{iterations:600,before,after,reduction:after.rms/before.rms,depthFlow},transport,separated,finiteDrops,single,optical:{maxAlphaDifference,supportMismatch},removal,attraction,cohesion,glError:error};
+  return {grid:sim.size??{nx,ny,dx,dy,layers:L,slab},bytes,projection:{iterations:600,before,after,reduction:after.rms/before.rms,depthFlow},transport,separated,finiteDrops,single,optical:{maxAlphaDifference,supportMismatch},removal,attraction,plume:fatPlume,glError:error};
  });
  console.log(JSON.stringify(result,null,1));
  if(o.out)fs.writeFileSync(o.out,JSON.stringify(result,null,2));
@@ -184,10 +188,12 @@ try{
   if(result.optical.maxAlphaDifference>1e-5||result.optical.supportMismatch)fail('stage changes extinction');
   if(!(result.removal.error<.002))fail('removal transaction');
   if(!result.attraction.finite||result.attraction.after.some((v,c)=>v<result.attraction.before[c]+.15))fail('collection drift');
-  const {off,on}=result.cohesion;
-  if(!(off.finite&&on.finite&&Math.abs(on.drift)<.005&&Math.abs(off.drift)<.005))fail('cohesion conserves the ink');
-  if(!(on.unevenness>1.5*off.unevenness))fail('liquid-stage ink gathers into ribbons');
-  if(!(on.peak<4))fail('gathered ink stays bounded');
+  const fat=result.plume;
+  if(!(fat.finite&&Math.abs(fat.drift)<.005))fail('a plume conserves its ink');
+  if(!(fat.travel>.3))fail('a fat plume falls a long way');
+  if(!(fat.early>fat.late))fail('a plume slows as it falls');
+  if(!(fat.widening>1.5))fail('its cap widens as it slows');
+  if(!(fat.peak<4))fail('nothing collapses towards the concentration ceiling');
  }
 }finally{await browser.close();}
 process.exit(process.exitCode??0);
