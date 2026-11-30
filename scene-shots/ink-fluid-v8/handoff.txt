@@ -1,0 +1,9 @@
+P 0.900  box 577,155,560,467  mean 45.65  off 60%
+P 1.000  box 577,155,560,467  mean 37.18  off 46.3%
+P 1.060  box 577,155,560,467  mean 33.68  off 47.8%
+P 1.120  box 577,155,560,467  mean 57.27  off 78.9%
+P 1.160  box 577,155,560,467  mean 5.44  off 5.6%
+P 1.180  box 577,155,560,467  mean 5.13  off 5.4%
+P 1.196  box 577,155,560,467  mean 4.82  off 5.1%
+P 1.200  box 577,155,560,467  mean 0  off 0%
+Arrival volumes: 32/32; delayed flights: 0

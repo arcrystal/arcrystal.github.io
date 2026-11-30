@@ -1,0 +1,17 @@
+ink at 1440x900 ×2, canvas 2160×1350
+  Completed volumes: 23/32; delayed flights: 9; simulation 20.33 MiB; actual filled min 0.0000
+  Unfilled: [{"id":13,"mass":0.6672665476799011},{"id":14,"mass":0.49286016821861267},{"id":18,"mass":0.9845825433731079},{"id":19,"mass":0.8943780660629272},{"id":21,"mass":0.8208373188972473},{"id":22,"mass":0.8793965578079224},{"id":26,"mass":0.590280294418335},{"id":28,"mass":0}]
+  Free pigment: [0.38708825908050093,0.29722314716069675]
+  P -0.2 … 0       45 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0 … 0.2        45 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.2 … 0.4      57 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.4 … 0.6      78 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.6 … 0.8     216 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+  P 0.8 … 1       171 frames  p50 16.7  p90 16.7  worst 33.4  over 20 ms: 6  ←
+  P 1 … 1.2       101 frames  p50 16.7  p90 16.7  worst 16.8  over 20 ms: 0
+    33.3 ms ending at P 0.921
+    33.3 ms ending at P 0.925
+    33.3 ms ending at P 0.929
+    33.4 ms ending at P 0.935
+    33.3 ms ending at P 0.941
+    33.3 ms ending at P 0.944

@@ -41,9 +41,7 @@ export function createLivingInk(gl,coarse,programs){
   let pigment=null,knightPigment=null,figurePigment=null,bathRoom=null,plates=null,sheetDepth=null,interiorCount=0,sheetCount=0;
   let registration=null,volume=null,mesh=null,grid=null,indices=null,ripples=null,noise=null,noiseData=null,cam=null,camAspect=0;
   let layers=null,figures=null,threads=null,air=null,warmFence=null,warmed=false,sheetLayout=null;
-  let fluidLayers=null,displayLayers=null,guide=null,entry=null,seedWidth=0,seedHeight=0;
-  let seedFramebuffer=null;
-  let sourceLayers=null,sourceKey='',sourceWidth=0,sourceHeight=0,sourceCursor=0;
+  let fluidLayers=null,displayLayers=null,guide=null,entry=null;
   let lightLayers=null,lightFramebuffer=null,lightKey='',lightWidth=0,lightHeight=0;
   const delayed=new Uint8Array(32),flightDelay=new Float64Array(32);
   // Instance zero draws the wet lip. Each other record describes one physical
@@ -399,7 +397,7 @@ export function createLivingInk(gl,coarse,programs){
       bind(1,gl.TEXTURE_2D,figures.textures[0],sheet.U.uFigures);
       bind(7,gl.TEXTURE_2D,figures.depthTexture,sheet.U.uFigureDepth);
       bind(2,gl.TEXTURE_2D,layers.textures[0],sheet.U.uMist);
-      gl.uniform2f(sheet.U.uSize,seedOnly?seedWidth:WT,seedOnly?seedHeight:HT);gl.uniform1f(sheet.U.uKey,key);
+      gl.uniform2f(sheet.U.uSize,WT,HT);gl.uniform1f(sheet.U.uKey,key);
       gl.uniform1f(sheet.U.uProgress,P);gl.uniform1f(sheet.U.uBreath,breath);
       gl.uniform1f(sheet.U.uLiveFluid,seedOnly?0:liveMix);
       gl.uniform1f(sheet.U.uFlowPhase,flowPhase);gl.uniform1f(sheet.U.uRollUp,rollUp(P));gl.uniform4fv(sheet.U.uBreathe,capBreath(P,time));
@@ -443,51 +441,9 @@ export function createLivingInk(gl,coarse,programs){
     gl.uniform2f(view.U.uSeedRange,0,1);
     gl.uniform1f(view.U.uBreath,breath);gl.uniform1f(view.U.uFlowPhase,flowPhase);
     if(hasFluid){
-      if(reconstruct){
-        const long=plannedMobile?256:512,factor=long/Math.max(w,h);
-        seedWidth=Math.round(w*factor);seedHeight=Math.round(h*factor);
-        const count=fluid.layerCount;
-        seedFramebuffer??=gl.createFramebuffer();
-        // A seek restores depth-resolved pigment, not a flattened picture or
-        // an opaque final silhouette. All following frames use this carrier.
-        for(let z=0;z<count;z++){
-          gl.bindFramebuffer(gl.FRAMEBUFFER,seedFramebuffer);
-          gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,fluid.layers,0,z);gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-          gl.viewport(0,0,seedWidth,seedHeight);gl.useProgram(view.p);
-          gl.uniform2f(view.U.uSize,seedWidth,seedHeight);gl.uniform1i(view.U.uSeedOnly,1);gl.uniform2f(view.U.uSeedRange,z/count,(z+1)/count);
-          bind(0,gl.TEXTURE_2D_ARRAY,volume,view.U.uVolume);bind(1,gl.TEXTURE_3D,noise,view.U.uNoise);
-          bind(2,gl.TEXTURE_2D,figures.depthTexture,view.U.uFigureDepth);bind(3,gl.TEXTURE_2D,sheetDepth.textures[0],view.U.uSheetDepth);
-          gl.drawArrays(gl.TRIANGLES,0,3);
-          if(sheetsLive&&P<.775){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);drawSheets(false,true,z/count,(z+1)/count);gl.disable(gl.BLEND);}
-        }
-      }
-      // Finite newly arriving material inherits the prepared photographic
-      // caps and their depth. Only its birth feed enters this live carrier;
-      // the template is never displayed or used to replace existing ink.
-      if(P>.127&&P<.69){
-        const long=plannedMobile?128:192,f=long/Math.max(w,h),sw=Math.round(w*f),sh=Math.round(h*f),count=fluid.layerCount;
-        const sk=`${sw}:${sh}:${count}`;
-        if(sk!==sourceKey){
-          if(sourceLayers)gl.deleteTexture(sourceLayers);
-          sourceLayers=allocate(gl.TEXTURE_2D_ARRAY,gl.RG16F,sw,sh,count,gl.LINEAR);
-          sourceKey=sk;sourceWidth=sw;sourceHeight=sh;sourceCursor=0;
-        }
-        seedWidth=sw;seedHeight=sh;seedFramebuffer??=gl.createFramebuffer();
-        const z=sourceCursor++%count;
-        gl.bindFramebuffer(gl.FRAMEBUFFER,seedFramebuffer);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,sourceLayers,0,z);gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-        gl.viewport(0,0,sw,sh);gl.useProgram(view.p);gl.uniform2f(view.U.uSize,sw,sh);gl.uniform1i(view.U.uSeedOnly,1);gl.uniform2f(view.U.uSeedRange,z/count,(z+1)/count);
-        bind(0,gl.TEXTURE_2D_ARRAY,volume,view.U.uVolume);bind(1,gl.TEXTURE_3D,noise,view.U.uNoise);
-        bind(2,gl.TEXTURE_2D,figures.depthTexture,view.U.uFigureDepth);bind(3,gl.TEXTURE_2D,sheetDepth.textures[0],view.U.uSheetDepth);
-        gl.drawArrays(gl.TRIANGLES,0,3);
-        if(sheetsLive){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);drawSheets(false,true,z/count,(z+1)/count);gl.disable(gl.BLEND);}
-      }else if(sourceLayers){
-        gl.bindFramebuffer(gl.FRAMEBUFFER,seedFramebuffer);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,null,0,0);
-        gl.deleteTexture(sourceLayers);sourceLayers=null;sourceKey='';sourceWidth=sourceHeight=0;
-      }
-      if(seedFramebuffer){gl.bindFramebuffer(gl.FRAMEBUFFER,seedFramebuffer);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,null,0,0);gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
       const before=fluid.stats.steps;
       const beforeAge=fluid.stats.age;
-      fluid.update({P,time,w,h,meta,poses,seedInPlace:reconstruct,sourceLayers,figuresTexture:figures.textures[0],guideTexture:guideActive?guide.textures[0]:null,guideVersion:occupancy.version,scrollVelocity:s.vel||0,warming:!!s.warming});
+      fluid.update({P,time,w,h,meta,poses,figuresTexture:figures.textures[0],guideTexture:guideActive?guide.textures[0]:null,guideVersion:occupancy.version,scrollVelocity:s.vel||0,warming:!!s.warming});
       const ticks=Math.max(0,fluid.stats.steps-(reconstruct?0:before));
       if(guideActive&&occupancy.ready()&&ticks){
         occupancy.process({guide:entry.textures[0],source:fluid.texture,w,h,poses,sites:meta.sites,P,dt:Math.max(0,fluid.stats.age-(reconstruct?0:beforeAge))});
@@ -519,6 +475,8 @@ export function createLivingInk(gl,coarse,programs){
       bind(7,gl.TEXTURE_2D_ARRAY,lightLayers,dye.U.uLightLayers);
       gl.uniform1i(dye.U.uLayered,1);gl.uniform1i(dye.U.uLayerCount,fluid.layerCount);
       gl.uniform2f(dye.U.uSize,flowTarget.w,flowTarget.h);gl.uniform1f(dye.U.uMix,fluid.mix);gl.uniform1f(dye.U.uProgress,P);
+      // The carrier is stored as the underwater camera sees it; show it through this one.
+      gl.uniform4fv(dye.U.uCam,tankCamera(P));gl.uniform1f(dye.U.uAspect,w/h);
       gl.drawArrays(gl.TRIANGLES,0,3);
       displayLayers=flowTarget;
     }
@@ -592,15 +550,13 @@ export function createLivingInk(gl,coarse,programs){
     return true;
   }
   return {prepare,draw,ready:()=>warmed,progress:()=>uploaded/KEYS,failed:()=>failed,
-    stats:(detailed=false)=>({fluid:detailed?{...fluid.stats,...fluid.measure()}:fluid.stats,occupancy:detailed?{...occupancy.stats,...occupancy.measure()}:occupancy.stats,simulationBytes:fluid.bytes+(occupancy.bytes||0)+sourceWidth*sourceHeight*fluid.layerCount*4,opticalCacheBytes:lightWidth*lightHeight*fluid.layerCount*8,delayed:Array.from(delayed)}),
+    stats:(detailed=false)=>({fluid:detailed?{...fluid.stats,...fluid.measure()}:fluid.stats,occupancy:detailed?{...occupancy.stats,...occupancy.measure()}:occupancy.stats,simulationBytes:fluid.bytes+(occupancy.bytes||0),opticalCacheBytes:lightWidth*lightHeight*fluid.layerCount*8,delayed:Array.from(delayed)}),
     get textures(){const light=displayLayers||layers;return [light.textures[0],light.textures[1],figures.textures[0],threads.textures[0],ripples.textures[0],air.textures[0],bathRoom];},
     dispose(){
       stop();
       fluid.dispose();
       occupancy.dispose();
-      if(sourceLayers)gl.deleteTexture(sourceLayers);
       if(lightLayers)gl.deleteTexture(lightLayers);if(lightFramebuffer)gl.deleteFramebuffer(lightFramebuffer);
-      if(seedFramebuffer)gl.deleteFramebuffer(seedFramebuffer);
       for(const target of [ripples,sheetDepth,layers,figures,threads,air,fluidLayers,guide,entry])release(target);
       for(const tex of [pigment,knightPigment,figurePigment,bathRoom,noise])if(tex)gl.deleteTexture(tex);
       gl.deleteVertexArray(dripGeometry);gl.deleteBuffer(dripEvents);gl.deleteBuffer(dripCorners);

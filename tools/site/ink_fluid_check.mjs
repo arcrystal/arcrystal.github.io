@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Numerical checks on the real compiled shaders, independent of the scene.
-// node tools/site/ink_fluid_check.mjs [--base http://127.0.0.1:8100]
+// Numerical checks of the three-dimensional carrier on the real compiled shaders, independent of the scene.
+// node tools/site/ink_fluid_check.mjs [--base http://127.0.0.1:8100] [--out file.json]
+import fs from 'node:fs';
 import {parseArgs} from 'node:util';
 import {launch} from './cdp.mjs';
-const {values:o}=parseArgs({options:{base:{type:'string',default:'http://127.0.0.1:8100'}}});
+const {values:o}=parseArgs({options:{base:{type:'string',default:'http://127.0.0.1:8100'},out:{type:'string'}}});
 const browser=await launch({preset:'gpu'});
 try{
  const page=await browser.newPage({width:800,height:800});
@@ -12,160 +13,181 @@ try{
   const {createInkSim}=await import('/static/site/scene/ink-sim.js');
   const {INK_SIM_PROGRAMS}=await import('/static/site/scene/glsl/ink-sim.js');
   const {INK_FLUID_MATERIAL}=await import('/static/site/scene/glsl/ink-fluid-material.js');
+  const {createInkDrive,dropPacket}=await import('/static/site/scene/ink-fluid.js');
+  const {PRECIPITATION,carrierDepth}=await import('/static/site/scene/ink-tank.js');
   const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl2');
   if(!gl)return {error:'WebGL2 unavailable'};
   const vertex='#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0,1);}';
-  const programs={};
-  for(const {name,fs}of INK_SIM_PROGRAMS){
-   const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(name+': '+gl.getShaderInfoLog(s));return s;};
-   const p=gl.createProgram(),v=compile(gl.VERTEX_SHADER,vertex),f=compile(gl.FRAGMENT_SHADER,fs);
+  const compile=(name,fs)=>{
+   const shader=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(name+': '+gl.getShaderInfoLog(s));return s;};
+   const p=gl.createProgram(),v=shader(gl.VERTEX_SHADER,vertex),f=shader(gl.FRAGMENT_SHADER,fs);
    gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(name+': '+gl.getProgramInfoLog(p));
    const U={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name.replace(/\[0\]$/,'');U[n]=gl.getUniformLocation(p,n);}
-   programs[name]={p,U};gl.deleteShader(v);gl.deleteShader(f);
-  }
-  const sim=createInkSim(gl,true,programs);sim.resize(800,800);
+   gl.deleteShader(v);gl.deleteShader(f);return {p,U};
+  };
+  const programs={};for(const {name,fs}of INK_SIM_PROGRAMS)programs[name]=compile(name,fs);
+  const sim=createInkSim(gl,false,programs);sim.resize(1440,900);
   if(!sim.usable||!sim.ready())return {error:'Float fluid targets unavailable'};
-  const {nx,ny,dx,dy}=sim.size;
-  function texture(data,w,h){
-   const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RG16F,w,h,0,gl.RG,gl.FLOAT,data);
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t;
-  }
-  const empty=texture(new Float32Array(dx*dy*2),dx,dy);sim.seed(empty);
-  const velocity=new Float32Array(nx*ny*2);
-  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
-   velocity[2*(y*nx+x)]=x===nx-1?0:35*Math.sin((x+1)*Math.PI*12/nx)*Math.cos((y+.5)*Math.PI*9/ny);
-   velocity[2*(y*nx+x)+1]=y===ny-1?0:22*Math.cos((x+.5)*Math.PI*7/nx)*Math.sin((y+1)*Math.PI*10/ny);
-  }
-  function setVelocity(){gl.bindTexture(gl.TEXTURE_2D,sim.velocity);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,nx,ny,gl.RG,gl.FLOAT,velocity);gl.bindTexture(gl.TEXTURE_2D,null);}
-  function divergence(data){let sum=0,max=0;for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
-   const i=4*(y*nx+x),r=x===nx-1?0:data[i],t=y===ny-1?0:data[i+1],l=x===0?0:data[i-4],b=y===0?0:data[i-4*nx+1];
-   const d=r-l+t-b;sum+=d*d;max=Math.max(max,Math.abs(d));
-  }return {rms:Math.sqrt(sum/(nx*ny)),max};}
-  setVelocity();const before=divergence(sim.inspect().velocity);
-  sim.step(.000001,{pressureIterations:400,confinement:0,dissipation:0});
-  const after=divergence(sim.inspect().velocity);
-  // A discrete stream function makes this face velocity divergence-free to
-  // machine precision. The two Gaussian pigments should retain their mass.
-  const dye=new Float32Array(dx*dy*2);
-  for(let y=0;y<dy;y++)for(let x=0;x<dx;x++){
-   const X=x/dx,Y=y/dy;
-   dye[2*(y*dx+x)]=.5*Math.exp(-((X-.56)**2+(Y-.48)**2)/.007);
-   dye[2*(y*dx+x)+1]=.4*Math.exp(-((X-.43)**2+(Y-.54)**2)/.005);
-  }
-  const pigment=texture(dye,dx,dy);sim.seed(pigment);
-  const psi=(x,y)=>1800*Math.exp(-((x/nx-.5)**2+(y/ny-.5)**2)/.032);
-  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
-   velocity[2*(y*nx+x)]=x===nx-1?0:psi(x+1,y+1)-psi(x+1,y);
-   velocity[2*(y*nx+x)+1]=y===ny-1?0:-(psi(x+1,y+1)-psi(x,y+1));
-  }
-  setVelocity();
-  const circleBefore=divergence(sim.inspect().velocity);
+  const {nx,ny,dx,dy,layers:L,slab}=sim.size;
+  const at=(x,y,z)=>4*(x+nx*(y+ny*z));
   const mass=data=>{let black=0,ivory=0;for(let i=0;i<data.length;i+=4){black+=data[i];ivory+=data[i+1];}return {black,ivory};};
-  const initial=mass(sim.inspect().dye);
-  for(let i=0;i<120;i++)sim.step(1/60,{confinement:0,dissipation:0,clear:0,absorb:0});
-  const state=sim.inspect(),final=mass(state.dye);
-  let finite=true,min=Infinity,max=-Infinity;for(let i=0;i<state.dye.length;i+=4){for(let c=0;c<2;c++){const v=state.dye[i+c];finite&&=Number.isFinite(v);min=Math.min(min,v);max=Math.max(max,v);}}
-  for(const v of state.velocity)finite&&=Number.isFinite(v);
-  const drift={black:(final.black-initial.black)/initial.black,ivory:(final.ivory-initial.ivory)/initial.ivory};
-  // Two separate anatomical silhouettes must gather their own color. Their
-  // neck, collars and base exercise the contour field beyond a round sink.
-  const guideData=new Float32Array(dx*dy*4),cloud=new Float32Array(dx*dy*2);
-  function silhouette(X,Y,cx){
-   return (Math.abs(X-cx)<.022&&Y>.35&&Y<.70)||((X-cx)**2+(Y-.738)**2<.052**2)||
-     (Math.abs(Y-.664)<.014&&Math.abs(X-cx)<.06)||(((X-cx)/.077)**2+((Y-.339)/.033)**2<1);
-  }
-  for(let y=0;y<dy;y++)for(let x=0;x<dx;x++){
-   const X=(x+.5)/dx,Y=(y+.5)/dy,k=y*dx+x;
-   const black=Number(silhouette(X,Y,.30)),ivory=Number(silhouette(X,Y,.70));
-   guideData.set([black,ivory,Number(!!(black||ivory)),Number(!!(black||ivory))],4*k);
-   cloud[2*k]=.6*Math.exp(-((X-.135)**2+(Y-.53)**2)/.002);
-   cloud[2*k+1]=.6*Math.exp(-((X-.865)**2+(Y-.53)**2)/.002);
-  }
-  const guide=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,guide);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,dx,dy,0,gl.RGBA,gl.FLOAT,guideData);
-  for(const [key,value]of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,key,value);
-  const cloudTexture=texture(cloud,dx,dy);sim.seed(cloudTexture);
-  sim.step(1e-6,{guide,guideKey:1,confinement:0,dissipation:0,absorb:0});
-  const nearestState=sim.inspect(true);
-  function collection(data){
-   const sum=[0,0],distance=[0,0],inside=[0,0];let nearestFinite=true;
-   for(let y=0;y<dy;y++)for(let x=0;x<dx;x++){
-    const X=(x+.5)/dx,Y=(y+.5)/dy,k=y*dx+x,nk=4*(Math.min(ny-1,Math.floor(Y*ny))*nx+Math.min(nx-1,Math.floor(X*nx)));
-    for(let c=0;c<2;c++){
-     const mass=data[4*k+c],px=nearestState.nearest[nk+2*c],py=nearestState.nearest[nk+2*c+1];
-     nearestFinite&&=px>=0&&py>=0&&Number.isFinite(px)&&Number.isFinite(py);
-     sum[c]+=mass;
-     const hit=silhouette(X,Y,c===0?.30:.70);
-     inside[c]+=hit?mass:0;distance[c]+=mass*(hit?0:Math.hypot(X-px,Y-py));
-    }
+  const finite=data=>data.every(Number.isFinite);
+  const R=3; // ink-sim.js CARRIER.depthCell
+  function divergence(v){
+   let sum=0,max=0;
+   for(let z=0;z<L;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
+    const u=x<nx-1?v[at(x,y,z)]:0,ul=x>0?v[at(x-1,y,z)]:0,w=y<ny-1?v[at(x,y,z)+1]:0,wb=y>0?v[at(x,y-1,z)+1]:0;
+    const f=z<L-1?v[at(x,y,z)+2]:0,fb=z>0?v[at(x,y,z-1)+2]:0,d=u-ul+w-wb+(f-fb)/R;
+    sum+=d*d;max=Math.max(max,Math.abs(d));
    }
-   return {distance:distance.map((v,c)=>v/Math.max(1e-8,sum[c])),inside:inside.map((v,c)=>v/Math.max(1e-8,sum[c])),nearestFinite};
+   return {rms:Math.sqrt(sum/(nx*ny*L)),max};
   }
-  const attractionBefore=collection(nearestState.dye);
-  for(let i=0;i<180;i++)sim.step(1/60,{guide,guideKey:1,confinement:0,dissipation:0,absorb:0});
-  const attracted=sim.inspect(),attractionAfter=collection(attracted.dye);
-  const attraction={seconds:3,before:attractionBefore,after:attractionAfter,finite:attracted.dye.every(Number.isFinite)};
-  for(let i=0;i<60;i++)sim.step(1/60,{guide,guideKey:1,figures:guide,confinement:0,dissipation:0,absorb:1});
-  const settled=sim.inspect(true),depositedMass=mass(settled.deposited),remainingMass=mass(settled.dye);
-  const deposition={seconds:1,deposited:depositedMass,remaining:remainingMass,finite:settled.deposited.every(Number.isFinite)};
-  // The production layered path must keep the same pigment while local
-  // phase changes reorganize it in depth. Split columns exercise crossings
-  // that a single centroid/thickness representation cannot retain.
-  const layered=createInkSim(gl,true,programs,{layered:true});layered.resize(800,800);
-  const ls=layered.size,layerCount=layered.layerCount;
+  // 1. Projection: a rough three-dimensional field becomes divergence-free across depth.
+  sim.seed({progress:.3});
+  const rough=new Float32Array(nx*ny*L*4);
+  for(let z=0;z<L;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
+   rough[at(x,y,z)]=x===nx-1?0:30*Math.sin((x+1)*.41+z)*Math.cos(y*.23);
+   rough[at(x,y,z)+1]=y===ny-1?0:24*Math.cos(x*.17)*Math.sin((y+1)*.29-z);
+   rough[at(x,y,z)+2]=z===L-1?0:18*Math.sin(x*.31+y*.19)*Math.cos(z*1.3);
+  }
+  sim.setVelocity(rough);const before=divergence(sim.inspect(true).velocity);
+  sim.step(1e-6,{pressureIterations:600,confinement:0,buoyancy:0,progress:.3});
+  const projected=sim.inspect(true).velocity,after=divergence(projected);
+  let depthFlow=0;for(let i=2;i<projected.length;i+=4)depthFlow=Math.max(depthFlow,Math.abs(projected[i]));
+  // 2. Conservative transport of pigment by that water, across depth, for two seconds.
+  const blob=new Float32Array(dx*dy*L*2);
+  for(let z=0;z<L;z++)for(let y=0;y<dy;y++)for(let x=0;x<dx;x++){
+   const X=(x+.5)/dx,Y=(y+.5)/dy,k=2*(x+dx*(y+dy*z));
+   if(z===1)blob[k]=1.2*Math.exp(-((X-.42)**2+(Y-.55)**2)/.004);
+   if(z===4)blob[k+1]=.9*Math.exp(-((X-.6)**2+(Y-.45)**2)/.003);
+  }
   const layerTexture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,layerTexture);
-  const layerPixels=new Float32Array(ls.dx*ls.dy*layerCount*2);
-  for(let z=0;z<layerCount;z++)for(let y=0;y<ls.dy;y++)for(let x=0;x<ls.dx;x++){
-    const X=(x+.5)/ls.dx,Y=(y+.5)/ls.dy,k=2*(x+ls.dx*(y+ls.dy*z));
-    if(z===0||z===layerCount-1)layerPixels[k]=.45*Math.exp(-((X-.5)**2+(Y-.5)**2)/.006);
-    if(z===1)layerPixels[k+1]=.32*Math.exp(-((X-.57)**2+(Y-.49)**2)/.004);
+  gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RG16F,dx,dy,L,0,gl.RG,gl.FLOAT,blob);
+  for(const [k,v]of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D_ARRAY,k,v);
+  sim.seed({layers:layerTexture,progress:.3});sim.setVelocity(projected);
+  const layerMass=data=>Array.from({length:L},(_,z)=>mass(data.subarray(z*dx*dy*4,(z+1)*dx*dy*4)));
+  const start=sim.inspect(true),initial=mass(start.layers),split=layerMass(start.layers);
+  for(let i=0;i<120;i++)sim.step(1/60,{confinement:0,buoyancy:0,progress:.3});
+  const moved=sim.inspect(true),final=mass(moved.layers),spread=layerMass(moved.layers);
+  const transport={seconds:2,initial,final,drift:{black:final.black/initial.black-1,ivory:final.ivory/initial.ivory-1},
+   blackLayers:spread.map(m=>+m.black.toFixed(3)),ivoryLayers:spread.map(m=>+m.ivory.toFixed(3)),
+   crossedDepth:spread.filter((m,z)=>z!==1&&m.black>.02*initial.black).length,finite:finite(moved.layers)&&finite(moved.velocity)};
+  // 3. Separated depth lobes stay separate in still water.
+  sim.seed({layers:layerTexture,progress:.3});
+  for(let i=0;i<120;i++)sim.step(1/60,{confinement:0,buoyancy:0,progress:.3});
+  const still=layerMass(sim.inspect(true).layers);
+  const separated={layer1Black:still[1].black/split[1].black,layer4Ivory:still[4].ivory/split[4].ivory,leak:still[3].black+still[0].ivory};
+  // 4. Finite drops: real packets, then held scroll adds no pigment; heads sink to their level.
+  sim.seed({progress:.3});
+  const drive=createInkDrive(19711,L),aspect=1440/900;
+  let state=drive.step(.3,1/60,1440,900);sim.splat(state.packets,{aspect});sim.step(1/60,state);
+  const released=state.packets.length,landed=sim.inspect(true);
+  const centroid=data=>{let m=0,y=0;for(let z=0;z<L;z++)for(let j=0;j<dy;j++)for(let i=0;i<dx;i++){const k=4*(i+dx*(j+dy*z)),c=data[k]+data[k+1];m+=c;y+=c*(j+.5)/dy;}return y/Math.max(m,1e-9);};
+  // The dense head alone (its trailing stem and skirt excluded).
+  const core=data=>{let peak=0;for(let i=0;i<data.length;i+=4)peak=Math.max(peak,data[i]+data[i+1]);let m=0,y=0;for(let z=0;z<L;z++)for(let j=0;j<dy;j++)for(let i=0;i<dx;i++){const k=4*(i+dx*(j+dy*z)),c=data[k]+data[k+1];if(c<.35*peak)continue;m+=c;y+=c*(j+.5)/dy;}return y/Math.max(m,1e-9);};
+  const heads=[{t:0,mass:mass(landed.layers),y:centroid(landed.layers)}];
+  for(let s=1;s<=4;s++){for(let i=0;i<60;i++){state=drive.step(.3,1/60,1440,900);if(state.packets.length)throw Error('a landed drop released again');sim.step(1/60,state);}const d=sim.inspect(true);heads.push({t:s,mass:mass(d.layers),y:centroid(d.layers),finite:finite(d.layers)});}
+  const total=m=>m.black+m.ivory;
+  const finiteDrops={released,expected:PRECIPITATION.filter(d=>d.hit<=.3).length,heads,maxGain:Math.max(...heads.map(h=>total(h.mass)/total(heads[0].mass)-1)),
+   descent:heads[0].y-heads.at(-1).y};
+  // 5. A single packet in still water: it descends steadily and stops at its stratified level.
+  sim.seed({progress:.3});
+  const drop=PRECIPITATION[8],packet=dropPacket(drop,aspect,L);
+  sim.splat([packet],{aspect});
+  const track=[];
+  const quiet={confinement:0,progress:.3,vortexCount:0,sourceCount:0};
+  for(let s=0;s<=8;s++){
+   if(s)for(let i=0;i<60;i++)sim.step(1/60,quiet);
+   const d=sim.inspect(true),y=core(d.layers);track.push({t:s,y:+y.toFixed(4),depth:+carrierDepth(y,packet.z).toFixed(3)});
   }
-  gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RG16F,ls.dx,ls.dy,layerCount,0,gl.RG,gl.FLOAT,layerPixels);
-  for(const [key,value]of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D_ARRAY,key,value);
-  layered.seed(empty,{layers:layerTexture,progress:.63});
-  const layerInitial=layered.inspect(true),initialLayerMass=mass(layerInitial.layers);
-  function layerMasses(data){return Array.from({length:layerCount},(_,z)=>mass(data.subarray(z*ls.dx*ls.dy*4,(z+1)*ls.dx*ls.dy*4)));}
-  const split=layerMasses(layerInitial.layers);
-  for(let i=0;i<120;i++)layered.step(1/60,{confinement:0,dissipation:0,clear:0,absorb:0,progress:.84});
-  const phaseState=layered.inspect(true),phaseMass=mass(phaseState.layers);
-  const phaseDrift={black:(phaseMass.black-initialLayerMass.black)/initialLayerMass.black,ivory:(phaseMass.ivory-initialLayerMass.ivory)/initialLayerMass.ivory};
-  let maxLiquid=0;for(let i=3;i<phaseState.attributes.length;i+=4)maxLiquid=Math.max(maxLiquid,phaseState.attributes[i]);
-  // Freeze transported mass and vary only the constitutive fraction. The
-  // production optical helper must preserve extinction and support exactly.
+  const single={level:packet.level,start:track[0].depth,track,settled:Math.abs(track.at(-1).depth-packet.level)};
+  // 6. The optical stage changes light, never extinction or support.
   const opticalFS='#version 300 es\nprecision highp float;\nprecision highp sampler2DArray;\nuniform sampler2DArray uLayers,uAttrs;uniform vec2 uSize;uniform int uCount;out vec4 o;\n'+INK_FLUID_MATERIAL+'\nvoid main(){o=inkLayersLight(uLayers,uAttrs,gl_FragCoord.xy/uSize,uCount,.78);}';
-  const optical=gl.createProgram();
-  for(const [type,source]of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,opticalFS]]){const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));gl.attachShader(optical,shader);gl.deleteShader(shader);}
-  gl.linkProgram(optical);if(!gl.getProgramParameter(optical,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(optical));
-  const opticalAttrs=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,opticalAttrs);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.RGBA16F,ls.ax,ls.ay,layerCount);
-  for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D_ARRAY,key,gl.LINEAR);
-  const opticalPixels=new Float32Array(ls.ax*ls.ay*layerCount*4);
-  const opticalTarget=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,opticalTarget);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA16F,ls.dx,ls.dy);
-  const opticalFB=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,opticalFB);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,opticalTarget,0);
-  function drawPhase(fraction){
-   for(let z=0;z<layerCount;z++)for(let y=0;y<ls.ay;y++)for(let x=0;x<ls.ax;x++)opticalPixels.set([(x+.5)/ls.ax,(y+.5)/ls.ay,(z+.5)/layerCount,fraction],4*(x+ls.ax*(y+ls.ay*z)));
-   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,opticalAttrs);gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,0,ls.ax,ls.ay,layerCount,gl.RGBA,gl.FLOAT,opticalPixels);
-   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,layered.layers);gl.bindFramebuffer(gl.FRAMEBUFFER,opticalFB);gl.viewport(0,0,ls.dx,ls.dy);gl.useProgram(optical);
-   gl.uniform1i(gl.getUniformLocation(optical,'uLayers'),0);gl.uniform1i(gl.getUniformLocation(optical,'uAttrs'),1);gl.uniform1i(gl.getUniformLocation(optical,'uCount'),layerCount);gl.uniform2f(gl.getUniformLocation(optical,'uSize'),ls.dx,ls.dy);
-   gl.drawArrays(gl.TRIANGLES,0,3);const pixels=new Float32Array(ls.dx*ls.dy*4);gl.readPixels(0,0,ls.dx,ls.dy,gl.RGBA,gl.FLOAT,pixels);return pixels;
+  const optical=compile('optical',opticalFS);
+  const attrs=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,attrs);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.RGBA16F,nx,ny,L);
+  for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D_ARRAY,k,gl.LINEAR);
+  const attrPixels=new Float32Array(nx*ny*L*4);
+  const out=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,out);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,dx,dy);
+  const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,out,0);
+  sim.seed({layers:layerTexture,progress:.3});
+  function drawStage(stage){
+   for(let z=0;z<L;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)attrPixels.set([(x+.5)/nx,(y+.5)/ny,(z+.5)/L,stage],at(x,y,z));
+   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D_ARRAY,attrs);gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,0,nx,ny,L,gl.RGBA,gl.FLOAT,attrPixels);
+   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,sim.layers);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.viewport(0,0,dx,dy);gl.useProgram(optical.p);
+   gl.uniform1i(optical.U.uLayers,0);gl.uniform1i(optical.U.uAttrs,1);gl.uniform1i(optical.U.uCount,L);gl.uniform2f(optical.U.uSize,dx,dy);
+   gl.drawArrays(gl.TRIANGLES,0,3);const px=new Float32Array(dx*dy*4);gl.readPixels(0,0,dx,dy,gl.RGBA,gl.FLOAT,px);return px;
   }
-  const smoky=drawPhase(0),halfLiquid=drawPhase(.5),liquid=drawPhase(1);let maxAlphaDifference=0,supportMismatch=0;
-  for(let i=3;i<smoky.length;i+=4){maxAlphaDifference=Math.max(maxAlphaDifference,Math.abs(smoky[i]-halfLiquid[i]),Math.abs(smoky[i]-liquid[i]));supportMismatch+=Number((smoky[i]>.001)!=(liquid[i]>.001));}
-  const opticalPhase={maxAlphaDifference,supportMismatch};
-  const fractionTexture=texture(Float32Array.from({length:ls.dx*ls.dy*2},()=>.2),ls.dx,ls.dy);
-  layered.applyRemoval(fractionTexture,{fraction:true});const afterRemoval=layered.inspect(true),removedMass=mass(afterRemoval.layers);
-  const removal={fraction:.2,before:phaseMass,after:removedMass,error:{black:Math.abs(removedMass.black/phaseMass.black-.8),ivory:Math.abs(removedMass.ivory/phaseMass.ivory-.8)}};
-  gl.deleteProgram(optical);gl.deleteFramebuffer(opticalFB);for(const t of [opticalAttrs,opticalTarget,fractionTexture])gl.deleteTexture(t);
-  const layeredResult={grid:ls,layerCount,bytes:layered.bytes,initial:initialLayerMass,final:phaseMass,drift:phaseDrift,split:split.map(m=>m.black),maxLiquid,opticalPhase,removal,finite:phaseState.layers.every(Number.isFinite)&&phaseState.attributes.every(Number.isFinite)};
-  const error=gl.getError(),bytes=sim.bytes;sim.dispose();layered.dispose();for(const t of [empty,pigment,guide,cloudTexture,layerTexture])gl.deleteTexture(t);
-  return {grid:{nx,ny,dx,dy},bytes,projection:{referenceIterations:400,before,after,reduction:after.rms/before.rms},dye:{seconds:2,pressure:'production default',initial,final,drift,finite,min,max,circleBefore,circleAfter:divergence(state.velocity)},attraction,deposition,layered:layeredResult,glError:error};
+  const plume=drawStage(0),smoke=drawStage(1),liquid=drawStage(2);let maxAlphaDifference=0,supportMismatch=0;
+  for(let i=3;i<plume.length;i+=4){maxAlphaDifference=Math.max(maxAlphaDifference,Math.abs(plume[i]-smoke[i]),Math.abs(plume[i]-liquid[i]));supportMismatch+=Number((plume[i]>.001)!=(liquid[i]>.001));}
+  // 7. Removal transactions take exactly the accepted fraction.
+  const fraction=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,fraction);gl.texImage2D(gl.TEXTURE_2D,0,gl.RG16F,dx,dy,0,gl.RG,gl.FLOAT,Float32Array.from({length:dx*dy*2},()=>.2));
+  for(const [k,v]of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  const removalBefore=mass(sim.inspect(true).layers);sim.applyRemoval(fraction,{fraction:true});const removalAfter=mass(sim.inspect(true).layers);
+  const removal={before:removalBefore,after:removalAfter,error:Math.max(Math.abs(removalAfter.black/removalBefore.black-.8),Math.abs(removalAfter.ivory/removalBefore.ivory-.8))};
+  // 8. A contour guide gathers its own colour (collection drift on the 2D collection grid).
+  const guideData=new Float32Array(dx*dy*4),cloud=new Float32Array(dx*dy*L*2);
+  const silhouette=(X,Y,cx)=>(Math.abs(X-cx)<.022&&Y>.35&&Y<.70)||((X-cx)**2+(Y-.738)**2<.052**2)||(Math.abs(Y-.664)<.014&&Math.abs(X-cx)<.06)||(((X-cx)/.077)**2+((Y-.339)/.033)**2<1);
+  for(let y=0;y<dy;y++)for(let x=0;x<dx;x++){
+   const X=(x+.5)/dx,Y=(y+.5)/dy,k=y*dx+x,b=Number(silhouette(X,Y,.30)),w=Number(silhouette(X,Y,.70));
+   guideData.set([b,w,Number(!!(b||w)),Number(!!(b||w))],4*k);
+   for(let z=2;z<4;z++){cloud[2*(k+dx*dy*z)]=.6*Math.exp(-((X-.135)**2+(Y-.53)**2)/.002);cloud[2*(k+dx*dy*z)+1]=.6*Math.exp(-((X-.865)**2+(Y-.53)**2)/.002);}
+  }
+  const guide=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,guide);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,dx,dy,0,gl.RGBA,gl.FLOAT,guideData);
+  for(const [k,v]of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,layerTexture);gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RG16F,dx,dy,L,0,gl.RG,gl.FLOAT,cloud);
+  sim.seed({layers:layerTexture,progress:.9});
+  function collection(data){
+   const sum=[0,0],inside=[0,0];
+   for(let z=0;z<L;z++)for(let y=0;y<dy;y++)for(let x=0;x<dx;x++){const X=(x+.5)/dx,Y=(y+.5)/dy,k=4*(x+dx*(y+dy*z));for(let c=0;c<2;c++){sum[c]+=data[k+c];if(silhouette(X,Y,c?.70:.30))inside[c]+=data[k+c];}}
+   return inside.map((v,c)=>v/Math.max(1e-8,sum[c]));
+  }
+  const gatherBefore=collection(sim.inspect(true).layers);
+  for(let i=0;i<180;i++)sim.step(1/60,{guide,guideKey:1,confinement:0,buoyancy:0,progress:.9});
+  const gathered=sim.inspect(true),gatherAfter=collection(gathered.layers);
+  const attraction={before:gatherBefore,after:gatherAfter,finite:finite(gathered.layers)};
+  // 9. Cohesion: in the liquid stage a broad, uneven haze is drawn across the
+  // flow into ribbons. The same water with cohesion off is the control: the
+  // ink is conserved, stays bounded, and its concentration becomes more uneven.
+  const haze=new Float32Array(dx*dy*L*2);
+  for(let z=2;z<4;z++)for(let y=0;y<dy;y++)for(let x=0;x<dx;x++){
+   const X=(x+.5)/dx,Y=(y+.5)/dy,k=2*(x+dx*(y+dy*z)),band=Math.exp(-(((Y-.5)/.16)**8))*Math.exp(-(((X-.5)/.32)**8));
+   haze[k]=.3*band*(1+.25*Math.sin(X*41+z)*Math.sin(Y*37-z));haze[k+1]=.2*band*(1+.25*Math.cos(X*29-z)*Math.sin(Y*43));
+  }
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,layerTexture);gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RG16F,dx,dy,L,0,gl.RG,gl.FLOAT,haze);
+  function ribbons(gather){
+   sim.seed({layers:layerTexture,progress:.78});sim.setVelocity(projected);
+   const start=mass(sim.inspect(true).layers);
+   for(let i=0;i<120;i++)sim.step(1/60,{confinement:0,buoyancy:0,progress:.78,gather});
+   const d=sim.inspect(true).layers,end=mass(d);let n=0,s=0,s2=0,peak=0;
+   for(let i=0;i<d.length;i+=4){const c=d[i]+d[i+1];peak=Math.max(peak,c);if(c<.02)continue;n++;s+=c;s2+=c*c;}
+   const mean=s/Math.max(1,n);
+   return {drift:(end.black+end.ivory)/(start.black+start.ivory)-1,unevenness:Math.sqrt(Math.max(0,s2/Math.max(1,n)-mean*mean))/Math.max(mean,1e-9),peak,finite:finite(d)};
+  }
+  const cohesion={off:ribbons(0),on:ribbons(undefined)};
+  const error=gl.getError(),bytes=sim.bytes;sim.dispose();
+  return {grid:sim.size??{nx,ny,dx,dy,layers:L,slab},bytes,projection:{iterations:600,before,after,reduction:after.rms/before.rms,depthFlow},transport,separated,finiteDrops,single,optical:{maxAlphaDifference,supportMismatch},removal,attraction,cohesion,glError:error};
  });
- console.log(JSON.stringify(result,null,2));
- if(result.error||result.glError||!result.dye?.finite||result.dye.min<0||!(result.dye.initial.black>1)||!(result.dye.initial.ivory>1)||!Number.isFinite(result.dye.drift.black)||!Number.isFinite(result.dye.drift.ivory)||result.projection.reduction>.015||Math.max(Math.abs(result.dye.drift.black),Math.abs(result.dye.drift.ivory))>.005)process.exitCode=1;
- if(!result.attraction?.finite||!result.attraction.after.nearestFinite||result.attraction.after.distance.some((d,c)=>d>.65*result.attraction.before.distance[c])||result.attraction.after.inside.some((v,c)=>v<result.attraction.before.inside[c]+.15))process.exitCode=1;
- if(!result.deposition?.finite||!(result.deposition.deposited.black>1&&result.deposition.deposited.ivory>1))process.exitCode=1;
- if(!result.layered?.finite||result.layered.layerCount!==4||!(result.layered.initial.black>1&&result.layered.initial.ivory>1)||result.layered.maxLiquid<.1||Math.max(Math.abs(result.layered.drift.black),Math.abs(result.layered.drift.ivory))>.01)process.exitCode=1;
- if(result.layered?.opticalPhase.maxAlphaDifference>.001||result.layered?.opticalPhase.supportMismatch||Math.max(result.layered?.removal.error.black??1,result.layered?.removal.error.ivory??1)>.001)process.exitCode=1;
- if(!(result.layered?.split[0]>1&&result.layered.split.at(-1)>1&&result.layered.split[1]<.01))process.exitCode=1;
+ console.log(JSON.stringify(result,null,1));
+ if(o.out)fs.writeFileSync(o.out,JSON.stringify(result,null,2));
+ const fail=m=>{console.error('FAIL',m);process.exitCode=1;};
+ if(result.error||result.glError)fail(result.error||'gl error');
+ else{
+  if(!(result.projection.reduction<.02))fail('projection');
+  if(!(result.projection.depthFlow>1))fail('the projected water moves across depth');
+  if(!result.transport.finite||Math.max(Math.abs(result.transport.drift.black),Math.abs(result.transport.drift.ivory))>.005)fail('transport conservation');
+  if(!(result.transport.crossedDepth>=1))fail('pigment crosses between slabs with the water');
+  if(!(result.separated.layer1Black>.9&&result.separated.layer4Ivory>.9))fail('separated lobes in still water');
+  if(!(result.finiteDrops.released===result.finiteDrops.expected&&result.finiteDrops.released>0))fail('every landed drop releases one packet');
+  if(!(result.finiteDrops.maxGain<.003))fail('held scroll adds no pigment');
+  if(!(result.finiteDrops.descent>.04))fail('heads descend');
+  if(!(result.single.settled<.16&&result.single.track.every((t,i,a)=>!i||t.depth>=a[i-1].depth-.01)))fail('a head descends steadily towards its level');
+  if(result.optical.maxAlphaDifference>1e-5||result.optical.supportMismatch)fail('stage changes extinction');
+  if(!(result.removal.error<.002))fail('removal transaction');
+  if(!result.attraction.finite||result.attraction.after.some((v,c)=>v<result.attraction.before[c]+.15))fail('collection drift');
+  const {off,on}=result.cohesion;
+  if(!(off.finite&&on.finite&&Math.abs(on.drift)<.005&&Math.abs(off.drift)<.005))fail('cohesion conserves the ink');
+  if(!(on.unevenness>1.5*off.unevenness))fail('liquid-stage ink gathers into ribbons');
+  if(!(on.peak<4))fail('gathered ink stays bounded');
+ }
 }finally{await browser.close();}
 process.exit(process.exitCode??0);

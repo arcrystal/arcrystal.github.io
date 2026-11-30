@@ -1,7 +1,11 @@
 import { INK_FLUID_MATERIAL } from './ink-fluid-material.js';
+import { TANK_GLSL } from '../ink-tank.js';
 
 // The free flow and a forming piece use the same display-space light from
 // the same transported concentration, including every thin optical fringe.
+// The carrier is stored as the underwater camera sees it (ink-tank.js
+// CARRIER_CAMERA); each slab is re-projected through the current camera, so
+// the same ink stays put in the tank while the camera dives and returns.
 export const INK_FLUID_DRAW=/* glsl */`#version 300 es
 precision highp float;
 uniform sampler2D uDye,uRear,uFront,uFigures,uFigureDepth;
@@ -10,45 +14,48 @@ uniform highp sampler2DArray uLightLayers;
 uniform int uLayerCount;
 uniform bool uLayered;
 uniform vec2 uSize;
-uniform float uMix,uProgress;
+uniform float uMix,uProgress,uAspect;
+uniform vec4 uCam;
 layout(location=0) out vec4 rear;
 layout(location=1) out vec4 front;
+${TANK_GLSL}
 ${INK_FLUID_MATERIAL}
+// Cubic B-spline reconstruction (four bilinear taps) of the shaded slab: the
+// light cache is several screen pixels per cell, and plain bilinear shows its
+// cells as stair-steps along every crisp liquid edge.
+vec4 smoothLight(vec2 uv,int z){
+ vec2 size=vec2(textureSize(uLightLayers,0).xy),p=uv*size-.5,i=floor(p),f=p-i;
+ vec2 w0=(1.-f)*(1.-f)*(1.-f)/6.,w1=(4.-6.*f*f+3.*f*f*f)/6.,w2=(1.+3.*f+3.*f*f-3.*f*f*f)/6.,w3=f*f*f/6.;
+ vec2 g0=w0+w1,g1=w2+w3,h0=(i-.5+w1/g0)/size,h1=(i+1.5+w3/g1)/size;
+ float k=float(z);
+ return g0.y*(g0.x*texture(uLightLayers,vec3(h0,k))+g1.x*texture(uLightLayers,vec3(h1.x,h0.y,k)))
+       +g1.y*(g0.x*texture(uLightLayers,vec3(h0.x,h1.y,k))+g1.x*texture(uLightLayers,vec3(h1,k)));
+}
 void main(){
  vec2 uv=gl_FragCoord.xy/uSize;
- if(uLayered){
-  rear=vec4(0);front=vec4(0);
-  float piece=texture(uFigures,uv).a,depth=1.-texture(uFigureDepth,uv).r;
-  for(int z=0;z<6;z++){
-   if(z>=uLayerCount)break;
-   vec4 ink=texture(uLightLayers,vec3(uv,float(z)));
-   float center=(float(z)+.5)/float(uLayerCount);
-   // Each slab is clipped continuously by the receiving surface depth.
-   float nearShare=depth>.001?smoothstep(depth-.5/float(uLayerCount),depth+.5/float(uLayerCount),center)*(1.-piece):0.;
-   float af=1.-pow(max(1e-6,1.-ink.a),nearShare),ar=1.-pow(max(1e-6,1.-ink.a),1.-nearShare);
-   vec3 c=ink.rgb/max(ink.a,1e-6);
-   front=vec4(c*af,af)+front*(1.-af);rear=vec4(c*ar,ar)+rear*(1.-ar);
-  }
-  return;
+ rear=vec4(0);front=vec4(0);
+ float piece=texture(uFigures,uv).a,depth=1.-texture(uFigureDepth,uv).r;
+ vec2 texel=1./vec2(textureSize(uLightLayers,0).xy);
+ for(int z=0;z<6;z++){
+  if(z>=uLayerCount)break;
+  float center=(float(z)+.5)/float(uLayerCount);
+  // Under the free surface only; nothing outside the stored volume.
+  // Between the free surface and the stored volume's top row the top row
+  // continues (the stems reach the surface); the sides and floor fade out.
+  vec3 c=carrierFromScreen(uv,center,uCam,uAspect);
+  float inside=smoothstep(-.004,.004,c.z)*smoothstep(-texel.x,0.,c.x)*smoothstep(-texel.x,0.,1.-c.x)*smoothstep(-texel.y,0.,c.y);
+  if(inside<=0.)continue;
+  vec4 ink=smoothLight(vec2(c.x,min(c.y,1.-.5*texel.y)),z)*inside;
+  // Each slab is clipped continuously by the receiving surface depth.
+  float nearShare=depth>.001?smoothstep(depth-.5/float(uLayerCount),depth+.5/float(uLayerCount),center)*(1.-piece):0.;
+  float af=1.-pow(max(1e-6,1.-ink.a),nearShare),ar=1.-pow(max(1e-6,1.-ink.a),1.-nearShare);
+  vec3 col=ink.rgb/max(ink.a,1e-6);
+  front=vec4(col*af,af)+front*(1.-af);rear=vec4(col*ar,ar)+rear*(1.-ar);
  }
- vec4 mist=inkFluidLight(uDye,uv,uProgress);
- float a=mist.a;vec3 c=mist.rgb/max(a,1e-5);
- float piece=texture(uFigures,uv).a;
- float depth=1.-texture(uFigureDepth,uv).r;
- // A concentration column has a broad central depth. Split its extinction
- // around a real figure rather than drawing a duplicate opaque veil over it.
- float nearShare=depth>.001?clamp((.70-depth)/.52,0.,1.)*(1.-piece):0.;
- float af=1.-pow(max(1e-6,1.-a),nearShare);
- float ar=1.-pow(max(1e-6,1.-a),1.-nearShare);
- vec4 liveRear=vec4(c*ar,ar),liveFront=vec4(c*af,af);
- if(uMix<.999){
-   rear=mix(texture(uRear,uv),liveRear,uMix);
-   front=mix(texture(uFront,uv),liveFront,uMix);
- }else{rear=liveRear;front=liveFront;}
 }`;
 
 // Shade each material cell once, preserving half-float wisps. The native
-// composite only clips these six optical slabs around the actual sculpture.
+// composite only clips these optical slabs around the actual sculpture.
 export const INK_FLUID_LIGHT=/* glsl */`#version 300 es
 precision highp float;
 precision highp sampler2DArray;

@@ -1,0 +1,174 @@
+{
+  "size": "1280x800@1",
+  "initial": {
+    "steps": 60,
+    "mix": 0,
+    "layers": 6,
+    "occupancyDraws": 96,
+    "scrollY": 0,
+    "error": 0,
+    "ready": true
+  },
+  "fixedScroll": {
+    "seconds": 2.2,
+    "steps": 118,
+    "difference": {
+      "mean": 28.57762500000038,
+      "changed": 0.823
+    }
+  },
+  "phases": [
+    {
+      "P": 0.18,
+      "steps": 96,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 96,
+      "scrollY": 26891,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.49,
+      "steps": 130,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 96,
+      "scrollY": 28469,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.59,
+      "steps": 165,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 96,
+      "scrollY": 29219,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.66,
+      "steps": 204,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 96,
+      "scrollY": 31078,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.755,
+      "steps": 241,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 96,
+      "scrollY": 33030,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.78,
+      "steps": 382,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 177,
+      "scrollY": 33178,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.84,
+      "steps": 398,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 1521,
+      "scrollY": 33729,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.91,
+      "steps": 428,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 3921,
+      "scrollY": 35044,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.98,
+      "steps": 459,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 6417,
+      "scrollY": 36280,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 1.08,
+      "steps": 490,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 7743,
+      "scrollY": 36937,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 1.14,
+      "steps": 522,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 7743,
+      "scrollY": 37832,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 1.198,
+      "steps": 522,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 7743,
+      "scrollY": 38289,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.92,
+      "steps": 552,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 9855,
+      "scrollY": 35253,
+      "error": 0,
+      "ready": true
+    },
+    {
+      "P": 0.755,
+      "steps": 585,
+      "mix": 0,
+      "layers": 6,
+      "occupancyDraws": 10143,
+      "scrollY": 33030,
+      "error": 0,
+      "ready": true
+    }
+  ],
+  "problems": {
+    "consoleErrors": [],
+    "exceptions": [],
+    "logErrors": [],
+    "failedRequests": [],
+    "blockedByTest": 0,
+    "httpErrors": [],
+    "external": [
+      "https://api.chess.com/pub/player/<user>/stats"
+    ],
+    "fixtures": 0
+  }
+}

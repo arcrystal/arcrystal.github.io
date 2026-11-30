@@ -64,6 +64,14 @@ export function projectTank(x,d,z,view,aspect){
   return [.5+(x-.5)*(1+.22*(1-view[3]))/w+(z-.5)*.072*view[3]/Math.max(1,aspect),
     view[0]+view[1]*(.5-z/w)-d*view[2]/w,.22+.60*z-.13*d];
 }
+// The live carrier (ink-sim.js) is stored in the underwater camera's own screen space: one layer a slab of
+// tank z, back to front. From the moment the camera is under it is the screen; before that, and while the
+// water drains, the display re-projects it through the moving camera (CARRIER_GLSL), so ink that sank out
+// of the opening view is still there when the camera arrives.
+export const CARRIER_CAMERA=CAMERA.below;
+export function carrierPoint(x,d,z,aspect){const p=projectTank(x,d,z,CARRIER_CAMERA,aspect);return [p[0],p[1]];}
+// Tank depth of a carrier row on slab z (the underwater camera has no perspective: w = 1).
+export function carrierDepth(cy,z){const v=CARRIER_CAMERA;return (v[0]+v[1]*(.5-z)-cy)/v[2];}
 const glslTable=()=>Array.from(DRAIN.table,v=>v.toFixed(5)).join(',');
 export const TANK_GLSL=`
 const float TANK_CLEAR0=${CLEAR[0].toFixed(4)},TANK_CLEAR1=${CLEAR[1].toFixed(4)};
@@ -83,6 +91,16 @@ vec2 waterXZ(vec2 uv,vec4 cam,float aspect){
   float fraction=clamp((cam.x+.5*cam.y-uv.y)/cam.y,0.,1.);
   float k=${perspective}*(1.-cam.w),z=fraction*(1.+k)/(1.+k*fraction);
   return vec2(.5+(uv.x-.5-(z-.5)*.072*cam.w/max(1.,aspect))*tankW(z,cam)/(1.+.22*(1.-cam.w)),z);
+}
+const vec4 CARRIER_CAM=vec4(${CAMERA.below.map(v=>v.toFixed(4))});
+float carrierDepth(float cy,float z){return (CARRIER_CAM.x+CARRIER_CAM.y*(.5-z)-cy)/CARRIER_CAM.z;}
+// A screen point on slab z under camera cam, as the carrier stores it (xy) and its depth below the free
+// surface (z: negative is above the water).
+vec3 carrierFromScreen(vec2 uv,float z,vec4 cam,float aspect){
+  float w=tankW(z,cam),bx=(1.+.22*(1.-cam.w))/w;
+  float x=.5+(uv.x-.5-(z-.5)*.072*cam.w/max(1.,aspect))/bx;
+  float d=(cam.x+cam.y*(.5-z/w)-uv.y)*w/cam.z;
+  return vec3(tankPoint(vec3(x,d,z),CARRIER_CAM,aspect).xy,d);
 }
 vec4 waterCamera(float P){
   const vec4 above=vec4(${CAMERA.above.map(v=>v.toFixed(4))}),below=vec4(${CAMERA.below.map(v=>v.toFixed(4))});
