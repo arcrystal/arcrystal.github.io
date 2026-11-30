@@ -315,10 +315,9 @@ vec4 run(int z){
  f.y-=uCells.y*G*heavy*tanh(dl/.25);
  // Drag on the fall only (the cap's own roll is free), stronger near the
  // level so a head glides in rather than overshooting; once a plume has
- // settled, full drag lets it rest there, however thin it has spread (a thin
- // sheet otherwise keeps gliding out and the families merge into a blanket).
+ // settled, full drag lets it rest there.
  float near=1.-smoothstep(.0,.3,abs(dl));
- f-=min(heavy,3.)*vec3(0,(uDrag+1.2*near)*v.y,0)+uDragLate*smoothstep(3.,6.,age)*max(min(heavy,3.),smoothstep(.02,.2,heavy))*v;
+ f-=min(heavy,3.)*vec3(0,(uDrag+1.2*near)*v.y,0)+uDragLate*smoothstep(3.,6.,age)*min(heavy,3.)*v;
  return vec4(f,0);
 }
 LAYERS(run)
