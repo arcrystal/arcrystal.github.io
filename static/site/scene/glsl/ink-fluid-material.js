@@ -49,6 +49,14 @@ vec4 inkFluidLight(sampler2D tex,vec2 uv,float P){
 // each cell and the lamp.
 precision highp sampler2DArray;
 vec2 inkLayerDye(sampler2DArray field,vec2 uv,int layer){return max(vec2(0),texture(field,vec3(clamp(uv,vec2(0),vec2(1)),float(layer))).rg);}
+// For light only: a layer seen with a little of its neighbours, so a fat head's
+// edge is not drawn once per slab (stacked contours, like onion rings).
+// Mass is untouched; the carrier keeps its own layers.
+vec2 inkLayerSeen(sampler2DArray field,vec2 uv,int layer,int count){
+ vec2 c=inkLayerDye(field,uv,layer);
+ vec2 b=layer>0?inkLayerDye(field,uv,layer-1):c,a=layer+1<count?inkLayerDye(field,uv,layer+1):c;
+ return .5*c+.25*(a+b);
+}
 float inkHash(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
 float inkNoise(vec3 p){
  vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -63,48 +71,43 @@ float inkColumnAt(sampler2DArray field,vec2 uv,float layer,int count){
 float inkLayerDepth(int count){return (count>4?.30:.19)/float(count);}
 vec4 inkLayerLight(sampler2DArray field,sampler2DArray attributes,vec2 uv,int layer,int count,float P){
  float depth=inkLayerDepth(count);
- vec2 d=inkLayerDye(field,uv,layer);
+ vec2 d=inkLayerSeen(field,uv,layer,count);
  float total=d.x+d.y;
  if(total<1e-6)return vec4(0);
  vec2 size=vec2(textureSize(field,0).xy),texel=2./size,aspect=vec2(size.x/size.y,1.);
  vec4 material=texture(attributes,vec3(uv,float(layer)));
  float smoke=clamp(material.a,0.,1.),liquid=clamp(material.a-1.,0.,1.);
- // Cauliflower lobes and torn fringes: billowed noise on the material's own
- // coordinates, mean-preserving, strongest in dense, freshly released heads;
- // as ink ages and mixes, its own transported structure carries the detail.
- vec3 m=vec3(material.xy*aspect,0.);float fresh=exp(-material.z/5.);
- float n1=inkNoise(m*30.),n2=inkNoise(m*72.+7.3);
+ // The lobes and tears are the water's own: the plume's resolved structure
+ // carries every detail (no texture is stamped on a head).
  float dense=smoothstep(.2,1.5,total);
- float billow=1.-abs(2.*n1-1.);
- float lump=max(.12,1.+fresh*(mix(.30,.62,dense)*(2.*billow-1.)+.08*(2.*n2-1.)));
  // Derivatives on a ring of eight samples, so no edge is outlined along the
  // grid axes: the gradient (scaled as a four-texel difference) and the crest
  // (the cell against its ring), for normals, folds and edges.
  vec2 grad=vec2(0);float ring=0.;
  for(int k=0;k<8;k++){
   vec2 dir=vec2(cos(.7853982*float(k)),sin(.7853982*float(k)));
-  float s=dot(inkLayerDye(field,uv+dir*texel,layer),vec2(1));grad+=s*dir;ring+=s;
+  float s=dot(inkLayerSeen(field,uv+dir*texel,layer,count),vec2(1));grad+=s*dir;ring+=s;
  }
  grad*=.5;ring*=.125;
  // A stretched sheet is seen as a fold: its broad ridge reads a little darker,
  // its flat margins fainter (lighting of the resolved field; mean-preserving).
  float ridge=clamp(4.*(total-ring)/(.10+.6*total),-1.,1.);
  // Very dilute residue reads as clear water; resolved material keeps Beer--Lambert.
- float tau=depth/.05*(.90*d.x+.65*d.y)*lump*(.25+.75*smoothstep(.05,.45,total))*(1.+.25*ridge*(1.-dense)),a=1.-exp(-tau);
+ float tau=depth/.05*(.90*d.x+.65*d.y)*(.25+.75*smoothstep(.03,.35,total))*(1.+.25*ridge*(1.-dense)),a=1.-exp(-tau);
  float white=d.y/max(total,1e-6)*exp(-.38*d.x);
- vec2 bump=vec2(inkNoise((m+vec3(.008,0,0))*30.)-n1,inkNoise((m+vec3(0,.008,0))*30.)-n1)*sign(.5-n1);
  float behind=dot(inkLayerDye(field,uv,max(0,layer-1)),vec2(1));
  float ahead=dot(inkLayerDye(field,uv,min(count-1,layer+1)),vec2(1));
  // A cohesive liquid is a rounded body: its normal follows the thickness
  // (log) so dense cores stay smooth and the slope gathers at the meniscus.
  vec2 slope=grad/(.25+total);
- vec3 normal=normalize(vec3(-mix(grad*.45,slope*1.1,liquid)-bump*fresh*min(total,2.)*mix(3.,.8,liquid),.85+.18*(ahead-behind)));
+ vec3 normal=normalize(vec3(-mix(grad*.45,slope*1.1,liquid),.85+.18*(ahead-behind)));
  vec3 light=normalize(vec3(-.48,.67,.55));
  // Self-shadow: the ink between this cell and the lamp, through the layers' depth.
  vec3 toLamp=normalize(vec3(-.30,.84,.45));float shade=0.;
- for(int i=1;i<=5;i++){
-  float s=.006*float(i)+.003*float(i*i);
-  shade+=inkColumnAt(field,uv+toLamp.xy*s/aspect,float(layer)+toLamp.z*s/depth,count)*(.006+.006*float(i))*depth/.05;
+ // Eight taps reaching .2 screen heights: a fat cloud shades its own underside.
+ for(int i=1;i<=8;i++){
+  float s=.006*float(i)+.0025*float(i*i);
+  shade+=inkColumnAt(field,uv+toLamp.xy*s/aspect,float(layer)+toLamp.z*s/depth,count)*(.004+.004*float(i))*depth/.05;
  }
  float T=exp(-16.*shade);
  float diffuse=.62+.38*max(0.,dot(normal,light));
@@ -113,7 +116,11 @@ vec4 inkLayerLight(sampler2DArray field,sampler2DArray attributes,vec2 uv,int la
  // crisp meniscus; the fringes that stay smoky keep their soft scatter.
  float body=smoothstep(.12,.6,total)*liquid,rim=edge*smoothstep(.05,.35,total)*liquid;
  vec3 soot=mix(vec3(.007,.008,.011),vec3(.108,.115,.123),(.10+.44*thin)*diffuse*mix(.35,1.,T)*(1.-.55*body));
- vec3 ivory=mix(vec3(.34,.35,.36),vec3(.96,.95,.90),(.30+.70*diffuse)*mix(.68,1.,T)*(1.-.18*rim));
+ // Ivory is a scattering cloud: light reaches deep into it (multiple
+ // scattering), so a dense head reads pearl-white on its lit side and a soft
+ // grey only in its own shade, never murky.
+ float scatter=sqrt(exp(-6.*shade));
+ vec3 ivory=mix(vec3(.38,.39,.40),vec3(.97,.96,.91),(.36+.64*diffuse)*mix(.58,1.,scatter)*(1.-.18*rim));
  vec3 color=mix(soot,ivory,white)*(1.-.35*rim*(1.-white));
  // Thin folds transmit the lamp (silver linings), more so as heads roll into smoke.
  float forward=pow(max(0.,dot(normal,light)),3.);

@@ -47,7 +47,7 @@ export const PLUME=Object.freeze({
   ball:.6,                       // the released ball's radius, × Rh
   core:.35,                      // the jet's radius, × Rh: it drives the core, so the rim lags and rolls
   peak:2.0,                      // the first drop's peak concentration
-  refill:.25,                    // a refill's ink relative to its family's first drop
+  refill:.15,                    // a refill's ink relative to its family's first drop
   impulse:Object.freeze([.26,.18]), // the jet: sh/s, + × plunge
   carry:.8,                      // seconds: the jet travels down with the head (it slows over this)
   descent:3.5,                   // a rebuilt head's approach to its level (seconds)
