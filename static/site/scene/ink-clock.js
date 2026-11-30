@@ -95,7 +95,7 @@ export function createInkClock(){
     if(dP>=0){
       const L=Math.max(0,Q-P+dP),lim=leadLimit(Q)*maxLead;
       Q+=dP*(lim>0?1-.7*clamp(L/lim):1);
-      Q+=rest*restRate*playPace(Q)*(lim>0?Math.max(0,1-(Q-P)/lim):0)*dt*(o.rest===0?0:1);
+      Q+=rest*restRate*playPace(Q,pin)*(lim>0?Math.max(0,1-(Q-P)/lim):0)*dt*(o.rest===0?0:1);
     }else{
       Q+=dP;Q-=(Q-P)*(1-Math.exp(-dt/INK_CLOCK.settle));
     }
@@ -104,7 +104,7 @@ export function createInkClock(){
     if(dP>=0){
       const ahead=Math.max(0,F-Q);
       F+=Math.max(0,dP)*(ahead>0?.5:1);
-      F+=rest*restRate*playPace(F)*dt*(o.rest===0?0:1);
+      F+=rest*restRate*playPace(F,pin)*dt*(o.rest===0?0:1);
     }else{
       F+=dP;F-=Math.max(0,F-Q)*(1-Math.exp(-dt/(3*INK_CLOCK.settle)));
     }

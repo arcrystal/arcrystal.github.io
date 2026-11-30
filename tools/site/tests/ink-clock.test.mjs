@@ -79,6 +79,13 @@ test('pausing the page resumes the film without restarting it',()=>{
   assert.equal(s.Q,last.P+.2);assert.ok(Math.abs(s.F-s.Q)<.002);
 });
 
+test('on a phone the story and the formation creep at the phone\'s own Play pace',()=>{
+  const pin=HOLD.pinTouch,frames=play([[2,.6],[8,0]],{P:.78,pin});
+  const a=frames.at(-120),b=frames.at(-1),dt=(119)*FRAME;
+  const rate=(b.F-a.F)/dt,expected=INK_CLOCK.rest*playPace((a.F+b.F)/2,pin);
+  assert.ok(Math.abs(rate/expected-1)<.05,`F creeps at ${rate} P/s, expected ${expected}`);
+});
+
 test('a 30 Hz display still runs the water at full speed',()=>{
   const clock=createInkClock();let P=.5,tau0=null,now=0;
   for(let i=0;i<150;i++){P+=playPace(P)/30;now+=1000/30;const c=clock.update({P,dt:1/30,vel:.6,now});if(i===60)tau0=c.tau;}
