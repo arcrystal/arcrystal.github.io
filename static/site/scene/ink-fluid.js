@@ -162,7 +162,7 @@ export function createInkDrive(seed=19711,layers=8,options={}){
         const size=layeredFluidSize(w,h,options.mobile??w<700);
         bodies=createInkBodies(sites,{aspect,ny:size.ny,gy:size.gy,slab:slabDepth(size),layers:size.layers,tune:options.body??null});
       }
-      frame.bodyCount=bodies.write(F,dt,poses,frame.bodies);
+      frame.bodyCount=bodies.write(F,dt,poses,frame.bodies,w,h);
     }
     for(let i=2;i<INK_FLUID.modes;i++){
       modes[4*i+2]+=(.14+.028*i)*Math.sqrt(dt)*normal();

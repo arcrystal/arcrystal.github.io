@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_BODIES,BODY_TEXELS,INK_BODY,growthOf,viscousOf,bodyWindow,growthAt,TURN_NORM,planBodies,createInkBodies } from '../../../static/site/scene/ink-bodies.js';
+import { MAX_BODIES,BODY_TEXELS,INK_BODY,growthOf,viscousOf,bodyWindow,growthAt,SWIRL_NORM,swirlShape,planBodies,createInkBodies } from '../../../static/site/scene/ink-bodies.js';
 import { birthSites } from '../../../static/site/scene/living-ink-plan.js';
 import { playPace,INK_CLOCK } from '../../../static/site/scene/ink-clock.js';
 import { smooth } from '../../../static/site/scene/ink-tank.js';
@@ -49,7 +49,9 @@ test('growth and stiffening never go back, and the turn norm is in range',()=>{
     let previous=f(0);assert.equal(previous,0);
     for(let k=1;k<=1000;k++){const v=f(k/1000);assert.ok(v>=previous&&v<=1,`${f.name} at ${k/1000}`);previous=v;}
   }
-  assert.ok(TURN_NORM>.30&&TURN_NORM<.45,`TURN_NORM ${TURN_NORM}`);
+  assert.ok(SWIRL_NORM>.8&&SWIRL_NORM<.95,`SWIRL_NORM ${SWIRL_NORM}`);
+  assert.equal(swirlShape(0),0,'no swirl before the seed gathers');assert.equal(swirlShape(.5),1,'it holds while the body forms and flies');
+  assert.equal(swirlShape(1),0,'and eases off as the piece lands');
 });
 
 // The reaches cover a family's own settled ink (about .3 sh, ink_tank_probe), so neighbouring seeds' fields may
@@ -99,7 +101,8 @@ test('the follower delivers exactly its growth, never goes back and never turns 
     }
     if(kind==='play'){
       for(let i=0;i<n;i++)assert.ok(delivered[i]>=.97,`${name} seed ${i} delivered ${delivered[i]} by 1.09`);
-      assert.equal(count,0,'every seed has ended by 1.09');
+      for(const {row} of rowsOf(out,count,plan))assert.equal(row[11],0,'every seed\'s pull has ended by 1.09 (a flying piece may still turn its water)');
+      assert.equal(bodies.write(1.13,DT,[],out),0,'every seed has ended once its piece has landed');
     }
   }
 });
@@ -127,7 +130,8 @@ test('a hungry figure keeps a pull past its window, without swirl',()=>{
     assert.ok(hit,`seed ${i} keeps pulling while hungry`);assert.ok(hit.row[11]>=.39&&hit.row[7]===0,`seed ${i}: κ ${hit.row[11]}, Γ ${hit.row[7]}`);
     assert.ok(bodies.hungry.has(i),'the hunger tail is logged');
     const fed=createInkBodies(sites,GRIDS.desktop);
-    assert.ok(!rowsOf(out,fed.write(F,DT,sites.map(()=>({need:0})),out),fed.plan).some(r=>r.b.i===i),`seed ${i} ends when fed`);
+    const left=rowsOf(out,fed.write(F,DT,sites.map(()=>({need:0})),out),fed.plan).find(r=>r.b.i===i);
+    assert.ok(!left||left.row[11]===0&&left.row[19]===0,`seed ${i} stops pulling when fed (its water may still turn until the piece lands)`);
   }
 });
 

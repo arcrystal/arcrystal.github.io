@@ -6,7 +6,7 @@
 // column percentiles of the inked remainder and the ink's mean concentration. Writes a side-view sheet per checkpoint.
 // A variant may set plume (PLUME fields), frame (the drive's water constants), modes (a scale on the broad modes) and
 // family (release only that family's drops: its footprint), body (INK_BODY fields), seeds (false: no seeds) and bodies
-// (true: report the seeds' cores and nearby own-colour ink; 'all': every seed).
+// (true: report the seeds' cores and nearby own-colour ink; 'all': every seed) and time (true: the step's cost).
 //   node tools/site/ink_tank_probe.mjs [--at .40,.62,.72] [--variants '[{"name":"base"},{"name":"p15","plume":{"peak":1.5}}]']
 //                                      [--mobile] [--out DIR]
 import fs from 'node:fs';
@@ -100,14 +100,27 @@ try {
         }
         checkpoints.push(point);
       }
-      return { name: variant.name, plume: variant.plume ?? null, frame: variant.frame ?? null, modes: variant.modes ?? 1, size: sim.size, checkpoints, sheets };
+      // Step cost (variant.time): after the last checkpoint, the median of 8 timed batches of 30 steps at
+      // that progress (GPU-synchronised), with every seed active there.
+      let stepMs = null;
+      if (variant.time) {
+        const sync = () => { const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+        const batches = [];
+        for (let k = 0; k < 9; k++) {
+          sync(); const t0 = performance.now();
+          for (let i = 0; i < 30; i++) { const state = drive.step(P, dt, W, H, sites, []); sim.step(dt, state); }
+          sync(); if (k) batches.push((performance.now() - t0) / 30);
+        }
+        batches.sort((a, b) => a - b); stepMs = +batches[4].toFixed(2);
+      }
+      return { stepMs, name: variant.name, plume: variant.plume ?? null, frame: variant.frame ?? null, modes: variant.modes ?? 1, size: sim.size, checkpoints, sheets };
     }, variant, at, o.mobile);
     await page.close?.();
     if (r.error) throw Error(r.error);
     const dir = path.join(o.out, `${o.mobile ? 'phone' : 'desktop'}-${r.name}`); fs.mkdirSync(dir, { recursive: true });
     r.sheets.forEach((u, i) => fs.writeFileSync(path.join(dir, `P${at[i].toFixed(2)}.png`), Buffer.from(u.split(',')[1], 'base64')));
     delete r.sheets; report.push(r);
-    console.log(`${r.name} ${JSON.stringify({ plume: r.plume ?? undefined, frame: r.frame ?? undefined, modes: r.modes })}`);
+    console.log(`${r.name} ${JSON.stringify({ plume: r.plume ?? undefined, frame: r.frame ?? undefined, modes: r.modes })}${r.stepMs !== null ? `  step ${r.stepMs} ms` : ''}`);
     for (const c of r.checkpoints) {
       console.log(`  P ${c.P.toFixed(2)}  clear(.03) ${(100 * c.clear03).toFixed(1)}%  clear(.10) ${(100 * c.clear10).toFixed(1)}%  inked by depth ${c.bands.join(' ')}  p50 ${c.p50} p90 ${c.p90}  mean ${c.mean}`);
       if (c.bodies) {

@@ -153,13 +153,15 @@ try{
    }
    return {own:own.map((v,c)=>v/Math.max(1e-8,sum[c])),foreign:foreign/Math.max(1e-8,sum[1])};
   }
-  // Clamps, the pre-balance mass, and any drift on the collection grid past both bounds (exactly zero by construction).
-  const beyond=(x,y,z)=>seeds.every(b=>Math.hypot(((x+.5)/gx-b.cx)*gx/gy,(y+.5)/gy-b.cy,((z+.5)/L-b.zb)*slab)>b.bound*(1+1e-4));
+  // Clamps, the pre-balance mass, and any drift on the seeds' pull grid (half the collection grid, ink-sim.js
+  // pullCells) past both bounds (exactly zero by construction).
+  const px=Math.max(16,gx>>1),py=Math.max(16,gy>>1);
+  const beyond=(x,y,z)=>seeds.every(b=>Math.hypot(((x+.5)/px-b.cx)*px/py,(y+.5)/py-b.cy,((z+.5)/L-b.zb)*slab)>b.bound*(1+1e-4));
   function seedRead(step,d){
    let peak=0,saturated=0,capped=0,outside=0;
    for(let i=0;i<d.layers.length;i+=4)for(let c=0;c<2;c++){peak=Math.max(peak,d.layers[i+c]);if(d.layers[i+c]>=7.99)saturated++;}
    for(let i=0;i<d.velocity.length;i+=4)if(Math.hypot(d.velocity[i],d.velocity[i+1],d.velocity[i+2])/ny>=.9985*.75)capped++;
-   for(let z=0;z<L;z++)for(let y=0;y<gy;y++)for(let x=0;x<gx;x++){const k=4*(x+gx*(y+gy*z));if((d.drift[k]||d.drift[k+1]||d.drift[k+2]||d.drift[k+3]||d.driftV[k]||d.driftV[k+1])&&beyond(x,y,z))outside++;}
+   for(let z=0;z<L;z++)for(let y=0;y<py;y++)for(let x=0;x<px;x++){const k=4*(x+px*(y+py*z));if((d.drift[k]||d.drift[k+1]||d.drift[k+2]||d.drift[k+3]||d.driftV[k]||d.driftV[k+1])&&beyond(x,y,z))outside++;}
    return {step,mass:[0,1].map(c=>d.massBefore[c]/d.ledger[c]-1),peak,saturated,capped,outside,finite:[d.layers,d.velocity,d.drift,d.driftV,d.massBefore,d.ledger].every(finite)};
   }
   // The water's turn about each seed's axis (cell-centred, |h| ≤ Hz, sh/s): the signed mean over .5–1.5 rc, the

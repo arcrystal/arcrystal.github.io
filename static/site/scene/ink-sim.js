@@ -11,7 +11,8 @@ export const CARRIER=Object.freeze({
   // projection couples neighbouring layers as one volume rather than planes.
   // Desktop: eight layers in the same .30 screen-height slab, so a fat head
   // is resolved through the tank's depth.
-  // collect: the seeds' pull (ink-bodies.js) is resolved on this grid, per slab.
+  // collect: the pieces' collection guide; the seeds' pull (ink-bodies.js) is
+  // resolved per slab at half its resolution (its reaches are a tenth of a screen or more).
   desktop:Object.freeze({pigment:448,velocity:96,collect:128,layers:8,pressure:16,depthCell:2.25}),
   mobile:Object.freeze({pigment:256,velocity:64,collect:96,layers:4,pressure:12,depthCell:3}),
 });
@@ -25,11 +26,13 @@ export function layeredFluidSize(w,h,mobile=false){
   const [nx,ny]=fitArea(w,h,c.velocity),[dx,dy]=fitArea(w,h,c.pigment),[gx,gy]=fitLong(w,h,c.collect);
   return {nx,ny,dx,dy,ax:nx,ay:ny,gx,gy,layers:c.layers,depthCell:c.depthCell};
 }
+// The seeds' pull grid: half the collection grid.
+export const pullCells=s=>Math.max(16,s.gx>>1)*Math.max(16,s.gy>>1);
 // Simulation-owned working storage only: the existing scene targets, the
 // shared optical cache and the occupied piece volumes have their own budgets.
 export function layeredFluidBytes(s){
   const cells=s.nx*s.ny*s.layers,pigment=s.dx*s.dy,collect=s.gx*s.gy;
-  return cells*(3*8+8+8+8+8+2*4+4+2*8+2*8)+pigment*(12*s.layers+4)+collect*(32+8+4)+collect*s.layers*16+
+  return cells*(3*8+8+8+8+8+2*4+4+2*8+2*8)+pigment*(12*s.layers+4)+collect*(32+8+4)+pullCells(s)*s.layers*16+
     Math.ceil(s.dx/16)*Math.ceil(s.dy/16)*16+Math.ceil(s.nx/16)*Math.ceil(s.ny/16)*8+6*16+8+BODY_TEXELS*MAX_BODIES*16;
 }
 // The carrier's slab thickness in screen heights.
@@ -95,7 +98,7 @@ export function createInkSim(gl,mobile,programs){
       // the pieces' collection guide and drift (their supply until stage S7's capture)
       nearest:[T(gx,gy,gl.RGBA32F),T(gx,gy,gl.RGBA32F)],drift:T(gx,gy,gl.RGBA16F,gl.LINEAR),continuity:T(gx,gy,gl.RG16F,gl.LINEAR),
       // the seeds' pull, per slab: in-slab drift (black xy, ivory zw) and across slabs with divergence
-      driftH:A(gx,gy,gl.RGBA16F,gl.LINEAR),driftV:A(gx,gy,gl.RGBA16F,gl.LINEAR),bodies:T(BODY_TEXELS,MAX_BODIES,gl.RGBA32F),
+      driftH:A(Math.max(16,gx>>1),Math.max(16,gy>>1),gl.RGBA16F,gl.LINEAR),driftV:A(Math.max(16,gx>>1),Math.max(16,gy>>1),gl.RGBA16F,gl.LINEAR),bodies:T(BODY_TEXELS,MAX_BODIES,gl.RGBA32F),
       massTile:T(Math.ceil(dx/16),Math.ceil(dy/16),gl.RGBA32F),mass:[T(1,1,gl.RGBA32F),T(1,1,gl.RGBA32F),T(1,1,gl.RGBA32F)],massLedger:[T(1,1,gl.RGBA32F),T(1,1,gl.RGBA32F)],
       energy:T(Math.ceil(nx/16),Math.ceil(ny/16),gl.RG32F),thermo:T(1,1,gl.R32F),black:T(1,1,gl.RGBA8),deposited:T(1,1,gl.RG16F),
     };
@@ -228,9 +231,11 @@ export function createInkSim(gl,mobile,programs){
     });
     run('Continuity',g.continuity,{uDrift:g.drift});
     // Water: heavy pigment and body forces, then advection and projection.
-    run('VelDensity',g.density,{uLayers:g.pigment[0]},u=>gl.uniform1i(u.uPeaks,Number(count>0)));
-    // The seeds' pull on their own colours (one more pass after the last seed clears it).
-    if(count||drifting){
+    // The seeds' pull and the density peaks it is limited by change slowly: both
+    // are renewed every other step (one more pass after the last seed clears it).
+    const renew=count>0&&frames%2===0;
+    run('VelDensity',g.density,{uLayers:g.pigment[0]},u=>gl.uniform1i(u.uPeaks,Number(renew)));
+    if(renew||!count&&drifting){
       run('BodyDrift',g.driftH,{uBodies:g.bodies,uDensity:g.density},bodies);
       run('BodyDriftV',g.driftV,{uBodies:g.bodies,uDensity:g.density,uDriftH:g.driftH},bodies);drifting=count>0;
     }

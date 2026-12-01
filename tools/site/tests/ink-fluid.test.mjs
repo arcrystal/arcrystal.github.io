@@ -88,7 +88,7 @@ test('all 32 seeds gather their own colour at their own site, from .72',()=>{
   const visited=new Set();
   for(const [i,s] of sites.entries()){
     const w=bodyWindow(s),drive=createInkDrive(19711,8);let state;
-    for(let F=w.g-.01;F<=w.g+.06;F+=.0005)state=drive.step(F,1/60,1440,900,sites,poses,F);
+    for(let F=w.g-.01;F<=w.g+.06;F+=.0005)state=drive.step(F,1/60,1280,800,sites,poses,F);
     const row=Array.from({length:state.bodyCount},(_,k)=>state.bodies.subarray(24*k,24*k+24)).find(r=>Math.abs(r[0]-s.x)<1e-5&&Math.abs(r[1]-s.y)<1e-5);
     assert.ok(row,`seed ${i} active after its gather`);assert.equal(row[20],s.piece.black?0:1,'its own colour');
     assert.ok(row[11]>0,'it pulls');assert.ok(row[14]>0&&row[16]>0,'a pull reach and a body radius');

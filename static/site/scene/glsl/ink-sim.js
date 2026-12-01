@@ -91,14 +91,14 @@ void bodyPull(vec3 X,vec2 metric,out vec3 black,out vec3 ivory){
  black=ivory=vec3(0);
  for(int j=0;j<${MAX_BODIES};j++){
   if(j>=uBodyCount)break;
-  vec4 b0=bodyTexel(0,j);vec3 r=X-vec3(b0.xy*metric,b0.z*uSlab);
-  if(dot(r,r)>=b0.w*b0.w)continue;
+  vec4 b0=bodyTexel(0,j),b5=bodyTexel(5,j);vec3 r=X-vec3(b0.xy*metric,b0.z*uSlab);
+  if(dot(r,r)>=b5.z*b5.z)continue;
   vec4 b2=bodyTexel(2,j);if(b2.w<=0.)continue;
   vec4 b1=bodyTexel(1,j),b3=bodyTexel(3,j),b4=bodyTexel(4,j);
   vec3 n=b1.xyz,s=b2.xyz,t=cross(n,s);float h=dot(r,n),r1=dot(r,s),r2=dot(r,t),e2=b4.y*b4.y;
   float q=(r1*r1/e2+r2*r2+uBodyAxial*h*h)/(b3.z*b3.z);if(q>=4.)continue;
   vec3 U=-b2.w*exp(-q)*(1.-smoothstep(2.25,4.,q))*(1.-smoothstep(b3.w,1.6*b3.w,abs(h)))*(r1/e2*s+r2*t+uBodyAxial*h*n);
-  if(bodyTexel(5,j).x<.5)black+=U;else ivory+=U;
+  if(b5.x<.5)black+=U;else ivory+=U;
  }
 }
 `;
@@ -270,7 +270,8 @@ void main(){
 Object.assign(INK_SIM_SHADERS,{
  // Pigment averaged over each velocity cell: the heavy part of the water.
  // While seeds gather, .ba also holds each colour's densest pigment texel in
- // the cell (the seeds' saturation must see a ribbon thinner than a cell).
+ // the cell (the seeds' saturation must see a ribbon thinner than a cell; it
+ // takes the maximum over neighbouring cells itself, so no margin here).
  velDensity:V+/* glsl */`
 uniform sampler2DArray uLayers;
 uniform bool uPeaks;
@@ -282,8 +283,8 @@ vec4 run(int z){
  }
  vec2 peak=vec2(0);
  if(uPeaks){
-  ivec2 D=textureSize(uLayers,0).xy;vec2 k=vec2(D)/uCells;ivec2 lo=ivec2(floor(cell*k))-1,hi=ivec2(ceil((cell+1.)*k));
-  for(int y=0;y<8;y++)for(int x=0;x<8;x++){ivec2 p=lo+ivec2(x,y);if(p.x>hi.x||p.y>hi.y)continue;peak=max(peak,texelFetch(uLayers,ivec3(clamp(p,ivec2(0),D-1),z),0).rg);}
+  ivec2 D=textureSize(uLayers,0).xy;vec2 k=vec2(D)/uCells;ivec2 lo=ivec2(floor(cell*k)),hi=min(ivec2(ceil((cell+1.)*k))-1,D-1);
+  for(int y=0;y<6;y++){if(lo.y+y>hi.y)break;for(int x=0;x<6;x++){if(lo.x+x>hi.x)break;peak=max(peak,texelFetch(uLayers,ivec3(lo+ivec2(x,y),z),0).rg);}}
  }
  return vec4(sum/9.,peak);
 }
@@ -334,22 +335,23 @@ vec4 run(int z){
  // The seeds turn the water in their own tilted disks toward a Lamb–Oseen
  // profile, azimuthally only and only inside their reach; the strength is the
  // seed's growth rate, so a paused frame's turn depends on its growth alone.
+ // (Each seed is tested only within its swirl or the core of its pull, b0.w.)
  vec3 Xb=vec3(x,zt*uSlab),bodyFlow=vec3(0);float bodyMask=0.;
  for(int j=0;j<${MAX_BODIES};j++){
   if(j>=uBodyCount)break;
   vec4 b0=bodyTexel(0,j);vec3 r=Xb-vec3(b0.xy*metric,b0.z*uSlab);
   if(dot(r,r)>=b0.w*b0.w)continue;
-  vec4 b1=bodyTexel(1,j),b2=bodyTexel(2,j),b3=bodyTexel(3,j),b4=bodyTexel(4,j);
+  vec4 b1=bodyTexel(1,j),b2=bodyTexel(2,j),b3=bodyTexel(3,j),b4=bodyTexel(4,j),b5=bodyTexel(5,j);
   vec3 n=b1.xyz;float h=dot(r,n);vec3 rp=r-h*n;float rho=length(rp),axial=1.-smoothstep(b3.w,1.6*b3.w,abs(h));
   if(b3.x>0.&&rho<b3.x){
-   float W=bodyTexel(5,j).y*axial*(1.-smoothstep(.6*b3.x,b3.x,rho));
+   float W=b5.y*axial*(1.-smoothstep(.6*b3.x,b3.x,rho));
    float q=rho*rho/(b3.y*b3.y),profile=q<1e-3?rho/(b3.y*b3.y)*(1.-.5*q):(1.-exp(-q))/rho;
    vec3 e=cross(n,rp)/max(rho,1e-6);float vt=b1.w*profile/6.2831853;
    f+=uCells.y*uBodyRelax*W*(vt-dot(v,e)/uCells.y)*e;bodyFlow+=W*vt*e;bodyMask=max(bodyMask,W);
   }
   vec3 s=b2.xyz,t=cross(n,s);float r1=dot(r,s),r2=dot(r,t);
   float qd=(r1*r1/(b4.y*b4.y)+r2*r2+uBodyAxial*h*h)/(b3.z*b3.z);
-  bodyMask=max(bodyMask,b4.w*axial*(1.-smoothstep(2.25,4.,qd)));
+  bodyMask=max(bodyMask,b4.w*axial*(1.-smoothstep(.5,1.,qd)));
  }
  // Confinement keeps the coarse grid's rolling curls; rolled smoke sheets
  // keep more of them than heavy heads or cohesive liquid (and none is boosted
@@ -432,7 +434,8 @@ vec4 run(int z){
   vec2 metric=vec2(uCells.x/uCells.y,1.);vec3 Xc=vec3((vec2(c.xy)+.5)/uCells*metric,(float(z)+.5)/float(uLayerCount)*uSlab);
   for(int j=0;j<${MAX_BODIES};j++){
    if(j>=uBodyCount)break;vec4 b4=bodyTexel(4,j);if(b4.z<=0.)continue;
-   vec4 b0=bodyTexel(0,j),b3=bodyTexel(3,j);float reach=max(b3.x,2.*b3.z),dist=length(Xc-vec3(b0.xy*metric,b0.z*uSlab));
+   // (The thickening has fallen to 2% four body radii out.)
+   vec4 b0=bodyTexel(0,j),b3=bodyTexel(3,j);float reach=min(max(b3.x,2.*b3.z),4.*b4.x),dist=length(Xc-vec3(b0.xy*metric,b0.z*uSlab));
    if(dist>=reach)continue;float u=(dist-b4.x)/(1.5*b4.x);
    nearBody+=b4.z*exp(-u*u)*(1.-smoothstep(.6*reach,reach,dist));
   }

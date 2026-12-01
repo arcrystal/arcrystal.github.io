@@ -56,7 +56,7 @@ import { launch } from './cdp.mjs';
 // Pass lines (S4 spec Step 8).
 const INERT_MAX=1e-6;                                         // G: max |Δdye|
 const KNOT=Object.freeze({half:2,most:3,least:1.5,origin:.9}); // A: median K at m .5, at .9; least K at .9; origin share at .9
-const TURN=Object.freeze({p95:.75,warn:.6,p50:.05});            // B: turns
+const TURN=Object.freeze({p95:8,warn:6,p50:.05});               // B: turns (ink-bodies.js INK_BODY.turnBound; the swirl winds the inflow)
 const REACH=Object.freeze({inner:.15,ambient:1.3});             // C: × the inner ring peak, × OFF on the same ring
 const CLAMP=Object.freeze({share:.001,layer:6.3,mass:.002});    // D
 const RIDGE=Object.freeze({median:1.25,worst:1.6});             // E: ridge share ON ÷ OFF
@@ -104,6 +104,8 @@ async function setup(variant,mobile,M,CK){
   const first=fresh();if(!first.usable||!first.ready())return {error:'float targets unavailable'};
   const size=first.size;first.dispose();
   const {nx,ny,dx,dy,gx,gy,layers:L,slab}=size,md=dx/dy,mv=nx/ny,mg=gx/gy,TAU=2*Math.PI;
+  // The seeds' pull is resolved on half the collection grid (ink-sim.js pullCells).
+  const px=Math.max(16,gx>>1),py=Math.max(16,gy>>1),mp=px/py;
 
   // The clock (ink-clock.js:98-115 on fixed water steps).
   const pace=x=>playPace(x,pin)*dt/INK_CLOCK.water,restSteps=Math.round(CK.restTau/dt),clock=[];
@@ -152,8 +154,8 @@ async function setup(variant,mobile,M,CK){
       for(let z=0;z<L;z++){const hz=((z+.5)/L-b.zb)*slab;for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const ox=((x+.5)/w-b.cx)*m,oy=(y+.5)/h-b.cy;if(ox*ox+oy*oy+hz*hz<R*R)out[x+w*(y+h*z)]=1;}}}
     return out;
   }
-  const all=plan.map((_,i)=>i),allowed=ball(gx,gy,mg,all,new Uint8Array(gx*gy*L),1+1e-4);
-  const maskP=new Uint8Array(dx*dy*L),maskV=new Uint8Array(nx*ny*L),maskG=new Uint8Array(gx*gy*L);
+  const all=plan.map((_,i)=>i),allowed=ball(px,py,mp,all,new Uint8Array(px*py*L),1+1e-4);
+  const maskP=new Uint8Array(dx*dy*L),maskV=new Uint8Array(nx*ny*L),maskG=new Uint8Array(px*py*L);
   // Each colour's screen support on the pigment grid: its seeds' pull ellipses (×2) and swirl disks.
   function supports(list){
     const mask=[new Uint8Array(dx*dy),new Uint8Array(dx*dy)];
@@ -271,14 +273,14 @@ async function setup(variant,mobile,M,CK){
   function checkpoint(k,d,on,R){
     const c=clock[k],act=active[k],e=at[k],cols=columns(d.layers);let ink=null,sup=null,blurred=null;
     // D: clamps inside the active bounds, the mass against the ledger, drift past every bound.
-    const pb=ball(dx,dy,md,act,maskP),vb=ball(nx,ny,mv,act,maskV),gb=ball(gx,gy,mg,act,maskG);
+    const pb=ball(dx,dy,md,act,maskP),vb=ball(nx,ny,mv,act,maskV),gb=ball(px,py,mp,act,maskG);
     let nP=0,texel=0,texelAll=0,layer=0,nV=0,speed=0,speedAll=0,nG=0,fast=0,steep=0,outside=0;
     for(let p=0;p<dx*dy*L;p++){const a=d.layers[4*p],b=d.layers[4*p+1],hit=(a>=M.texel)+(b>=M.texel);texelAll+=hit;if(pb[p]){nP++;texel+=hit;layer=Math.max(layer,a,b);}}
     for(let p=0;p<nx*ny*L;p++){const hit=Math.hypot(d.velocity[4*p],d.velocity[4*p+1],d.velocity[4*p+2])/ny>=M.speed;speedAll+=hit;if(vb[p]){nV++;speed+=hit;}}
-    for(let p=0;p<gx*gy*L;p++){
+    for(let p=0;p<px*py*L;p++){
       const q=4*p,h=d.drift,v=d.driftV;if(!allowed[p]&&(h[q]||h[q+1]||h[q+2]||h[q+3]||v[q]||v[q+1]))outside++;
       if(!gb[p])continue;nG++;
-      for(let cc=0;cc<2;cc++){if(Math.hypot(h[q+2*cc]*mg,h[q+2*cc+1],v[q+cc]*slab/L)>=M.drift)fast++;if(dt*Math.abs(v[q+2+cc])>=M.divergence)steep++;}
+      for(let cc=0;cc<2;cc++){if(Math.hypot(h[q+2*cc]*mp,h[q+2*cc+1],v[q+cc]*slab/L)>=M.drift)fast++;if(dt*Math.abs(v[q+2+cc])>=M.divergence)steep++;}
     }
     R.D.push({k,P:r4(c.P),F:r4(c.F),active:act.length,texel:nP?texel/(2*nP):0,speed:nV?speed/nV:0,drift:nG?fast/(2*nG):0,divergence:nG?steep/(2*nG):0,layer:r4(layer),
       mass:[0,1].map(cc=>d.ledger[cc]>M.massFloor?r4(d.massBefore[cc]/d.ledger[cc]-1):0),outside,texelAll,speedAll,
