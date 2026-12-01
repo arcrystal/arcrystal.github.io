@@ -392,6 +392,8 @@ export function createLivingInk(gl,coarse,programs){
       }
       gl.disable(gl.DEPTH_TEST);gl.disable(gl.SCISSOR_TEST);
     }
+    // The collection guide and entry still feed the pieces' occupancy (until
+    // stage S7's capture); the seeds (ink-bodies.js) gather and turn the ink.
     if(guideActive){paintPieces(1);paintPieces(2);}
     if(!hasFluid)paintPieces(0);
     const key=Math.max(0,Math.min(KEYS-1,P/END*(KEYS-1)));
@@ -450,11 +452,12 @@ export function createLivingInk(gl,coarse,programs){
     if(hasFluid){
       const before=fluid.stats.steps;
       const beforeAge=fluid.stats.age;
-      fluid.update({P,time,w,h,meta,poses,figuresTexture:figures.textures[0],guideTexture:guideActive?guide.textures[0]:null,guideVersion:occupancy.version,scrollVelocity:s.vel||0,warming:!!s.warming,frameDt:s.inkDt??1/60});
+      fluid.update({P,F:s.inkF??P,time,w,h,meta,poses,guideTexture:guideActive?guide.textures[0]:null,guideVersion:occupancy.version,scrollVelocity:s.vel||0,warming:!!s.warming,frameDt:s.inkDt??1/60});
       const ticks=Math.max(0,fluid.stats.steps-(reconstruct?0:before));
       if(guideActive&&occupancy.ready()&&ticks){
-        occupancy.process({guide:entry.textures[0],source:fluid.texture,w,h,poses,sites:meta.sites,P,dt:Math.max(0,fluid.stats.age-(reconstruct?0:beforeAge))});
-        fluid.applyRemoval(occupancy.removal);
+        // Only a transaction that ran removes ink (a bail-out must never re-apply the last one).
+        const tx=occupancy.process({guide:entry.textures[0],source:fluid.texture,w,h,poses,sites:meta.sites,P,dt:Math.max(0,fluid.stats.age-(reconstruct?0:beforeAge))});
+        if(tx)fluid.applyRemoval(tx.removal);
       }
     }
     // The light is re-shaded only when the water has stepped (in slow motion,

@@ -4,6 +4,7 @@ import { KEYS,END,bakeLivingInk,birthSites,piecePoses,decodePosition,pocketFlow,
 import { CAMERA,DROPS,PRECIPITATION,PIGMENT_TOTALS,LATE,poolsOfPaint,dropDepth,dropLedger,tankCamera,projectTank } from '../../../static/site/scene/ink-tank.js';
 import { INK_DRIP_INSTANCES } from '../../../static/site/scene/glsl/ink-impact.js';
 import { frameCamera,project,TALL,TYPES } from '../../../static/site/scene/staunton.js';
+import { INK_CLOCK } from '../../../static/site/scene/ink-clock.js';
 
 // Four optical rails at the end of each row carry the depth and footprint of
 // a vapor figure before its separate solid pass draws any pixels.
@@ -59,6 +60,7 @@ test('discrete viscous drips leave the upper lip, strike the pool, and keep fall
   const hits=PRECIPITATION.map(d=>d.hit);
   assert.ok(hits.filter(h=>h>CAMERA.start && h<CAMERA.end).length>=15,'drops keep landing as the surface rises over the camera');
   assert.ok(hits.filter(h=>h>=CAMERA.end).length>=8 && Math.max(...hits)<.68,'and enter from above once it is under, before the air drops are let go');
+  assert.ok(Math.max(...hits)<INK_CLOCK.landed,'every drop is in before formation may creep to the seeds\' gather');
   for(const late of LATE){
     const d=DROPS[late.id];
     assert.ok(d.hit>CAMERA.start && d.hit<CAMERA.end && d.radius>=.027 && d.plunge>=.85,'late head '+late.id);

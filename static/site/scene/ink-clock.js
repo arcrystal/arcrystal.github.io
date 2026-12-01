@@ -8,7 +8,8 @@
 //       drain. It follows the scroll P with a small bounded lead (it creeps a
 //       little ahead at rest), and equals P from 1.04, where the band takes over.
 //  F    formation progress (≥ Q): how far the pieces have grown. It keeps
-//       creeping at rest without limit, so the pieces go on forming slowly.
+//       creeping at rest without limit, so the pieces go on forming slowly
+//       (short of the seeds' gather until the last drop is in).
 //  tau  physical seconds: the water, the plumes' age and every living motion.
 //       It runs at the film rate rho: about 1× at the Play-the-page speed and
 //       0.15× at rest, easing between the two.
@@ -30,6 +31,8 @@ export const INK_CLOCK=Object.freeze({
   gap:.4,           // seconds unseen after which the clock starts afresh
   still:.05,        // screens per second below which the page is at rest
   jump:.03,         // P in one frame: a seek, not a scroll
+  landed:.68,       // every drop is in the water by this story moment (living-ink.test.mjs:61)
+  formFloor:.70,    // until then formation creeps at rest no further than this (the seeds gather from .72)
 });
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
@@ -104,7 +107,8 @@ export function createInkClock(){
     if(dP>=0){
       const ahead=Math.max(0,F-Q);
       F+=Math.max(0,dP)*(ahead>0?.5:1);
-      F+=rest*restRate*playPace(F,pin)*dt*(o.rest===0?0:1);
+      const early=smooth(INK_CLOCK.formFloor-.01,INK_CLOCK.formFloor+.01,F)*(1-smooth(INK_CLOCK.landed-.02,INK_CLOCK.landed,Q));
+      F+=rest*restRate*playPace(F,pin)*dt*(o.rest===0?0:1)*(1-early);
     }else{
       F+=dP;F-=Math.max(0,F-Q)*(1-Math.exp(-dt/(3*INK_CLOCK.settle)));
     }

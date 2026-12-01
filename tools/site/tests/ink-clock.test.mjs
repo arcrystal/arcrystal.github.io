@@ -51,6 +51,18 @@ test('at rest the film runs in slow motion and the story creeps on',()=>{
   for(let i=1;i<frames.length;i++)assert.ok(frames[i].Q>=frames[i-1].Q-1e-12&&frames[i].F>=frames[i-1].F-1e-12&&frames[i].tau>frames[i-1].tau);
 });
 
+test('formation waits at rest for the last drop before the seeds may gather',()=>{
+  const early=play([[1,.6],[90,0]],{P:.55}).at(-1);
+  assert.ok(early.Q<INK_CLOCK.landed,'the story is still among the drops');
+  assert.ok(early.F<=INK_CLOCK.formFloor+.012,`F ${early.F} crept past the floor`);
+  assert.ok(play([[1,.6],[60,0]],{P:.67}).at(-1).F>.75,'once every drop is in, formation creeps on');
+});
+test('per film second, formation runs at rest as it does in Play',()=>{
+  const f=play([[3,.6],[12,0]],{P:.80});
+  const rate=(a,b)=>(b.F-a.F)/(b.tau-a.tau)*INK_CLOCK.water/playPace((a.F+b.F)/2);
+  assert.ok(Math.abs(rate(f[60],f[150])-1)<.06&&Math.abs(rate(f.at(-300),f.at(-1))-1)<.06);
+});
+
 test('the film rate eases and never more than doubles in a tenth of a second',()=>{
   const frames=play([[2,0],[2,3],[2,0],[1,.6],[1,0],[2,2]],{P:.4});
   const per=Math.round(.1/FRAME);

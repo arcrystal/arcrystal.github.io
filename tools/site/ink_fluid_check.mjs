@@ -124,27 +124,72 @@ try{
   for(const [k,v]of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,v);
   const removalBefore=mass(sim.inspect(true).layers);sim.applyRemoval(fraction,{fraction:true});const removalAfter=mass(sim.inspect(true).layers);
   const removal={before:removalBefore,after:removalAfter,error:Math.max(Math.abs(removalAfter.black/removalBefore.black-.8),Math.abs(removalAfter.ivory/removalBefore.ivory-.8))};
-  // 8. A contour guide gathers its own colour (collection drift on the 2D collection grid).
-  const guideData=new Float32Array(dx*dy*4),cloud=new Float32Array(dx*dy*L*2);
-  const silhouette=(X,Y,cx)=>(Math.abs(X-cx)<.022&&Y>.35&&Y<.70)||((X-cx)**2+(Y-.738)**2<.052**2)||(Math.abs(Y-.664)<.014&&Math.abs(X-cx)<.06)||(((X-cx)/.077)**2+((Y-.339)/.033)**2<1);
+  // 8. Two seeds (ink-bodies.js records) gather their own colour from a cloud beside each: a curl-free pull,
+  // and a swirl relaxed into the water inside the reach. Black turns its water one way, ivory the other;
+  // nothing is pulled past a seed's bound or to a clamp, and the measured mass never leaves the ledger.
+  const {packBody,BODY_TEXELS,MAX_BODIES}=await import('/static/site/scene/ink-bodies.js');
+  const cloud=new Float32Array(dx*dy*L*2);
   for(let y=0;y<dy;y++)for(let x=0;x<dx;x++){
-   const X=(x+.5)/dx,Y=(y+.5)/dy,k=y*dx+x,b=Number(silhouette(X,Y,.30)),w=Number(silhouette(X,Y,.70));
-   guideData.set([b,w,Number(!!(b||w)),Number(!!(b||w))],4*k);
+   const X=(x+.5)/dx,Y=(y+.5)/dy,k=y*dx+x;
    for(let z=2;z<4;z++){cloud[2*(k+dx*dy*z)]=.6*Math.exp(-((X-.135)**2+(Y-.53)**2)/.002);cloud[2*(k+dx*dy*z)+1]=.6*Math.exp(-((X-.865)**2+(Y-.53)**2)/.002);}
   }
-  const guide=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,guide);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,dx,dy,0,gl.RGBA,gl.FLOAT,guideData);
-  for(const [k,v]of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY,layerTexture);gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RG16F,dx,dy,L,0,gl.RG,gl.FLOAT,cloud);
   sim.seed({layers:layerTexture,progress:.9});
-  function collection(data){
-   const sum=[0,0],inside=[0,0];
-   for(let z=0;z<L;z++)for(let y=0;y<dy;y++)for(let x=0;x<dx;x++){const X=(x+.5)/dx,Y=(y+.5)/dy,k=4*(x+dx*(y+dy*z));for(let c=0;c<2;c++){sum[c]+=data[k+c];if(silhouette(X,Y,c?.70:.30))inside[c]+=data[k+c];}}
-   return inside.map((v,c)=>v/Math.max(1e-8,sum[c]));
+  const rc=.04,tilt=.6,seeds=[[.17,true,1],[.83,false,-1]].map(([cx,black,sense])=>({cx,cy:.53,zb:.375,bound:.158,black,sense,
+   n:[0,Math.sin(tilt),Math.cos(tilt)],s:[0,Math.cos(tilt),-Math.sin(tilt)],gamma:sense*.5*4*Math.PI**2*rc*rc/3,kappa:1.6/3, // half a turn in 3 s
+   Rs:.09,rc,Rd:.05,Hz:.06,Rb:.03,e:1.25,visc:1,mask:1,swirl:1}));
+  const bodies=new Float32Array(4*BODY_TEXELS*MAX_BODIES);seeds.forEach((b,j)=>packBody(bodies,j,b));
+  const seedDrive={bodies,bodyCount:2,progress:.9,confinement:0,buoyancy:0,bodyRelax:4,bodyAxial:.3,bodyCap:6,driftCap:.3,bodyViscosity:2.5,bodyMatte:1,bodyLevel:1};
+  const {gx,gy}=sim.size,metricP=dx/dy,metricV=nx/ny;
+  // Each colour's share inside its own seed's screen ellipse (Rd across, e·Rd along the spine: vertical here),
+  // and ivory's share inside the black one.
+  const inCore=(X,Y,b)=>((X-b.cx)*metricP/b.Rd)**2+((Y-b.cy)/(b.e*b.Rd))**2<1;
+  function shares(data){
+   const sum=[0,0],own=[0,0];let foreign=0;
+   for(let z=0;z<L;z++)for(let y=0;y<dy;y++)for(let x=0;x<dx;x++){
+    const X=(x+.5)/dx,Y=(y+.5)/dy,k=4*(x+dx*(y+dy*z));
+    for(let c=0;c<2;c++){sum[c]+=data[k+c];if(inCore(X,Y,seeds[c]))own[c]+=data[k+c];}
+    if(inCore(X,Y,seeds[0]))foreign+=data[k+1];
+   }
+   return {own:own.map((v,c)=>v/Math.max(1e-8,sum[c])),foreign:foreign/Math.max(1e-8,sum[1])};
   }
-  const gatherBefore=collection(sim.inspect(true).layers);
-  for(let i=0;i<180;i++)sim.step(1/60,{guide,guideKey:1,confinement:0,buoyancy:0,progress:.9});
-  const gathered=sim.inspect(true),gatherAfter=collection(gathered.layers);
-  const attraction={before:gatherBefore,after:gatherAfter,finite:finite(gathered.layers)};
+  // Clamps, the pre-balance mass, and any drift on the collection grid past both bounds (exactly zero by construction).
+  const beyond=(x,y,z)=>seeds.every(b=>Math.hypot(((x+.5)/gx-b.cx)*gx/gy,(y+.5)/gy-b.cy,((z+.5)/L-b.zb)*slab)>b.bound*(1+1e-4));
+  function seedRead(step,d){
+   let peak=0,saturated=0,capped=0,outside=0;
+   for(let i=0;i<d.layers.length;i+=4)for(let c=0;c<2;c++){peak=Math.max(peak,d.layers[i+c]);if(d.layers[i+c]>=7.99)saturated++;}
+   for(let i=0;i<d.velocity.length;i+=4)if(Math.hypot(d.velocity[i],d.velocity[i+1],d.velocity[i+2])/ny>=.9985*.75)capped++;
+   for(let z=0;z<L;z++)for(let y=0;y<gy;y++)for(let x=0;x<gx;x++){const k=4*(x+gx*(y+gy*z));if((d.drift[k]||d.drift[k+1]||d.drift[k+2]||d.drift[k+3]||d.driftV[k]||d.driftV[k+1])&&beyond(x,y,z))outside++;}
+   return {step,mass:[0,1].map(c=>d.massBefore[c]/d.ledger[c]-1),peak,saturated,capped,outside,finite:[d.layers,d.velocity,d.drift,d.driftV,d.massBefore,d.ledger].every(finite)};
+  }
+  // The water's turn about each seed's axis (cell-centred, |h| ≤ Hz, sh/s): the signed mean over .5–1.5 rc, the
+  // peak of the ring means (with the seed's sense) inside Rs, and the mean speed of the turn over 1.2–1.6 Rs.
+  const faceAt=(v,x,y,z,ch)=>x<0||y<0||z<0||x>=nx||y>=ny||z>=L||(ch===0&&x===nx-1)||(ch===1&&y===ny-1)||(ch===2&&z===L-1)?0:v[at(x,y,z)+ch];
+  function seedSwirl(v){
+   return seeds.map(b=>{
+    const C=[b.cx*metricV,b.cy,b.zb*slab],bin=1/ny,rings=new Float64Array(2*Math.ceil(b.Rs/bin));let core=0,coreN=0,outer=0,outerN=0;
+    for(let z=0;z<L;z++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
+     const r=[(x+.5)/nx*metricV-C[0],(y+.5)/ny-C[1],(z+.5)/L*slab-C[2]],h=r[0]*b.n[0]+r[1]*b.n[1]+r[2]*b.n[2];if(Math.abs(h)>b.Hz)continue;
+     const p=r.map((q,k)=>q-h*b.n[k]),rho=Math.hypot(...p);if(rho<1e-6||rho>1.6*b.Rs)continue;
+     const e=[b.n[1]*p[2]-b.n[2]*p[1],b.n[2]*p[0]-b.n[0]*p[2],b.n[0]*p[1]-b.n[1]*p[0]].map(q=>q/rho);
+     const u=[0,1,2].map(ch=>.5*(faceAt(v,x,y,z,ch)+faceAt(v,x-(ch===0?1:0),y-(ch===1?1:0),z-(ch===2?1:0),ch)));
+     const vt=(u[0]*e[0]+u[1]*e[1]+u[2]*e[2])/ny;
+     if(rho>=.5*b.rc&&rho<=1.5*b.rc){core+=vt;coreN++;}
+     if(rho<b.Rs){const k=2*Math.floor(rho/bin);rings[k]+=b.sense*vt;rings[k+1]++;}
+     else if(rho>=1.2*b.Rs){outer+=Math.abs(vt);outerN++;}
+    }
+    let inner=-Infinity;for(let k=0;k<rings.length;k+=2)if(rings[k+1]>=3)inner=Math.max(inner,rings[k]/rings[k+1]);
+    return {core:core/Math.max(1,coreN),inner,outer:outer/Math.max(1,outerN),cells:[coreN,outerN]};
+   });
+  }
+  const seedsBefore=shares(sim.inspect(true).layers),seedReads=[];let seedsAfter=null,seedTurn=null;
+  for(let i=1;i<=180;i++){
+   sim.step(1/60,seedDrive);if(i%30)continue;
+   const d=sim.inspect(true);seedReads.push(seedRead(i,d));
+   if(i===90)seedTurn=seedSwirl(d.velocity);
+   if(i===180)seedsAfter=shares(d.layers);
+  }
+  const gathering={before:seedsBefore,after:seedsAfter,reads:seedReads,swirl:seedTurn};
   // 9. A fat plume: one drop, its own jet, in quiet water. Its ink is conserved; its
   // head falls a long way, slowing, while its cap widens; nothing collapses towards
   // the concentration ceiling (hairs) or runs away.
@@ -169,7 +214,7 @@ try{
    early:plumeTrack[1].y>plumeTrack[0].y?0:plumeTrack[0].y-plumeTrack[2].y,late:plumeTrack[4].y-plumeTrack[8].y,
    widening:plumeTrack[8].width/plumeTrack[1].width,drift:plumeTrack.at(-1).mass/plumeTrack[0].mass-1,peak:plumePeak,finite:plumeTrack.every(t=>t.finite)};
   const error=gl.getError(),bytes=sim.bytes;sim.dispose();
-  return {grid:sim.size??{nx,ny,dx,dy,layers:L,slab},bytes,projection:{iterations:600,before,after,reduction:after.rms/before.rms,depthFlow},transport,separated,finiteDrops,single,optical:{maxAlphaDifference,supportMismatch},removal,attraction,plume:fatPlume,glError:error};
+  return {grid:sim.size??{nx,ny,dx,dy,layers:L,slab},bytes,projection:{iterations:600,before,after,reduction:after.rms/before.rms,depthFlow},transport,separated,finiteDrops,single,optical:{maxAlphaDifference,supportMismatch},removal,seeds:gathering,plume:fatPlume,glError:error};
  });
  console.log(JSON.stringify(result,null,1));
  if(o.out)fs.writeFileSync(o.out,JSON.stringify(result,null,2));
@@ -187,7 +232,17 @@ try{
   if(!(result.single.settled<.16&&result.single.track.every((t,i,a)=>!i||t.depth>=a[i-1].depth-.01)))fail('a head descends steadily towards its level');
   if(result.optical.maxAlphaDifference>1e-5||result.optical.supportMismatch)fail('stage changes extinction');
   if(!(result.removal.error<.002))fail('removal transaction');
-  if(!result.attraction.finite||result.attraction.after.some((v,c)=>v<result.attraction.before[c]+.15))fail('collection drift');
+  const S=result.seeds;
+  if(!(S.reads.every(r=>r.finite)&&S.swirl.every(s=>[s.core,s.inner,s.outer].every(Number.isFinite))))fail('the seeds keep every value finite');
+  if(S.after.own.some((v,c)=>!(v>=S.before.own[c]+.15)))fail('each seed gathers its own colour into its core');
+  if(!(Math.abs(S.after.foreign-S.before.foreign)<=.02))fail('the black seed leaves the ivory where it is');
+  if(!S.reads.every(r=>r.mass.every(e=>Math.abs(e)<=.002)))fail('the pre-balance mass holds under the pull');
+  if(!S.reads.every(r=>r.peak<=6.3))fail('no layer is pulled past the cap');
+  if(S.reads.some(r=>r.saturated))fail('no pigment at the clamp');
+  if(S.reads.some(r=>r.capped))fail('no water at the speed cap');
+  if(S.reads.some(r=>r.outside))fail('no drift past a seed\'s bound');
+  if(!(S.swirl[0].core>0&&S.swirl[1].core<0))fail('each seed turns its water its own way');
+  if(S.swirl.some(s=>!(s.outer<=.15*s.inner)))fail('no swirl past a seed\'s reach');
   const fat=result.plume;
   if(!(fat.finite&&Math.abs(fat.drift)<.005))fail('a plume conserves its ink');
   if(!(fat.travel>.3))fail('a fat plume falls a long way');

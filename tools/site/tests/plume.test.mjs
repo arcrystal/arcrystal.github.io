@@ -91,7 +91,7 @@ test('Chess gives smoke and anatomical filling time while retaining water landma
   const old=[[.416,.4475095854],[.53,.5404670178]];
   near(inkAdded(INK_FREE[1]),INK_ADDED.free,1e-12);
   near(INK_ADDED.free,2.35,1e-12,'condensation gains .65 holds without changing the opening');
-  near(inkAdded(1.04)-inkAdded(INK_FREE[1]),INK_ADDED.figures,1e-12,'the rank-specific formations gain theirs');
+  near(inkAdded(1.04)-inkAdded(INK_FREE[1]),INK_ADDED.figures,1e-12,'the formation window gains its pins');
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
     const hold=holdFor('ink',pin),before=INK_BASE*pin+hold.leadIn,after=hold.pin*pin+hold.leadIn;
     assert.equal(hold.leadOut,0);
@@ -106,6 +106,12 @@ test('Chess gives smoke and anatomical filling time while retaining water landma
       near(transitP(playback(inkRaw(P,pin))),P,1e-5,'reverse and direct seek');
     }
   }
+});
+
+test('the shorter free window leaves the drain its whole scroll', () => {
+  near(INK_FREE[1], .72, 1e-12, 'the seeds gather from .72');
+  assert.ok(screens(1.196) - screens(CLEAR[0]) - (DRAIN.rise + .2 + .75 + .05) >= .02, 'drain slack');
+  assert.ok(DRAIN.last[1] < 1.196 - 1e-4, 'the sheen does not run into the search cap');
 });
 
 test('the cure: the 32 pieces, knights first, each from its foot, all done before the world clears', () => {

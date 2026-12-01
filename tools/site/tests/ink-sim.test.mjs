@@ -12,7 +12,7 @@ test('the carrier is one three-dimensional volume at the planned resolutions',()
   assert.ok(Math.max(nx,ny)<=(mobile?64:96)&&(!wide||Math.max(nx,ny)===(mobile?64:96)),'XYZ velocity long edge');
   assert.ok(dx*dy<=(mobile?256:448)**2*.65&&nx*ny<=(mobile?64:96)**2*.65,'no more cells than a 16:10 screen');
   assert.deepEqual([ax,ay],[nx,ny],'advected attributes ride the velocity grid');
-  assert.equal(Math.max(gx,gy),mobile?96:128,'collection guide');
+  assert.equal(Math.max(gx,gy),mobile?96:128,'body drift grid');
   assert.equal(plan.pressure,mobile?12:16,'warm-started pressure iterations');
   assert.ok(Math.abs(dx/dy-w/h)<.02*Math.max(1,w/h)&&Math.abs(nx/ny-w/h)<.05*Math.max(1,w/h),'square cells');
   assert.ok([nx,ny,dx,dy,gx,gy].every(x=>Number.isInteger(x)&&x>=16));
@@ -33,10 +33,16 @@ test('simulation storage stays inside its budget through wide, narrow and square
 
 test('no planar solver or whole-plume source survives',()=>{
  const names=INK_SIM_PROGRAMS.map(p=>p.name);
- for(const pass of ['inkSimVelPressure','inkSimVelProject','inkSimVelForce','inkSimLayerSplat','inkSimAttributeSplat'])assert.ok(names.includes(pass),pass);
+ for(const pass of ['inkSimVelPressure','inkSimVelProject','inkSimVelForce','inkSimLayerSplat','inkSimAttributeSplat','inkSimBodyDrift','inkSimBodyDriftV'])assert.ok(names.includes(pass),pass);
  // The fat plumes keep their heft: the gathering into ribbons (cohesion) and the texel-scale
  // uphill exchange (axis-aligned blocks) are gone.
- for(const gone of ['inkSimForces','inkSimPressure','inkSimProject','inkSimAdvect','inkSimCorrect','inkSimLayerSeed','inkSimLayerCondense','inkSimAttributeCondense','inkSimCohesionField','inkSimCohesionDrift'])assert.ok(!names.includes(gone),gone);
+ for(const gone of ['inkSimForces','inkSimPressure','inkSimProject','inkSimAdvect','inkSimCorrect','inkSimLayerSeed','inkSimLayerCondense','inkSimAttributeCondense','inkSimCohesionField','inkSimCohesionDrift',
+   ])assert.ok(!names.includes(gone),gone);
+ // The seeds (ink-bodies.js) turn and gather the ink; the planar sinks are gone. The contour
+ // flood stays as the pieces' supply until stage S7's capture.
+ for(const {fs} of INK_SIM_PROGRAMS)assert.ok(!/uSinks|uSinkMotion/.test(fs),'no planar sinks');
  for(const {fs} of INK_SIM_PROGRAMS)assert.ok(!/uSourceLayers|uSourceScale/.test(fs),'pigment enters only as released packets');
  assert.ok(INK_SIM_ARRAYS.has('uVel')&&INK_SIM_ARRAYS.has('uPressure'),'velocity and pressure are layered volumes');
+ assert.ok(INK_SIM_ARRAYS.has('uDriftH')&&INK_SIM_ARRAYS.has('uDriftV'),'the seeds pull per slab');
+ assert.ok(layeredFluidBytes(layeredFluidSize(1440,900,false))<18.5*1048576,'the per-slab pull costs about a mebibyte');
 });

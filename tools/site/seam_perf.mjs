@@ -79,6 +79,7 @@ try {
     console.log(`${o.seam} at ${o.size} ×${o.dpr}, canvas ${res.canvas?.join('×')}${Number(o.passes) > 1 ? `, pass ${pass}` : ''}`);
     if(res.ink)console.log(`  Completed volumes: ${res.ink.occupancy.completed.filter(Boolean).length}/32; delayed flights: ${res.ink.delayed.filter(Boolean).length}; simulation ${(res.ink.simulationBytes/1048576).toFixed(2)} MiB; actual filled min ${Math.min(...res.ink.occupancy.filled).toFixed(4)}`);
     if(res.ink?.occupancy.filled.some(x=>x<.995))console.log('  Unfilled: '+JSON.stringify(res.ink.occupancy.filled.map((mass,id)=>({id,mass})).filter(x=>x.mass<.995)));
+    if(res.ink?.fluid?.bodies?.hungry?.length)console.log('  Hunger tail: '+JSON.stringify(res.ink.fluid.bodies.hungry));
     if(res.ink?.fluid.freePigment)console.log('  Free pigment: '+JSON.stringify(res.ink.fluid.freePigment));
     if(res.ink&&(res.ink.occupancy.completed.some(x=>!x)||res.ink.occupancy.filled.some(x=>x<.995)||res.ink.delayed.some(Boolean)))over++;
     for (const s of res.stretches) {

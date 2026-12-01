@@ -160,9 +160,9 @@ export const darkroomEase = DARKROOM_TABLE.ease, darkroomRaw = DARKROOM_TABLE.in
 // descent and drain retain their perspective and progress landmarks. The
 // extra distance joins with zero added slope and curvature.
 export const INK_BASE = 3.75;
-export const INK_ADDED = Object.freeze({ free: 2.35, figures: 1.795, drain: .775 });
-// The free window: the plumes going under and the mist's main event (scene/ink-swirl.js).
-export const INK_FREE = Object.freeze([.53, .775]);
+export const INK_ADDED = Object.freeze({ free: 2.35, figures: 1.74, drain: .83 });
+// The free window: the plumes going under and settling; the 32 seeds gather from its end (scene/ink-bodies.js).
+export const INK_FREE = Object.freeze([.53, .72]);
 function accumulatedDistance(P, start, end) {
   const t=clamp01((P-start)/(end-start));
   return t*t*t*(10+t*(-15+6*t));

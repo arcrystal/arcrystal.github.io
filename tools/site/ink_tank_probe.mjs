@@ -5,7 +5,8 @@
 // clear water (columns under .03, as ink-fluid.js measure(); and under .10, about where ink starts to show), the
 // column percentiles of the inked remainder and the ink's mean concentration. Writes a side-view sheet per checkpoint.
 // A variant may set plume (PLUME fields), frame (the drive's water constants), modes (a scale on the broad modes) and
-// family (release only that family's drops: its footprint).
+// family (release only that family's drops: its footprint), body (INK_BODY fields), seeds (false: no seeds) and bodies
+// (true: report the seeds' cores and nearby own-colour ink; 'all': every seed).
 //   node tools/site/ink_tank_probe.mjs [--at .40,.62,.72] [--variants '[{"name":"base"},{"name":"p15","plume":{"peak":1.5}}]']
 //                                      [--mobile] [--out DIR]
 import fs from 'node:fs';
@@ -53,7 +54,7 @@ try {
       let P = INK_FLUID.window[0];
       sim.seed({ progress: P });
       const only = variant.family !== undefined ? new Set((await import('/static/site/scene/ink-tank.js')).PRECIPITATION.filter(d => d.parent === variant.family).map(d => d.id)) : undefined;
-      const drive = createInkDrive(19711, sim.layerCount, { plume: variant.plume, frame: variant.frame, modes: variant.modes, only });
+      const drive = createInkDrive(19711, sim.layerCount, { plume: variant.plume, frame: variant.frame, modes: variant.modes, only, body: variant.body, bodies: variant.seeds !== false });
       const checkpoints = [], sheets = [];
       const measure = () => {
         const { dye, dx, dy } = sim.inspect();
@@ -81,7 +82,23 @@ try {
           if (state.packets.length) sim.splat(state.packets, { aspect });
           sim.step(dt, state); steps++;
         }
-        checkpoints.push({ P: target, steps, ...measure() });
+        const point = { P: target, steps, ...measure() };
+        // Each seed (ink-bodies.js): its own colour's column ink within its pull (2·e·Rd) and within .3 sh of
+        // its centre, as a share of that colour's whole ink, and the growth delivered to it.
+        const state = drive.bodyState;
+        if (state && variant.bodies) {
+          const { dye, dx, dy } = sim.inspect(), total = [0, 0];
+          for (let i = 0; i < dye.length; i += 4) { total[0] += dye[i]; total[1] += dye[i + 1]; }
+          point.bodies = state.plan.map((b, k) => {
+            const c = b.black ? 0 : 1; let near = 0, wide = 0, core = 0, coreN = 0;
+            for (let y = 0; y < dy; y++) for (let x = 0; x < dx; x++) {
+              const r = Math.hypot(((x + .5) / dx - b.cx) * aspect, (y + .5) / dy - b.cy), a = dye[4 * (x + dx * y) + c];
+              if (r < 2 * b.e * b.Rd) near += a; if (r < .3) wide += a; if (r < .03) { core += a; coreN++; }
+            }
+            return { id: k, black: b.black, Rd: +b.Rd.toFixed(3), near: +(near / total[c]).toFixed(4), wide: +(wide / total[c]).toFixed(4), core: +(core / Math.max(1, coreN)).toFixed(3), m: +state.delivered[k].toFixed(3) };
+          });
+        }
+        checkpoints.push(point);
       }
       return { name: variant.name, plume: variant.plume ?? null, frame: variant.frame ?? null, modes: variant.modes ?? 1, size: sim.size, checkpoints, sheets };
     }, variant, at, o.mobile);
@@ -91,7 +108,14 @@ try {
     r.sheets.forEach((u, i) => fs.writeFileSync(path.join(dir, `P${at[i].toFixed(2)}.png`), Buffer.from(u.split(',')[1], 'base64')));
     delete r.sheets; report.push(r);
     console.log(`${r.name} ${JSON.stringify({ plume: r.plume ?? undefined, frame: r.frame ?? undefined, modes: r.modes })}`);
-    for (const c of r.checkpoints) console.log(`  P ${c.P.toFixed(2)}  clear(.03) ${(100 * c.clear03).toFixed(1)}%  clear(.10) ${(100 * c.clear10).toFixed(1)}%  inked by depth ${c.bands.join(' ')}  p50 ${c.p50} p90 ${c.p90}  mean ${c.mean}`);
+    for (const c of r.checkpoints) {
+      console.log(`  P ${c.P.toFixed(2)}  clear(.03) ${(100 * c.clear03).toFixed(1)}%  clear(.10) ${(100 * c.clear10).toFixed(1)}%  inked by depth ${c.bands.join(' ')}  p50 ${c.p50} p90 ${c.p90}  mean ${c.mean}`);
+      if (c.bodies) {
+        const cores = c.bodies.map(b => b.core).sort((a, b) => a - b), at = q => cores[Math.floor(q * (cores.length - 1))];
+        console.log(`    seed cores (own-colour column within .03 sh): p10 ${at(.1)} p50 ${at(.5)} p90 ${at(.9)}; within its pull p50 ${(100 * c.bodies.map(b => b.near).sort((a, b) => a - b)[16]).toFixed(1)}% of its colour`);
+        if (variant.bodies === 'all') console.log('    seeds (id: own-colour share within its pull / within .3 sh, growth): ' + c.bodies.map(b => `${b.id}:${(100 * b.near).toFixed(1)}/${(100 * b.wide).toFixed(0)}%,${b.m}`).join(' '));
+      }
+    }
   }
   fs.writeFileSync(path.join(o.out, `${o.mobile ? 'phone' : 'desktop'}.json`), JSON.stringify(report, null, 1));
 } finally { await browser.close(); }

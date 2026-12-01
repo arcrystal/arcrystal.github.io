@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInkDrive, INK_FLUID, fluidMix,liquidFraction,reverseCheckpoint,stageAt,dropPacket,plumeHead,PLUME } from '../../../static/site/scene/ink-fluid.js';
+import { createInkDrive, INK_FLUID, fluidMix,liquidFraction,reversedPast,stageAt,dropPacket,plumeHead,PLUME } from '../../../static/site/scene/ink-fluid.js';
+import { bodyWindow } from '../../../static/site/scene/ink-bodies.js';
 import { PRECIPITATION,DROPS,carrierPoint,carrierDepth } from '../../../static/site/scene/ink-tank.js';
 import { birthSites } from '../../../static/site/scene/living-ink-plan.js';
 
 const sites=birthSites(16/10),poses=sites.map(s=>({x:s.x*1280,y:s.y*800,pixels:s.size*800/1.1,tall:1.1}));
-const arrays=state=>['sources','sourceMotion','sinks','sinkMotion','modes','vortices'].map(k=>Array.from(state[k]));
+const arrays=state=>['sources','sourceMotion','bodies','modes','vortices'].map(k=>Array.from(state[k]));
 
 test('one underwater carrier stays present while its material fraction changes',()=>{
   assert.equal(fluidMix(.12),0,'no underwater carrier before the first visible plume');
@@ -34,13 +35,11 @@ test('the tank is quiet: no stirring dipoles or jets, only broad slow currents',
   assert.equal(createInkDrive().step(.5,1/60,1280,800,sites,poses).energyTarget,.0025);
 });
 
-test('a slow reverse reconstructs pigment after leaving the collected finale',()=>{
-  let previous=1.14,count=0;
-  for(let P=1.139;P>=.55;P-=.001){if(reverseCheckpoint(previous,P))count++;previous=P;}
-  assert.equal(count,INK_FLUID.reverseKeys.length,'replenish optical state at material phase crossings, even with tiny reverse steps');
-  assert.equal(reverseCheckpoint(.70,.71),false,'forward flow stays uninterrupted');
-  assert.equal(reverseCheckpoint(.65,.649),false,'a small backward stir within the dance stays live');
-  assert.equal(reverseCheckpoint(null,.62),false);
+test('a small reverse inside formation keeps the water: only far or drop-crossing reverses rebuild',()=>{
+  assert.ok(!('reverseKeys' in INK_FLUID),'no phase checkpoints rebuild the water (they would melt the seeds)');
+  assert.equal(reversedPast(.86,.85),false);assert.equal(reversedPast(.995,.985),false);
+  assert.equal(reversedPast(.86,.79),true,'far');assert.equal(reversedPast(null,.62),false);
+  assert.equal(reversedPast(.70,.71),false,'forward flow stays uninterrupted');
 });
 
 test('a drop\'s jet drives its head down and travels with it, then ends',()=>{
@@ -60,10 +59,10 @@ test('a drop\'s jet drives its head down and travels with it, then ends',()=>{
 test('seeded fluid forcing is deterministic at identical elapsed times and scroll states',()=>{
   const a=createInkDrive(1987),b=createInkDrive(1987);
   for(let i=0;i<480;i++){
-    const P=.56+.25*i/480,dt=1/60,velocity=(i%90)/90;
-    const sa=a.step(P,dt,1280,800,sites,poses,velocity),sb=b.step(P,dt,1280,800,sites,poses,velocity);
+    const P=.56+.25*i/480,dt=1/60;
+    const sa=a.step(P,dt,1280,800,sites,poses,P),sb=b.step(P,dt,1280,800,sites,poses,P);
     assert.deepEqual(arrays(sa),arrays(sb));
-    assert.equal(sa.sourceCount,sb.sourceCount);assert.equal(sa.sinkCount,sb.sinkCount);
+    assert.equal(sa.sourceCount,sb.sourceCount);assert.equal(sa.bodyCount,sb.bodyCount);
   }
 });
 
@@ -85,33 +84,34 @@ test('every plume is fat for its piece, released just under the surface; refills
   assert.ok(ink(b)<.5*ink(a),'a refill carries much less ink than its family\'s first drop');
 });
 
-test('all 32 families independently gather their own colour at their actual projected piece',()=>{
+test('all 32 seeds gather their own colour at their own site, from .72',()=>{
   const visited=new Set();
-  for(let i=0;i<sites.length;i++){
-    const s=sites[i],P=s.formStart+.04,drive=createInkDrive();
-    const state=drive.step(P,1/60,1280,800,[s],[poses[i]]);
-    assert.equal(state.sinkCount,1,`family ${i} has an independent sink`);
-    assert.ok(Math.abs(state.sinks[0]-s.x)<1e-6&&Math.abs(state.sinks[1]-s.y)<1e-6);
-    assert.equal(state.sinkMotion[1],Number(s.piece.black));
-    assert.equal(state.sinkMotion[2],Number(!s.piece.black));
-    assert.ok(state.sinks[2]>0&&state.sinks[3]>0);
+  for(const [i,s] of sites.entries()){
+    const w=bodyWindow(s),drive=createInkDrive(19711,8);let state;
+    for(let F=w.g-.01;F<=w.g+.06;F+=.0005)state=drive.step(F,1/60,1440,900,sites,poses,F);
+    const row=Array.from({length:state.bodyCount},(_,k)=>state.bodies.subarray(24*k,24*k+24)).find(r=>Math.abs(r[0]-s.x)<1e-5&&Math.abs(r[1]-s.y)<1e-5);
+    assert.ok(row,`seed ${i} active after its gather`);assert.equal(row[20],s.piece.black?0:1,'its own colour');
+    assert.ok(row[11]>0,'it pulls');assert.ok(row[14]>0&&row[16]>0,'a pull reach and a body radius');
+    assert.ok(row[3]>=row[12]-1e-9,'its bound covers its swirl');
+    assert.ok(Math.abs(Math.hypot(row[4],row[5],row[6])-1)<1e-5,'a unit disk axis');
     visited.add(s.slot);
   }
   assert.equal(visited.size,32);
+  assert.equal(createInkDrive().step(.715,1/60,1440,900,sites,poses,.715).bodyCount,0,'nothing gathers before .72');
   const late=createInkDrive();late.rebuild(1.13,1280/800,sites);
-  const state=late.step(1.13,1/60,1280,800,sites,poses);
+  const state=late.step(1.13,1/60,1280,800,sites,poses,1.13);
   assert.equal(state.packets.length,0,'no new dye after the material has collected');
   assert.equal(state.sourceCount,0,'no impact momentum long after the drops');
-  assert.equal(state.sinkCount,0,'no detached sink after the final touchdown');
+  assert.equal(state.bodyCount,0,'no seed after its window');
 });
 
 test('driver outputs remain finite and bounded under mobile aspect and rapid scrolling',()=>{
   const phone=birthSites(390/844),pp=phone.map(s=>({x:s.x*390,y:s.y*844,pixels:s.size*390/1.1,tall:1.1}));
   const drive=createInkDrive();
   for(let i=0;i<1200;i++){
-    const P=.55+.58*(i%120)/120,state=drive.step(P,1/60,390,844,phone,pp);
+    const P=.55+.58*(i%120)/120,state=drive.step(P,1/60,390,844,phone,pp,P);
     for(const array of arrays(state))for(const x of array)assert.ok(Number.isFinite(x));
-    assert.ok(state.sourceCount<=INK_FLUID.sources&&state.sinkCount<=INK_FLUID.sinks);
+    assert.ok(state.sourceCount<=INK_FLUID.sources&&state.bodyCount<=INK_FLUID.bodies);
     for(let j=0;j<state.sourceCount;j++)assert.ok(Math.hypot(state.sourceMotion[4*j],state.sourceMotion[4*j+1])<1.1);
   }
 });

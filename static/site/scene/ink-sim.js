@@ -3,13 +3,15 @@
 // the depth layers, pressure-projected as one volume; pigment layers at the
 // optical resolution; material attributes on the velocity grid. The carrier
 // lives in the underwater camera's screen space (ink-tank.js CARRIER_CAMERA).
-import { INK_SIM_PROGRAMS,INK_SIM_ARRAYS,MAX_SOURCES,MAX_SINKS,MAX_VORTICES,MAX_PACKETS } from './glsl/ink-sim.js';
-export { MAX_SOURCES,MAX_SINKS,MAX_VORTICES,MAX_PACKETS };
+import { INK_SIM_PROGRAMS,INK_SIM_ARRAYS,MAX_SOURCES,MAX_VORTICES,MAX_PACKETS } from './glsl/ink-sim.js';
+import { MAX_BODIES,BODY_TEXELS } from './ink-bodies.js';
+export { MAX_SOURCES,MAX_BODIES,MAX_VORTICES,MAX_PACKETS };
 export const CARRIER=Object.freeze({
   // depthCell: a slab is this many horizontal velocity cells thick, so the
   // projection couples neighbouring layers as one volume rather than planes.
   // Desktop: eight layers in the same .30 screen-height slab, so a fat head
   // is resolved through the tank's depth.
+  // collect: the seeds' pull (ink-bodies.js) is resolved on this grid, per slab.
   desktop:Object.freeze({pigment:448,velocity:96,collect:128,layers:8,pressure:16,depthCell:2.25}),
   mobile:Object.freeze({pigment:256,velocity:64,collect:96,layers:4,pressure:12,depthCell:3}),
 });
@@ -27,18 +29,18 @@ export function layeredFluidSize(w,h,mobile=false){
 // shared optical cache and the occupied piece volumes have their own budgets.
 export function layeredFluidBytes(s){
   const cells=s.nx*s.ny*s.layers,pigment=s.dx*s.dy,collect=s.gx*s.gy;
-  return cells*(3*8+8+8+8+4+2*4+4+2*8+2*8)+pigment*(12*s.layers+4)+collect*(32+8+4)+
-    Math.ceil(s.dx/16)*Math.ceil(s.dy/16)*16+Math.ceil(s.nx/16)*Math.ceil(s.ny/16)*8+6*16+8;
+  return cells*(3*8+8+8+8+8+2*4+4+2*8+2*8)+pigment*(12*s.layers+4)+collect*(32+8+4)+collect*s.layers*16+
+    Math.ceil(s.dx/16)*Math.ceil(s.dy/16)*16+Math.ceil(s.nx/16)*Math.ceil(s.ny/16)*8+6*16+8+BODY_TEXELS*MAX_BODIES*16;
 }
 // The carrier's slab thickness in screen heights.
 export const slabDepth=s=>(s.depthCell??CARRIER.desktop.depthCell)*s.layers/s.ny;
 export function createInkSim(gl,mobile,programs){
   let broken=!gl.getExtension('EXT_color_buffer_float'),grid=null,seeded=false,frames=0;
   const empty=new Float32Array(4);
-  const sourceData=new Float32Array(4*MAX_SOURCES),sinkData=new Float32Array(4*MAX_SINKS),modeData=new Float32Array(24),modeDepth=new Float32Array(6);
+  const sourceData=new Float32Array(4*MAX_SOURCES),modeData=new Float32Array(24),modeDepth=new Float32Array(6);
   const vortexData=new Float32Array(4*MAX_VORTICES);
   const packetData=new Float32Array(4*MAX_PACKETS),shapeData=new Float32Array(4*MAX_PACKETS),levelData=new Float32Array(MAX_PACKETS),ageData=new Float32Array(MAX_PACKETS);
-  let lastGuide=null,lastGuideKey=null;
+  let drifting=false,lastGuide=null,lastGuideKey=null;
   const swap=a=>{const t=a[0];a[0]=a[1];a[1]=t;};
   const config=CARRIER[mobile?'mobile':'desktop'];
   function target(w,h,format,filter=gl.NEAREST){
@@ -86,12 +88,14 @@ export function createInkSim(gl,mobile,programs){
       // velocity grid
       vel:[A(nx,ny,gl.RGBA16F),A(nx,ny,gl.RGBA16F)],velF:A(nx,ny,gl.RGBA16F),
       center:A(nx,ny,gl.RGBA16F,gl.NEAREST),curl:A(nx,ny,gl.RGBA16F,gl.NEAREST),force:A(nx,ny,gl.RGBA16F,gl.NEAREST),
-      density:A(nx,ny,gl.RG16F,gl.NEAREST),pressure:[A(nx,ny,gl.R32F,gl.NEAREST),A(nx,ny,gl.R32F,gl.NEAREST)],divergence:A(nx,ny,gl.R32F,gl.NEAREST),
+      density:A(nx,ny,gl.RGBA16F,gl.NEAREST),pressure:[A(nx,ny,gl.R32F,gl.NEAREST),A(nx,ny,gl.R32F,gl.NEAREST)],divergence:A(nx,ny,gl.R32F,gl.NEAREST),
       attr:[A(nx,ny,gl.RGBA16F),A(nx,ny,gl.RGBA16F)],attr2:[A(nx,ny,gl.RGBA16F),A(nx,ny,gl.RGBA16F)],
       // pigment
       pigment:[A(dx,dy,gl.RG16F),A(dx,dy,gl.RG16F)],pigmentF:A(dx,dy,gl.RG16F),dye:T(dx,dy,gl.RG16F,gl.LINEAR),
-      // collection grid
+      // the pieces' collection guide and drift (their supply until stage S7's capture)
       nearest:[T(gx,gy,gl.RGBA32F),T(gx,gy,gl.RGBA32F)],drift:T(gx,gy,gl.RGBA16F,gl.LINEAR),continuity:T(gx,gy,gl.RG16F,gl.LINEAR),
+      // the seeds' pull, per slab: in-slab drift (black xy, ivory zw) and across slabs with divergence
+      driftH:A(gx,gy,gl.RGBA16F,gl.LINEAR),driftV:A(gx,gy,gl.RGBA16F,gl.LINEAR),bodies:T(BODY_TEXELS,MAX_BODIES,gl.RGBA32F),
       massTile:T(Math.ceil(dx/16),Math.ceil(dy/16),gl.RGBA32F),mass:[T(1,1,gl.RGBA32F),T(1,1,gl.RGBA32F),T(1,1,gl.RGBA32F)],massLedger:[T(1,1,gl.RGBA32F),T(1,1,gl.RGBA32F)],
       energy:T(Math.ceil(nx/16),Math.ceil(ny/16),gl.RG32F),thermo:T(1,1,gl.R32F),black:T(1,1,gl.RGBA8),deposited:T(1,1,gl.RG16F),
     };
@@ -111,7 +115,7 @@ export function createInkSim(gl,mobile,programs){
   function reset(){
     if(!grid)return;
     gl.disable(gl.SCISSOR_TEST);for(const t of grid.targets)clearTarget(t);
-    seeded=false;frames=0;lastGuide=lastGuideKey=null;gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    seeded=false;frames=0;drifting=false;lastGuide=lastGuideKey=null;gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   }
   // Every active sampler is bound: unset ones get a dummy of their own type on
   // their own unit, so no two sampler types ever share a texture unit.
@@ -204,7 +208,13 @@ export function createInkSim(gl,mobile,programs){
   function step(dt,drive={}){
     if(!seeded||!ready()||!(dt>0))return false;
     const g=grid;dt=Math.min(1/30,dt);quiet();
-    const P=drive.progress??0,slab=slabDepth(g);
+    const P=drive.progress??0,slab=slabDepth(g),count=Math.min(MAX_BODIES,drive.bodyCount??0);
+    // The 32 seeds (ink-bodies.js): this step's records, one body a row.
+    if(count&&drive.bodies){gl.bindTexture(gl.TEXTURE_2D,g.bodies.texture);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,BODY_TEXELS,count,gl.RGBA,gl.FLOAT,drive.bodies,0);gl.bindTexture(gl.TEXTURE_2D,null);}
+    const bodies=u=>{gl.uniform1i(u.uBodyCount,count);gl.uniform1f(u.uSlab,slab);gl.uniform1f(u.uBodyAxial,drive.bodyAxial??.3);gl.uniform1f(u.uBodyCap,drive.bodyCap??6);
+      gl.uniform1f(u.uDriftCap,drive.driftCap??.3);gl.uniform1f(u.uBodyRelax,drive.bodyRelax??4);gl.uniform1f(u.uBodyViscosity,drive.bodyViscosity??0);};
+    // The pieces' supply (until stage S7): a contour flood of the collection
+    // guide, then each colour's drift into its piece.
     if(drive.guide && (drive.guide!==lastGuide || drive.guideKey===undefined || drive.guideKey!==lastGuideKey)){
       run('GuideSeed',g.nearest[0],{uGuide:drive.guide});
       for(let jump=2**Math.ceil(Math.log2(Math.max(g.gx,g.gy)))/2;jump>=1;jump/=2){
@@ -215,27 +225,30 @@ export function createInkSim(gl,mobile,programs){
     const gather=Math.max(0,Math.min(1,(P-.87)/.20));
     run('Collect',g.drift,{uNearest:g.nearest[0],uGuide:drive.guide??g.black},u=>{
       gl.uniform1i(u.uHasGuide,Number(!!drive.guide));gl.uniform1f(u.uGatherUrgency,gather*gather*(3-2*gather));
-      gl.uniform4fv(u.uSinks,drive.sinks??sinkData);gl.uniform4fv(u.uSinkMotion,drive.sinkMotion??sinkData);gl.uniform1i(u.uSinkCount,Math.min(MAX_SINKS,drive.sinkCount??0));
     });
     run('Continuity',g.continuity,{uDrift:g.drift});
     // Water: heavy pigment and body forces, then advection and projection.
-    run('VelDensity',g.density,{uLayers:g.pigment[0]});
+    run('VelDensity',g.density,{uLayers:g.pigment[0]},u=>gl.uniform1i(u.uPeaks,Number(count>0)));
+    // The seeds' pull on their own colours (one more pass after the last seed clears it).
+    if(count||drifting){
+      run('BodyDrift',g.driftH,{uBodies:g.bodies,uDensity:g.density},bodies);
+      run('BodyDriftV',g.driftV,{uBodies:g.bodies,uDensity:g.density,uDriftH:g.driftH},bodies);drifting=count>0;
+    }
     run('VelCenter',g.center,{uVel:g.vel[0]});
     if(frames%6===0){
-      run('Energy',g.energy,{uCenter:g.center,uDensity:g.density,uAttr:g.attr[0]},u=>gl.uniform1i(u.uFinal,0));
+      run('Energy',g.energy,{uCenter:g.center,uDensity:g.density,uAttr:g.attr[0],uForce:g.force},u=>gl.uniform1i(u.uFinal,0));
       run('Energy',g.thermo,{uTiles:g.energy},u=>gl.uniform1i(u.uFinal,1));
     }
     run('VelCurl',g.curl,{uCenter:g.center});
-    run('VelForce',g.force,{uCenter:g.center,uCurl:g.curl,uDensity:g.density,uAttr:g.attr[0],uAttr2:g.attr2[0],uThermo:g.thermo},u=>{
+    run('VelForce',g.force,{uCenter:g.center,uCurl:g.curl,uDensity:g.density,uAttr:g.attr[0],uAttr2:g.attr2[0],uThermo:g.thermo,uBodies:g.bodies},u=>{
       gl.uniform1f(u.uDt,dt);gl.uniform1f(u.uConfinement,drive.confinement??.8);gl.uniform1f(u.uEnergyTarget,drive.energyTarget??.0025);
-      gl.uniform1f(u.uBuoyancy,drive.buoyancy??.42);gl.uniform1f(u.uSlab,slab);gl.uniform1f(u.uDrag,drive.drag??.10);
+      gl.uniform1f(u.uBuoyancy,drive.buoyancy??.42);gl.uniform1f(u.uDrag,drive.drag??.10);
       gl.uniform1f(u.uDragLate,drive.dragLate??.32);gl.uniform1f(u.uImpulseRate,drive.impulseRate??8);
       gl.uniform4fv(u.uVortices,drive.vortices??vortexData);gl.uniform1i(u.uVortexCount,Math.min(MAX_VORTICES,drive.vortexCount??0));
       gl.uniform4fv(u.uSources,drive.sources??sourceData);gl.uniform4fv(u.uSourceMotion,drive.sourceMotion??sourceData);gl.uniform1i(u.uSourceCount,Math.min(MAX_SOURCES,drive.sourceCount??0));
-      gl.uniform4fv(u.uSinks,drive.sinks??sinkData);gl.uniform4fv(u.uSinkMotion,drive.sinkMotion??sinkData);gl.uniform1i(u.uSinkCount,Math.min(MAX_SINKS,drive.sinkCount??0));
-      gl.uniform4fv(u.uModes,drive.modes??modeData);gl.uniform1fv(u.uModeDepth,drive.modeDepth??modeDepth);
+      gl.uniform4fv(u.uModes,drive.modes??modeData);gl.uniform1fv(u.uModeDepth,drive.modeDepth??modeDepth);bodies(u);
     });
-    run('VelApply',g.vel[1],{uVel:g.vel[0],uForce:g.force,uAttr:g.attr[0],uDensity:g.density,uThermo:g.thermo},u=>{gl.uniform1f(u.uDt,dt);gl.uniform1f(u.uEnergyTarget,drive.energyTarget??.0025);});swap(g.vel);
+    run('VelApply',g.vel[1],{uVel:g.vel[0],uForce:g.force,uAttr:g.attr[0],uDensity:g.density,uThermo:g.thermo,uBodies:g.bodies},u=>{gl.uniform1f(u.uDt,dt);gl.uniform1f(u.uEnergyTarget,drive.energyTarget??.0025);bodies(u);});swap(g.vel);
     run('VelAdvect',g.velF,{uVel:g.vel[0]},u=>gl.uniform1f(u.uDt,dt));
     run('VelCorrect',g.vel[1],{uVel:g.vel[0],uVelF:g.velF},u=>gl.uniform1f(u.uDt,dt));swap(g.vel);
     run('VelDivergence',g.divergence,{uVel:g.vel[0]});
@@ -246,11 +259,12 @@ export function createInkSim(gl,mobile,programs){
     run('VelProject',g.vel[1],{uVel:g.vel[0],uPressure:g.pressure[0]});swap(g.vel);
     // Pigment and its material ride the projected water.
     measureMass(g.mass[0]);commitMass(0,dt,drive);
-    const flow={uVel:g.vel[0],uDrift:g.drift,uContinuity:g.continuity};
-    const set=u=>{gl.uniform1f(u.uDt,dt);gl.uniform1f(u.uProgress,P);gl.uniform1f(u.uDissipation,drive.dissipation??0);gl.uniform1f(u.uClear,drive.clear??0);};
+    const flow={uVel:g.vel[0],uDriftH:g.driftH,uDriftV:g.driftV,uDrift:g.drift,uContinuity:g.continuity};
+    const set=u=>{gl.uniform1f(u.uDt,dt);gl.uniform1f(u.uProgress,P);gl.uniform1f(u.uDissipation,drive.dissipation??0);gl.uniform1f(u.uClear,drive.clear??0);
+      gl.uniform1f(u.uBodyCap,drive.bodyCap??6);gl.uniform1f(u.uBodyMatte,drive.bodyMatte??0);gl.uniform1f(u.uBodyLevel,drive.bodyLevel??0);};
     // Attributes first, weighted by the pigment they belong to (this step's start).
-    run('AttributeAdvect',g.attr[1],{uVel:g.vel[0],uAttr:g.attr[0],uDensity:g.density,uDrift:g.drift},set);swap(g.attr);
-    run('Attribute2Advect',g.attr2[1],{uVel:g.vel[0],uAttr2:g.attr2[0],uDensity:g.density,uDrift:g.drift},set);swap(g.attr2);
+    run('AttributeAdvect',g.attr[1],{...flow,uAttr:g.attr[0],uDensity:g.density,uForce:g.force},set);swap(g.attr);
+    run('Attribute2Advect',g.attr2[1],{...flow,uAttr2:g.attr2[0],uDensity:g.density,uForce:g.force},set);swap(g.attr2);
     run('LayerAdvect',g.pigmentF,{...flow,uLayers:g.pigment[0]},set);
     run('LayerCorrect',g.pigment[1],{...flow,uLayers:g.pigment[0],uForwardLayers:g.pigmentF},set);swap(g.pigment);
     balanceMass();column();frames++;
@@ -266,7 +280,8 @@ export function createInkSim(gl,mobile,programs){
       gl.deleteFramebuffer(fb);return data;
     };
     const out={nx:g.nx,ny:g.ny,dx:g.dx,dy:g.dy,ax:g.nx,ay:g.ny,gx:g.gx,gy:g.gy,layerCount:g.layers,frames,dye:read2(g.dye)};
-    if(detailed){out.velocity=readArray(g.vel[0]);out.layers=readArray(g.pigment[0]);out.attributes=readArray(g.attr[0]);out.attributes2=readArray(g.attr2[0]);out.nearest=read2(g.nearest[0]);out.ledger=read2(g.massLedger[0]);}
+    if(detailed){out.velocity=readArray(g.vel[0]);out.layers=readArray(g.pigment[0]);out.attributes=readArray(g.attr[0]);out.attributes2=readArray(g.attr2[0]);out.ledger=read2(g.massLedger[0]);
+      out.nearest=read2(g.nearest[0]);out.drift=readArray(g.driftH);out.driftV=readArray(g.driftV);out.collect=read2(g.drift);out.force=readArray(g.force);out.massBefore=read2(g.mass[1]);}
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);return out;
   }
   // Test hook: overwrite the water velocity (RGBA per cell, layer-major).
@@ -274,7 +289,12 @@ export function createInkSim(gl,mobile,programs){
     if(!grid)return;gl.bindTexture(gl.TEXTURE_2D_ARRAY,grid.vel[0].texture);
     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,0,grid.nx,grid.ny,grid.layers,gl.RGBA,gl.FLOAT,data);gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);
   }
-  return {resize,seed,splat,step,ready,reset,dispose,inspect,setVelocity,applyRemoval,acceptTransfer:(texture,fraction=true)=>applyRemoval(texture,{fraction}),
+  // Test hook: overwrite the material attributes (relabel material coordinates).
+  function setAttributes(data){
+    if(!grid)return;gl.bindTexture(gl.TEXTURE_2D_ARRAY,grid.attr[0].texture);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,0,grid.nx,grid.ny,grid.layers,gl.RGBA,gl.FLOAT,data);gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);
+  }
+  return {resize,seed,splat,step,ready,reset,dispose,inspect,setVelocity,setAttributes,applyRemoval,acceptTransfer:(texture,fraction=true)=>applyRemoval(texture,{fraction}),
     get usable(){return usable();},get texture(){return grid?.dye.texture??null;},get velocity(){return grid?.vel[0].texture??null;},
     get layers(){return grid?.pigment[0].texture??null;},get attributes(){return grid?.attr[0].texture??null;},get attributes2(){return grid?.attr2[0].texture??null;},
     get layerCount(){return config.layers;},

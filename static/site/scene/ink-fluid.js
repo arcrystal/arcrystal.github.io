@@ -2,7 +2,8 @@
 // Scroll releases each drop's finite packet as it lands; a fixed-step clock keeps
 // the water alive. Positions are carrier UVs (ink-tank.js CARRIER_CAMERA), Y up;
 // lengths are screen heights.
-import { createInkSim,slabDepth } from './ink-sim.js';
+import { createInkSim,slabDepth,layeredFluidSize } from './ink-sim.js';
+import { createInkBodies,INK_BODY,MAX_BODIES,BODY_TEXELS } from './ink-bodies.js';
 import { DROPS,PRECIPITATION,smooth,seeded,carrierPoint,carrierDepth } from './ink-tank.js';
 import { INK_CLOCK,playSeconds } from './ink-clock.js';
 import { HOLD } from '../lerp.js';
@@ -13,14 +14,14 @@ export const INK_FLUID=Object.freeze({
   // Physics steps on the film's own seconds (ink-clock.js tau): fixed steps,
   // at most two a frame; the remainder is drawn by a backtrace (uResidual).
   step:1/60,maxSteps:2,jump:.06,reverse:.012,
-  // A small reverse is continuous; one that brings landed drops back into
-  // the air (or goes far) rebuilds the water from the drops.
+  // A small reverse is continuous (the seeds keep what they have gathered);
+  // one that brings landed drops back into the air (or goes far) rebuilds the
+  // water from the drops.
   reverseHit:.03,reverseFar:.06,
-  reverseKeys:Object.freeze([.99,.92,.84,.755,.665]),
   // An impact's jet lasts this long (the water's seconds): it drives the head
   // down, then feeds the stem behind it.
   impulse:1.4,
-  sources:48,sinks:32,modes:6,
+  sources:48,bodies:32,modes:6,
   // A seek rebuilds the plumes from their packets, then lets the water run on.
   rebuild:Object.freeze({desktop:14,mobile:8}),
 });
@@ -31,7 +32,13 @@ export const liquidFraction=P=>smooth(...INK_FLUID.phase,P);
 // The material stage a dense core has reached at this progress and age in
 // seconds (glsl/ink-sim.js stageTarget): smoke by age, liquid by the story.
 export const stageAt=(P,age=0)=>smooth(8,18,age)+smooth(.71,.83,P);
-export const reverseCheckpoint=(previous,P)=>previous!==null && P<previous && INK_FLUID.reverseKeys.some(key=>previous>=key&&P<key);
+// How far back from the furthest progress since the water was built: far, or
+// far enough to bring a landed drop back into the air, rebuilds.
+export function reversedPast(peak,P){
+  if(peak===null||P>=peak)return false;
+  if(peak-P>INK_FLUID.reverseFar)return true;
+  return peak-P>INK_FLUID.reverseHit&&PRECIPITATION.some(d=>d.hit>P+INK_FLUID.reverseHit&&d.hit<=peak);
+}
 
 // One drop's packet: a compact, heavy ball released just under the free
 // surface, with the narrow column it left from the surface. It is fat for its
@@ -90,17 +97,20 @@ export function dropPacket(drop,aspect,layers,age=0,site=null,seconds=null,plume
 // brings its own momentum, and nothing else stirs it, so the plumes stay hefty.
 // options.only: a set of drop ids to release (the plume probe's isolated plumes);
 // options.plume: PLUME fields to vary, options.frame: the water's constants to
-// vary, options.modes: a scale on the broad modes (the tank probe's variants).
+// vary, options.modes: a scale on the broad modes, options.body: INK_BODY fields
+// to vary, options.bodies: false for no seeds (the probes' variants).
 export function createInkDrive(seed=19711,layers=8,options={}){
   const random=seeded(seed),plume=options.plume?{...PLUME,...options.plume}:PLUME,modeScale=options.modes??1;
   const normal=()=>Math.sqrt(-2*Math.log(Math.max(1e-12,random())))*Math.cos(TAU*random());
   const sources=new Float32Array(4*INK_FLUID.sources),sourceMotion=new Float32Array(sources.length);
-  const sinks=new Float32Array(4*INK_FLUID.sinks),sinkMotion=new Float32Array(sinks.length);
   const modes=new Float32Array(4*INK_FLUID.modes),modeDepth=new Float32Array(INK_FLUID.modes);
   const vortices=new Float32Array(16);
   const released=new Uint8Array(PRECIPITATION.length),impulses=[];
-  const frame={sources,sourceMotion,sourceCount:0,sinks,sinkMotion,sinkCount:0,modes,modeDepth,vortices,vortexCount:0,clear:0,
-    confinement:.8,buoyancy:.42,drag:.10,dragLate:1.2,impulseRate:8,energyTarget:.0025,packets:[],figures:null,guide:null,guideKey:0};
+  const frame={sources,sourceMotion,sourceCount:0,modes,modeDepth,vortices,vortexCount:0,clear:0,
+    bodies:new Float32Array(4*BODY_TEXELS*MAX_BODIES),bodyCount:0,bodyRelax:INK_BODY.relax,bodyAxial:INK_BODY.axial,bodyCap:INK_BODY.cap,
+    driftCap:INK_BODY.driftCap,bodyViscosity:INK_BODY.viscosity,bodyMatte:INK_BODY.matte,bodyLevel:INK_BODY.level,
+    confinement:.8,buoyancy:.42,drag:.10,dragLate:1.2,impulseRate:8,energyTarget:.0025,packets:[]};
+  let bodies=null;
   const energy=options.frame?.energyTarget??null;
   if(options.frame)Object.assign(frame,options.frame);
   let elapsed=0,packetCount=0;
@@ -123,11 +133,12 @@ export function createInkDrive(seed=19711,layers=8,options={}){
     return PRECIPITATION.filter(d=>d.hit<=P&&P>=INK_FLUID.window[0]&&(!options.only||options.only.has(d.id)))
       .map(d=>release(d,aspect,P-d.hit,sites,seconds?.(d)??null));
   }
-  function step(P,dt,w,h,sites=[],poses=[]){
+  // F: the formation clock (ink-clock.js), which the seeds grow by.
+  function step(P,dt,w,h,sites=[],poses=[],F=P){
     dt=clamp(dt,0,.05);elapsed+=dt;
-    sources.fill(0);sourceMotion.fill(0);sinks.fill(0);sinkMotion.fill(0);
-    frame.sourceCount=frame.sinkCount=0;
-    const aspect=w/h,narrow=Math.min(1,aspect);
+    sources.fill(0);sourceMotion.fill(0);
+    frame.sourceCount=0;
+    const aspect=w/h;
     // Each drop lands once: its packet is finite, and holding the scroll
     // afterwards moves that pigment without adding any.
     frame.packets=[];
@@ -144,22 +155,14 @@ export function createInkDrive(seed=19711,layers=8,options={}){
       const n=frame.sourceCount++;
       sources.set([k.x,Math.max(.01,k.y-fall),k.radius,weight],4*n);sourceMotion.set([0,k.vy,0,k.z],4*n);
     }
-    // From each family's own formStart its pigment spirals into its actual
-    // projected solid. The convergent part is an explicit out-of-plane flow in
-    // the solver, separate from the divergence-free water velocity.
-    for(let i=0;i<sites.length&&frame.sinkCount<INK_FLUID.sinks;i++){
-      const site=sites[i],pose=poses[i];if(!pose)continue;
-      const onset=smooth(site.formStart,Math.min(site.formPeak,site.formStart+.033),P);
-      const leave=pose.need===undefined?1-smooth(site.depart+.012,site.land+.012,P):1;
-      const strength=onset*leave*(pose.need??1);
-      if(strength<.0001)continue;
-      const n=frame.sinkCount++,x=pose.x/w,y=pose.y/h;
-      const height=pose.tall*pose.pixels/h;
-      const localReach=(.90+.64*smooth(site.formPeak,site.depart,P))*Math.max(.055*narrow,height);
-      const reach=localReach+(.55-localReach)*smooth(.98,1.16,P);
-      sinks.set([x,y,reach,(.85+1.70*smooth(site.formStart,site.birth+.045,P))*strength],4*n);
-      const unwind=1-.78*smooth(site.formPeak,site.birth+.035,P);
-      sinkMotion.set([(.14+.045*(i%3))*(i%2?-1:1)*strength*unwind,Number(site.piece.black),Number(!site.piece.black),0],4*n);
+    // The 32 seeds (ink-bodies.js): this step's records, grown by the formation clock F.
+    frame.bodyCount=0;
+    if(options.bodies!==false&&sites?.length){
+      if(!bodies||bodies.sites!==sites||bodies.aspect!==aspect){
+        const size=layeredFluidSize(w,h,options.mobile??w<700);
+        bodies=createInkBodies(sites,{aspect,ny:size.ny,gy:size.gy,slab:slabDepth(size),layers:size.layers,tune:options.body??null});
+      }
+      frame.bodyCount=bodies.write(F,dt,poses,frame.bodies);
     }
     for(let i=2;i<INK_FLUID.modes;i++){
       modes[4*i+2]+=(.14+.028*i)*Math.sqrt(dt)*normal();
@@ -176,7 +179,7 @@ export function createInkDrive(seed=19711,layers=8,options={}){
     frame.clear=collected?8*smooth(1.09,INK_FLUID.window[1],P):0;
     return frame;
   }
-  return {step,rebuild,get elapsed(){return elapsed;},get packetCount(){return packetCount;},get released(){return released;}};
+  return {step,rebuild,get elapsed(){return elapsed;},get packetCount(){return packetCount;},get released(){return released;},get bodyState(){return bodies;}};
 }
 
 export function createInkFluid(gl,coarse,programs){
@@ -192,30 +195,25 @@ export function createInkFluid(gl,coarse,programs){
   function needsSeed(P,time,w=width,h=height){
     if(!active(P))return false;
     return !seededOnce||w!==width||h!==height||lastP===null||
-      P-lastP>INK_FLUID.jump||reversedPast(P)||
-      reverseCheckpoint(lastP,P)||
+      P-lastP>INK_FLUID.jump||reversedPast(peak,P)||
       time<(lastTime??time)||time-(lastTime??time)>2;
   }
-  // How far back from the furthest progress since the water was built.
-  function reversedPast(P){
-    if(peak===null||P>=peak)return false;
-    if(peak-P>INK_FLUID.reverseFar)return true;
-    return peak-P>INK_FLUID.reverseHit&&PRECIPITATION.some(d=>d.hit>P+INK_FLUID.reverseHit&&d.hit<=peak);
-  }
-  function advance(P,dt,w,h,meta,poses,extra,velocity){
-    const state=drive.step(P,dt,w,h,meta?.sites,poses);
+  function advance(P,F,dt,w,h,meta,poses,extra){
+    const state=drive.step(P,dt,w,h,meta?.sites,poses,F);
     if(state.packets.length){sim.splat(state.packets,{aspect:w/h});packets+=state.packets.length;}
     Object.assign(state,extra);sim.step(dt,state);steps++;age+=dt;
   }
-  function update({P,time,w,h,meta,poses,figuresTexture,guideTexture,guideVersion=0,scrollVelocity=0,warming=false,frameDt=1/60}){
+  // F: the formation clock (ink-clock.js; never behind the story P). guideTexture:
+  // the pieces' collection guide, their supply until stage S7's capture.
+  function update({P,F=P,time,w,h,meta,poses,guideTexture=null,guideVersion=0,scrollVelocity=0,warming=false,frameDt=1/60}){
     const restart=needsSeed(P,time,w,h);
     if(!prepare(w,h)||!active(P)){
       if(!active(P)){seededOnce=false;shown=age=accumulator=0;drive=null;}
       lastP=P;lastTime=time;return 0;
     }
-    const extra={figures:figuresTexture,guide:guideTexture,guideKey:`${P}:${guideVersion}`};
+    const extra={guide:guideTexture,guideKey:`${P}:${guideVersion}`};
     if(restart||!seededOnce){
-      sim.seed({progress:P});drive=createInkDrive(19711,sim.layerCount);seededOnce=true;age=accumulator=0;steps=0;packets=0;peak=P;
+      sim.seed({progress:P});drive=createInkDrive(19711,sim.layerCount,{mobile});seededOnce=true;age=accumulator=0;steps=0;packets=0;peak=P;
       // Rebuild every landed drop as its packet would be by now, then let the
       // water carry them for a few steps before this frame is shown.
       // Each landed drop's age is the water's seconds since its hit at the pace the page plays.
@@ -224,7 +222,7 @@ export function createInkFluid(gl,coarse,programs){
       if(rebuilt.length){
         sim.splat(rebuilt,{aspect:w/h,stage:smooth(.71,.83,P)});packets+=rebuilt.length;
         const n=INK_FLUID.rebuild[mobile?'mobile':'desktop'];
-        for(let i=0;i<n;i++)advance(P,1/30,w,h,meta,poses,extra,0);
+        for(let i=0;i<n;i++)advance(P,F,1/30,w,h,meta,poses,extra);
       }
       lastP=P;lastTime=time;
     }
@@ -238,7 +236,7 @@ export function createInkFluid(gl,coarse,programs){
     // (A partial step carries over: the film's seconds are not lost.)
     accumulator=Math.min(accumulator+dt,INK_FLUID.step*(most+1));
     const count=Math.min(most,Math.floor((accumulator+1e-8)/INK_FLUID.step));
-    for(let i=0;i<count;i++)advance(P,INK_FLUID.step,w,h,meta,poses,extra,scrollVelocity);
+    for(let i=0;i<count;i++)advance(P,F,INK_FLUID.step,w,h,meta,poses,extra);
     accumulator=Math.max(0,accumulator-count*INK_FLUID.step);
     stepped=count;peak=Math.max(peak??P,P);
     shown=warming?0:fluidMix(P);
@@ -259,7 +257,8 @@ export function createInkFluid(gl,coarse,programs){
     // and the column concentration percentiles of the inked remainder.
     const column=[];for(let i=0;i<dye.length;i+=4)column.push(dye[i]+dye[i+1]);
     const inked=column.filter(x=>x>=.03).sort((a,b)=>a-b),at=q=>inked.length?+inked[Math.min(inked.length-1,Math.floor(q*inked.length))].toFixed(3):0;
-    return {freePigment:mass.map(x=>x/(nx*ny)),centroid:centroid.map((xy,c)=>xy.map(x=>x/Math.max(1e-12,mass[c]))),
+    const bodies=drive?.bodyState?{delivered:Array.from(drive.bodyState.delivered,x=>+x.toFixed(3)),hungry:[...drive.bodyState.hungry]}:null;
+    return {bodies,freePigment:mass.map(x=>x/(nx*ny)),centroid:centroid.map((xy,c)=>xy.map(x=>x/Math.max(1e-12,mass[c]))),
       clearWater:+(1-inked.length/column.length).toFixed(3),column:{p25:at(.25),p50:at(.5),p75:at(.75),p90:at(.9),p99:at(.99)}};
   }
   return {prepare,update,needsSeed,reset,measure,ready:()=>!!sim?.ready(),

@@ -7,7 +7,8 @@
 // pressure projection couples the slabs as one incompressible volume and ink
 // crosses between them through the same face fluxes that move the water.
 import { CARRIER_CAMERA } from '../ink-tank.js';
-export const MAX_SOURCES=48, MAX_SINKS=32, MAX_VORTICES=4, MAX_PACKETS=16;
+import { MAX_BODIES } from '../ink-bodies.js';
+export const MAX_SOURCES=48, MAX_VORTICES=4, MAX_PACKETS=16;
 const H=/* glsl */`#version 300 es
 precision highp float;
 precision highp int;
@@ -70,9 +71,51 @@ float stageLiquid(float s){return clamp(s-1.,0.,1.);}
 float stageCohesion(float s){return .12*smoothstep(.35,1.,s)+.88*clamp(s-1.,0.,1.);}
 // A heavy plume rolls into smoke with its own age (seconds since release),
 // dense cores later than thin fringes; the liquid stage still follows the story.
-float stageTarget(float P,float total,float age){
+// matte: ink a seed is gathering keeps no story gloss (it is a smoky knot until the body forms).
+float stageTarget(float P,float total,float age,float matte){
  float den=smoothstep(.03,.4,total);
- return smoothstep(8.,18.,age)*(1.-.6*den)+smoothstep(.71-.035*den,.83-.025*den,P)*mix(.35,1.,den);
+ return smoothstep(8.,18.,age)*(1.-.6*den)+smoothstep(.71-.035*den,.83-.025*den,P)*mix(.35,1.,den)*(1.-matte);
+}
+`;
+// The 32 seeds (ink-bodies.js records: one body a row, six texels). Lengths in
+// screen heights; a body's centre in carrier UV with its depth as a slab fraction.
+const BODIES=/* glsl */`
+uniform sampler2D uBodies;
+uniform int uBodyCount;
+uniform float uSlab,uBodyAxial;
+vec4 bodyTexel(int k,int j){return texelFetch(uBodies,ivec2(k,j),0);}
+// The pull on each colour (sh/s): minus the gradient of a compact gaussian
+// potential, elongated along the piece's spine and weaker along the disk's
+// axis. Curl-free: the pull never twirls; only the water turns.
+void bodyPull(vec3 X,vec2 metric,out vec3 black,out vec3 ivory){
+ black=ivory=vec3(0);
+ for(int j=0;j<${MAX_BODIES};j++){
+  if(j>=uBodyCount)break;
+  vec4 b0=bodyTexel(0,j);vec3 r=X-vec3(b0.xy*metric,b0.z*uSlab);
+  if(dot(r,r)>=b0.w*b0.w)continue;
+  vec4 b2=bodyTexel(2,j);if(b2.w<=0.)continue;
+  vec4 b1=bodyTexel(1,j),b3=bodyTexel(3,j),b4=bodyTexel(4,j);
+  vec3 n=b1.xyz,s=b2.xyz,t=cross(n,s);float h=dot(r,n),r1=dot(r,s),r2=dot(r,t),e2=b4.y*b4.y;
+  float q=(r1*r1/e2+r2*r2+uBodyAxial*h*h)/(b3.z*b3.z);if(q>=4.)continue;
+  vec3 U=-b2.w*exp(-q)*(1.-smoothstep(2.25,4.,q))*(1.-smoothstep(b3.w,1.6*b3.w,abs(h)))*(r1/e2*s+r2*t+uBodyAxial*h*n);
+  if(bodyTexel(5,j).x<.5)black+=U;else ivory+=U;
+ }
+}
+`;
+// A seed stops pulling a colour where that colour is already near the cap in
+// this slab (the densest texel, not a mean: a sub-cell ribbon must not collapse
+// into a hair), and never pulls faster than the drift cap.
+const PEAK=/* glsl */`
+uniform sampler2DArray uDensity;
+uniform float uBodyCap,uDriftCap;
+vec2 layerPeak(vec2 uv,int z){
+ ivec3 n=textureSize(uDensity,0);ivec2 c=ivec2(uv*vec2(n.xy));vec2 p=vec2(0);
+ for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)p=max(p,texelFetch(uDensity,ivec3(clamp(c+ivec2(x,y),ivec2(0),n.xy-1),z),0).ba);
+ return p;
+}
+void limit(inout vec3 b,inout vec3 i,vec2 uv,int z){
+ vec2 sat=1.-smoothstep(vec2(.55*uBodyCap),vec2(uBodyCap),layerPeak(uv,z));
+ b*=sat.x*min(1.,uDriftCap/max(length(b),1e-6));i*=sat.y*min(1.,uDriftCap/max(length(i),1e-6));
 }
 `;
 
@@ -114,13 +157,12 @@ void main(){
  o=best;
 }
 `,
- // Collection drift: flow out of the water into a forming solid. It stands
- // for convergence into the piece, so it is kept apart from the projected,
- // incompressible water velocity and acts on each colour separately.
+ // Collection drift: flow out of the water into a forming solid's contour (its
+ // supply until stage S7's capture; the seeds' own pull is BodyDrift). It is
+ // kept apart from the projected, incompressible water velocity and acts on
+ // each colour separately.
  collect:O+/* glsl */`
 uniform sampler2D uNearest,uGuide;
-uniform vec4 uSinks[${MAX_SINKS}],uSinkMotion[${MAX_SINKS}];
-uniform int uSinkCount;
 uniform bool uHasGuide;
 uniform float uGatherUrgency;
 float anatomyDistance(vec2 uv,int channel){
@@ -133,13 +175,6 @@ float anatomyDistance(vec2 uv,int channel){
 void main(){
  vec2 uv=gl_FragCoord.xy/uCells,metric=vec2(uCells.x/uCells.y,1);
  vec4 drift=vec4(0);
- for(int j=0;j<${MAX_SINKS};j++){
-  if(j>=uSinkCount)break;
-  vec4 s=uSinks[j],m=uSinkMotion[j];vec2 d=(uv-s.xy)*metric;
-  float r2=dot(d,d),radius=max(.004,s.z),e=exp(-r2/(radius*radius));
-  vec2 pull=-d*s.w*e/metric;
-  drift.xy+=pull*m.y;drift.zw+=pull*m.z;
- }
  if(uHasGuide){
   vec4 nearest=texture(uNearest,uv),local=texture(uGuide,uv);
   for(int channel=0;channel<2;channel++){
@@ -179,9 +214,32 @@ void main(){
  o=clean(vec4(dx.x+dy.y,dx.z+dy.w,0,1));
 }
 `,
+ // Each seed's pull on its own colour, per slab (uv/s; black xy, ivory zw).
+ bodyDrift:V+BODIES+PEAK+/* glsl */`
+vec4 run(int z){
+ vec2 uv=gl_FragCoord.xy/uCells,metric=vec2(uCells.x/uCells.y,1.);
+ vec3 b,i;bodyPull(vec3(uv*metric,(float(z)+.5)/float(uLayerCount)*uSlab),metric,b,i);
+ if(dot(b,b)+dot(i,i)==0.)return vec4(0);
+ limit(b,i,uv,z);return vec4(b.xy/metric,i.xy/metric);
+}
+LAYERS(run)
+`,
+ // The pull across the slabs (slabs/s, + towards the viewer) and the in-slab
+ // drift's divergence (1/s), per colour: transport's conservative form.
+ bodyDriftV:V+BODIES+PEAK+/* glsl */`
+uniform sampler2DArray uDriftH;
+vec4 run(int z){
+ vec2 uv=gl_FragCoord.xy/uCells,metric=vec2(uCells.x/uCells.y,1.);ivec3 c=ivec3(ivec2(gl_FragCoord.xy),z);
+ vec4 dx=.5*uCells.x*(fetch3(uDriftH,c+X)-fetch3(uDriftH,c-X)),dy=.5*uCells.y*(fetch3(uDriftH,c+Y)-fetch3(uDriftH,c-Y));
+ vec3 b,i;bodyPull(vec3(uv*metric,(float(z)+.5)/float(uLayerCount)*uSlab),metric,b,i);vec2 w=vec2(0);
+ if(dot(b,b)+dot(i,i)>0.){limit(b,i,uv,z);w=vec2(b.z,i.z)*float(uLayerCount)/uSlab;}
+ return vec4(w,dx.x+dy.y,dx.z+dy.w);
+}
+LAYERS(run)
+`,
  // Mean kinetic energy in screen heights per second, squared: tiles, then one value.
  energy:O+/* glsl */`
-uniform sampler2DArray uCenter,uDensity,uAttr;
+uniform sampler2DArray uCenter,uDensity,uAttr,uForce;
 uniform sampler2D uTiles;
 uniform int uFinal;
 void main(){
@@ -198,6 +256,8 @@ void main(){
    // Everything but a young plume: its own fall is not stirring to be damped.
    vec2 d=texelFetch(uDensity,ivec3(i,z),0).rg;
    float a=1.-smoothstep(.05,.4,d.x+d.y)*(1.-smoothstep(4.,8.,texelFetch(uAttr,ivec3(i,z),0).z));
+   // Nor a seed's own turning water (the last step's mask): it is neither measured nor damped.
+   a*=1.-texelFetch(uForce,ivec3(i,z),0).w;
    sum+=a*texelFetch(uCenter,ivec3(i,z),0).w/float(cells.y*cells.y);count+=a;
   }
  }
@@ -209,15 +269,23 @@ void main(){
 // ---- velocity: a staggered three-dimensional water field -------------------
 Object.assign(INK_SIM_SHADERS,{
  // Pigment averaged over each velocity cell: the heavy part of the water.
+ // While seeds gather, .ba also holds each colour's densest pigment texel in
+ // the cell (the seeds' saturation must see a ribbon thinner than a cell).
  velDensity:V+/* glsl */`
 uniform sampler2DArray uLayers;
+uniform bool uPeaks;
 vec4 run(int z){
  vec2 sum=vec2(0),cell=floor(gl_FragCoord.xy);
  for(int a=0;a<3;a++)for(int b=0;b<3;b++){
   vec2 uv=(cell+(vec2(a,b)+.5)/3.)/uCells;
   sum+=max(vec2(0),texture(uLayers,vec3(uv,float(z))).rg);
  }
- return vec4(sum/9.,0,0);
+ vec2 peak=vec2(0);
+ if(uPeaks){
+  ivec2 D=textureSize(uLayers,0).xy;vec2 k=vec2(D)/uCells;ivec2 lo=ivec2(floor(cell*k))-1,hi=ivec2(ceil((cell+1.)*k));
+  for(int y=0;y<8;y++)for(int x=0;x<8;x++){ivec2 p=lo+ivec2(x,y);if(p.x>hi.x||p.y>hi.y)continue;peak=max(peak,texelFetch(uLayers,ivec3(clamp(p,ivec2(0),D-1),z),0).rg);}
+ }
+ return vec4(sum/9.,peak);
 }
 LAYERS(run)
 `,
@@ -243,16 +311,16 @@ LAYERS(run)
 `,
  // Cell-centred body force (cells/s²): heavy pigment in a stratified bath,
  // finite impact impulses, momentum-only stirring and confinement.
- velForce:V+DEPTH+STAGE+/* glsl */`
+ velForce:V+DEPTH+STAGE+BODIES+/* glsl */`
 uniform sampler2DArray uCenter,uCurl,uDensity,uAttr,uAttr2;
 uniform sampler2D uThermo;
 uniform vec4 uSources[${MAX_SOURCES}],uSourceMotion[${MAX_SOURCES}];
-uniform vec4 uSinks[${MAX_SINKS}],uSinkMotion[${MAX_SINKS}],uModes[6];
+uniform vec4 uModes[6];
 uniform float uModeDepth[6];
-uniform int uSourceCount,uSinkCount;
+uniform int uSourceCount;
 uniform vec4 uVortices[${MAX_VORTICES}];
 uniform int uVortexCount;
-uniform float uConfinement,uBuoyancy,uSlab,uDrag,uDragLate,uImpulseRate,uEnergyTarget;
+uniform float uConfinement,uBuoyancy,uDrag,uDragLate,uImpulseRate,uEnergyTarget,uBodyRelax;
 float curlMag(ivec3 c){return fetch3(uCurl,c).w;}
 vec4 run(int z){
  ivec3 c=ivec3(ivec2(gl_FragCoord.xy),z);
@@ -263,11 +331,32 @@ vec4 run(int z){
  float smoke=stageSmoke(A.a),liquid=stageLiquid(A.a);
  vec2 pig=texelFetch(uDensity,c,0).rg;
  vec3 f=vec3(0);
+ // The seeds turn the water in their own tilted disks toward a Lamb–Oseen
+ // profile, azimuthally only and only inside their reach; the strength is the
+ // seed's growth rate, so a paused frame's turn depends on its growth alone.
+ vec3 Xb=vec3(x,zt*uSlab),bodyFlow=vec3(0);float bodyMask=0.;
+ for(int j=0;j<${MAX_BODIES};j++){
+  if(j>=uBodyCount)break;
+  vec4 b0=bodyTexel(0,j);vec3 r=Xb-vec3(b0.xy*metric,b0.z*uSlab);
+  if(dot(r,r)>=b0.w*b0.w)continue;
+  vec4 b1=bodyTexel(1,j),b2=bodyTexel(2,j),b3=bodyTexel(3,j),b4=bodyTexel(4,j);
+  vec3 n=b1.xyz;float h=dot(r,n);vec3 rp=r-h*n;float rho=length(rp),axial=1.-smoothstep(b3.w,1.6*b3.w,abs(h));
+  if(b3.x>0.&&rho<b3.x){
+   float W=bodyTexel(5,j).y*axial*(1.-smoothstep(.6*b3.x,b3.x,rho));
+   float q=rho*rho/(b3.y*b3.y),profile=q<1e-3?rho/(b3.y*b3.y)*(1.-.5*q):(1.-exp(-q))/rho;
+   vec3 e=cross(n,rp)/max(rho,1e-6);float vt=b1.w*profile/6.2831853;
+   f+=uCells.y*uBodyRelax*W*(vt-dot(v,e)/uCells.y)*e;bodyFlow+=W*vt*e;bodyMask=max(bodyMask,W);
+  }
+  vec3 s=b2.xyz,t=cross(n,s);float r1=dot(r,s),r2=dot(r,t);
+  float qd=(r1*r1/(b4.y*b4.y)+r2*r2+uBodyAxial*h*h)/(b3.z*b3.z);
+  bodyMask=max(bodyMask,b4.w*axial*(1.-smoothstep(2.25,4.,qd)));
+ }
  // Confinement keeps the coarse grid's rolling curls; rolled smoke sheets
- // keep more of them than heavy heads or cohesive liquid.
+ // keep more of them than heavy heads or cohesive liquid (and none is boosted
+ // where a seed turns the water).
  vec4 w=texelFetch(uCurl,c,0);
  vec3 g=.5*vec3(curlMag(c+X)-curlMag(c-X),curlMag(c+Y)-curlMag(c-Y),(curlMag(c+Z)-curlMag(c-Z))/uDepthCell);
- f+=uConfinement*mix(.8,1.15,smoke*(1.-liquid))*cross(g/(length(g)+1e-5),w.xyz);
+ f+=uConfinement*(1.-.75*bodyMask)*mix(.8,1.15,smoke*(1.-liquid))*cross(g/(length(g)+1e-5),w.xyz);
  float energy=texelFetch(uThermo,ivec2(0),0).r;
  // The controller only calms the broad currents, never drives them harder:
  // boosted, they spin the whole tank into gyres.
@@ -296,13 +385,6 @@ vec4 run(int z){
   float e=s.w*exp(-(dot(d,d)+dz*dz)/(radius*radius));
   f+=e*uImpulseRate*(m.xyz*uCells.y-v);
  }
- // The forming pieces' collectors turn the water around them.
- for(int j=0;j<${MAX_SINKS};j++){
-  if(j>=uSinkCount)break;
-  vec4 s=uSinks[j],m=uSinkMotion[j];vec2 d=(uv-s.xy)*metric;
-  float r2=dot(d,d),radius=max(.004,s.z),e=exp(-r2/(radius*radius));
-  f.xy+=uCells.y*3.*e*m.x*vec2(-d.y,d.x)/sqrt(r2+.00002);
- }
  // Pigment is heavier than the bath, and heaviest while young. The bath is
  // stratified softly and deeply: a head glides down to its own neutral level
  // (the restoring force fades near it, so it eases in without bouncing), and
@@ -317,16 +399,18 @@ vec4 run(int z){
  // level so a head glides in rather than overshooting; once a plume has
  // settled, full drag lets it rest there.
  float near=1.-smoothstep(.0,.3,abs(dl));
- f-=min(heavy,3.)*vec3(0,(uDrag+1.2*near)*v.y,0)+uDragLate*smoothstep(3.,6.,age)*min(heavy,3.)*v;
- return vec4(f,0);
+ // Ink turns with its seed's water, so drag acts on the motion relative to it.
+ vec3 vr=v-uCells.y*bodyFlow;
+ f-=min(heavy,3.)*(vec3(0,(uDrag+1.2*near)*vr.y,0)+uDragLate*smoothstep(3.,6.,age)*vr);
+ return vec4(f,bodyMask);
 }
 LAYERS(run)
 `,
  // Faces gain the average force of their two cells, viscosity and damping.
- velApply:V+VELOCITY+STAGE+/* glsl */`
+ velApply:V+VELOCITY+STAGE+BODIES+/* glsl */`
 uniform sampler2DArray uForce,uAttr,uDensity;
 uniform sampler2D uThermo;
-uniform float uEnergyTarget;
+uniform float uEnergyTarget,uBodyViscosity;
 vec4 run(int z){
  ivec3 c=ivec3(ivec2(gl_FragCoord.xy),z),n=textureSize(uVel,0);
  vec3 v=vec3(uFace(c),vFace(c),wFace(c));
@@ -341,8 +425,21 @@ vec4 run(int z){
  float energy=texelFetch(uThermo,ivec2(0),0).r;
  vec2 d=texelFetch(uDensity,c,0).rg;
  float ambient=1.-smoothstep(.05,.4,d.x+d.y)*(1.-smoothstep(4.,8.,texelFetch(uAttr,c,0).z));
- float damping=.12+.8*max(0.,energy/uEnergyTarget-1.)*ambient;
- v=v*exp(-damping*uDt)+uDt*(face+mix(.04,1.4,liquid)*lap);
+ // Near a forming body the water thickens (its arms arrive as syrup); the
+ // viscosity lives only in the water, never in the stage, so it adds no gloss.
+ float bodyMask=texelFetch(uForce,c,0).w,nearBody=0.;
+ if(bodyMask>0.){
+  vec2 metric=vec2(uCells.x/uCells.y,1.);vec3 Xc=vec3((vec2(c.xy)+.5)/uCells*metric,(float(z)+.5)/float(uLayerCount)*uSlab);
+  for(int j=0;j<${MAX_BODIES};j++){
+   if(j>=uBodyCount)break;vec4 b4=bodyTexel(4,j);if(b4.z<=0.)continue;
+   vec4 b0=bodyTexel(0,j),b3=bodyTexel(3,j);float reach=max(b3.x,2.*b3.z),dist=length(Xc-vec3(b0.xy*metric,b0.z*uSlab));
+   if(dist>=reach)continue;float u=(dist-b4.x)/(1.5*b4.x);
+   nearBody+=b4.z*exp(-u*u)*(1.-smoothstep(.6*reach,reach,dist));
+  }
+ }
+ float damping=.12+.8*max(0.,energy/uEnergyTarget-1.)*ambient*(1.-bodyMask);
+ float nu=min(mix(.04,1.4,liquid)+uBodyViscosity*min(nearBody,1.),.45/(uDt*(4.+2./(uDepthCell*uDepthCell))));
+ v=v*exp(-damping*uDt)+uDt*(face+nu*lap);
  v*=min(1.,uCells.y*.75/max(length(v),1e-5));
  if(c.x>=n.x-1)v.x=0.;if(c.y>=n.y-1)v.y=0.;if(c.z>=n.z-1)v.z=0.;
  return vec4(v,0);
@@ -419,15 +516,16 @@ LAYERS(run)
 
 // ---- pigment: concentration per layer, at the optical resolution ---------
 const LAYER=V+VELOCITY+/* glsl */`
-uniform sampler2DArray uLayers,uForwardLayers;
+uniform sampler2DArray uLayers,uForwardLayers,uDriftH,uDriftV;
 uniform sampler2D uDrift,uContinuity;
-uniform float uDissipation,uClear;
+uniform float uDissipation,uClear,uBodyCap;
 vec2 ld(sampler2DArray t,vec2 uv,int z){return max(vec2(0),texture(t,vec3(clamp(uv,vec2(0),vec2(1)),float(clamp(z,0,uLayerCount-1)))).rg);}
-// In-layer velocity (uv per second) of pigment c, including collection drift.
+// In-layer velocity (uv per second) of pigment c, including its seeds' pull and
+// the collection drift into its piece.
 vec2 lv(vec2 uv,int z,int pigment){
  vec2 n=vec2(textureSize(uVel,0).xy);vec3 p=vec3(uv*n,float(z)+.5);
  vec2 v=vec2(faceSample(uVel,p,0),faceSample(uVel,p,1))/n;
- vec4 d=texture(uDrift,uv);return v+(pigment==0?d.xy:d.zw);
+ vec4 d=texture(uDriftH,vec3(uv,float(z)))+texture(uDrift,uv);return v+(pigment==0?d.xy:d.zw);
 }
 vec2 lo(vec2 uv,int z,int c){vec2 v=lv(uv,z,c);return uv-uDt*lv(uv-.5*uDt*v,z,c);}
 float lc(sampler2DArray t,vec2 uv,int z,int c){return ld(t,uv,z)[c];}
@@ -449,13 +547,18 @@ float divh(vec2 uv,int z){
  return faceSample(uVel,p+vec3(.5,0,0),0)-faceSample(uVel,p-vec3(.5,0,0),0)+faceSample(uVel,p+vec3(0,.5,0),1)-faceSample(uVel,p-vec3(0,.5,0),1);
 }
 // Upwind flux through the face above slab z (towards z+1), from one state,
-// so the two slabs sharing a face see the same equal and opposite exchange.
+// so the two slabs sharing a face see the same equal and opposite exchange:
+// the water's, plus each colour's seed pull across the slabs (never into a
+// slab already near the cap).
 vec2 faceFlux(vec2 uv,int z){
  if(z<0||z>=uLayerCount-1)return vec2(0);
  vec2 n=vec2(textureSize(uVel,0).xy);
- float w=faceSample(uVel,vec3(uv*n,float(z)+1.),2);
- float k=clamp(w*uDt/uDepthCell,-.45,.45);
- return k*(k>0.?ld(uLayers,uv,z):ld(uLayers,uv,z+1));
+ float w=faceSample(uVel,vec3(uv*n,float(z)+1.),2)/uDepthCell;
+ vec2 lo=ld(uLayers,uv,z),hi=ld(uLayers,uv,z+1);
+ vec2 vd=.5*(texture(uDriftV,vec3(uv,float(z))).rg+texture(uDriftV,vec3(uv,float(z+1))).rg);
+ vec2 gate=uBodyCap>0.?1.-smoothstep(vec2(.55*uBodyCap),vec2(uBodyCap),mix(lo,hi,step(0.,vd))):vec2(1);
+ vec2 k=clamp((w+vd*gate)*uDt,vec2(-.45),vec2(.45));
+ return vec2(k.x>0.?k.x*lo.x:k.x*hi.x,k.y>0.?k.y*lo.y:k.y*hi.y);
 }
 `;
 // Packets: a drop's finite pigment, released once at its impact: a compact,
@@ -497,15 +600,17 @@ vec2 packetInk(vec2 uv,float layer,out vec3 offset,out float level){
 
 // Attributes live on the velocity grid: A = material coordinates (x, y), age in
 // seconds since release and stage; B = neutral level (tank depth), wet age. Both ride the same 3D trajectories.
-const ATTRIBUTE=V+VELOCITY+STAGE+/* glsl */`
-uniform sampler2DArray uAttr,uAttr2,uDensity,uLayers;
+const ATTRIBUTE=V+VELOCITY+DEPTH+STAGE+/* glsl */`
+uniform sampler2DArray uAttr,uAttr2,uDensity,uLayers,uDriftH,uDriftV,uForce;
 uniform sampler2D uDrift;
-// A parcel's departure point: the water's trajectory plus the collection drift
-// its pigment rides (each colour's, weighted by the parcel's own ink).
+uniform float uBodyMatte,uBodyLevel;
+// A parcel's departure point: the water's trajectory plus the seeds' pull and
+// the collection drift its pigment rides, in and across the slabs (each
+// colour's, weighted by the parcel's own ink).
 vec3 attrBack(vec3 p,int z){
- vec3 q=traceBack(p);vec4 dr=texture(uDrift,p.xy/uCells);
- vec2 d=texelFetch(uDensity,ivec3(ivec2(p.xy),z),0).rg;
- q.xy-=uDt*(d.x*dr.xy+d.y*dr.zw)/max(d.x+d.y,1e-6)*uCells;return q;
+ vec3 q=traceBack(p),at=vec3(p.xy/uCells,float(z));vec4 dr=texture(uDriftH,at)+texture(uDrift,p.xy/uCells);vec2 dz=texture(uDriftV,at).rg;
+ vec2 d=texelFetch(uDensity,ivec3(ivec2(p.xy),z),0).rg;float m=max(d.x+d.y,1e-6);
+ q.xy-=uDt*(d.x*dr.xy+d.y*dr.zw)/m*uCells;q.z-=uDt*(d.x*dz.x+d.y*dz.y)/m;return q;
 }
 // Mass-weighted trilinear sample: a parcel's attributes travel with its pigment
 // and are never diluted by the empty water it moves into.
@@ -529,7 +634,7 @@ LAYERS(run)
  layerCorrect:LAYER+/* glsl */`
 vec4 run(int z){
  vec2 uv=gl_FragCoord.xy/uCells,a=vec2(mc(uv,z,0),mc(uv,z,1));
- a*=exp(clamp(-uDt*(divh(uv,z)+texture(uContinuity,uv).rg),vec2(-.2),vec2(.2)));
+ a*=exp(clamp(-uDt*(divh(uv,z)+texture(uDriftV,vec3(uv,float(z))).ba+texture(uContinuity,uv).rg),vec2(-.2),vec2(.2)));
  a+=faceFlux(uv,z-1)-faceFlux(uv,z);
  // A deliberately weak exchange between neighbouring slabs (molecular).
  vec2 center=ld(uLayers,uv,z),before=z>0?ld(uLayers,uv,z-1):center,after=z+1<uLayerCount?ld(uLayers,uv,z+1):center;
@@ -549,7 +654,8 @@ vec4 run(int z){
  vec4 a=attrWeighted(uAttr,attrBack(p,z),total,1.);
  if(total<1e-5)a.xyz=vec3(gl_FragCoord.xy/uCells,60.);
  // Dense cores advance sooner than dilute fringes; the stage relaxes locally.
- a.a=mix(a.a,stageTarget(uProgress,total,a.z),1.-exp(-uDt/1.));
+ float matte=uBodyMatte*texelFetch(uForce,ivec3(ivec2(gl_FragCoord.xy),z),0).w;
+ a.a=mix(a.a,stageTarget(uProgress,total,a.z,matte),1.-exp(-uDt/1.));
  return vec4(a.xy,min(a.z+uDt,60.),clamp(a.a,0.,2.));
 }
 LAYERS(run)
@@ -560,7 +666,10 @@ vec4 run(int z){
  // A parcel's level is weighted by the square of its ink: a dense head keeps
  // its own family's level instead of averaging it away with the haze it meets.
  vec4 b=attrWeighted(uAttr2,attrBack(p,z),total,2.);
+ // A gathering seed's ink is at home where it is: its level follows it, so
+ // the bath's stratification does not pull it back out of the knot.
  if(total<1e-5)b=vec4(.5,0,0,0);
+ else b.x=mix(b.x,tankDepth(gl_FragCoord.y/uCells.y,(float(z)+.5)/float(uLayerCount)),1.-exp(-uDt*uBodyLevel*texelFetch(uForce,ivec3(ivec2(gl_FragCoord.xy),z),0).w));
  return vec4(b.x,min(b.y+uDt,60.),0,0);
 }
 LAYERS(run)
@@ -586,7 +695,7 @@ vec4 run(int z){
 }
 LAYERS(run)
 `,
- attributeSeed:ATTRIBUTE+`vec4 run(int z){return vec4(gl_FragCoord.xy/uCells,60.,stageTarget(uProgress,1.,60.));}\nLAYERS(run)\n`,
+ attributeSeed:ATTRIBUTE+`vec4 run(int z){return vec4(gl_FragCoord.xy/uCells,60.,stageTarget(uProgress,1.,60.,0.));}\nLAYERS(run)\n`,
  attribute2Seed:ATTRIBUTE+`vec4 run(int z){return vec4(.5,0,0,0);}\nLAYERS(run)\n`,
  layerCopy:LAYER+/* glsl */`
 uniform sampler2DArray uSeedLayers;
@@ -644,5 +753,5 @@ void main(){vec2 uv=gl_FragCoord.xy/uCells,sum=vec2(0);for(int z=0;z<8;z++){if(z
 `,
 });
 // Sampler uniforms that bind a TEXTURE_2D_ARRAY.
-export const INK_SIM_ARRAYS=new Set(['uLayers','uForwardLayers','uSeedLayers','uVel','uVelF','uCenter','uCurl','uForce','uDensity','uAttr','uAttr2','uPressure','uDivergence']);
+export const INK_SIM_ARRAYS=new Set(['uLayers','uForwardLayers','uSeedLayers','uVel','uVelF','uCenter','uCurl','uForce','uDensity','uAttr','uAttr2','uPressure','uDivergence','uDriftH','uDriftV']);
 export const INK_SIM_PROGRAMS=Object.entries(INK_SIM_SHADERS).map(([key,fs])=>({name:'inkSim'+key[0].toUpperCase()+key.slice(1),fs}));
