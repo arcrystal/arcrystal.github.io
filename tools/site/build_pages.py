@@ -130,6 +130,9 @@ def import_map():
         for d in DESTS:
             files += js_files(os.path.join(d['dir'], 'page'))
         files += ['athletics/calculator.js', 'resume/resume.js', 'static/vendor/chess/chess.js']
+        # These material textures are sampled by channel. Keep the optical
+        # studies in sync with the shaders that interpret them on a new deploy.
+        files += [f'{SITE_DIR}/scene/data/ink-{study}.webp' for study in ('folds', 'cap')]
         imports = {url_of(rel): versioned(rel) for rel in files}
         _IMPORT_MAP.append(json.dumps({'imports': imports}, separators=(',', ':'), ensure_ascii=False))
     return _IMPORT_MAP[0]

@@ -52,7 +52,7 @@ float filterEdge(float x,float P){return 1.-filletDepth(x,P,poreSpan(x))+.115*sm
 export const INK_IMPACT_VERTEX=/* glsl */`#version 300 es
 precision highp float;
 uniform vec2 uSize;
-uniform float uProgress;
+uniform float uProgress,uCameraP;
 ${attributes}
 ${TANK_GLSL}
 ${filter}
@@ -70,18 +70,18 @@ void main(){
  life=vec4(0);material=vec4(0);axis=vec2(0,-1);p=vec2(0);
  gl_Position=vec4(-2,-2,0,1);
  if(gl_InstanceID==0){
-   if(draw!=0 || P>=.525)return;
+   if(draw!=0 || uCameraP>=.525)return;
    part=0;p=vec2(uv.x,mix(.934,1.,uv.y));
-   material=vec4(P,uSize.y,scale.x,scale.y);
+   material=vec4(uCameraP,uSize.y,scale.x,scale.y);
    gl_Position=vec4(2.*p-1.,0,1);return;
  }
  float dt=clock.z-clock.y,age=P-clock.y;
  if(P<=clock.x || P>=clock.z+.067)return;
  float f=clamp(age/dt,0.,1.),past=P-clock.z,aspect=uSize.x/uSize.y;
  float fed=smoothstep(clock.x,clock.y,P);
- vec4 cam=waterCamera(P);
+ vec4 cam=waterCamera(uCameraP);
  vec2 nozzle=tankPoint(vec3(pore.x,-outlet.z,pore.y),cam,aspect).xy;
- vec2 root=vec2(nozzle.x,filterEdge(nozzle.x,P)+.0045);
+ vec2 root=vec2(nozzle.x,filterEdge(nozzle.x,uCameraP)+.0045);
  vec2 contact=tankPoint(vec3(outlet.x,0.,outlet.y),cam,aspect).xy;
  // Pinch direction follows the oblique image of the tank's gravity vector.
  axis=normalize(vec2(clamp((contact.x-root.x)*scale.x*.7,-.18,.18),-1.));
@@ -101,6 +101,7 @@ void main(){
    // Contact transfers the whole charge to the plunging pigment. A solid
    // airborne bead never follows it below the free surface.
    if(age<0. || past>=0.)return;
+   below=smoothstep(.55,.92,cam.w);
    pivot=air;
    lo=vec2(-1.47,-1.73);hi=-lo;
  }else{
@@ -125,7 +126,7 @@ flat in vec2 axis;
 flat in int part;
 flat in float below;
 uniform vec2 uSize;
-uniform float uProgress;
+uniform float uCameraP;
 uniform sampler2D uBathRoom;
 out vec4 o;
 ${filter}
@@ -204,6 +205,11 @@ vec4 entryFromBelow(float white,float aa,float past,float seed){
  }
  float fog=exp(-pow((p.x-bend)/(.45+.73*v),2.))*extent*(.08+.13*cap);
  float alpha=(1.-exp(-2.2*density-fog))*go;
+ // From underwater the volume already carries this drop down the shaft.
+ // Keep only the brief disturbance within a drop radius of the interface,
+ // where the closing cavity meets the new inlet.
+ float mouth=(1.-smoothstep(.18,1.52,depth))*(1.-smoothstep(.12,.50,t));
+ alpha*=mix(1.,mouth,below);
  vec3 ink=mix(vec3(.022,.014,.021),vec3(.79,.77,.71),white);
  float foldLight=pow(max(0.,sin(5.8*v+2.4*across-8.*t+seed)),5.)*exp(-abs(across)*1.3);
  ink+=vec3(.34,.31,.28)*foldLight*.15;
@@ -295,6 +301,9 @@ void main(){
  }
  alpha=1.-smoothstep(-aa,aa,d);
  if(part==2 && past>=0.)discard;
+ // From below at a grazing angle, the silver underside reflects almost
+ // all of the room. Airborne ink is visible through the remaining light.
+ if(part==2)alpha*=mix(1.,.18,below);
  if(alpha<.002)discard;
  vec2 edgeNormal=normalize(vec2(dFdx(d),dFdy(d))+vec2(.00001));
  float slope=exp(-max(0.,-d)*2.25);
@@ -305,7 +314,7 @@ void main(){
  }
  if(part==1){
    vec2 screen=gl_FragCoord.xy/uSize;
-   float above=(screen.y-filterEdge(screen.x,uProgress))*uSize.y/rad;
+   float above=(screen.y-filterEdge(screen.x,uCameraP))*uSize.y/rad;
    // Inside the common wet rim, the pore's own pigment fans gradually
    // through the laminae instead of forming a circular collar.
    float shoulder=smoothstep(-.35,.75,above);
@@ -320,7 +329,7 @@ void main(){
 
 export const INK_RIPPLE_VERTEX=/* glsl */`#version 300 es
 precision highp float;
-uniform vec2 uSize;uniform float uProgress;
+uniform vec2 uSize;uniform float uProgress,uCameraP;
 uniform float uAgeScale; // the clock's pace: 1 for the rain; quicker for rings on the returning water, so they live as many screens
 
 ${TANK_GLSL}
@@ -328,7 +337,7 @@ ${attributes}
 out vec2 plane;
 flat out vec3 wave;
 void main(){
- vec4 cam=waterCamera(uProgress);
+ vec4 cam=waterCamera(uCameraP);
  float age=(uProgress-clock.z)*uAgeScale,extent=.016+1.64*max(0.,age);
  plane=(corner(int(vertexNumber))*2.-1.)*extent;
  float aspect=uSize.x/uSize.y;

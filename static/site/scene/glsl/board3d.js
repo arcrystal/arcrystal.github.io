@@ -7,16 +7,33 @@
 // out of its square, so this is the whole scene's distance at one evaluation a step. Pieces between
 // squares (gliding, leaping) are marched on their own, inside their bounding cylinders.
 //   Light: a key from the front left (soft shadows marched the same way), the sky and a broad softbox as
-// the environment, a cool rim from behind. Black pieces are obsidian (GGX specular, a clear coat, Fresnel
-// reflections of the environment); white are pearl-ivory (wrapped diffuse for the light that passes into
-// the surface and out, a soft sheen); the board is lacquered paper and ink wash, reflecting the pieces
+// the environment, a cool rim from behind. The tournament pieces use satin ebony and ivory, with a broad
+// highlight on the turned collars and a warm, softly wrapped diffuse term on ivory; the board is lacquered paper and ink wash, reflecting the pieces
 // once; its frame is ink with an indigo inlay. Output is premultiplied sRGB over the page: where there is
 // no board, only the board's shadow.
 //   uMode 1: the picture's ink instead (black and white pigment: R, G), for the fluid that dissolves it.
 import { PROF, HEAD, DETAIL, BOARD, TALL } from '../staunton.js';
 
 const f = x => (Number.isInteger(x) ? `${x}.0` : String(+x.toFixed(6)));
-const v2 = a => `vec2(${f(a[0])}, ${f(a[1])})`;
+
+export const BOARD_NOISE = /* glsl */ `
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p) {
+  vec2 i = floor(p), u = fract(p);
+  u = u * u * (3.0 - 2.0 * u);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) { float s = 0.0, a = .5; for (int i = 0; i < 4; i++) { s += a * noise(p); p *= 2.03; a *= .5; } return s; }
+`;
+
+// Pulled from the same material coordinates in the fresh wash and the final board.
+export const BOARD_PAPER = /* glsl */ `
+float paperTooth(vec2 p){return noise(p*31.);}
+float washBlot(vec2 p,vec2 cell){return fbm(p*1.7+cell*3.1);}
+float washGranules(vec2 p){
+  return .55*smoothstep(.62,.92,noise(p*47.))+.35*smoothstep(.66,.95,noise(p*21.+7.));
+}
+`;
 
 export const PIECE_SHAPES = /* glsl */ `#version 300 es
 precision highp float;
@@ -52,13 +69,7 @@ const vec3 RIMD = normalize(vec3(.55, .35, -.76));
 const vec3 RIM = vec3(.62, .72, 1.0) * .9;
 const float TALLS[6] = float[6](${['K','Q','B','N','R','P'].map(k => f(TALL[k])).join(', ')});
 
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float noise(vec2 p) {
-  vec2 i = floor(p), u = fract(p);
-  u = u * u * (3.0 - 2.0 * u);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
-}
-float fbm(vec2 p) { float s = 0.0, a = .5; for (int i = 0; i < 4; i++) { s += a * noise(p); p *= 2.03; a *= .5; } return s; }
+${BOARD_NOISE}
 float smin(float a, float b, float k) { float h = clamp(.5 + .5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
 float sdBox(vec3 p, vec3 b, float r) { vec3 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r; }
 
@@ -73,21 +84,6 @@ vec2 sector(vec2 xz, float n) {
   float a = atan(xz.y, xz.x), s = 2.0 * PI / n;
   a = mod(a + .5 * s, s) - .5 * s;
   return length(xz) * vec2(cos(a), sin(a));
-}
-// A shallow spiral in the stem reads as a broad fold in the wet ink. Its
-// ends meet the lathed collars with zero displacement and zero slope.
-const vec2 STEMS[6] = vec2[6](${['K', 'Q', 'B', 'N', 'R', 'P'].map(k => v2(DETAIL.stem[k] ?? [0, 0])).join(', ')});
-vec2 stemSection(int type, vec3 q, vec2 ry) {
-  vec2 st = STEMS[type];
-  if (type == 3 || q.y <= st.x || q.y >= st.y || ry.x < .04) return ry;
-  float t = (q.y - st.x) / (st.y - st.x);
-  float twist = .20 - 1.08 * t;
-  vec2 axis = vec2(cos(twist), sin(twist));
-  float u = dot(q.xz, axis) / ry.x;
-  float folds = u * (4.0 * u * u - 3.0);
-  float waist = 4.0 * t * (1.0 - t);
-  ry.x += .014 * waist * waist * folds;
-  return ry;
 }
 // An isosceles trapezoid along y (half-widths r1 at y = −he, r2 at y = he): its distance (Quílez).
 float sdTrap(vec2 p, float r1, float r2, float he) {
@@ -115,13 +111,13 @@ float shape(int type, vec3 q) {
     vec2 uv = vec2(q.x - HX0, q.y - PY0) / HEXT, c = clamp(uv, 0.0, 1.0);
     vec2 section = texture(uHead, c).rg;
     float d2 = section.x + length((uv - c) * HEXT);
-    // The carved relief (the study's outline inflated, its fine ink cut in) gives the half-thickness;
-    // a broad bevel rolls over every edge of it.
+    // Broad cheek, neck and muzzle volumes share their thickness with the
+    // incoming material. A generous bevel rolls into the silhouette.
     float bevel = min(.06, section.y * .8);
     float head = extrude(d2, q.z, section.y, bevel);
     return smin(base, head * .86, .03);
   }
-  float d = prof(float(type), stemSection(type, q, ry));
+  float d = prof(float(type), ry);
   if (type == 0) {
     // The cross pattée: an upright flaring to its top and foot, two arms flaring to their ends.
     float cy = CROSS[0], L = CROSS[1], hm = CROSS[2], he = CROSS[3], top = CROSS[4], wt = CROSS[5], wn = CROSS[6], ft = CROSS[7];
@@ -217,48 +213,29 @@ vec3 lamp(vec3 n, vec3 v, vec3 l, vec3 col, vec3 f0, float a) {
 vec3 finishPiece(bool black, vec3 p, vec3 n, vec3 v, float sun, float ao, float m) {
   float nv = max(dot(n, v), 0.0), nl = dot(n, LKEY);
   vec3 r = reflect(-v, n), amb = mix(vec3(.12, .11, .1), vec3(.62, .6, .57), .5 + .5 * n.y);
-  // Obsidian.
-  // Broad coalesced pigment and narrow folded membranes remain visible
-  // beneath the varnish. The noise is sampled in the piece's own frame;
-  // the grain travels with a turning horse or a pawn on its way to e4.
-  vec2 flow = vec2(p.x + .58*p.z, p.y - .32*p.z);
-  float fold = noise(flow*5.7 + vec2(.8,-.5));
-  float stream = 16.0*flow.x - 6.7*flow.y + 8.5*fold + 1.4*sin(8.0*flow.y-.6);
-  float channel = .5+.5*sin(stream);
-  float fibre = smoothstep(.66,.98,channel) * (.42+.58*fold);
-  if (gInk.x >= 0.0) {
-    // The study's own veils and folds: clear windows read lighter through the lacquer, dense folds
-    // darker, a fold's lit edge as a fibre.
-    fold = mix(fold, .12 + .95 * gInk.x, .8);
-    fibre = mix(fibre, smoothstep(.015, .22, gInk.y - gInk.x) + .35 * smoothstep(.5, .1, gInk.x), .75);
-  }
-  vec3 F = fres(vec3(.048), nv);
-  vec3 soot = mix(vec3(.019,.018,.021), vec3(.062,.056,.057), .27*fold+.68*fibre);
-  vec3 dark = soot * (amb * ao + KEY * max(nl, 0.0) * sun);
-  float window = smoothstep(-.50,.84, dot(r,normalize(vec3(-.76,.24,.50))));
-  dark += F * (env(r)*.77 + window*vec3(.36,.32,.29)) * mix(.35, 1.0, ao);
-  dark += lamp(n, v, LKEY, KEY, vec3(.043), .21) * sun + lamp(n, v, RIMD, RIM, vec3(.043), .245);
-  dark += vec3(.05, .07, .12) * pow(1.0 - nv, 3.0) * .6;   // (an indigo sheen at its edges)
-  // A piece being taken is wet with ink where it goes into the board, a band that climbs it as it sinks.
-  float ink = m > 0.0 ? smoothstep(.22 + .1 * m, .02, p.y) : 0.0;
-  vec3 wet = vec3(.004, .0042, .005) * (amb * ao + KEY * max(nl, 0.0) * sun) + F * env(r) * mix(.35, 1.0, ao) + lamp(n, v, LKEY, KEY, vec3(.04), .06) * sun * 1.4;
-  if (black) return mix(dark, wet, ink * .6);
-  // Pearl-ivory.
-  vec3 alb = mix(vec3(.56,.455,.335), vec3(.83,.735,.581), .23+.48*fold+.28*fibre);
-  float wrap = max((nl + .26) / 1.26, 0.0);
-  vec3 c = alb * (amb * ao * .5 + KEY * wrap * mix(.2, 1.0, sun));
-  // (Light carried into the surface comes out warmer where it is thin: the silhouette's edge.)
-  c += alb * vec3(1.0, .82, .6) * KEY * .12 * pow(1.0 - nv, 2.0) * max(-nl + .3, 0.0);
-  vec3 Fi = fres(vec3(.04), nv);
-  c += Fi * env(r) * .45 * ao + lamp(n, v, LKEY, KEY, vec3(.04), .32) * sun + lamp(n, v, RIMD, RIM, vec3(.04), .3);
-  return mix(c, wet, ink);
+  // Longitudinal grain stays quiet enough that the cut of the wood reads first.
+  float grain = noise(vec2(p.x + .42*p.z, p.y - .15*p.z)*vec2(13.,2.4));
+  if (gInk.x >= 0.) grain = .87*grain + .13*gInk.x;
+  vec3 base = black ? mix(vec3(.024,.020,.018), vec3(.037,.031,.027), grain)
+                    : mix(vec3(.72,.615,.45), vec3(.79,.695,.55), grain);
+  float wrap = black ? .06 : .19;
+  vec3 c = base * (amb*ao*(black ? .85 : .64) + KEY*max(0.,(nl+wrap)/(1.+wrap))*mix(.22,1.,sun));
+  // A satin finish broadens the reflected window and reduces its peak. Keep
+  // the dark waist readable and the bright side of the ivory away from white.
+  vec3 F = fres(vec3(.035), nv), reflected = mix(env(r),amb,.48);
+  c += F*reflected*mix(.38,.83,ao);
+  c += lamp(n,v,LKEY,KEY,vec3(.038),.32)*sun + lamp(n,v,RIMD,RIM,vec3(.035),.36);
+  if (!black) c += base*vec3(1.,.82,.6)*KEY*.06*pow(1.-nv,2.)*max(.3-nl,0.);
+  if (m <= 0.) return c;
+  float ink = 1. - smoothstep(.02,.22+.10*m,p.y);
+  vec3 wet = vec3(.004,.0042,.005)*(amb*ao+KEY*max(nl,0.)*sun)
+    + F*env(r)*mix(.35,1.,ao) + lamp(n,v,LKEY,KEY,vec3(.04),.06)*sun*1.4;
+  return mix(c, wet, ink*(black ? .6 : 1.));
 }
 `;
 
-export const BOARD3D_FS = PIECE_SHAPES + /* glsl */ `
-// What the pixel sees, for the water draining off the board (glsl/unmix.js umSeen): its world y and z.
-// Averaged over the passes like the picture, so the waterline across a piece is smooth at its edge.
-layout(location = 1) out vec4 g;
+// Shared verbatim by the board and each ink figure approaching its square.
+export const PIECE_VISIBILITY = /* glsl */ `
 // A piece in place: its own frame (lifted, turned), and melted: sinking and spreading into a pool of ink,
 // then the pool soaking away.
 float piece(int s, vec3 p) {
@@ -399,9 +376,9 @@ float occlusion(vec3 p, vec3 n) {
   return clamp(1.0 - 2.4 * o, 0.0, 1.0);
 }
 
-// ---- light ------------------------------------------------------------------------------------------
-// The room: a warm paper-toned sky, a broad softbox above to the left, a dark floor, a cool strip behind.
-${PIECE_MATERIAL}
+`;
+
+export const PIECE_BOARD_LIGHT = /* glsl */ `
 vec3 pieceColour(int s, vec3 p, vec3 rd, bool cheap) {
   vec3 n = normalOf(s, p);
   float sun = cheap ? 1.0 : sunlit(p + n * (.012 - 1.5 * min(piece(s, p), 0.0)));
@@ -412,8 +389,15 @@ vec3 pieceColour(int s, vec3 p, vec3 rd, bool cheap) {
   gInk = uStudies > .5 && !cheap ? studyInk(type, float(s), 0.0, local, TALLS[type]) : vec2(-1.0);
   return finishPiece(a.z >= 8.0, local, n, -rd, sun, cheap ? 1.0 : occlusion(p,n), b.x);
 }
+`;
+
+export const BOARD3D_FS = PIECE_SHAPES + PIECE_VISIBILITY + PIECE_MATERIAL + PIECE_BOARD_LIGHT + /* glsl */ `
+// What the pixel sees, for the water draining off the board (glsl/unmix.js umSeen): its world y and z.
+// Averaged over the passes like the picture, so the waterline across a piece is smooth at its edge.
+layout(location = 1) out vec4 g;
 // The board's face at p (on y = 0): its squares, the frame and inlay, the last move's indigo wash, a drop
 // of ink where the move landed, the pools pieces melted into.
+${BOARD_PAPER}
 vec3 boardBase(vec3 p, out float gloss) {
   vec2 g = p.xz + HALF;
   vec3 paper = vec3(.8, .77, .7), ink = vec3(.012, .011, .009), wash = vec3(.15, .138, .124);
@@ -429,14 +413,14 @@ vec3 boardBase(vec3 p, out float gloss) {
   ivec2 c = ivec2(floor(g));
   bool dark = ((c.x + c.y) & 1) == 1;
   // Paper: a faint tooth.
-  vec3 col = paper * (.975 + .035 * noise(p.xz * 31.0) + .02 * (grain - .5));
+  vec3 col = paper * (.975 + .035 * paperTooth(p.xz) + .02 * (grain - .5));
   if (dark) {
     // Ink washed on: soft blotches where the pigment pooled, granules where it settled into the paper's
     // tooth, a darker line where the wash dried at its edge.
     vec2 f = fract(g);
     float edge = smoothstep(.07, 0.0, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
-    float blot = fbm(p.xz * 1.7 + vec2(c) * 3.1);
-    float gran = smoothstep(.62, .92, noise(p.xz * 47.0)) * .55 + smoothstep(.66, .95, noise(p.xz * 21.0 + 7.0)) * .35;
+    float blot = washBlot(p.xz,vec2(c));
+    float gran = washGranules(p.xz);
     float w = .74 + .3 * (blot - .5) + .14 * edge + .16 * gran;
     col = mix(col, wash, clamp(w, 0.0, 1.0));
   }

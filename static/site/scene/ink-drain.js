@@ -1,7 +1,6 @@
 // Photography → Chess: the water leaves as it came.
-//   The tank (ink-tank.js DRAIN) plays the rise backward screen for screen, pauses on the opening pose while
-// the darkroom's lights come on, then keeps falling until its far contact line slides off the bottom: the
-// rise's own surface, drawn by the rise's own code (glsl/unmix.js umFill).
+//   The tank retraces the rise while the room brightens. The far contact line continues across the
+// Chess heading, the board and the foot of the page in a single fall (glsl/unmix.js umFill).
 //   Ahead of that line the water leaves by height. One plane in the board's world (staunton.js units: the
 // board's top y = 0, the page y = −SLAB, z toward the viewer) is the surface: y = h + s·(z − FRONT). h is
 // solved each frame so the plane meets the page exactly on the tank's far line, so the line the tank draws
@@ -21,11 +20,11 @@ export const FRONT = BOARD.half + BOARD.frame;
 // well ahead of the line, never as steep as the camera's own view of the page (≈ 1.26), so whatever is
 // above the far line on the screen is out of the water in both pictures.
 export const TIP = Object.freeze([0.42, 0.30]);
-export const tipAt = P => TIP[0] + (TIP[1] - TIP[0]) * smooth(DRAIN.sink[0], DRAIN.sink[1], P);
-// The darkroom's lights come on during the pause: the highlights a beat before the fill.
+export const tipAt = P => TIP[0] + (TIP[1] - TIP[0]) * smooth(DRAIN.opening, DRAIN.last[0], P);
+// Let the room adapt throughout the camera rise, with the highlights leading the fill.
 export const LIGHTS = Object.freeze([
-  DRAIN.pause[0] + 0.15 * (DRAIN.pause[1] - DRAIN.pause[0]),
-  DRAIN.pause[0] + 0.85 * (DRAIN.pause[1] - DRAIN.pause[0]),
+  CLEAR[0] + 0.22 * (DRAIN.opening - CLEAR[0]),
+  DRAIN.opening + 0.22 * (DRAIN.last[0] - DRAIN.opening),
 ]);
 const LEAD = 0.004;
 export const lightsAt = (P, highlights = false) => smooth(LIGHTS[0] - (highlights ? LEAD : 0), LIGHTS[1] - (highlights ? LEAD : 0), P);

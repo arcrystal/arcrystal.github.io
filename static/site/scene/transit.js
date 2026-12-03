@@ -19,12 +19,9 @@ import { createTerrainResources } from './terrain-resources.js';
 import { makeLead } from './lead-plan.js';
 import { FIRE, FIREC, makeIgnition, ignitionTexels } from './fire-plan.js';
 import { createLivingInk } from './living-ink.js';
+import { INK_TILE_VERTEX, INK_TILE_FRAGMENT } from './glsl/ink-tiles.js';
 import { drainUniforms, boxCamera } from './ink-drain.js';
 import { INK_IMPACT_VERTEX, INK_IMPACT_FRAGMENT, INK_RIPPLE_VERTEX, INK_RIPPLE_FRAGMENT, INK_EMERGE_VERTEX } from './glsl/ink-impact.js';
-import { INK_VOLUME, INK_PIECE, INK_SHEET_VERTEX, INK_SHEET_FRAGMENT, INK_THREAD_FRAGMENT, INK_WAKE_VERTEX } from './glsl/living-ink.js';
-import { INK_SIM_PROGRAMS } from './glsl/ink-sim.js';
-import { INK_OCCUPANCY_PROGRAMS } from './glsl/ink-occupancy.js';
-import { INK_FLUID_DRAW,INK_FLUID_LIGHT } from './glsl/ink-fluid.js';
 import { VERTEX } from './glsl/index.js';
 import { UNIT_PROGRAMS } from './glsl/units.js';
 import { transitP, carveMaze, vortexPlan, vortexPlanTexels } from '../lerp.js';
@@ -117,18 +114,11 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     gl.disable(gl.BLEND);
   }
   const jobs = [
-    ...INK_SIM_PROGRAMS.map(j=>({...j,vs:VERTEX})),
-    ...INK_OCCUPANCY_PROGRAMS.map(j=>({vs:VERTEX,...j})),
-    {name:'inkFluidDraw',vs:VERTEX,fs:INK_FLUID_DRAW},
-    {name:'inkFluidLight',vs:VERTEX,fs:INK_FLUID_LIGHT},
     ...Object.entries(UNIT_PROGRAMS).map(([name, def]) => ({ name, vs: def.vs, fs: def.fs, def })),
-    { name: 'unmixSeen', vs: VERTEX, fs: INK_VOLUME },
     { name: 'inkImpact', vs: INK_IMPACT_VERTEX, fs: INK_IMPACT_FRAGMENT },
-    { name: 'inkFigure', vs: VERTEX, fs: INK_PIECE },
-    { name: 'inkWake', vs: INK_WAKE_VERTEX, fs: INK_THREAD_FRAGMENT },
-    { name: 'inkSheet', vs: INK_SHEET_VERTEX, fs: INK_SHEET_FRAGMENT },
     { name: 'inkRipple', vs: INK_RIPPLE_VERTEX, fs: INK_RIPPLE_FRAGMENT },
     { name: 'inkEmerge', vs: INK_EMERGE_VERTEX, fs: INK_RIPPLE_FRAGMENT },
+    { name: 'inkTile', vs: INK_TILE_VERTEX, fs: INK_TILE_FRAGMENT },
   ];
   const later = window.requestIdleCallback ? cb => requestIdleCallback(cb, { timeout: 600 }) : cb => setTimeout(cb, 40);
   if (ext) {
@@ -168,7 +158,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
   const kindOf = s => KINDS[`${s.a}-${s.b}`] || null;
   const tiers = new Map();   // a seam's kind → how it is playing: { whole, seen } (prepare)
   function usable(K) {
-    if (K.id === 'unmix' && !(programs.unmixSeen && inkFits())) return false;
+    if (K.id === 'unmix' && (liquid.fallback() || !inkFits())) return false;
     for (const u of K.units) if (!programs[u.split(':')[0]]) return false;
     return true;
   }
@@ -392,8 +382,8 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
   const inkB = { box: null, W: 0, H: 0, mask: null, key: '' };
   // (Away from the homepage, a click into Chess still builds the board: the tile's size, in the middle.)
   const inkBox = (W, H) => { if (inkB.box) return inkB.box; const w = Math.min(560, W * 0.86), h = w / 1.2; return [(W - w) / 2, (H - h) / 2, w, h]; };
-  const inkFits = () => liquid.ready() && !!inkB.mask && !!programs.inkFigure && !!programs.inkSheet && !!programs.inkRipple && !!programs.inkWake && !!programs.inkEmerge;
-  function bake(W,H) {
+  const inkFits = () => liquid.fallback() || (liquid.ready() && !!inkB.mask && !!programs.inkImpact && !!programs.inkRipple && !!programs.inkEmerge);
+  function bake(W,H,opticalScale=1) {
     if (gl.isContextLost() || !W || !H) return;
     const b3 = board3d?.();
     if (b3?.ready()) {
@@ -403,10 +393,10 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     }
     // The fluid, for the homepage's seam only.
     if (!inkB.box) return;
-    liquid.prepare(W,H,inkB.box,b3);
+    liquid.prepare(W,H,inkB.box,b3,opticalScale);
   }
   function unmixPass(s,f) {
-    return liquid.draw(transitP(s.p),s.region[2],s.region[3],s.board?.rect || inkB.box,f.time,board3d?.(),s);
+    return liquid.draw(transitP(s.p),s.region[2],s.region[3],s.board?.rect || inkB.box,f.now*.001,board3d?.(),s);
   }
 
   let frame = 0;
@@ -482,8 +472,12 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     loadingStatus(w, h, home) {
       const linked = jobs.filter(j => programs[j.name] !== undefined).length;
       const compiled = linked === jobs.length;
-      const failed = compiled && jobs.some(j => !programs[j.name]);
       if (!compiled) return { stage: 'light', ready: false, percent: 4 + (home ? 10 : 94) * linked / jobs.length };
+      const inkWater = ['inkImpact','inkRipple','inkEmerge','inkTile'];
+      if(home && !liquid.fallback() && inkWater.some(name=>programs[name]===null))
+        liquid.prepare(w,h,inkB.box,board3d?.());
+      const failed = jobs.some(j => !programs[j.name] &&
+        !(home && liquid.fallback() && inkWater.includes(j.name)));
       if (!home || failed) return { stage: 'ready', ready: !failed, failed };
       if (liquid.failed() || terrain.failed() || fire.failed || dew.failed(w, h)) return { stage: 'ready', ready: false, failed: true };
       if (!dew.ready(w, h)) return { stage: 'motion', ready: false, percent: 14 + .79 * dew.percent(w, h) };
@@ -529,7 +523,10 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
       // change it in front of the visitor.
       const was = tiers.get(K.id), fresh = !was || f.now - was.seen > 400 || !(s.p > 0.02 && s.p < 0.98);
       const can = usable(K) && (K.id !== 'fire' || !!fireTexture(w, h));
-      const whole = can && (fresh || was.whole);
+      // A resize or WebGL restoration can finish preparing mid-hold. Ink
+      // already latches its explicit static fallback in the renderer. Once
+      // the live cache is ready, sample this scroll position immediately.
+      const whole = can && (K.id === 'unmix' || fresh || was.whole);
       tiers.set(K.id, { whole, seen: f.now });
       if (!whole) return false;
       if (K.id === 'unmix') return unmixPass(s, f);
@@ -603,13 +600,13 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
       // (−1: the board is drawn in three dimensions over the seam instead: scene/board3d.js.)
       if (K.id === 'unmix') {
         const b3 = board3d?.(), on = !!(b3?.texture && inkB.mask);
-        const [rear,front,figures,threads,ripples,air,room] = liquid.textures;
-        const bind = [[5,ripples],[8,rear],[3,front],[0,figures],[1,threads],[9,air],[10,room], [11, on ? b3.texture : null], [12, on ? inkB.mask : null], [13, on ? b3.geometry : null]];
+        const [rear,front,figures,ripples,air,room,waterShadow] = liquid.textures;
+        const bind = [[1,waterShadow],[5,ripples],[8,rear],[3,front],[0,figures],[9,air],[10,room], [11, on ? b3.texture : null], [12, on ? inkB.mask : null], [13, on ? b3.geometry : null]];
         bind.forEach(([u, t]) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); });
         gl.activeTexture(gl.TEXTURE0);
         // (The drain, in the board's own world: ink-drain.js.)
         const box = s.board?.rect ?? inkB.box, drain = box ? drainUniforms(transitP(s.p ?? 0), box, w, h) : null;
-        const drewU = drawGround({ ...s, mode: 8, h: s.p ?? 0, iceReady: true, b3box: box, b3on: on,
+        const drewU = drawGround({ ...s, mode: 8, h: s.p ?? 0, iceReady: true, b3box: box, b3on: on, precipitationP: liquid.precipitationP, pigmentOnly: liquid.pigmentOnly, opticalSize: liquid.opticalSize, focusRects: liquid.focusRects,
           b3eye: box ? boxCamera(box).eye : null, drain: drain ?? undefined });
         bind.forEach(([u]) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); });
         gl.activeTexture(gl.TEXTURE0);

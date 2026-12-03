@@ -13,8 +13,17 @@ const { values: o } = parseArgs({ options: {
   size: { type: 'string', default: '1440x900@2' },
   out: { type: 'string', default: 'scene-shots/live-ink' },
   name: { type: 'string', default: 'event' },
-  script: { type: 'string', default: 'rest .60 3; scroll .60 .66 5; rest .66 5; scroll .66 .62 2.5; rest .62 2; scroll .62 .72 1.6; rest .72 4; scroll .72 .79 5' },
+  script: { type: 'string', default: [
+    'scroll 0 .565 5', 'rest .565 15', 'scroll .565 .70 3', 'rest .70 1.8',
+    'scroll .70 .81 4', 'rest .81 1', 'scroll .81 .89 4', 'rest .89 1',
+    'scroll .89 .96 3', 'rest .96 2', 'scroll .96 1.2 4', 'rest 1.2 .6',
+    'scroll 1.2 .75 4', 'scroll .75 1.2 4', 'rest 1.2 .6',
+  ].join('; ') },
   init: { type: 'string', multiple: true, default: [] },
+  // Optional piece and tile squares, e.g. b8,b8. Records the locations of
+  // both subjects for tracking crops of the actual compositor recording.
+  follow: { type: 'string' },
+  'stage-stills': { type: 'boolean', default: false },
   base: { type: 'string', default: 'http://127.0.0.1:8100' },
 } });
 const [wh, dpr = '1'] = o.size.split('@'), [width, height] = wh.split('x').map(Number);
@@ -39,32 +48,90 @@ try {
   });
   // Arrive a little before the first beat, so the ink is already alive.
   const first = steps[0].v[0];
-  await p.eval(P => window.__seek(P), Math.max(.556, first - .02));
+  await p.eval(P => window.__seek(P), Math.max(-.19, first - .02));
   await new Promise(r => setTimeout(r, 600));
   await p.eval(P => window.__scrollInk(P - .02, P, 1), first);
   await new Promise(r => setTimeout(r, 1500));
   const dir = path.join(o.out, `${o.name}-frames`);
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   const frames = [];
+  if(o.follow){
+    if(!/^[a-h][1-8],[a-h][1-8]$/.test(o.follow))throw Error('--follow expects two squares, e.g. b8,b8');
+    await p.eval(async(selection)=>{
+      const [piece,tile]=selection.split(',');
+      const {getScene}=await import('/static/site/scene/scene.js');
+      const {materialPoses}=await import('/static/site/scene/ink-material-plan.js');
+      const scene=getScene(),sites=scene.inkState().sites;
+      const index=sites.findIndex(s=>'abcdefgh'[s.piece.file]+s.piece.rank===piece);
+      if(index<0)throw Error('No forming piece on '+piece);
+      const square=(8-Number(tile[1]))*8+'abcdefgh'.indexOf(tile[0]);
+      const canvas=document.querySelector('canvas.scene'),board=document.querySelector('.band[data-style="ink"] .pv-board-wrap');
+      const samples=[];let last=-Infinity;
+      function trace(t){
+        if(t-last>=48){
+          last=t;
+          const state=scene.inkState('tiles'),P=state.clock?.anchor;
+          const center=state.tiles?.centers?.[square];
+          if(Number.isFinite(P)){
+            const v=canvas.getBoundingClientRect(),b=board.getBoundingClientRect();
+            const [pose]=materialPoses({sites:[sites[index]]},P,v.width,v.height,[b.x,b.y,b.width,b.height]);
+            samples.push({time:(performance.timeOrigin+t)/1000,P,piece:[v.x+pose.x,v.y+v.height-pose.y],tile:center??null,
+              fraction:state.collectedFractions[index],sculpture:state.clock.sculptureSeconds});
+          }
+        }
+        window.__inkTraceFrame=requestAnimationFrame(trace);
+      }
+      window.__inkTrace=samples;window.__inkTraceFrame=requestAnimationFrame(trace);
+    },o.follow);
+  }
   const off = p.on('Page.screencastFrame', e => { const file = `${String(frames.length).padStart(5, '0')}.jpg`; fs.writeFileSync(path.join(dir, file), Buffer.from(e.data, 'base64')); frames.push({ file, time: e.metadata.timestamp }); p.send('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => {}); });
   await p.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: width, maxHeight: height, everyNthFrame: 1 });
   const stages=[];
+  const stillsDir=path.join(o.out,o.name+'-stills');
+  if(o['stage-stills'])fs.mkdirSync(stillsDir,{recursive:true});
   for (const s of steps) {
     if (s.kind === 'rest') { await p.eval(P => window.__seek(P), s.v[0]); await new Promise(r => setTimeout(r, s.v[1] * 1000)); }
     else await p.eval((a, z, secs) => new Promise(done => { let t0; const tick = t => { t0 ??= t; const k = Math.min(1, (t - t0) / (secs * 1000)); window.__scrollInk(a, z, k); if (k < 1) requestAnimationFrame(tick); else done(); }; requestAnimationFrame(tick); }), s.v[0], s.v[1], s.v[2]);
-    stages.push({...s,state:await p.eval(async()=>(await import('/static/site/scene/scene.js')).getScene()?.inkState?.()),glError:await p.eval(()=>document.querySelector('canvas.scene')?.getContext('webgl2')?.getError())});
+    // Retain the original screencast image for this endpoint. Capturing a
+    // second screenshot would stall the recording and change its timing.
+    if(o['stage-stills'] && frames.length){
+      await p.eval(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      const index=String(stages.length).padStart(2,'0'),P=s.kind==='rest'?s.v[0]:s.v[1];
+      fs.copyFileSync(path.join(dir,frames.at(-1).file),path.join(stillsDir,index+'-'+s.kind+'-'+P+'.jpg'));
+    }
+    stages.push({...s,frame:frames.length-1,state:await p.eval(async()=>(await import('/static/site/scene/scene.js')).getScene()?.inkState?.()),glError:await p.eval(()=>document.querySelector('canvas.scene')?.getContext('webgl2')?.getError())});
   }
   await new Promise(r => setTimeout(r, 200));
   await p.send('Page.stopScreencast'); off();
-  const manifest = frames.map((f, i) => `file '${f.file}'\nduration ${Math.min(.25, Math.max(.008, (frames[i + 1]?.time ?? f.time + 1 / 30) - f.time))}`).join('\n') + `\nfile '${frames.at(-1).file}'\n`;
+  if (!frames.length) throw Error('The browser did not deliver any screencast frames');
+  if(o.follow){
+    const samples=await p.eval(()=>{cancelAnimationFrame(window.__inkTraceFrame);return window.__inkTrace;});
+    samples.forEach(s=>{s.time-=frames[0].time;});
+    if(!samples.some(s=>s.tile))throw Error('Tile tracking returned no projected positions');
+    fs.writeFileSync(path.join(o.out,o.name+'-track.json'),JSON.stringify({follow:o.follow,width,height,samples}));
+  }
+  // The JPEG demuxer defaults to a 1/25 s time base. Preserve compositor
+  // timestamps to the millisecond, including any stalls visible to a visitor.
+  const entry = frame => `file '${frame.file}'\noption framerate 1000`;
+  const manifest = frames.map((frame, i) => {
+    const nextTime = frames[i + 1]?.time ?? frame.time + 1 / 30;
+    return `${entry(frame)}\nduration ${Math.max(0, nextTime - frame.time).toFixed(6)}`;
+  }).join('\n') + `\n${entry(frames.at(-1))}\n`;
   fs.writeFileSync(path.join(dir, 'frames.txt'), manifest);
   const target = path.join(o.out, `${o.name}.mp4`);
   fs.writeFileSync(path.join(o.out,`${o.name}-states.json`),JSON.stringify(stages,null,2));
   const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', path.join(dir, 'frames.txt'), '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2,fps=30', '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', target], { encoding: 'utf8' });
-  if (r.status) throw Error(r.stderr);
+  if (r.error) throw r.error;
+  if (r.status !== 0) throw Error(r.stderr || 'Video encoding failed');
   fs.rmSync(dir, { recursive: true, force: true });
   const span = frames.length > 1 ? frames.at(-1).time - frames[0].time : 0;
-  console.log(target, frames.length, 'frames over', span.toFixed(1), 's', JSON.stringify(await p.eval(() => window.__inkSim?.stats?.() ?? null)));
+  const arrived = stages.find(stage => stage.kind === 'rest' && stage.v[0] >= 1.196);
+  console.log(target, frames.length, 'frames over', span.toFixed(1), 's');
+  if (arrived) {
+    console.log('Pieces present at arrival', arrived.state?.completed);
+    if (arrived.state?.completed !== 32) process.exitCode = 1;
+  }
+  if (stages.some(stage => stage.glError)) process.exitCode = 1;
   const problems = p.problems();
   if (problems.exceptions.length || problems.consoleErrors.length) { console.log('problems', JSON.stringify(problems).slice(0, 1500)); process.exitCode = 1; }
 } finally { await b.close(); }

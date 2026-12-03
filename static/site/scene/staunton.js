@@ -1,16 +1,8 @@
-// Chess in three dimensions (scene/board3d.js draws it; glsl/board3d.js shades it): the pieces' shapes, the
-// starting position, the Scotch as a function of time, and the camera that frames the board.
-//   The pieces are turned from the ink that becomes them: the outlines tools/site/ink_profiles.mjs measures
-// on the vapor figures' own studies (staunton-ink.js), kept in the sprite's units. Each row of an outline
-// gives the radius of the solid at that height, and the solid is that profile turned about its axis. A profile is kept as a signed distance over its half plane (r, y), so the shader's
-// piece is exactly a distance in space: the profile's distance at (|xz|, y). The knight's head is not turned
-// but cut: its silhouette's distance, drawn out to a thickness. Details the profile cannot hold (the king's
-// cross, the queen's coronet, the bishop's ball and mitre, the rook's crenels) are added in the shader from
-// the sprite's own figures, given here in the same units.
+// One tournament Staunton set for the material worker, the 3D board and the replay sprite.
+// The turned bodies share a meridian. The horse has a separate side profile and a carved cross-section.
 //   World units: a square is 1; the board's top is y = 0; files run along x (a … h, −3.5 … 3.5), ranks
 // along z (rank 1 nearest the camera, at z = 3.5).
 import { distances } from './ink-plan.js';
-import { INK_PATHS, INK_DETAIL } from './staunton-ink.js';
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
@@ -25,8 +17,98 @@ export const fromY = yw => FOOT - yw * SQ / SY;
 export const fromR = rw => AXIS + rw * SQ / SR;
 export const TYPES = 'KQBNRP';   // a piece's type is its index here
 
-// The outlines (sprite units): each turned piece's, the knight's plinth and then its head.
-export const PATHS = INK_PATHS;
+// A meridian runs from the underside of the foot up the right-hand side. Each
+// segment contains an endpoint, or two cubic controls and an endpoint. Reflect
+// it back down the other side to give both the lathe and the SVG a single path.
+function turnedPath(segments) {
+  const point = ([r, y], side) => `${+(AXIS + side * r).toFixed(3)} ${+y.toFixed(3)}`;
+  const path = ['M' + point([0, FOOT], 1)];
+  const reversed = [];
+  let start = [0, FOOT];
+  for (const segment of segments) {
+    const end = segment.slice(-2);
+    if (segment.length === 2) {
+      path.push('L' + point(end, 1));
+      reversed.push('L' + point(start, -1));
+    } else {
+      const a = segment.slice(0, 2), b = segment.slice(2, 4);
+      path.push('C' + [a, b, end].map(p => point(p, 1)).join(' '));
+      reversed.push('C' + [b, a, start].map(p => point(p, -1)).join(' '));
+    }
+    start = end;
+  }
+  path.push('L' + point(start, -1), ...reversed.reverse(), 'Z');
+  return path.join(' ');
+}
+
+// One weighted foot, a single turned bead and a short plinth. The widths are
+// scaled per piece, leaving room around neighboring pieces on a crowded rank.
+function foot(width) {
+  return [
+    [width - .8, 43.5], [width - .2, 43.5, width, 43.2, width, 42.7],
+    [width, 41.8], [width, 40.6, width - .65, 40.05, width - 1.65, 39.65],
+    [width - 2.7, 39.22], [width - 2.95, 39.11, width - 3.05, 38.9, width - 3.05, 38.55],
+    [width - 3.05, 38.2], [width - 3.05, 37.75, width - 3.35, 37.45, width - 3.85, 37.32],
+  ];
+}
+
+const king = turnedPath([...foot(12.1),
+  [7.1,36.6, 3.95,30.8, 3.75,22.0], [3.75,20.85],
+  [3.8,20.4, 6.55,20.4, 6.75,19.65], [6.75,19.3],
+  [6.55,18.6, 4.75,18.25, 4.25,18.0],
+  [4.15,16.0, 6.2,15.1, 7.25,13.45],
+  [7.7,12.65, 7.1,11.65, 6.25,11.15],
+  [4.45,10.2, 2.45,10.0, 1.65,9.4], [1.45,8.05],
+]);
+const queen = turnedPath([...foot(11.65),
+  [6.6,36.3, 3.60,30.0, 3.5,22.55], [3.55,21.3],
+  [3.65,20.75, 6.35,20.75, 6.6,20.0], [6.6,19.65],
+  [6.5,18.95, 4.45,18.66, 4.0,18.35],
+  [3.95,16.05, 6.3,13.65, 7.45,12.35], [7.48,11.9],
+  [7.1,11.5, 4.1,11.65, 2.25,10.6],
+  [1.4,10.15, 1.05,9.7, 1.15,9.2],
+  [3.05,8.65, 2.60,5.8, 0,5.8],
+]);
+const bishop = turnedPath([...foot(10.6),
+  [5.6,36.8, 3.1,31.65, 2.95,26.8],
+  [3.0,26.3, 5.9,26.4, 6.05,25.4], [6.05,25.15],
+  [6.0,24.55, 3.7,24.25, 3.25,23.85],
+  [3.1,23.1, 6.1,21.65, 6.15,18.85],
+  [6.15,15.65, 3.4,13.75, .95,12.05],
+  [2.35,11.20, 1.45,9.46, 0,9.46],
+]);
+const rook = turnedPath([...foot(11.3),
+  [6.25,35.85, 5.45,30.45, 5.70,25.45],
+  [5.8,24.25, 7.65,23.25, 8.25,22.65],
+  [8.6,22.3, 8.75,22.0, 8.75,21.4], [8.75,15.9],
+  [8.75,15.65, 8.6,15.5, 8.35,15.5],
+]);
+const pawn = turnedPath([...foot(8.95),
+  [4.25,36.2, 2.75,32.85, 2.65,30.1],
+  [2.6,29.55, 4.65,29.35, 5.05,28.8],
+  [5.5,27.9, 3.45,27.55, 2.05,27.1],
+  [1.9,26.95, 1.95,26.6, 2.16,26.5],
+  [5.95,24.05, 4.15,19, 0,19],
+]);
+const knightBase = turnedPath([...foot(11.25),
+  [7.15,36.85, 7.6,36.55, 7.85,36.25],
+  [8.15,35.9, 7.85,35.55, 7.5,35.45],
+]);
+// The throat is deliberately open. It separates the lower jaw from the arch of
+// the neck at a 24-pixel diagram size and midway through the ink's collection.
+const horse = `M14.85 36.1
+  C13.2 35.15 12.25 33.92 12.25 32.65
+  C12.5 30.42 13.35 28.35 13.52 25.7
+  C13.95 20.68 15.55 16.45 19.05 14.15
+  L19.02 11.6 L21.63 13.05 L23.33 10.4
+  C24.34 11.25 24.95 12.85 24.75 14.16
+  C27.55 14.65 28.85 16.0 30.05 17.72
+  L35.28 21.62 C36.35 22.35 36.72 23.25 36.04 24.32
+  L35.33 25.4 C34.78 26.15 33.72 26.32 32.85 25.93
+  L29.52 24.44 C27.78 25.47 26.02 25.65 24.65 24.95
+  C23.1 27.45 24.2 30.25 26.85 32.65
+  C28.15 33.72 29.25 34.77 29.58 36.1 Z`.replace(/\s+/g, ' ');
+export const PATHS = Object.freeze({ K: king, Q: queen, B: bishop, N: knightBase + ' ' + horse, R: rook, P: pawn });
 
 // ---- reading a path --------------------------------------------------------------------------------
 // The sprite's paths use absolute M, L, C, H, V and Z: each subpath becomes a polygon (curves flattened).
@@ -167,41 +249,53 @@ export function headField(polys = headOf(), H = HEAD) {
   return polishField(signedField(mask, w, h, cell), H, segments);
 }
 
-// The knight's carved head: its silhouette's distance and, beside it, half its thickness at each point of
-// its face, from the relief measured on the knight study (staunton-relief.js: its outline inflated, its
-// fine ink cut in). The rays for both the floating knight and the board sample the same section.
+// Broad anatomical masses replace the old photograph-derived pitting. This
+// exact half-thickness is shared by the sculpted field and parcel destination
+// sampling, so the arriving ink and the board have the same side surfaces.
+export function knightHalfThickness(x,y){
+  const g=(cx,cy,sx,sy)=>Math.exp(-.5*(((x-cx)/sx)**2+((y-cy)/sy)**2));
+  const neck=.080*g(-.105,.405,.175,.255);
+  const cheek=.067*g(.075,.755,.125,.115);
+  const muzzle=.037*g(.300,.625,.105,.067);
+  const brow=.021*g(.095,.875,.100,.060);
+  const mane=.022*g(-.270,.620,.055,.220);
+  // Small, deliberately placed recesses articulate the eye and nostril;
+  // there is no texture/noise displacement across the rest of the face.
+  const eye=.009*g(.160,.815,.026,.021);
+  const nostril=.006*g(.349,.607,.022,.014);
+  const ears=1-.24*smooth((y-.93)/.12);
+  return Math.max(.036,(.046+neck+cheek+muzzle+brow+mane-eye-nostril)*ears);
+}
+
+// The knight's head stores silhouette distance and smooth anatomical thickness.
+// Keep the relief decoder for callers that still load the older asset while
+// the board and transition use the shared analytic thickness above.
 export function decodeRelief(meta, base64) {
   const bin = globalThis.atob ? atob(base64) : Buffer.from(base64, 'base64').toString('binary');
   return { ...meta, data: Uint8Array.from(bin, c => c.charCodeAt(0)) };
 }
-export function sculptedHeadField(relief) {
-  const d = headField(), field = new Float32Array(d.length * 2), { w, h, x0, y0, cell, max, data } = relief;
-  const at = (x, y) => {
-    const u = clamp((x - x0) / cell - .5, 0, w - 1.001), v = clamp((y - y0) / cell - .5, 0, h - 1.001), i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-    const s = (a, b) => data[b * w + a];
-    return max / 255 * ((s(i, j) * (1 - fu) + s(i + 1, j) * fu) * (1 - fv) + (s(i, j + 1) * (1 - fu) + s(i + 1, j + 1) * fu) * fv);
-  };
+export function sculptedHeadField() {
+  const d = headField(), field = new Float32Array(d.length * 2);
   for (let row = 0; row < HEAD.h; row++) {
     const y = HEAD.y0 + (row + .5) * HEAD.cell;
     for (let col = 0; col < HEAD.w; col++) {
       const k = row * HEAD.w + col;
       field[2 * k] = d[k];
-      // (A rounded edge everywhere, however thin the ink was there.)
-      field[2 * k + 1] = d[k] < .07 ? Math.max(.034, at(HEAD.x0 + (col + .5) * HEAD.cell, y)) : .08;
+      field[2 * k + 1] = knightHalfThickness(HEAD.x0 + (col + .5) * HEAD.cell,y);
     }
   }
   return field;
 }
 
-// ---- the details, measured on the studies (world units: staunton-ink.js) ------------------------------
-// cross: the king's cross pattée: its arms' centre height, half-length, half-height by the upright and at
-//   their ends; the upright's top, its half-width there and at its narrowest, its foot; its half-thickness.
-// tines: the queen's: a pearl's centre (reach from the axis, height), its radius; the rim they rise from
-//   (radius, height). Eight round the cup.
-// slit: the bishop's: two points across its mitre (x, y) and its width.
-// crenel: the rook's: the merlons' height, a gap's width, the top's radius. Six round the top.
-// stem: where each turned piece's stem runs (its foot and its collar), for the spiral fold the ink left in it.
-export const DETAIL = INK_DETAIL;
+// All non-lathed features are expressed once in square units for the GPU,
+// the worker and tools/site/staunton_sprite.mjs.
+export const DETAIL = Object.freeze({
+  cross: [.5 * (toY(5.1) + toY(6.5)), toR(26.2), toY(42.8), toY(42.72),
+    toY(2.79), toR(23.43), toR(23.38), toY(8.4), .039],
+  tines: [toR(30.3), toY(9.7), .023, toR(29.92), toY(12.0)],
+  slit: [toR(21.5), toY(20.2), toR(28.9), toY(13.95), .029],
+  crenel: [.114, .095, toR(31.25)],
+});
 // How tall each piece stands (for the camera and the dirty rectangles).
 export const TALL = Object.freeze({ K: toY(2.79), Q: toY(5.8), B: toY(9.46), N: toY(10.4), R: toY(15.5), P: toY(19) });
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { KEYS,END,bakeLivingInk,birthSites,piecePoses,decodePosition,pocketFlow,fillRadius,filledShare,frontDistance,setOf } from '../../../static/site/scene/living-ink-plan.js';
-import { CAMERA,DROPS,PRECIPITATION,PIGMENT_TOTALS,LATE,poolsOfPaint,dropDepth,dropLedger,tankCamera,projectTank } from '../../../static/site/scene/ink-tank.js';
+import { CAMERA,DROPS,PRECIPITATION,PIGMENT_TOTALS,PLUMES,poolsOfPaint,dropDepth,dropLedger,tankCamera,projectTank } from '../../../static/site/scene/ink-tank.js';
 import { INK_DRIP_INSTANCES } from '../../../static/site/scene/glsl/ink-impact.js';
 import { frameCamera,project,TALL,TYPES } from '../../../static/site/scene/staunton.js';
 
@@ -59,18 +59,27 @@ test('discrete viscous drips leave the upper lip, strike the pool, and keep fall
   const hits=PRECIPITATION.map(d=>d.hit);
   assert.ok(hits.filter(h=>h>CAMERA.start && h<CAMERA.end).length>=15,'drops keep landing as the surface rises over the camera');
   assert.ok(hits.filter(h=>h>=CAMERA.end).length>=8 && Math.max(...hits)<.68,'and enter from above once it is under, before the air drops are let go');
-  for(const late of LATE){
-    const d=DROPS[late.id];
-    assert.ok(d.hit>CAMERA.start && d.hit<CAMERA.end && d.radius>=.027 && d.plunge>=.85,'late head '+late.id);
+  assert.equal(PLUMES.length,16);
+  assert.equal(PRECIPITATION.filter(d=>d.lead).length,16);
+  assert.deepEqual(['front','middle','back'].map(b=>PLUMES.filter(p=>p.depthBand===b).length),[4,6,6]);
+  for(const lead of PLUMES){
+    const group=PRECIPITATION.filter(d=>d.plume===lead.id);
+    assert.equal(group.length,8);
+    assert.equal(lead.radius,1.15*lead.ordinaryRadius);
+    assert.equal(group.filter(d=>!d.lead).length,7);
+    assert.ok(group.every(d=>d.file===lead.file&&d.white===lead.white));
+    assert.ok(group.slice(1).every(d=>d.radius<lead.radius&&d.hit>lead.hit));
+    assert.equal(new Set(group.map(d=>d.x+','+d.z)).size,8);
   }
-  assert.equal(new Set(LATE.map(l=>DROPS[l.id].white)).size,2);
+  for(const color of [0,1])assert.equal(new Set(PLUMES.filter(d=>d.white===color).map(d=>d.file)).size,8);
   for(const primary of DROPS){
     const group=PRECIPITATION.filter(d=>d.parent===primary.id);
     assert.ok(Math.abs(PIGMENT_TOTALS[primary.id]-group.reduce((v,d)=>v+d.volume,0))<1e-15);
     for(let i=1;i<group.length;i++)assert.ok(group[i].gather>group[i-1].detach+.009,'pinch off before the pore refills');
   }
   const submerged=tankCamera(CAMERA.end);
-  assert.ok(projectTank(.5,0,1,submerged,1)[1]>1);
+  const nearSurface=projectTank(.5,0,1,submerged,1)[1],farSurface=projectTank(.5,0,0,submerged,1)[1];
+  assert.ok(nearSurface>.88&&nearSurface<.94&&farSurface>1,'the submerged camera sees the underside of the near surface');
 });
 
 test('localized breathing strain has zero numerical divergence',()=>{
