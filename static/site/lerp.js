@@ -157,27 +157,25 @@ function invertHold(raw, pin, distanceAt) {
 export const glassEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,glassRaw);
 export const folioEase = FOLIO_TABLE.ease, folioRaw = FOLIO_TABLE.inverse;
 export const darkroomEase = DARKROOM_TABLE.ease, darkroomRaw = DARKROOM_TABLE.inverse;
-// Absolute scroll distance allocated to immersion, sculpture and the return
-// to the board. Adjacent intervals share their endpoint velocity and zero
-// curvature, including the moment the first pieces start to land.
-export const INK_BASE = 3.75;
-export const INK_ADDED = Object.freeze({ free: 4.25, figures: 5.35, drain: 1.55 });
-export const INK_FREE = Object.freeze([.53, .775]);
-function inkDistance(P,start,end,length,enter,exit){
-  const span=end-start,t=clamp01((P-start)/span),r=1-t;
-  const position=t*t*t*(10+t*(-15+6*t));
-  // Quintic Hermite interpolation of distance. The tangents are measured
-  // in pins per unit P, so the two adjoining intervals carry the same pace.
-  return length*position+span*(enter*t*r**3*(1+3*t)-exit*r*t**3*(1+3*r));
+// The integral of a smoothstep velocity ramp. Its slope stays at one past
+// the ramp, so a constant scroll carries through adjoining material stages.
+function integratedRamp(P,start,end){
+  if(P<=start)return 0;
+  if(P>=end)return P-(start+end)/2;
+  const t=(P-start)/(end-start);
+  return (end-start)*t*t*t*(1-t/2);
 }
-export function inkAdded(P) {
-  return inkDistance(P,...INK_FREE,INK_ADDED.free,0,12)
-    +inkDistance(P,INK_FREE[1],1.04,INK_ADDED.figures,12,9)
-    +inkDistance(P,1.04,1.196,INK_ADDED.drain,9,0);
+const INK_BASE=3.75;
+function underwaterDistance(P){
+  // Ramp into the stationary underwater shot once. Keep a shared tempo
+  // through collection, then ease into a steady drain through page release.
+  return integratedRamp(P,.53,.60)-.65*integratedRamp(P,.995,1.085);
 }
+const underwaterSpan=underwaterDistance(1.2);
 export function inkRaw(P,pin=HOLD.pin) {
   const original=INK_BASE*pin+HOLD.leadIn;
-  return (INK_TABLE.inverse(P)*original+inkAdded(P)*pin)/(original+inkAdded(1.2)*pin);
+  const extra=(HOLD.by.ink.pin-INK_BASE)*pin;
+  return (INK_TABLE.inverse(P)*original+extra*underwaterDistance(Math.min(P,1.2))/underwaterSpan)/(original+extra);
 }
 export const inkEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,inkRaw);
 // A wheel notch can move the pinned scene several pixels in a single frame.

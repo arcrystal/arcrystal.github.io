@@ -48,13 +48,15 @@ export function mount(main, ctx) {
     const stop = () => { if (!raf) return; cancelAnimationFrame(raf); raf = 0; set(false); };
     const step = t => {
       // (Whole pixels, the fraction carried: an even pace at any frame rate.)
-      const dt = last ? Math.min(.05, (t - last) / 1000) : 0; last = t;
+      const dt = last ? (t - last) / 1000 : 0; last = t;
       carry += AUTOSCROLL * innerHeight * dt;
       const px = Math.floor(carry); carry -= px;
       if (px) scrollBy({ top: px, behavior: 'instant' });
       if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2) { stop(); return; }
       raf = requestAnimationFrame(step);
     };
+    // Discard time spent in the background while keeping visible playback on tempo.
+    scope.on(document, 'visibilitychange', () => { last = 0; });
     play.hidden = false;
     scope.on(play, 'click', () => { if (raf) { stop(); return; } last = 0; carry = 0; set(true); raf = requestAnimationFrame(step); });
     for (const type of ['wheel', 'touchstart', 'keydown']) scope.on(window, type, e => { if (e.target !== play) stop(); }, { passive: true });

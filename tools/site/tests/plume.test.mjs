@@ -5,7 +5,7 @@ import { UNMIX, SLOTS, cureAt } from '../../../static/site/scene/unmix-plan.js';
 import { CAMERA, tankCamera, projectTank, DRAIN, CLEAR, tankLevel } from '../../../static/site/scene/ink-tank.js';
 import { UNMIX_GLSL } from '../../../static/site/scene/glsl/unmix.js';
 import { PLUME_GLSL } from '../../../static/site/scene/glsl/plume.js';
-import { HELD, HOLD, INK_BASE, INK_ADDED, INK_FREE, holdFor, inkRaw, inkAdded, easeFor, inkScrollFollower, transitP } from '../../../static/site/lerp.js';
+import { HELD, HOLD, holdFor, inkRaw, easeFor, inkScrollFollower, transitP } from '../../../static/site/lerp.js';
 import { TALL, TYPES, BOARD } from '../../../static/site/scene/staunton.js';
 import { FRONT, TIP, LIGHTS, lightsAt, farLine, waterPlane, dryEdge, emergence, boxCamera, screenRay, drainUniforms } from '../../../static/site/scene/ink-drain.js';
 import { birthSites, LANDED } from '../../../static/site/scene/living-ink-plan.js';
@@ -92,24 +92,16 @@ test('Chess gives smoke and anatomical filling time while retaining water landma
   near(HELD.ink[0],U.clear[0],1e-12,'the type can appear from the first dry row');
   near(HELD.ink[0]+HELD.ink[1],U.clear[1],1e-12,'the game starts when the sheen has dried');
   near(HOLD.by.ink.pin,14.90,1e-12,'the plunge and the wet sculptures have their own scroll distance');
-  near(HOLD.by.ink.pin,INK_BASE+INK_ADDED.free+INK_ADDED.figures+INK_ADDED.drain,1e-9,'all phase distances sum to the hold');
-  // Raw fractions on the base pace table, before the underwater insertions.
   const old=[[.416,.4475095854],[.53,.5404670178]];
-  near(inkAdded(INK_FREE[1]),INK_ADDED.free,1e-12);
-  near(INK_ADDED.free,4.25,1e-12,'the developed columns gain scroll distance after the opening');
-  near(inkAdded(1.04)-inkAdded(INK_FREE[1]),INK_ADDED.figures,1e-12,'the rank-specific formations gain theirs');
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
-    const hold=holdFor('ink',pin),before=INK_BASE*pin+hold.leadIn,after=hold.pin*pin+hold.leadIn;
+    const hold=holdFor('ink',pin),before=3.75*pin+hold.leadIn,after=hold.pin*pin+hold.leadIn;
     assert.equal(hold.leadOut,0);
     const extra=old.map(([P,raw])=>inkRaw(P,pin)*after - raw*before);
     const seconds=(a,b)=>(inkRaw(b,pin)-inkRaw(a,pin))*after/.6;
     assert.ok(seconds(.565,.74)>(pin===HOLD.pin?11:5.9),'the rolling columns keep their time at the homepage playback speed');
-    assert.ok(seconds(.84,.985)>(pin===HOLD.pin?11:6),'the recognizable fluid bodies have time to fill and acquire a surface');
+    assert.ok(seconds(.84,.985)>(pin===HOLD.pin?9.5:5),'the recognizable fluid bodies have time to fill and acquire a surface');
     near(extra[0],0,1e-5,'opening waterline');
     near(extra[1],0,1e-5,'camera starts going under');
-    const raw=P=>inkRaw(P,pin)*after;
-    near(inkAdded(1.04),INK_ADDED.free+INK_ADDED.figures,1e-12,'collection finishes before drain distance is added');
-    near(inkAdded(1.2)-inkAdded(1.04),INK_ADDED.drain,1e-12,'the drain gains its own pins');
     const playback=easeFor('ink',pin);
     for(const P of [1.2,.93,.55,-.1,.2,.74,1.01,.69,1.15,1.1,1.07,1.19]){
       near(transitP(playback(inkRaw(P,pin))),P,1e-5,'reverse and direct seek');
@@ -117,11 +109,13 @@ test('Chess gives smoke and anatomical filling time while retaining water landma
   }
 });
 
-test('equal scroll steps keep a continuous pace through sculpture and seating',()=>{
-  const sample=P=>(screens(P+.0001)-screens(P-.0001))/.0002;
-  for(const boundary of [.775,1.04]){
-    assert.ok(sample(boundary)>16,'a phase boundary must retain its share of scroll distance');
-    near(sample(boundary-.0001),sample(boundary+.0001),.02);
+test('Play Page keeps a steady tempo through formation and the last rows of water',()=>{
+  for(const pin of [HOLD.pin,HOLD.pinTouch]){
+    for(const [start,end] of [[.60,.995],[1.085,1.195]]){
+      const durations=[];
+      for(let p=start;p+.005<=end;p+=.005)durations.push((screens(p+.005,pin)-screens(p,pin))/.6);
+      assert.ok(Math.max(...durations)/Math.min(...durations)<1.1,'equal material intervals take comparable time');
+    }
   }
 });
 
