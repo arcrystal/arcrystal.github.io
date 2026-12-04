@@ -11,12 +11,12 @@
 // SVG board stays.
 import { VERTEX } from './glsl/index.js';
 import { BOARD3D_FS, BOARD3D_BLIT } from './glsl/board3d.js';
-import { LAYERS, PROF, HEAD, bodyOf, profileField, sculptedHeadField, decodeRelief, frameCamera, project, TALL, TYPES, startSlots, MARGIN } from './staunton.js';
+import { LAYERS, PROF, HEAD, bodyOf, profileField, sculptedHeadField, frameCamera, project, TALL, TYPES, startSlots, MARGIN } from './staunton.js';
 import { buildInkRegistration } from './ink-registration.js';
+import { createBoardPieceState, packBoardPieceState, landingLightSlots, packLandingReceiver } from './board-piece-state.js';
 
 const SAMPLES = [16, 8];       // passes averaged while still (fine pointer, touch)
 const PIXELS = [4.2e6, 1.6e6];   // the target's most pixels: the device's own up to a 4K screen's box
-const LOOSE = 6;
 
 const UNITS = { prof: 14, head: 15, tex: 13, reg: 9, knight: 10, figure: 12 };
 // Halton points for the passes' places in their pixels.
@@ -70,14 +70,12 @@ export function createBoard3D(gl, { coarse = false } = {}) {
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.activeTexture(gl.TEXTURE0);
   }
-  let relief = null;
   function buildNext() {
     if (dead || gl.isContextLost()) return;
-    if (!relief) { import('./staunton-relief.js').then(r => { relief = decodeRelief(r.KNIGHT_RELIEF, r.KNIGHT_RELIEF_DATA); later(buildNext); }); return; }
     if (fields.length < LAYERS.length) { fields.push(profileField(bodyOf(LAYERS[fields.length]))); later(buildNext); return; }
     const all = new Float32Array(PROF.w * PROF.h * LAYERS.length);
     fields.forEach((f, i) => all.set(f, i * PROF.w * PROF.h));
-    later(() => upload(all, sculptedHeadField(relief)));
+    later(() => upload(all, sculptedHeadField()));
   }
   // (Workers have their own module map: the versioned URLs from the page's.)
   const sibling = rel => { if (import.meta.resolve) return import.meta.resolve(rel); const u = new URL(rel, import.meta.url); u.search = new URL(import.meta.url).search; return u.href; };
@@ -86,7 +84,7 @@ export function createBoard3D(gl, { coarse = false } = {}) {
       const job = new Worker(sibling('./board3d-worker.js'), { type: 'module' });
       job.onmessage = ({ data }) => { job.terminate(); if (data.failed) { console.warn('The pieces\' fields are built on the page instead.', data.failed); later(buildNext); } else upload(data.all, data.head); };
       job.onerror = () => { job.terminate(); later(buildNext); };
-      job.postMessage({ staunton: sibling('./staunton.js'), relief: sibling('./staunton-relief.js') });
+      job.postMessage({ staunton: sibling('./staunton.js') });
     } catch { later(buildNext); }
   }
 
@@ -156,9 +154,9 @@ export function createBoard3D(gl, { coarse = false } = {}) {
   }
 
   // ---- the pieces -----------------------------------------------------------------------------------
-  const P = new Float32Array(128), Q = new Float32Array(128), occ = new Int32Array(64), looseIdx = new Int32Array(LOOSE);
+  const pieceState = createBoardPieceState(), { P, Q, occ, loose: looseIdx } = pieceState;
+  const landingState = createBoardPieceState(), landingSlots = Array(32).fill(null);
   let nLoose = 0, prev = null, marks = [-1, -1, -1, -1], markAge = [0, 1], prevMarks = '';
-  const near = (a, b) => Math.abs(a - b) < 1e-4;
   // The rectangle (target px, from the lower left) a piece covers: itself, its shadow, its reflection.
   function bounds(s) {
     if (!s || !T.cam) return null;
@@ -178,16 +176,7 @@ export function createBoard3D(gl, { coarse = false } = {}) {
   const union = (a, b) => (!a ? b : !b ? a : [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
   // The shader's arrays for a set of slots.
   function fill(slots) {
-    occ.fill(-1); nLoose = 0;
-    for (let i = 0; i < 32; i++) {
-      const s = slots[i], gone = !s || s.melt >= 2;
-      P[4 * i] = s ? s.x : 0; P[4 * i + 1] = s ? s.z : 0; P[4 * i + 2] = gone ? -1 : s.type + (s.black ? 8 : 0); P[4 * i + 3] = s ? s.lift : 0;
-      Q[4 * i] = s ? s.melt : 0; Q[4 * i + 1] = s ? s.spin : 0;
-      if (gone) continue;
-      const f = s.x + 3.5, r = s.z + 3.5;
-      if (near(f, Math.round(f)) && near(r, Math.round(r)) && !s.lift) occ[Math.round(f) + 8 * Math.round(r)] = i;
-      else if (nLoose < LOOSE) looseIdx[nLoose++] = i;
-    }
+    nLoose = packBoardPieceState(slots, pieceState).nLoose;
   }
   // Takes a position (staunton.js scotchAt's { slots, marks }); returns the rectangle it changed, if any.
   function setPosition(pos) {
@@ -268,6 +257,26 @@ export function createBoard3D(gl, { coarse = false } = {}) {
       gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, headTex);
       gl.uniform1i(U.uProf,14); gl.uniform1i(U.uHead,15);
       gl.activeTexture(gl.TEXTURE0);
+    },
+    // Formation and the resting board use the same ink grain and finish.
+    // These textures are shared resources, not a second set for the seam.
+    bindPieceMaterial(U) {
+      for (const [name, uniform] of [['reg','uRegistration'],['knight','uKnightPigment'],['figure','uFigurePigment']]) {
+        gl.activeTexture(gl.TEXTURE0 + UNITS[name]);
+        gl.bindTexture(gl.TEXTURE_2D, study.on ? study[name] : null);
+        gl.uniform1i(U[uniform], UNITS[name]);
+      }
+      gl.uniform1f(U.uStudies, study.on ? 1 : 0);
+      gl.activeTexture(gl.TEXTURE0);
+    },
+    preparePieceLighting(position, poses, sites) {
+      landingLightSlots(position, poses, sites, landingSlots);
+    },
+    bindPieceLighting(U, slot, destination) {
+      const state = packLandingReceiver(landingSlots, slot, destination, landingState);
+      gl.uniform4fv(U.uP, state.P); gl.uniform4fv(U.uQ, state.Q);
+      gl.uniform1iv(U.uOcc, state.occ); gl.uniform1iv(U.uLoose, state.loose);
+      gl.uniform1i(U.uNLoose, state.nLoose);
     },
     get camera() { return T.cam; },
     // Before the frame: brings the picture for a box (CSS px [x, y, w, h]) up to date with a position, a

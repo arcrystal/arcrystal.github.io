@@ -72,14 +72,15 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 // scale on the pin; leadIn, leadOut). A negative leadOut finishes before the next band enters.
 export const HOLD = {
   pin: 1.75, pinTouch: 0.9, leadIn: 0.95, leadOut: 0.2,
-  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 4.4 }, ink: { pin: 8.67 } },
+  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 4.4 }, ink: { pin: 14.90 } },
 };
 // Racing's, Photography's and Chess's bands surface in place inside their transitions (home.js wraps
 // each with its hold): the hold ends, and the band scrolls on, at the transition's very end. HELD: the P
 // at which a band's content begins to surface, and over how much of P it comes.
 export const GLASS_RELEASE = 1.2;
 // (Chess's page dries from the back as its water drains away behind the board: scene/ink-drain.js.)
-export const HELD = Object.freeze({ glass: [1.08, 0.10], darkroom: [1.08, 0.115], ink: [1.081, 0.115] });
+export const INK_CLEAR = Object.freeze([1.04, 1.196]);
+export const HELD = Object.freeze({ glass: [1.08, 0.10], darkroom: [1.08, 0.115], ink: [INK_CLEAR[0], INK_CLEAR[1] - INK_CLEAR[0]] });
 export const holdFor = (style, pin = HOLD.pin) => {
   const h = { pin: 1, leadIn: HOLD.leadIn, leadOut: HOLD.leadOut, ...HOLD.by[style] };
   if (HELD[style]) h.leadOut = 0;
@@ -156,27 +157,46 @@ function invertHold(raw, pin, distanceAt) {
 export const glassEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,glassRaw);
 export const folioEase = FOLIO_TABLE.ease, folioRaw = FOLIO_TABLE.inverse;
 export const darkroomEase = DARKROOM_TABLE.ease, darkroomRaw = DARKROOM_TABLE.inverse;
-// Give the smoky plumes and anatomical filling room to unfold. The opening,
-// descent and drain retain their perspective and progress landmarks. The
-// extra distance joins with zero added slope and curvature.
-export const INK_BASE = 3.75;
-export const INK_ADDED = Object.freeze({ free: 2.35, figures: 1.795, drain: .775 });
-// The free window: the plumes going under and the mist's main event (scene/ink-swirl.js).
-export const INK_FREE = Object.freeze([.53, .775]);
-function accumulatedDistance(P, start, end) {
-  const t=clamp01((P-start)/(end-start));
-  return t*t*t*(10+t*(-15+6*t));
+// The integral of a smoothstep velocity ramp. Its slope stays at one past
+// the ramp, so a constant scroll carries through adjoining material stages.
+function integratedRamp(P,start,end){
+  if(P<=start)return 0;
+  if(P>=end)return P-(start+end)/2;
+  const t=(P-start)/(end-start);
+  return (end-start)*t*t*t*(1-t/2);
 }
-// The pins added by P.
-export function inkAdded(P) {
-  return INK_ADDED.free*accumulatedDistance(P,...INK_FREE)+INK_ADDED.figures*accumulatedDistance(P,INK_FREE[1],1.04)
-    +INK_ADDED.drain*accumulatedDistance(P,1.04,1.196);
+const INK_BASE=3.75;
+function underwaterDistance(P){
+  // Ramp into the stationary underwater shot once. Keep a shared tempo
+  // through collection, then ease into a steady drain through page release.
+  return integratedRamp(P,.53,.60)-.65*integratedRamp(P,.995,1.085);
 }
+const underwaterSpan=underwaterDistance(1.2);
 export function inkRaw(P,pin=HOLD.pin) {
   const original=INK_BASE*pin+HOLD.leadIn;
-  return (INK_TABLE.inverse(P)*original+inkAdded(P)*pin)/(original+inkAdded(1.2)*pin);
+  const extra=(HOLD.by.ink.pin-INK_BASE)*pin;
+  return (INK_TABLE.inverse(P)*original+extra*underwaterDistance(Math.min(P,1.2))/underwaterSpan)/(original+extra);
 }
 export const inkEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,inkRaw);
+// A wheel notch can move the pinned scene several pixels in a single frame.
+// Filter small steps only while the pieces are gathering. The response fades
+// away at both ends so the water entry and the released DOM line up exactly.
+export function inkScrollFollower(){
+  let position=0,velocity=0,previous=null;
+  return (target,dt)=>{
+    const P=transitP(target);
+    const blend=smoothstep((P-.68)/.075)*(1-smoothstep((P-1.145)/.05));
+    if(previous===null || !blend || Math.abs(target-previous)>.025 || dt>.25){
+      position=target;velocity=0;
+    }else{
+      const omega=35,error=position-target,c=velocity+omega*error,decay=Math.exp(-omega*dt);
+      position=target+(error+c*dt)*decay;
+      velocity=(velocity-omega*c*dt)*decay;
+    }
+    previous=target;
+    return target+(position-target)*blend;
+  };
+}
 const inkTouchEase=raw=>inkEase(raw,HOLD.pinTouch);
 export function easeFor(style,pin=HOLD.pin) {
   if(style==='ink')return pin===HOLD.pinTouch?inkTouchEase:pin===HOLD.pin?inkEase:raw=>inkEase(raw,pin);

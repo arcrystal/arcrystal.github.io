@@ -45,6 +45,7 @@ export function buildInkRegistration(){
   const data=new Float32Array(4*count*2*charts.length),head=headOf();
   charts.forEach((chart,rank)=>{
     const type=TYPES[Math.min(rank,5)],body=bodyOf(type);
+    let n=0,sumX=0,sumU=0,sumXX=0,sumXU=0;
     for(let i=0;i<count;i++){
       const height=i/(count-1),v=heightMap(chart,height,0);
       const row=Math.max(0,Math.min(19,Math.floor(v*20))),frac=v*20-row;
@@ -57,6 +58,18 @@ export function buildInkRegistration(){
       const beg=4*(2*rank*count+i);
       data.set([center-half,center+half,u0,u1],beg);
       data.set([v,depth,0,0],beg+count*4);
+      // Fit the complete floating study through the central 90% of its
+      // meridian. A fold extends freely past a section instead of repeating
+      // the last texel in that section across all the surrounding water.
+      if(height>.05&&height<.95){
+        n+=2;sumX+=lo+hi;sumU+=u0+u1;
+        sumXX+=lo*lo+hi*hi;sumXU+=lo*u0+hi*u1;
+      }
+    }
+    const scale=(n*sumXU-sumX*sumU)/(n*sumXX-sumX*sumX),axis=(sumU-scale*sumX)/n;
+    for(let i=0;i<count;i++){
+      const at=4*((2*rank+1)*count+i);
+      data[at+2]=axis;data[at+3]=scale;
     }
   });
   return {width:count,height:charts.length*2,data};

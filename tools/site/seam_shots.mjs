@@ -33,9 +33,12 @@ try {
   await page.eval(async style => {
     const L = await import('/static/site/lerp.js');
     window.__seek = P => {
-      const el = document.querySelector(`.seam-hold[data-to="${style}"]`), wrap = el.parentElement.classList.contains('seam-wrap') ? el.parentElement : null;
+      const el = document.querySelector(`.seam-hold[data-to="${style}"]`);
+      if (!el) throw Error(`No animated ${style} hold (${document.documentElement.className})`);
+      const wrap = el.parentElement.classList.contains('seam-wrap') ? el.parentElement : null;
       const band = wrap?.querySelector('.band'), shift = band ? parseFloat(band.style.getPropertyValue('--held-shift')) || 0 : 0, vh = innerHeight;
-      const hold = L.holdFor(style, matchMedia('(pointer: coarse)').matches || innerWidth < 700 ? L.HOLD.pinTouch : L.HOLD.pin), ease = L.easeFor(style);
+      const pin = matchMedia('(pointer: coarse)').matches || innerWidth < 700 ? L.HOLD.pinTouch : L.HOLD.pin;
+      const hold = L.holdFor(style, pin), ease = L.easeFor(style, pin);
       const T = (wrap || el).getBoundingClientRect().top + scrollY, R = wrap ? el.offsetHeight + shift : Math.max(1, el.offsetHeight - vh);
       const a = hold.leadIn * vh, b = hold.leadOut * vh;
       if (P > 1.2) { scrollTo({ top: T + R + b + (P - 1.2) * vh, behavior: 'instant' }); return; }

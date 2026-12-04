@@ -12,11 +12,12 @@ import { VERTEX, fragment } from './glsl/index.js';
 import { createTransit } from './transit.js';
 import { createBoard3D } from './board3d.js';
 import { startSlots } from './staunton.js';
+import { inkFineDisplay, INK_UHD_PIXELS } from './ink-material-layout.js';
 
 export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkroom: 5 };
 const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uOrbitSeconds', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
-  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uFlow', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On', 'uInkAir', 'uBathRoom', 'uB3Geo', 'uB3Eye', 'uDrain'];
+  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uFlow', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On', 'uInkAir', 'uPrecipitationP', 'uInkPigmentOnly', 'uInkOpticalSize', 'uInkFocus', 'uBathRoom', 'uB3Geo', 'uB3Eye', 'uDrain'];
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
 const EFFECT_PX = 6e6;
@@ -49,6 +50,7 @@ function createScene() {
   document.body.prepend(canvas);
 
   const coarse = matchMedia('(pointer: coarse)').matches;
+  const textureLimit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   const quality = coarse || innerWidth < 900 ? 4 : 5;
   const hosts = new Set();
   let program = null, U = {}, ready = false, drewLast = false, transit = null, board3d = null, inkBoardBox = null;
@@ -133,18 +135,23 @@ function createScene() {
   addEventListener('blur', () => { ptrTarget = 0; });
 
   // ---- drawing --------------------------------------------------------------------------------
-  let dewSeam = false,inkSeam=false;
+  let dewSeam = false,inkSeam=false,focusInk=false,largeInk=false,inkScale=1;
   function resize() {
     const w = vpW, h = vpH;
+    const fineInk = inkSeam && inkFineDisplay(coarse || w < 700, textureLimit, navigator.deviceMemory);
+    const detail = fineInk && w*h*(devicePixelRatio || 1)**2 >= 2560*1440;
+    if (largeInk !== detail) { slow = fast = slowShare = 0; largeInk = detail; }
     let d = Math.min(devicePixelRatio || 1, w < 900 ? 1.25 : 1.5) * scale;
     // A click's transition is all motion: on big screens it draws at no more than about 6 megapixels.
     if (effect) d = Math.min(d, Math.sqrt(EFFECT_PX / Math.max(1, w * h)));
     // Very large screens (over 2.5 M CSS px) a little lower still: the dew is right at a frame there.
     if (dewSeam) d = Math.min(d, Math.sqrt((w * h > 2.5e6 ? DEW_PX_BIG : DEW_PX) / Math.max(1, w * h)));
-    // The layered material and its receiver share one stable optical grid.
-    // Choose this composite budget before the first droplet, not at a phase
-    // boundary where a governor resize would interrupt the transformation.
-    if (inkSeam) d = Math.min(d, Math.sqrt(2e6 / Math.max(1,w*h)));
+    if (inkSeam) {
+      // Shade the free ink at display resolution. The same adaptive scale
+      // used for frame pacing also sets the resolution of its optical pass.
+      d = fineInk ? (largeInk ? (focusInk ? 1 : Math.max(.5,inkScale)) : scale) * Math.min(devicePixelRatio || 1, textureLimit / Math.max(1,w,h),
+        Math.sqrt(INK_UHD_PIXELS / Math.max(1,w*h))) : Math.min(d, Math.sqrt(2e6 / Math.max(1,w*h)));
+    }
     if (w === cssW && h === cssH && d === dpr) return;
     cssW = w; cssH = h; dpr = d;
     canvas.width = Math.max(1, Math.round(w * d));
@@ -180,6 +187,12 @@ function createScene() {
     const bb = s.b3box;
     gl.uniform4f(U.uB3Box, bb ? bb[0] : 0, bb ? bb[1] : 0, bb ? bb[2] : 1, bb ? bb[3] : 1);
     gl.uniform1f(U.uB3On, s.b3on ? 1 : 0);
+    if (s.precipitationP !== undefined) {
+      gl.uniform1f(U.uPrecipitationP, s.precipitationP);
+      gl.uniform1i(U.uInkPigmentOnly, s.pigmentOnly);
+      gl.uniform4fv(U.uInkOpticalSize,s.opticalSize);
+      gl.uniform4fv(U.uInkFocus,s.focusRects);
+    }
     // (Photography → Chess's drain, in the board's world: ink-drain.js.)
     gl.uniform3fv(U.uB3Eye, s.b3eye ?? [0, 16, 13]);
     gl.uniform4fv(U.uDrain, s.drain ?? [99, 0, 0, 0]);
@@ -267,6 +280,7 @@ function createScene() {
     // (So does the White Mountains' seam, Racing → Outdoors: a raymarch at every point.)
     dewSeam = effect ? !!effect.racing : states.some(s => s.mode === 6 && s.p > 0 && s.p < 1 && ((s.a === STYLE_ID.cosmos && s.b === STYLE_ID.glass) || (s.a === STYLE_ID.glass && s.b === STYLE_ID.folio)));
     inkSeam=!effect&&states.some(s=>s.mode===6&&s.a===STYLE_ID.darkroom&&s.b===STYLE_ID.ink);
+    focusInk=inkSeam&&states.some(s=>s.mode===6&&s.b===STYLE_ID.ink&&transitP(s.p)>.39&&transitP(s.p)<.78);
     resize();
     const front = effect?.front ? effect.state() : null;
     const behind = !front && effect?.behind ? effect.state() : null;
@@ -290,6 +304,10 @@ function createScene() {
     const now = performance.now();
     const info = transit && !paused ? { scale, now, time, orbitSeconds, vpW: cssW, vpH: cssH, ptr: { x: ptrX, y: ptrY, on: ptrOn } } : null;
     if (info) {
+      // Resizing may retire the previous ink textures. Do that before a seam
+      // selects its textures, so a frame cannot sample a retired allocation.
+      if (inkBoardBox) transit.inkBoard(inkBoardBox, cssW, cssH);
+      transit.bake(cssW, cssH, largeInk && focusInk ? inkScale : 1);
       for (const u of [0, 1, 2, 5]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
       gl.activeTexture(gl.TEXTURE0);
       for (const s of list) {
@@ -309,9 +327,6 @@ function createScene() {
         }
       }
       transit.sweep(now);
-      // The worker's density frames arrive behind the loader in bounded GPU uploads.
-      if (inkBoardBox) transit.inkBoard(inkBoardBox, cssW, cssH);
-      transit.bake(cssW, cssH);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.useProgram(program);
     }
@@ -358,18 +373,30 @@ function createScene() {
 
   // Dynamic resolution: drop the buffer scale when frames run long, recover when they are quick.
   function adapt(dt, racing) {
-    if (dt > 0.0205) { slow++; fast = 0; } else if (dt < 0.0178) { fast++; slow = Math.max(0, slow - 1); }
+    // Let detailed ink hold its native sampling at a steady 30 Hz. A
+    // sustained missed frame still reduces the two optical targets and
+    // canvas together. Other scenes retain their 60 Hz timing.
+    const late = largeInk ? .038 : .0205, quick = largeInk ? .026 : .0178;
+    if (dt > late) { slow++; fast = 0; } else if (dt < quick) { fast++; slow = Math.max(0, slow - 1); }
     // Frames just over budget miss every other vsync: no run of slow frames, but half of them late.
     // Their share over the last fifty or so counts too.
-    slowShare += ((dt > 0.0205 ? 1 : 0) - slowShare) * 0.02;
+    slowShare += ((dt > late ? 1 : 0) - slowShare) * 0.02;
     const behind = slow > 24 || slowShare > 0.15;
     // Drop only fine fractures and secondary glints before reducing principal ice quality.
     if (behind && racing && iceDetail > 0) { iceDetail = 0; slow = 0; slowShare = 0; }
-    else if (behind && scale > 0.5) { scale = Math.max(0.5, scale - 0.15); slow = 0; slowShare = 0; }
+    else if (behind && (largeInk ? inkScale : scale) > (largeInk && focusInk ? .35 : .5)) {
+      if(largeInk) inkScale = Math.max(focusInk ? .35 : .5,inkScale-.15);
+      else scale = Math.max(.5,scale-.15);
+      slow = 0; slowShare = 0;
+    }
     // A 30 Hz display or browser power policy also produces long frames. Keep the
     // prepared scene alive at the minimum scale until the browser schedules it faster.
     // Quick again for a while: the resolution back first, then the fine detail.
-    if (fast > 300 && scale < 1) { scale = Math.min(1, scale + 0.1); fast = 0; }
+    if (fast > 300 && (largeInk ? inkScale : scale) < 1) {
+      if(largeInk) inkScale = Math.min(1,inkScale+.1);
+      else scale = Math.min(1,scale+.1);
+      fast = 0;
+    }
     else if (fast > 300 && iceDetail < 1) { iceDetail = 1; fast = 0; }
   }
 
@@ -502,9 +529,11 @@ function createScene() {
   const api = {
     get ready() { return ready; },
     compiled: null,
-    loadingStatus: () => ready && transit
+    // A lost context can return while the opening is still preparing.
+    // Keep the loader active until the restored resources are ready.
+    loadingStatus: () => ready && transit && !gl.isContextLost()
       ? transit.loadingStatus(vpW, vpH, document.body.dataset.page === 'home')
-      : { stage: 'light', ready: false, failed: gl.isContextLost() || root.classList.contains('no-gl') },
+      : { stage: 'light', ready: false, failed: root.classList.contains('no-gl') },
     add(host) { hosts.add(host); wake(); return () => { hosts.delete(host); sleepIfIdle(); }; },
     open,
     iceReady: () => !!transit?.iceReady(vpW,vpH),

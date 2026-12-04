@@ -1,4 +1,4 @@
-// The replay board: an SVG board with the film's own pieces (chess/cinema/pieces.svg), move stepping
+// The replay board: an SVG board with the shared Staunton pieces, move stepping
 // (buttons and keys), a move list, factual notes, board rotation, optional autoplay and a source link.
 // All listeners go through the page scope, so unmounting leaves nothing behind.
 import { ReplayModel, keyAction } from './replay-model.js';

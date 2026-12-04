@@ -5,7 +5,7 @@ import { UNMIX, SLOTS, cureAt } from '../../../static/site/scene/unmix-plan.js';
 import { CAMERA, tankCamera, projectTank, DRAIN, CLEAR, tankLevel } from '../../../static/site/scene/ink-tank.js';
 import { UNMIX_GLSL } from '../../../static/site/scene/glsl/unmix.js';
 import { PLUME_GLSL } from '../../../static/site/scene/glsl/plume.js';
-import { HELD, HOLD, INK_BASE, INK_ADDED, INK_FREE, holdFor, inkRaw, inkAdded, easeFor, transitP } from '../../../static/site/lerp.js';
+import { HELD, HOLD, holdFor, inkRaw, easeFor, inkScrollFollower, transitP } from '../../../static/site/lerp.js';
 import { TALL, TYPES, BOARD } from '../../../static/site/scene/staunton.js';
 import { FRONT, TIP, LIGHTS, lightsAt, farLine, waterPlane, dryEdge, emergence, boxCamera, screenRay, drainUniforms } from '../../../static/site/scene/ink-drain.js';
 import { birthSites, LANDED } from '../../../static/site/scene/living-ink-plan.js';
@@ -14,35 +14,37 @@ const near = (a, b, e, m = '') => assert.ok(Math.abs(a - b) <= e, `${m} ${a} != 
 const U = UNMIX;
 
 // Screens of desktop scroll from the start of the hold (lerp.js inkRaw).
-const screens = P => { const h = holdFor('ink', HOLD.pin); return inkRaw(P, HOLD.pin) * (h.pin * HOLD.pin + h.leadIn); };
-const atScreens = (d, lo, hi) => { for (let i = 0; i < 52; i++) { const m = (lo + hi) / 2; if (screens(m) < d) lo = m; else hi = m; } return (lo + hi) / 2; };
+const screens = (P, pin = HOLD.pin) => { const h = holdFor('ink', pin); return inkRaw(P, pin) * (h.pin * pin + h.leadIn); };
+const atScreens = (d, lo, hi, pin = HOLD.pin) => { for (let i = 0; i < 52; i++) { const m = (lo + hi) / 2; if (screens(m, pin) < d) lo = m; else hi = m; } return (lo + hi) / 2; };
 
-test('the water falls as it rose, screen for screen, pauses on the opening pose, and slides off the bottom', () => {
-  const rise = screens(CAMERA.end) - screens(CAMERA.start), d0 = screens(CLEAR[0]);
-  near(screens(DRAIN.fall[1]) - d0, rise, 1e-6, 'the fall takes the rise\'s scroll');
-  for (let f = 0; f <= 1.0001; f += .05) {
-    const up = tankCamera(atScreens(screens(CAMERA.start) + f * rise, CAMERA.start, CAMERA.end));
-    const down = tankCamera(atScreens(d0 + (1 - f) * rise, CLEAR[0], 1.2));
-    near(up[0], down[0], .03, `the same pose at ${f.toFixed(2)} of the rise`);
-    for (const [x, z] of [[.5, 0], [.2, 1], [.8, .43]]) near(projectTank(x, 0, z, up, 1.6)[1], projectTank(x, 0, z, down, 1.6)[1], .03);
+test('the water keeps moving past the opening pose, across the lettering, and off the page', () => {
+  // At steady scroll, check the actual row of the waterline. A continuously
+  // changing tank level alone can still stall the projected edge as the camera levels.
+  for (const pin of [HOLD.pin, HOLD.pinTouch]) {
+    const start = screens(CLEAR[0], pin), end = screens(DRAIN.last[0], pin);
+    const step = (end - start) / 180, speeds = [];
+    let previous = farLine(CLEAR[0]);
+    for (let k = 1; k <= 180; k++) {
+      const P = atScreens(start + k * step, ...CLEAR, pin), edge = farLine(P);
+      assert.ok(edge < previous, 'forward scroll moves the edge down on every step');
+      if (edge < .75 && edge > .02) speeds.push((previous - edge) / step);
+      previous = edge;
+    }
+    assert.ok(speeds.length > 60);
+    assert.ok(Math.max(...speeds) < 1.25 * Math.min(...speeds), 'the line carries its speed through the heading and board');
   }
-  let prev = 1;
-  for (let P = CLEAR[0]; P <= CLEAR[1]; P += .0002) { const L = tankLevel(P); assert.ok(L <= prev + 1e-9, 'the water only falls'); prev = L; }
-  // The pause: the opening pose (the near meniscus, chop and all, just under the bottom edge) held.
-  assert.ok(screens(DRAIN.pause[1]) - screens(DRAIN.pause[0]) >= .19, 'a readable pause on the shorter clock');
-  for (let P = DRAIN.pause[0] + 1e-4; P < DRAIN.pause[1]; P += .0005) near(tankLevel(P), 0, 1e-3, 'held at the opening level');
-  const opening = tankCamera((DRAIN.pause[0] + DRAIN.pause[1]) / 2);
-  near(opening[0] + .5 * opening[1], CAMERA.above[0] + .5 * CAMERA.above[1], 2e-3, 'the far line where it was at the start');
-  // (As in the rise's opening pose, the camera is wholly out of the water: no bath, no lip, the near line at the edge.)
-  assert.ok(opening[3] < 1e-4, 'the camera is out of the water');
-  assert.ok(opening[0] - .5 * opening[1] <= 1e-9, 'the near meniscus at the bottom edge');
-  assert.ok(farLine(DRAIN.sink[1]) + .0018 < 0, 'the far line, chop and all, has slid off the bottom');
-  // The lights come on during the pause, the highlights a beat ahead.
-  assert.ok(LIGHTS[0] > DRAIN.pause[0] && LIGHTS[1] < DRAIN.pause[1]);
-  assert.equal(lightsAt(DRAIN.pause[0] - .001), 0);
-  assert.equal(lightsAt(DRAIN.pause[1]), 1);
+  // The return passes through the same open-water view as the entry.
+  const opening = tankCamera(DRAIN.opening);
+  for (const [x, z] of [[.5, 0], [.2, 1], [.8, .43]]) {
+    near(projectTank(x, 0, z, opening, 1.6)[1], projectTank(x, 0, z, CAMERA.above, 1.6)[1], .001);
+  }
+  assert.ok(farLine(DRAIN.last[0]) + .0018 < 0, 'even the last wave crest has passed the viewport before the sheen dries');
+  assert.ok(LIGHTS[0] < DRAIN.opening && LIGHTS[1] > DRAIN.opening);
+  assert.equal(lightsAt(CLEAR[0]), 0);
+  assert.equal(lightsAt(DRAIN.last[0]), 1);
   assert.ok(lightsAt((LIGHTS[0] + LIGHTS[1]) / 2, true) > lightsAt((LIGHTS[0] + LIGHTS[1]) / 2));
-  assert.ok(DRAIN.last[1] < CLEAR[1], 'the sheen is gone before the tile takes over');
+  near(DRAIN.last[1], CLEAR[1], 1e-9);
+  near(tankLevel(CLEAR[1]), tankLevel(1.2), 1e-9, 'the water rests below the page at release');
 });
 
 test('the water leaves by height: crowns first, back to front, tallest first, the page on the far line', () => {
@@ -50,7 +52,7 @@ test('the water leaves by height: crowns first, back to front, tallest first, th
   assert.ok(Math.max(...TIP) < 1.26, 'never as steep as the camera\'s view of the page');
   for (const [W, H, box] of [[1280, 800, [630, 180, 550, 460]], [1440, 900, [440, 217, 560, 467]], [390, 844, [20, 400, 350, 292]]]) {
     const cam = boxCamera(box);
-    for (let P = 1.07; P < DRAIN.sink[1]; P += .002) {
+    for (let P = 1.07; P < DRAIN.last[0]; P += .002) {
       const { h, s, row } = waterPlane(P, box, W, H);
       if (row < 2 || row > H - 2 || h > 50) continue;
       // The page's waterline is the far line's row, across the whole screen.
@@ -65,9 +67,11 @@ test('the water leaves by height: crowns first, back to front, tallest first, th
       if (Math.abs(a.z - b.z) < 1e-6 && a.top > b.top + 1e-6) assert.ok(a.P <= b.P + 1e-9, 'tallest first in a rank');
       if (Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.top - b.top) < 1e-6 && a.z < b.z - 1e-6) assert.ok(a.P <= b.P + 1e-9, 'back to front');
     }
-    // A crown still under the band at the pause is not uncovered until the water sinks again.
-    const [, pauseEnd] = DRAIN.pause;
-    for (const c of crowns) if (c.P > DRAIN.pause[0]) assert.ok(c.P >= pauseEnd - 1e-6, 'no crown pops out during the pause');
+    for (const c of crowns) {
+      if (c.P <= CLEAR[0] + 1e-6 || c.P >= DRAIN.last[1] - 1e-6) continue;
+      const plane = waterPlane(c.P, box, W, H);
+      near(plane.h + plane.s * (c.z - FRONT), c.top, 1e-6, 'a crown sends out its ring at the moving water surface');
+    }
     let prev = 0;
     for (let P = CLEAR[0]; P <= 1.2; P += .0005) {
       const e = dryEdge(P, box, H);
@@ -80,32 +84,52 @@ test('the water leaves by height: crowns first, back to front, tallest first, th
   for (const aspect of [.46, 1, 1.6]) for (const s of birthSites(aspect)) {
     assert.ok(s.land <= LANDED.by + 1e-12 && s.land - s.depart >= LANDED.flight - 1e-12);
   }
-  assert.ok(LANDED.by < DRAIN.fall[1], 'landed before the fall ends');
+  assert.ok(LANDED.by < DRAIN.last[0], 'landed before the water leaves the page');
 });
 
 test('Chess gives smoke and anatomical filling time while retaining water landmarks', () => {
-  assert.ok(U.clear[1]<1.2 && HELD.ink[0]>U.clear[0]);
-  near(HOLD.by.ink.pin,8.67,1e-12,'condensation and occupied-volume filling add twenty percent to the hold');
-  near(HOLD.by.ink.pin,INK_BASE+INK_ADDED.free+INK_ADDED.figures+INK_ADDED.drain,1e-9,'all phase distances sum to the hold');
-  // Raw fractions on the base pace table, before the underwater insertions.
+  assert.ok(U.clear[1]<1.2);
+  near(HELD.ink[0],U.clear[0],1e-12,'the type can appear from the first dry row');
+  near(HELD.ink[0]+HELD.ink[1],U.clear[1],1e-12,'the game starts when the sheen has dried');
+  near(HOLD.by.ink.pin,14.90,1e-12,'the plunge and the wet sculptures have their own scroll distance');
   const old=[[.416,.4475095854],[.53,.5404670178]];
-  near(inkAdded(INK_FREE[1]),INK_ADDED.free,1e-12);
-  near(INK_ADDED.free,2.35,1e-12,'condensation gains .65 holds without changing the opening');
-  near(inkAdded(1.04)-inkAdded(INK_FREE[1]),INK_ADDED.figures,1e-12,'the rank-specific formations gain theirs');
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
-    const hold=holdFor('ink',pin),before=INK_BASE*pin+hold.leadIn,after=hold.pin*pin+hold.leadIn;
+    const hold=holdFor('ink',pin),before=3.75*pin+hold.leadIn,after=hold.pin*pin+hold.leadIn;
     assert.equal(hold.leadOut,0);
     const extra=old.map(([P,raw])=>inkRaw(P,pin)*after - raw*before);
+    const seconds=(a,b)=>(inkRaw(b,pin)-inkRaw(a,pin))*after/.6;
+    assert.ok(seconds(.565,.74)>(pin===HOLD.pin?11:5.9),'the rolling columns keep their time at the homepage playback speed');
+    assert.ok(seconds(.84,.985)>(pin===HOLD.pin?9.5:5),'the recognizable fluid bodies have time to fill and acquire a surface');
     near(extra[0],0,1e-5,'opening waterline');
     near(extra[1],0,1e-5,'camera starts going under');
-    const raw=P=>inkRaw(P,pin)*after;
-    near(inkAdded(1.04),INK_ADDED.free+INK_ADDED.figures,1e-12,'collection finishes before drain distance is added');
-    near(inkAdded(1.2)-inkAdded(1.04),INK_ADDED.drain,1e-12,'the drain gains its own pins');
     const playback=easeFor('ink',pin);
     for(const P of [1.2,.93,.55,-.1,.2,.74,1.01,.69,1.15,1.1,1.07,1.19]){
       near(transitP(playback(inkRaw(P,pin))),P,1e-5,'reverse and direct seek');
     }
   }
+});
+
+test('Play Page keeps a steady tempo through formation and the last rows of water',()=>{
+  for(const pin of [HOLD.pin,HOLD.pinTouch]){
+    for(const [start,end] of [[.60,.995],[1.085,1.195]]){
+      const durations=[];
+      for(let p=start;p+.005<=end;p+=.005)durations.push((screens(p+.005,pin)-screens(p,pin))/.6);
+      assert.ok(Math.max(...durations)/Math.min(...durations)<1.1,'equal material intervals take comparable time');
+    }
+  }
+});
+
+test('a small wheel step eases into the pose, while navigation and release are exact',()=>{
+  const follow=inkScrollFollower(),dt=1/60;
+  near(follow(.84,dt),.84,1e-14);
+  let p=follow(.845,dt);
+  assert.ok(p>.84 && p<.842);
+  for(let i=0;i<30;i++){
+    const next=follow(.845,dt);assert.ok(next>=p && next<=.845);p=next;
+  }
+  near(p,.845,1e-7);
+  near(follow(.92,dt),.92,1e-14);
+  near(follow(1,dt),1,1e-14);
 });
 
 test('the cure: the 32 pieces, knights first, each from its foot, all done before the world clears', () => {

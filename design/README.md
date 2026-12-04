@@ -42,7 +42,7 @@ click through to the page (`flight.js` and each process's plan hold the maths, `
 | Racing | **Stardust, then frost**: one story, out and in and out and in. Seven of Science's giants end (four on a phone), spread so each remnant has room of its own and only the outer fringes of neighbours cross, red supergiants as well as blue (red ones are type II-P progenitors). Each breaks out in a flash that swells rather than pops (the ⁵⁶Ni → ⁵⁶Co light curve, a light echo, the gas flaring in [O III] then glowing in Hα) and leaves a spherical remnant, free then Sedov–Taylor: a shell seen through, limb-brightened by integrating along the line of sight, its gas in wisps of three-dimensional turbulence front and back, Rayleigh–Taylor fingers on its inner edge, teal ejecta knots within, a thin rim at the forward shock, a dark cavity where it swept the gas up. Gold and teal throughout (Science's palette). Then gravity's spots: the cooled gas breaks into clumps about a Jeans length apart (closer where dense), each cell of gas visibly falling in on itself (uniform free fall), the lanes between going dark, each snapping into a glowing lens drop of its gas's colour; Science's stars condense into beads (the plan repeats the sky's hash). A held moment: the windshield of jewels. Five nearby droplets fracture and collapse into a dark centre. The rest fall along worker-integrated gravitational trajectories into a deeply inclined accretion disc, with faster inner orbits and a shared Schwarzschild lens table. A measured collection event releases one wave that writes eight white-lined lanes; a second emerald wave unfolds the infield. The camera lifts and the same circular lane family grows straightaways, cooling into terracotta and settling into the measured artwork tile. Three quiet traveling glints remain. The longer hold preserves early supernova/dew scroll distances. Equations, explicit approximations and reproducible numerical/visual checks are in [accretion.md](accretion.md). A click plays the same story about the click in two and a half seconds: a star dies at the click and its light races out as a ring, lighting the remnants' gas over the old page; the gas falls into drops, the cold spreads from the click, and the click draws every shard in (a point sink: r = r₀√(1 − t/T)); Racing's night is left and the light gathers at the click, a new star, which once the page has changed goes out as the ring of dawn the new page opens behind. |
 | Outdoors | **The mountains rise**: Racing's white ice settles into a primed canvas, seen from straight above, and thick paint lands on it a drop at a time: green, white-ish, yellow, orange and red splashes with fingers, satellite drops and spray, random at first, though each is the colour of the land where it falls. Soon the paint creeps out along its own kind of land (the forest's green up the slopes, the hardwoods' colours down the valleys, white along the high ridges), each blotch drawing back along the contours, until the canvas is the painted map of the White Mountains; the lakes are struck in last, in blue. The painting rises into relief and becomes the land as the camera dives past Franconia Ridge, along the Garfield Ridge to the Twins, over the Pemigewasset Wilderness to the Bonds, then turns to the Presidential Range: single crowns of spruce, fir, maple and birch, granite slabs, the first snow high up, level lakes mirroring the mountains, in a low October sun. It rises to look straight down: the map draws its contour lines in, low to high, marks the 48 and dashes in the Pemi Loop; then the land settles flat into its map, dusk falls, the contours straighten onto a square module and thicken into came, and the light comes through the glass band by band, the summits glowing red in the order they were climbed. A click leads the window from the click instead: molten lead runs out along its came, glowing at its tip, while the page dims into the dark glass; then the last light passes outward through it. |
 | Photography | **Fire becoming memory**: the last low sunlight rakes Outdoors' art-glass window from its foot and its right, bringing up its amber, gold and ruby, and the window burns from within: ignition fronts start in the summits' red glass and race along the came, through the ridge and forest glass and slowly in across the lowland panes; each pane's colour heats to molten light, then darkens to char crossed by glowing cracks, the landscape still drawn in its came for a moment. It lets go as embers (charcoal with fire under its crust) and sparks. We close on one ember as the others lift round it; a swirling flow with no sources or sinks draws their paths out into long copper-and-gold ribbons, ever more slowly, and the one we followed goes out. The ribbons wind onto a vast turning torus, two families crossing as warp and weft, each strand slipping against its place until the coupling holds it, the gaps between them never repeating. The torus turns face on, we pass through it, and it unrolls into a rippling veil: folds of light, interference bands of ember orange, rose and violet, a little blue, on black. Three broad waves gather the veil into brilliant seams and leave darkness; the sparks they shed cool to fine silver grains, hanging. The grains settle, one ripple crosses the dark liquid, and Photography's own background develops out of them across the whole tile, already in place; the tile's words and reel come up over it. On a click the same fire spreads from the click, the page lets go as embers, and the new page develops out of the grain. |
-| Chess | **Living ink** collects on the upper edge of the darkroom. Refilling pores release 128 viscous beads into a perspective pool covering the lower 60% of the frame, and keep falling as the surface rises over the camera; six late heads then come down from the top edge as tall plumes the shape of the four plume studies. Under water every plume head is a vortex ring seen side on, and through the main event its cap rolls up: its two cores wind the plume study's filaments into spiral curls and tendrils, black and ivory, while the caps breathe in Rayleigh's free-drop modes, black and ivory out of step; each black plume and its ivory neighbour swing round one another, passing in front and behind, their stems trailing and curling after them, their skirts curling the other way; now and then a head throws off a jet of ink that runs out, hooks at its tip and thins into mist; light shafts down between them from the surface. All 32 plumes acquire their own translucent piece silhouette; each solid, measured from that very study, fills from its landmarks as a liquid seeping through its ink (its volume the pigment deposited), sets from the inside out, and flies to its square. Every piece lands while the water still stands. Then the water leaves as it came: the rise played backward screen for screen, a pause on the opening pose while the darkroom's lights come on (the red lamps in its reflections turn white), and a fall that slides the far waterline off the bottom while crowns, bodies, the board and the page come out of the water, tallest first. |
+| Chess | **Living ink** gathers on the darkroom’s upper edge. Sixteen lead drops and 112 smaller drops hit the perspective pool. Groups of eight supply sixteen depth-separated plumes with trailing stems and rolling heads. The rising surface reveals the same material underwater. Rolling clouds coexist with wet, cohesive folds. Thirty-two irregular bodies gather matching pigment along curved approaches; their volume and anatomy develop with collected mass. At a fixed underwater scroll position, the jets descend and their tips continue rolling after they reach full length. Each plume supplies two pieces and four individual squares. The wet squares take shape and dock on the same board that receives the pieces. The water leaves as it arrived, then continues below the board to reveal the tile. |
 
 **Clicks** (a menu item, a band, a phrase, a next-page card) cover in 1.3 s and reveal in 1.2 s.
 Escape or a click skips to the end. **History steps** roll fog in and out in the destination's
@@ -65,7 +65,7 @@ heading follows straight after; Racing's, Photography's and Chess's bands wait i
 transitions and surface as they end, `HELD` in `lerp.js`). Each starts slowly (`holdEase`); Racing,
 Outdoors, Photography and Chess pace theirs by a stretch table instead (`glassEase`, `folioEase`,
 `darkroomEase`, `inkEase`), slowest at their endings.
-Chess's hold uses an 8.67 multiplier, Photography's 4.4, Racing's 5.4, Outdoors' 3.2, Science's 1.6
+Chess's hold uses a 14.9 multiplier, Photography's 4.4, Racing's 5.4, Outdoors' 3.2, Science's 1.6
 (`HOLD.by` in `lerp.js`).
 
 - **One process each.** Each seam runs its destination's process (above); the upper world comes
@@ -90,7 +90,7 @@ Chess's hold uses an 8.67 multiplier, Photography's 4.4, Racing's 5.4, Outdoors'
 | Science → Racing | spherical remnants, gravity’s spots gathering gas into drops, freezing and cleavage, dense eight-lane circulation, the track settling into Racing’s tile | worker-prepared drops and shards; six texels per shard (material, entry controls, lane, phase and clocks), instanced shards and short ribbons, analytic stadium geometry shared with the resting surface and generated SVG; reduced-resolution gas and incremental uploads retained | Supernovae and remnants, Jeans instability, free fall, freezing and cleavage; artistic cubic capture and arc-length circulation. Deterministic from scroll progress, including reversal. |
 | Racing → Outdoors | paint into the White Mountains into art glass | none (a 2D painting, then a raymarched heightfield of the 48; the land, its water and the paint's plan built once in a worker) | Racing's ice becomes a canvas; drops of paint splash onto it and creep out along the land until it is the painted map; it rises into the White Mountains, flown in an October afternoon; from straight above, the map draws its contours, which are leaded into Outdoors' window as the light comes through it. |
 | Outdoors → Photography | fire, embers, ribbons, a torus, a veil, silver | one ember a cell (~4,000, most of them sparks), ~700 ribbons of 20 segments, ~20,000 grains, each drawn instanced; the fire's plan (when it reaches each point of the window: Dijkstra over a 6 px grid of the leaded window, made once a screen size from Outdoors' plate) | The window burning along its own came; an ABC flow carrying the embers and drawing out their paths; Adler's phase locking onto quasi-periodic windings of a torus; a folded sheet's caustics and two-wave interference; three waves sweeping the veil into seams; grains settling; development by the H&D curve into Photography's live world. All a function of scroll progress, so it un-burns in reverse. Photography's band waits in place under it, as Racing's does, and surfaces as it ends. |
-| Photography → Chess | Living ink | 128 entries feed 32 piece-forming plumes in a worker bake of 80 frames; the late heads' sheets carry their plume study outright. Packed material rings and four optical rails per ring follow the evolving camera. A bounded ripple pass deflects the darkroom reflection. The caps' roll-up and breath (`ink-swirl.js`) are inverse maps of the veils' study coordinates. The drain (`ink-tank.js` DRAIN, `ink-drain.js`) is the opening's own surface code with its level read from a scroll-mirrored table; one plane in the board's world, solved to meet the page on the tank's far line, uncovers what stands above it, read from the board picture's second attachment (each pixel's world height). | A finite-core vortex rolls the rim, localized currents pull its skirt into folds, and projected pigment thickness controls transmission. Each primary feeds its own shape, with a small share exchanged by adjacent like-colored plumes. A solid's liquid front leaves its three landmarks with radius set so its filled volume is its deposited pigment (`FILL`), dense ink ahead, viscous fingers at its edge; it sets behind a jammed, glinting band. Each cap's two cores turn the study about them by a Lamb–Oseen angle that only grows with the scroll. Landings ring the falling band in the rain's own packets, crowns ring the plane as they break it, and the far line reveals the band's words. |
+| Photography → Chess | Living ink | All 128 finite drops feed sixteen medium columns at three distinct depths. A worker prepares 8,192 desktop / 4,096 phone fixed-mass parcels at 96 times. Instanced surfaces and bounded volumes render the history through all 32 pieces. A separate pigment ledger drives their 64 squares. | Rolled heads and trailing curtains enter the rising perspective pool. Matching pigment follows spiral approaches into independently growing bodies; mass controls volume and anatomical guidance. The camera settles as short plumes begin their descent. Ink keeps falling while the camera holds, and scrolling onward brings the plumes into collection. The same water plane falls back past the board, uncovering the actual tile. |
 
 Each band's world also sweeps a prismatic sheen across itself once, the first time it scrolls in.
 
@@ -117,8 +117,8 @@ Each band's world also sweeps a prismatic sheen across itself once, the first ti
   | `flight.js` | The processes' maths, shared by every transition: the vortex, the panes' sweep and curl, each point's flight, the swirl, and the plan texture |
   | `reach.js` | Drawing shared by seams and clicks: the vortex's core |
   | `fire.js` | Outdoors → Photography and the click into Photography: the burning window, the one ember, the veil, the seams, development; its embers, ribbons and grains (`fire-plan.js` holds its clock, palette and maths) |
-  | `living-ink.js`, `ink-impact.js`, `unmix.js`, `plume.js` | Depth-sliced pigment, landmark condensation, capillary release, overlapping waves and the click bloom |
-  | `board3d.js` | Chess's board and pieces, sphere-traced (`board3d.js` and `staunton.js` beside the shader: the pieces' profiles, the camera, the Scotch as a function of time); the tile's and the transition's. The pieces are measured from the ink studies they form out of (`tools/site/ink_profiles.mjs` writes `staunton-ink.js` and the knight's carved relief, `staunton-relief.js`), their fields built in `board3d-worker.js`, each carrying its own study under its lacquer, drawn at the device's resolution up to a 4K screen's |
+  | `ink-material.js`, `ink-material-light.js`, `ink-impact.js`, `unmix.js`, `plume.js` | Mass-based ink reconstruction, shared piece anatomy, finite drops, overlapping waves, the perspective pool and abbreviated click bloom |
+  | `board3d.js` | Chess's board and pieces, sphere-traced (`board3d.js` and `staunton.js` beside the shader: the pieces' profiles, the camera, the Scotch as a function of time); the tile's and the transition's. The pieces share the study-derived profiles in `staunton-ink.js` and a smooth carved knight volume. `board3d-worker.js` builds their fields without loading the obsolete relief map. Each carries its study under the lacquer, drawn at the device's resolution up to a 4K screen's |
   | `transit.js` | The seams' ground (mode 8): live worlds at rest, snapshots where things move, each seam's process over both |
   | `units.js` | The instanced units (cubes and streamlines, drops and shards, embers, ribbons and grains) |
   | `opens.js` | The click transitions (cover, reveal, fog): the maze, the vortex (its cubes drawn over by `transit.js`), the dew and frost, molten lead along the came, the fire, the ink's bloom into the board |
@@ -138,14 +138,14 @@ Each band's world also sweeps a prismatic sheen across itself once, the first ti
     draws a single pixel once it is ready, so the GPU builds its pipeline before the seam appears.
   - The pure maths (`holdAt`, `holdEase`, `transitP`, `flightAt`, `layerArrival`,
     `filmArrival`, `vortexSeamA`, `vortexTurn`, `vortexAt`, `carveMaze` in `lerp.js`) is tested in
-    `tools/site/tests/lerp.test.mjs`; Chess's keyframes, pigment transfer, independent formation and board projection are tested in `living-ink.test.mjs`, its caps' roll-up and breath in `ink-swirl.test.mjs`, its drain and its click cure in `plume.test.mjs` (with `drain_look.mjs` comparing the falling water to the rising at equal levels), and its board (`staunton.js`: the pieces' profiles, the camera, the
+    `tools/site/tests/lerp.test.mjs`; Chess's active material history, pigment accounting, independent formation, geometry and idle breathing are tested in `ink-material*.test.mjs` and `ink-anatomy.test.mjs`, its drain and its click cure in `plume.test.mjs` (with `drain_look.mjs` comparing the falling water to the rising at equal levels), and its board (`staunton.js`: the pieces' profiles, the camera, the
     Scotch) in `board3d.test.mjs`.
   - **Performance.** Measured in headless Chrome on an M1 Max at DPR 2.
     - Scrolling the whole page both ways (about 30 s each way at 1440×900): 4,048 frames, none over
       20 ms, no long tasks, full resolution. At 2880×1800, 3 of 8,051 frames over 20 ms.
     - Each of the six click transitions at 1440×900 and 2560×1440: at most one frame over 20 ms (the
       page swap). During a click the buffer is capped at about 6 megapixels.
-    - The living ink transition at 1440×900 ×2 and 390×844 ×3 in Chrome measured 16.7 ms at the 90th percentile in every stretch of P (`seam_perf.mjs --seam ink`). Prewarming the figure, filament, volume and crown-ripple passes during loading avoids first-entry shader compilation. Flow and occupied figures share a fixed 1.6-megapixel desktop / 1.05-megapixel phone grid. At rest Chess draws the existing board texture.
+    - Living ink is measured separately with actual elapsed GPU queries (`ink-material-check.mjs`) and animation-frame cadence (`seam_perf.mjs --seam ink`); these numbers are not interchangeable. The loader warms the material, body and water passes before first entry. Resource accounting includes every ink-owned target. At rest Chess draws the existing board texture. Current recordings and measurements are in `scene-shots/ink-material`.
     - `tools/site/seam_shots.mjs` photographs a seam at chosen moments of its clock.
     - `tools/site/ink_bake_check.mjs` scrolls steadily from the top and checks Chess's fluid is in by its seam.
     - `tools/site/handoff_check.mjs` compares Photography → Chess's last held moments with the settled band's
@@ -189,30 +189,246 @@ Each band's world also sweeps a prismatic sheen across itself once, the first ti
 
 ### Ink under the darkroom surface
 
-The homepage seam uses a shallow tank with one moving projection for the overhead filter lip, entries, the water plane and suspended pigment. The opening pinhole projection spreads the impacts across the upper three quarters of the visible surface. Each pore carries three finite charges and recoils between them. Its calibrated release volume obeys ΔρgV = 2πaγf for effective contact radius a and wetting factor f. The underside recedes as the camera turns under the water. Surface packets use ω² = (gk + γk³/ρ)tanh(kh), in the deep-water limit used by this tank. Their group velocities move their envelopes and their phases provide refractive slopes. [Drop formation](https://arxiv.org/abs/physics/0111003)
+The filter, 128 finite drops, perspective pool and water camera
+live in `ink-tank.js`, `glsl/ink-impact.js` and `ink-drain.js`. Four foreground,
+six middle-distance and six distant inlets each have a lead drop with 15% more
+radius and seven smaller impacts. Each impact deposits its pigment in the water
+and produces a ripple. Its first submerged parcels plunge locally, then join
+the shared column of their own pigment. Overlapping volumes carry the dense pigment down the shaft and into its rolled
+tip. Each inlet has its own three-dimensional course through the tank. Two
+overlapping groups of marked parcels travel down the throat, out across the
+nose and upward along the returning rim. Their material coordinates remain
+attached through the turn and during a stationary hold. The outer folds
+entrain water and peel away, some from halfway down the shaft and others
+from the shoulder of the receding lobe.
+The chamber places a silvered, rippling ceiling and soft light shafts above
+the darker water. Both projections use the same tank camera. On the way out, the visible waterline sets the pace. It gathers speed while the pieces land, carries that speed across the Chess heading and slows once the last crest is below the page. The type emerges along that same edge.
 
-Sixty-four smaller charges each form a submerged thread and transfer their pigment into a neighboring parent plume as the threads mix. Each parent plume carries a stack of irregular material rings. Its leading rim rolls in a finite core with Ω(r) proportional to (1 − exp(−r²/2δ²))/r². Neighboring plumes share localized currents. A breathing pocket uses curl(wA) with A = (yz, −xz, 0) and a smooth Gaussian envelope w. Inertial lag separates its head from its fringe. Landing guides and elastic recoils are artistic controls. The per-color mass ledger runs independently of exposure. [Falling ink and vortex breakup](https://makingscience.royalsociety.org/items/pp_7_22/paper-on-the-formation-of-vortex-rings-by-drops-falling-into-liquids-and-some-allied-phenomena-by-joseph-john-thomson-and-hugh-frank-newall) · [Controlling incompressible motion](https://www.cs.ubc.ca/~rbridson/docs/bridson-siggraph2007-curlnoise.pdf)
+Adjacent parcels share a fold as they descend. When their destinations differ,
+both ends of the fold contract toward their own parcels as gathering begins.
+The pigment then travels with the two receivers.
 
-The optical studies `ink-density.webp`, `ink-knight-density.webp` and `ink-figure-density.webp` store transmission. Four curved internal sections carry this detail with each plume. The non-knight atlas holds the two royal finials, a split mitre, a crenellated tower and two pawn variants. The worker shapes the rails and the external sheet before lacquer forms. Each piece has its own assembly time, orientation and position. The wet filter and airborne drops are composited above the reflective surface. The moving normals sample the same generated darkroom wall in `darkroom-reflection.webp` for paint and water. Fresnel reflection, pigment transmission and a short bright meniscus make the waterline readable as it passes the camera. An airborne drop ends at contact. A torn descending core, two curling skirts and dispersed mist replace it immediately, with no submerged bead.
+Each plume belongs to one file and pigment. Its two receivers are the back-rank
+piece and pawn of that color. Its four square receivers are the four squares of
+the same pigment in that file. Square pigment is reserved when the sources
+are prepared, in addition to the piece quota. Each source retains its share
+until individual square flows begin. During preparation, the worker selects a
+persistent parcel in a dense part of the issuing plume for each square. A
+translucent sheet peels from that parcel, carrying the column's photographic
+folds toward the board. Its front slows against the board plane, mounds up
+and spreads sideways until four wet corners meet the adjacent cells. The
+perimeter stays in place as light moves across its meniscus and the current
+turns inside. The paper fibers and wash granules come from the board's own
+material coordinates. Their local absorption times determine where the wet
+highlights give way to the final grain. The frame starts to extend from each
+seated edge while its cell is still wet. Tournament silhouettes share the crowned, mitred, castellated
+and turned profiles used in the generated Chess replay sprite.
 
-The underwater scene uses one three-dimensional carrier from its first plume, rather than fading a baked mist picture into a separately shaded liquid. Desktop stores six pigment layers (448 on the long side); mobile stores four (256). The water velocity is a staggered XYZ grid across those same layers, 96 desktop / 64 mobile on the long side, each layer three velocity cells deep, and one warm-started pressure projection (16 / 12 sweeps) makes it divergence-free as a volume, so the slabs exchange water instead of sharing one planar flow. Pigment is moved by MacCormack transport within a layer and by upwind face fluxes between layers, in conservative form. Material coordinates, age, the stage and each parcel's neutral level ride the velocity grid, mass-weighted so empty water never dilutes them. The carrier is stored as the underwater camera sees it (ink-tank.js `CARRIER_CAMERA`); before the camera dives, and while the water drains, the display re-projects each slab through the moving camera, so ink that sank out of the opening view is still there when the camera arrives.
+`ink-material-plan.js` prepares one material history in a worker. Each parcel has
+a fixed mass, color, source drop and receiving piece. A coarse three-dimensional
+pressure-projected velocity field perturbs descending, folded plume coordinates.
+Bounded artistic gathering guides bend this same material into irregular growing
+bodies. This is a reduced graphics model, not a Navier–Stokes multiphase solver.
+The pressure solve guides motion; it does not add or remove pigment.
 
-Every drop of the rain releases one finite packet as it lands: a lumpy vortex-ring head (seen from the side, the two dense lobes of a cauliflower head), a torn translucent skirt and a narrow stem back to the surface, with a short downward impulse. Nothing else adds pigment, and a drop that has landed never lands again, however the scroll moves; holding the scroll moves the ink without adding to it. Pigment is heavier than the bath and drags as it entrains water, and the bath is stratified: each family's ink is neutral at the height where its piece will form, so a head descends, slows and spreads there as a sheet. One transported stage coordinate (0 a plume, 1 a rolled smoke sheet, 2 a cohesive liquid) relaxes locally towards a target that rises with progress and concentration (Ds/Dt = (s_target − s)/1 s), so dense cores turn liquid before dilute fringes. The stage lightens the heads and changes confinement and viscosity; it changes light but never extinction. As ink condenses (weakly in rolled smoke, fully as liquid, and not at all in faint haze, which stays a smoky fringe) it gathers itself: the pigment drifts up the gradient of its own concentration smoothed over about 2.6 velocity cells, u = k∇ln(ε + G∗ρ), but only across the local flow, so folds narrow into ribbons that run along the streamlines instead of clumping into spots. The blur leaves the grid scale neutral, so no dots or blocks form; the drift fades as ink nears a liquid's full concentration, so a ribbon stops narrowing before it could become a hair; transport carries the matching continuity term, so ink is conserved. It runs through the liquid beat and hands over to the pieces' own collection by P .87. Liquid is lit as a wet body: a deeper, less scattered core, a satin crown, a glint along its meniscus and a crisp rim, while smoky fringes keep their silver linings. Derivatives for light use a ring of eight samples, so no edge is outlined along the grid axes, and the shaded slabs are reconstructed with a cubic B-spline, so a crisp edge never shows the cache's cells. One shared optical material uses T = exp(−∫σ_tρ ds). Fresh heads carry billowed lobes on their transported coordinates, fading as the parcel ages; each cell's light is shadowed by the ink between it and the lamp, so dense heads absorb and thin folds transmit. This is an artistic model of pigment suspension and condensation, not a thermodynamic one. [Smoke simulation](https://graphics.stanford.edu/~henrik/papers/smoke/smoke.pdf), [GPU fluids](https://developer.nvidia.com/gpugems/gpugems3/part-v-physics-simulation/chapter-30-real-time-simulation-and-rendering-3d-fluids), [Volume transmittance](https://www.pbr-book.org/4ed/Volume_Scattering/Transmittance)
+For portrait layouts, pigment mass and the dense-material reference density are
+both scaled by 1/min(1, aspect)². This compensates for the smaller piece volumes
+without shortening the plumes. Geometry uses M/ρ and density relative to that
+reference; optical integration uses physical pigment density. Source, color and
+receiver ledgers scale together. The normalization is applied after allocation
+and scheduling, preserving the packed paths and their timing exactly.
 
-`ink-fluid.js` drives one bounded material step per frame while visible and motion is enabled, including when scrolling stops. Impact impulses, independent cross jets (momentum only), wandering counter-rotating dipoles whose cores lean through the depth, and evolving three-dimensional divergence-free modes keep the water moving at several scales. A GPU energy reduction controls forcing and damping; a speed limit bounds late frames. Color-selective collection drift represents artistic flow into the receiving solids. A seek rebuilds every landed drop as its packet would be by then (spread, with its concentration falling as the cube of its radius so it carries the same ink, lowered towards its level, at that stage) and runs the water for a few steps before the frame is shown. No accumulated framebuffer trail history is used.
+For a parcel of mass m and attachment fraction a, the ledger records m(1 − a)
+as free pigment and ma as attached pigment. During approach the renderer moves
+an increasing share of the free core onto its receiver's finer grid. This lets
+the folds describe the piece while a thin outer veil stays in the plume.
+The per-color ledger satisfies M_air + M_free + M_body = M_source for piece pigment.
+The tile reserve is accounted for separately across its airborne, plume, collecting and deposited states. A body's collected fraction is the mass-weighted
+sum of its parcel attachments. Its early volume is M/ρ; shape guidance uses
+the collected fraction M/M_target directly. Each parcel's attachment already
+uses S(x) = 6x⁵ − 15x⁴ + 10x³, so applying a second easing to the mass fraction
+would compress the visible shape change. Guidance moves
+existing material from broad lobes toward anatomy. A final reference-density
+correction is restricted to locations supported by actual material; it cannot
+turn an empty target into an opaque piece. The board and formation share the same
+profiles and smooth knight cheek, neck and muzzle section.
 
-Each family's formStart activates an invisible receiving cavity with the exact final sculpture's camera and signed distance field. A cached GPU jump flood bends black and ivory toward their separate contours. An additional guide identifies the receiving piece and its object-space entry point. Initial inlets follow the internal landmark branches and widen with actual collected volume. Every receiving point lies on its incident camera ray, preserving its projected coordinates. The guide supplies a constraint, not visible chess material.
+Successive folds travel through the receiver's anatomy. A muzzle-bound fold
+rises through the knight's chest, crests the brow and turns out into the jaw.
+In the rook, each upper path ends in a crown tooth, leaving water in the
+notches. The renderer integrates dyed walls through the occupied depth.
+Pigment concentration and the time since intake control local soaking and
+curing. The chest can carry a steady reflection while the jaw still shows
+moving water gaps. As the walls set, their wet normals approach the normals
+used for the finished piece.
 
-`ink-occupancy.js` stores actual occupied mass and mass-weighted wet age in object space: 24³ cells per ordinary piece, 40³ for the featured knight on desktop, with smaller mobile fields. The analytical sculpture clips the rendering independently of voxel resolution. Initially occupied branches are the molecular scaffold itself. Symmetric fluxes spread accepted liquid through the cavity while limiting both donor and receiving capacity. Local diagonal links preserve narrow features; longer links require every intervening cavity cell to contain pigment and represent unresolved capillary channels. Their attraction weakens as saturation rises, allowing the last cavities to fill. There is no separate complete shell behind these branches. A compact optical reconstruction kernel smooths the cell grid without changing stored mass. Dilute material uses volumetric scattering; surface normals develop only at a resolved cohesive interface, avoiding reflective beads at numerical density extrema. Sparse occupied material renders translucently; joining volumes gain optical thickness and wet reflections, then set from local saturation and material age. Empty cells remain empty at late scroll progress. Flight waits for the measured filled and aged state.
+There are at most 8,192 desktop / 4,096 phone control parcels and 96 shared sample
+times. Packed records contain three unsigned 16-bit positions, three signed
+16-bit tangents, cohesion and strain: 16 bytes per key. Cubic Hermite playback
+uses shared join tangents. Only four neighboring keys reside on the GPU. Depth
+layers and local body volumes are reconstructed caches, with no simulation or
+framebuffer trail accumulating during display. A bounded current-position cache
+lets connected charts reuse those same sampled positions for bicubic surfaces.
+The old live fluid and occupancy
+passes are not compiled or allocated by the homepage renderer.
 
-Capture is a transaction: freeze the source and entry guide, splat proposed mass into receiving cells, cap acceptance by their remaining capacity, commit the representable voxel change, then remove only its corresponding fraction from the free carrier. Rejected pigment stays in water. The flow guide follows the same internal receiving branches as the transfer, and follows available depth along each incident ray as those branches fill. Late uptake also samples the rear cavity along that same ray so its projected filament stays registered. The optical-to-model conversion accounts for viewport aspect and transfer-cell area. Completed receivers withdraw their gathering and entry fields together; residue cleanup waits for all receivers. The per-color ledger is M_free + M_received = M_injected − M_escaped − M_cleared. Received ink includes both wet and cured material. The transfer uses bounded point draws, no atomics and no per-voxel CPU updates. Float accumulation follows the available precision; diagnostics measure storage and summation error rather than claiming exact arithmetic. [WebGL floating-point blending](https://registry.khronos.org/webgl/extensions/EXT_float_blend/)
+Local plume-head volumes follow the actual free material during collection,
+preserving depth after a cloud leaves its impact site. The worker encloses each
+oriented kernel's support and solves the bounds together with the voxel sampling
+floor. A contraction-tail bound covers any remaining iteration error; the actual
+allocated cell count is shared by the worker and renderer, including smaller
+texture limits. Frame bounds enclose the neighboring packed trajectory intervals
+using Hermite extrema and a rotating-support envelope. Each of the sixteen volume bounds encloses both receiving clocks and the bounded idle excursion. Convex interpolation preserves that enclosure between keys. Ellipsoids
+align with the toroidal flow's material tangents,
+rather than stretching every core vertically. A bounded
+ray integral uses Beer–Lambert extinction, α = 1 − exp(−∫ρ κ(φ) dl), and a density
+gradient supplies the normal for overhead light and self-shadow. Absorption-weighted
+lighting positions avoid boundaries between ray samples. Concentration and
+viscosity are separate: a dark, dense colloid can remain smoky. Each parcel
+carries a phase φ, with a small contribution from its own age after impact and
+the remainder from its own attachment. For cohesion φ clamped to [0, 1], the
+body uses κ(φ) = 55(1 + 30φ³) + 185[1 − smoothstep(0, 0.20, φ³)].
+Free clouds and folds use κ(φ) = 240 − 204 smoothstep(.14, .88, φ).
+Both start with the optical depth of fresh suspended pigment. As the core gathers,
+the body grows denser and the wake transmits more of the surrounding water.
+At the tip the descending core spreads across the nose and turns upward around
+a lobed vortex ring. The nose steers through the water, and the shaft follows
+the bend the nose made at that depth. The bell tilts into the turn. Each
+lobe reaches its near lip at a different phase.
+The rolling density and its lit crease share a coordinate frame. Farther up,
+each drop supplies pigment to a thin membrane. Its root follows the shaft
+while a curved pocket lingers near the depth where it peeled away. In open
+water, samples of this surface distribute their pigment through overlapping
+ellipsoids. Their shallow depth and diffuse margins give an open sheet a
+smoky cross section. Its pigment returns to the receiving surface before
+deposition into the chess pieces begins.
 
-The piece renderer integrates occupied material inside the exact cavity. Its wet-density interface supplies the early normals. Normals and reflections converge to the original sculpture locally as the available ink saturates it. The final surface shader is the board's unchanged material. Validation must distinguish filling from opacity: no supplied pigment produces no body; stopping supply stops growth; a one-sided inlet leaves unsupplied regions empty; and only a fully filled piece must match the full resting silhouette.
+The shaft uses a periodic 3D dye field and a tiling optical study extracted from
+the underwater plume reference. Green carries the carbon jet's measured optical
+depth and blue carries finer side-lit folds from a pearl jet. These finer folds
+advect along the near wall of the bent feed. When the smoke collects, it blends
+into the red channel used by the pieces and tiles. The cap uses two sections of the
+black and ivory reference jets, stored as local fold contrast and optical
+thickness. Sampling these quantities in the turning flow preserves fine
+structure through the plunge. The ray integrates broad extinction through
+the volume. The absorption-weighted point supplies the bulk lighting and
+shadow, and the curved wall facing the camera carries the finer creases.
+Mip filtering integrates details too small for a pixel. Opaque cores retain
+their bulk extinction as the thinner fringe transmits the water behind it.
+The free slabs retain each pigment's mass and phase moment; body volumes retain
+density and its phase moment. Division by represented mass recovers the local
+phase before lighting or reference-density correction. Compact cloud volumes use
+their source's free-mass-weighted phase, an explicit bounded approximation.
+This mean is reduced from the actual current parcel clocks, including individual
+idle and departure bounds, rather than read from a global-time preparation key.
+Each plume uses 128 balanced half-float bins to limit rounding before its final
+reduction.
 
-Opening, independent formation order and water camera retain their scroll landmarks. Visible-time turbulence continues at fixed scroll; backward scrolling steers this live field rather than literally reversing numerical time. A discontinuous seek reconstructs the layered carrier and partial occupied volumes together from the prepared reference. It never seeds an opaque complete silhouette into otherwise empty material. Resize cancels stale preparation. Paused motion and unavailable float rendering retain stable fallback selection. Shader variants and render-target combinations are warmed under the existing loading page.
+Empty space is rejected without reducing represented pigment. A small per-source
+screen mask encloses every active kernel plus the atlas interpolation footprint.
+The eight projected corners enclose the positive-depth perspective footprint
+throughout immersion. Both free columns and receiving bodies include the
+reconstruction filter in their bounds. The primary rays visit the centers of
+the actual atlas slices. Gradient and shadow queries interpolate between slices.
 
-Simulation working storage is bounded separately from the existing scene framebuffers and prepared optical atlas: at most 32 MiB desktop / 16 MiB mobile. The carrier itself is 13.3 MiB at 1440×900 and at most 21.3 MiB for a square desktop screen (5.4 MiB phone); the planar solver and the whole-plume source bands are gone. Transient transfer and wetting allocations are reused. Collection geometry and voxel statistics stay on the GPU; a parallel reduction keeps exact fill and age on the GPU. Reused occlusion queries report up to four completion flags per frame to JavaScript, avoiding pixel-buffer copies and query-allocation churn. Shared rank capacity tables and the existing demand allocation also supply a packed render cache, halving volume-sampling traffic without another simulation allocation.
+Thin folds use connected material charts, with their pigment excluded from the
+cloud and projected-curtain passes. A fixed concentration profile reaches zero
+smoothly at the chart perimeter. `ink-material-membrane.js` shares the profile
+and its analytic integral between preparation and rendering. Initial cell mass
+is proportional to that integral. During display, column density is the cell's
+free mass divided by its current surface-area Jacobian, multiplied by the
+normalized profile. Stretching makes a fold thinner; compression makes it denser.
+The edge is therefore a concentration gradient, not an animated opacity mask.
+During collection, four profile-weighted packets transfer each cell into the
+receiving volume. Positive Gaussian quadrature matches the profile's first four
+moments on each axis, so the tensor rule preserves the bicubic surface's first
+moment. The packet positions move from that surface to the original parcel path
+with a quintic clock, converging to the same final reference support. Any cubic
+deposit weight outside the bounded receiving atlas stays on the free sheet;
+it is neither discarded nor clamped to the atlas edge. This is a conservative
+transfer approximation. The finite packet spread and tessellated surface still
+have measurable residual differences, reported by the spatial-transfer audit.
+Clouds, folds and occupied bodies use the same underwater lighting; departing
+pieces acquire the board's lighting continuously before their exact handoff.
+The final flight reuses the board's visibility, shadows, ambient occlusion and
+surface finish, with current landed neighbours and the incoming piece's actual
+destination. This lighting state is separate from the board's drawing cache.
+The occupied-body field remains the same through full collection. Fine-feature
+marching is guided smoothly toward the shared target distance field near the
+endpoint; it never creates coverage where deposited material is absent.
 
-Chess's hold is 8.67, twenty percent longer than 7.225. Its 3.75 base, 2.35 plume/condensation interval, 1.795 individual filling interval and .775 drain interval preserve the opening and the existing perspective water fall. The final fall continues below the board, with release at P 1.2. `tools/site/ink_film.mjs` records forward motion, held circulation and reverse steering. The numerical and sculpture fixtures run alongside the deterministic drive tests; recorded evidence is kept under `scene-shots`.
+Camera position follows scroll. During submersion, the precipitation clock samples
+the early part of the parcel history so there is clear water beneath the tips.
+Once submerged, elapsed time advances that history toward the mature plumes
+even at fixed scroll. The crest of each new surge moves down the core, around
+the nose and back up the rim. Its displacement affects the pigment silhouette
+as well as the fine fold shading, and continues at mature length.
 
-The optical renderer shades the six/four material layers once at their actual carrier resolution into an RGBA16F cache. Both the free flow and initial wet sculpture sample this same light. Native composition clips those optical slabs around the real occupied volume; it does not rerun expensive scattering at every display pixel. This render cache is bounded at 12 MiB desktop / 2 MiB phone and is accounted separately from simulation state, like the scene color/depth targets. Flow and figure material share a fixed 1.6-megapixel desktop / 1.05-megapixel phone grid. The homepage ink composite chooses a 2-megapixel ceiling before its first droplet, avoiding quality changes at material boundaries. Detailed final profiles are still evaluated analytically.
+Scrolling toward collection brings the material back onto the board's
+timeline. During piece formation, a damped nine-second breath retraces up to
+.008 progress units of the prepared history. Each body's collected-mass curve
+limits its excursion to six percentage points. The folds inside each receiver
+and wet square follow a second, 16-second circulation. Its phase follows
+scroll during gathering and advances with elapsed time while parked. On
+resuming, the turn rejoins its scroll position over at least .06 units of
+travel. Longer phase offsets get a wider interval to preserve the direction
+and pace of the moving ridge.
+Motion off and failed
+float rendering show the finished Chess scene without its long hold.
+
+`ink-material.js` owns worker cancellation, transferable records, incremental
+uploads, the bounded reconstruction targets and shader preparation. The loader
+includes this preparation and its warm-up fence. The material and water caches,
+including air, ripples and reflection, use up to 32 MiB on desktop and 16 MiB
+on phones. On higher-capacity desktops the two RGBA8 smoke colour layers
+follow the actual drawing buffer up to 3840 × 2160. Their additional display
+storage is reported separately within the GPU total. During the plunge an
+adaptive wide view shares these two textures with native-resolution regions
+around the nearest charcoal and ivory heads. Each region contains the whole
+optical scene behind and in front of its head. Pixel-aligned sampling and a
+short feather join it to the wide image. The overhead window casts a soft
+shadow through the water. A small filtered texture integrates the widening
+shadow from the current pigment, with a shorter reach for newborn plumes.
+Changing render scale resizes the display
+layers without rebuilding the volumes or restarting the dive.
+Phones and constrained desktops use the compact targets.
+The shared layout calculator reserves fixed histories and caches before choosing
+screen-target dimensions, floors dimensions to stay inside the pixel cap, and
+leaves at least 64 KiB unallocated. This accounting covers requested texture and
+buffer storage; opaque driver overhead is not a measured part of that total.
+The receiver has its own color and depth grid. Once the last local cap has
+cleared, its two grids give their memory to the forming pieces and squares.
+Reversing into the plunge restores the cap grids from the same material history.
+The two smoke color targets
+can use more pixels for fine curls. Both optical studies and the 3D dye field
+include their complete mip chains in the same budget. If a study fails to
+load the volume still renders with a neutral sample.
+The Chess hold releases at P 1.2. At the homepage's automatic scroll rate,
+the fluid middle from .84 to .985 takes about 12 seconds on desktop and six
+seconds on a touch viewport. Other transitions and abbreviated
+click navigation retain their existing choreography.
+The worker receives the page's versioned planner and cache-helper URLs. Its fresh
+module map revalidates the bounded static dependency graph before importing the
+planner, preventing an old cached anatomy module from breaking a new preparation.
+The loader keeps up to two material shaders linking in parallel and reflects
+one completed program per preparation step. Each warm-up pose gets its own
+step before the readiness fence. A transient context loss discards that work
+and restarts preparation on the restored context.
+An interrupted worker, missing reflection, failed ink shader or unsupported float
+target selects static Chess and removes this hold while other scenes remain usable.
+That selection persists through graphics-context restoration, so recovery cannot
+allocate a hidden live ink scene behind the static presentation.
+
+Numerical checks are in `tools/site/tests/ink-material*.test.mjs` and
+`tools/site/tests/ink-membrane.test.mjs`. The browser
+checks are `ink_live_check.mjs`, `ink_fallback_check.mjs`, `handoff_check.mjs` and
+`seam_perf.mjs`. `ink_film.mjs` records the actual opening through arrival,
+stationary breathing and reverse playback. Evidence and reference images live
+under `scene-shots`; measured results must be distinguished from visual goals.
+
+The sixteen whole-column volumes use up to 40³ cells on desktop and 28³ on
+phones. Each free cap also has a dense local grid aligned with the nose's
+tangent. The renderer integrates the radiance of the turning lips at their
+actual depths. The smallest phone cores have limited room for separate folds.
+White ink also has less visible interior contrast than black ink. The recorded
+films and rank contact sheets show both effects at the actual presentation size.

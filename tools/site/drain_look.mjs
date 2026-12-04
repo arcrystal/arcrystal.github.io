@@ -21,9 +21,9 @@ const solve = (L, lo, hi, falling) => {
   return (lo + hi) / 2;
 };
 const levels = [.75, .5, .25];
-const pairs = levels.map(L => [L, solve(L, CAMERA.start, CAMERA.end, false), solve(L, CLEAR[0], DRAIN.fall[1], true)]);
-// At the opening level: the rise's held opening against the return's pause, before and after the lights.
-pairs.push([0, .2, DRAIN.pause[0] + .1 * (DRAIN.pause[1] - DRAIN.pause[0])], [0, .27, DRAIN.pause[1]]);
+const pairs = levels.map(L => [L, solve(L, CAMERA.start, CAMERA.end, false), solve(L, CLEAR[0], DRAIN.opening, true)]);
+// The same open-water pose as the returning line crosses the initial water level.
+pairs.push([0, .2, DRAIN.opening]);
 const Ps = [...new Set(pairs.flatMap(([, a, b]) => [a, b]).map(P => +P.toFixed(5)))];
 fs.mkdirSync(o.out, { recursive: true });
 if (!process.env.NOSHOOT) execFileSync('node', ['tools/site/seam_shots.mjs', '--seam', 'ink', '--size', o.size, '--at', Ps.join(','), '--out', o.out], { stdio: 'inherit' });

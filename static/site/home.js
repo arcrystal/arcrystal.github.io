@@ -10,7 +10,7 @@
 // Per frame this reads scrollY and writes only the header's ink (when the band under it changes)
 // and the crystal's state; everything else is measured on resize.
 import { onTick, clamp } from './lib/util.js';
-import { approach, smoothstep, HOLD, HELD, holdAt, holdFor, easeFor, transitP } from './lerp.js';
+import { approach, smoothstep, HOLD, HELD, holdAt, holdFor, easeFor, inkScrollFollower, transitP } from './lerp.js';
 import { getScene, STYLE_ID } from './scene/scene.js';
 import { skyline } from './skyline.js';
 import { powermap } from './powermap.js';
@@ -48,13 +48,15 @@ export function mount(main, ctx) {
     const stop = () => { if (!raf) return; cancelAnimationFrame(raf); raf = 0; set(false); };
     const step = t => {
       // (Whole pixels, the fraction carried: an even pace at any frame rate.)
-      const dt = last ? Math.min(.05, (t - last) / 1000) : 0; last = t;
+      const dt = last ? (t - last) / 1000 : 0; last = t;
       carry += AUTOSCROLL * innerHeight * dt;
       const px = Math.floor(carry); carry -= px;
       if (px) scrollBy({ top: px, behavior: 'instant' });
       if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2) { stop(); return; }
       raf = requestAnimationFrame(step);
     };
+    // Discard time spent in the background while keeping visible playback on tempo.
+    scope.on(document, 'visibilitychange', () => { last = 0; });
     play.hidden = false;
     scope.on(play, 'click', () => { if (raf) { stop(); return; } last = 0; carry = 0; set(true); raf = requestAnimationFrame(step); });
     for (const type of ['wheel', 'touchstart', 'keydown']) scope.on(window, type, e => { if (e.target !== play) stop(); }, { passive: true });
@@ -142,15 +144,22 @@ export function mount(main, ctx) {
     });
   }
   measure();
-  const ro = new ResizeObserver(measure);
+  // Sizing the holds can change the observed main element's height. Apply
+  // the new layout on the next frame, outside the observer delivery cycle.
+  let measureFrame = 0;
+  const scheduleMeasure = () => {
+    if (measureFrame) return;
+    measureFrame = requestAnimationFrame(() => { measureFrame = 0; measure(); });
+  };
+  const ro = new ResizeObserver(scheduleMeasure);
   ro.observe(main);
   // (Chess's board is measured for the transition that builds it: its card is watched too, should it change
   // size without the page doing so. Where the scene draws, its ratings sit under it, so their arriving
   // does not; a new box means a new bake, scene/transit.js inkFits.)
   const boardCard = main.querySelector('.band--chess .pv-board-wrap');
   if (boardCard) ro.observe(boardCard);
-  scope.add(() => ro.disconnect());
-  scope.on(window, 'resize', measure);
+  scope.add(() => { ro.disconnect(); cancelAnimationFrame(measureFrame); });
+  scope.on(window, 'resize', scheduleMeasure);
   scope.on(document, 'visuals:ready', measure);
 
   // ---- the sentence and the crystal --------------------------------------------------------------
@@ -360,10 +369,10 @@ export function mount(main, ctx) {
 
   // ---- header ink: the ink of whatever passes under it ---------------------------------------------
   const inks = Object.fromEntries(Object.entries(ctx.styles?.styles || {}).map(([k, s]) => [k, s.colors.ink]));
-  let headInk = null, wetEdge = false;
+  let headInk = null, wetEdge = false, submergedHeader = false;
   function headerInk(sy) {
     const y = sy + headH / 2;
-    let style = 'house', filterOverhead = false;
+    let style = 'house', filterOverhead = false, submerged = false;
     for (const [i, s] of sections.entries()) {
       if (y >= s.top && y < s.top + s.h) { style = s.style; break; }
       // In a hold, the world that has more of the screen.
@@ -376,13 +385,17 @@ export function mount(main, ctx) {
           const pin=coarse.matches||vw<700?HOLD.pinTouch:HOLD.pin,L=holdFor('ink',pin);
           const raw=holdAt(sy,s.hold.top,s.hold.h,vh,L.leadIn,L.leadOut).p;
           const P=transitP(easeFor('ink',pin)(raw));
-          style=P<.545?'darkroom':'ink';
-          filterOverhead=P>0 && P<.545;
+          submerged=P>=.50 && P<.995;
+          style=P<.995?'darkroom':'ink';
+          filterOverhead=P>0 && P<.995;
         }else style=y<s.hold.top+s.hold.h/2?sections[i-1].style:s.style;
         break;
       }
     }
     const ink = inks[style] || null;
+    if(submerged!==submergedHeader){
+      submergedHeader=submerged;header?.toggleAttribute('data-immersed',submerged);
+    }
     if(filterOverhead!==wetEdge){
       wetEdge=filterOverhead;header?.toggleAttribute('data-wet-filter',wetEdge);
     }
@@ -390,7 +403,7 @@ export function mount(main, ctx) {
     headInk = ink;
     if (style === 'house') header?.style.removeProperty('--l-ink'); else header?.style.setProperty('--l-ink', ink);
   }
-  scope.add(() => {header?.style.removeProperty('--l-ink');header?.removeAttribute('data-wet-filter');});
+  scope.add(() => {header?.style.removeProperty('--l-ink');header?.removeAttribute('data-wet-filter');header?.removeAttribute('data-immersed');});
 
   // ---- the scene: the hero's crystal, each band's world and the seams ------------------------------
   const scene = getScene();
@@ -471,14 +484,16 @@ export function mount(main, ctx) {
         if (edge === null) b.style.removeProperty('--dry-edge');
         else b.style.setProperty('--dry-edge', edge + 'px');
       };
+      const followInk = inkScrollFollower();
       scope.add(scene.add({
-        update() {
+        update(dt) {
           const a = sections[i - 1], c = sections[i];
           if (!a || !c) return null;
           if (c.hold) {
             const L = holdFor(c.style, coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin);
             const { y, p: raw } = holdAt(scrollY, c.hold.top, c.hold.h, vh, L.leadIn, L.leadOut);
-            const p = easeFor(c.style, coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin)(raw);
+            const target = easeFor(c.style, coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin)(raw);
+            const p = c.style === 'ink' ? followInk(target,dt) : target;
             if (c.stick) {
               // A band that surfaces in place (Racing, Photography): its content comes as its transition
               // ends (--surface, site.css), wherever the page is (so it is there after a jump past it).
@@ -500,7 +515,11 @@ export function mount(main, ctx) {
             // (A held band's pictures are decoded while its transition plays, not as it surfaces.)
             if (c.stick && !c.warm) { c.warm = true; [...c.el.querySelectorAll('img')].slice(0, 6).forEach(img => img.decode?.().catch(() => {})); }
             const cap = captions.get(i);
-            if (cap && Math.abs(cap.p - raw) > 0.002) { cap.p = raw; cap.el.style.setProperty('--p', raw.toFixed(3)); }
+            if (cap && Math.abs(cap.p - raw) > 0.002) {
+              cap.p = raw;
+              cap.el.style.setProperty('--p', raw.toFixed(3));
+              if (c.style === 'ink') cap.el.style.setProperty('--caption-alpha', (1 - smoothstep((transitP(p) - .978) / .054)).toFixed(3));
+            }
             // Science's content enters the cleared foot while the vortex still fills the screen.
             // Keep drawing the full clearing curve behind it until the transition finishes.
             const science = c.style === 'cosmos' || c.style === 'glass';
@@ -508,7 +527,7 @@ export function mount(main, ctx) {
             if (c.stick) {
               // The caption goes as the band begins to surface (Racing's shader crystallizes its card
               // from the ice a little before).
-              if (cap) cap.el.style.visibility = transitP(p) > HELD[c.style][0] - 0.06 ? 'hidden' : '';
+              if (cap && c.style !== 'ink') cap.el.style.visibility = transitP(p) > HELD[c.style][0] - 0.06 ? 'hidden' : '';
               const up = c.stick.shift || 0;
               const bandY = scrollY < c.stick.top + up ? c.stick.top - scrollY : Math.min(-up, c.stick.top + c.stick.span - up - scrollY);
               if (c.card) { card = [c.card[0], c.card[1] + bandY, c.card[2], c.card[3]]; cardR = c.card[4]; cardRot = c.card[5]; }
@@ -548,6 +567,7 @@ export function mount(main, ctx) {
     const before = anchor?.getBoundingClientRect().top ?? 0;
     if (on) {
       bands.forEach((b, i) => {
+        if(b.dataset.style==='ink' && root.classList.contains('ink-static'))return;
         if (!i || bands[i - 1].dataset.style === b.dataset.style || (['glass','ink'].includes(b.dataset.style) && racingReduced.matches)) return;
         const el = document.createElement('div');
         el.className = 'seam-hold';
@@ -597,6 +617,7 @@ export function mount(main, ctx) {
     if (anchor) scrollBy(0, anchor.getBoundingClientRect().top - before);
   }
   setHolds(wantHolds());
+  scope.on(document,'ink:static',()=>{setHolds(false);setHolds(wantHolds());});
   scope.on(racingReduced, 'change', () => { setHolds(false); setHolds(wantHolds()); });
   const mo = new MutationObserver(() => setHolds(wantHolds()));
   mo.observe(root, { attributes: true, attributeFilter: ['class'] });

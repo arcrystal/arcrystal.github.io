@@ -12,19 +12,30 @@ Google Chrome already on the machine over the DevTools protocol.
 | `og_cards.mjs` | the share cards, `static/og/<page>.jpg`, each drawn by `og/card.html` in its page's style; run it after changing a page's name or line: `node tools/site/og_cards.mjs [id ...]` |
 | `perf.mjs` | wheels down the homepage past the last band and reports frame times, style recalculation and layout, on the GPU, with the CPU throttled 4× and on SwiftShader: `node tools/site/perf.mjs [--strict]` |
 | `scene_check.mjs` | the WebGL scene headless: screenshots of the hero, the crystal filled with each world, each band, each seam with the meeting line at a quarter, half and three quarters of the screen, and each destination's hero: `node tools/site/scene_check.mjs --out DIR [--only NAME] [--preset nowebgl] [--reduced-motion] [--size 390x844]` |
-| `ink_profiles.mjs` | Chess's solid pieces measured from the ink studies their vapor figures are made of: writes `static/site/scene/staunton-ink.js` (outlines, details, registration charts) and `staunton-relief.js` (the knight's carved relief): `node tools/site/ink_profiles.mjs` (site served) |
+| `staunton_sprite.mjs` | Builds both colors of all six replay and static diagram symbols from the same Staunton side profiles and crown dimensions as the 3D set. Run `node tools/site/staunton_sprite.mjs --check` to check the generated sprite. |
+| `ink_profiles.mjs` | Extracts the historical ink-study relief and reference contours. The tournament set uses the geometry in `static/site/scene/staunton.js`. |
 | `track_check.mjs` | Racing finale: exact progress captures, reverse playback, shard-draw verification and frame pacing; `--lifecycle` also checks rapid resize and click navigation. Supports `--size`, `--out`, `--preset` and `--reduced-motion`. |
-| `ink_fluid_check.mjs`, `ink_phase_check.mjs` | The three-dimensional carrier on the GPU: projection across depth, conservative transport between slabs, finite drop packets (no pigment added while held), descending heads settling at their level, stage-independent extinction, removal transactions, collection drift, and liquid-stage cohesion (against the same water with cohesion off: no ink created, bounded, more uneven); `--out` saves the report. Frozen-carrier material-phase continuity. |
-| `ink_occupancy_check.mjs`, `ink_piece_check.mjs` | Capacity-limited pigment transactions, stopped-supply conservation, aligned intake guides, partial volumes and the fully supplied sculpture endpoint. |
-| `ink_live_check.mjs` | First-entry framebuffer safety, visible flow at fixed scroll, reverse/direct seeks and actual occupied-volume drawing; accepts `--size` and `--out`. |
-| `ink_fallback_check.mjs` | Prepared rendering with unavailable float attachments, including first entry, late arrival and reverse seeks. |
-| `ink_film.mjs` | Real-time forward, held and reverse recordings, with stage-state JSON; accepts `--size`, `--script`, `--name` and `--out`. |
+| `tests/ink-material*.test.mjs`, `tests/ink-membrane.test.mjs`, `tests/ink-anatomy.test.mjs` | The active ink implementation: finite parcel history, mass, source lineage, connected concentration profiles, geometry, packed interpolation, bounded breathing and shared sculpture anatomy. |
+| `ink_fluid_check.mjs`, `ink_phase_check.mjs`, `ink_occupancy_check.mjs`, `ink_piece_check.mjs` | Isolated checks for the former live solver; these are not acceptance tests for the active homepage material renderer. |
+| `ink_live_check.mjs` | First-entry framebuffer safety, bounded breathing at fixed scroll, reverse/direct seeks and material collection; accepts `--size` and `--out`. |
+| `ink_fallback_check.mjs` | Finished static Chess and removal of its long hold when float rendering is unavailable. |
+| `ink_film.mjs` | Records forward scroll, pauses and reverse scroll with the browser's frame timestamps. Use `--follow b8,b8` to save the projected centers of the b8 knight and its square alongside the film for synchronized close-ups. |
+| `ink_formation_check.mjs` | Captures actual material collection and crops every piece near 20%, 50% and 80% mass into rank contact sheets, using the renderer's finalized sites. |
+| `ink-material-check.mjs` | Actual elapsed GPU queries, reported separately from animation-frame cadence; accepts `--size`, `--secs`, `--base` and `--out`. |
+| `ink_material_check.mjs` | Isolated production material renderer: shader and framebuffer checks, finite reconstruction and repeatable reverse-seek pixels. |
+| `ink_material_head_coverage.mjs`, `ink_material_idle_coverage.mjs`, `ink_material_core_optics.mjs` | Report coverage and optical depth for the sixteen shared plume volumes. Run with an optional report path followed by an optional fixture from `ink_material_fixture.mjs`. Default reports are in `scene-shots/ink-sixteen/`. |
+| `ink_material_support.mjs` | Checks that the final parcel density supports the complete shared piece anatomy, including fine features. |
+| `ink_material_idle_coverage.mjs` | Checks actual rotating-kernel containment through a complete bounded breathing cycle, including between-key times and per-drop activation. |
+| `ink_material_transfer_audit.mjs` | Measures the surface-to-body packet transfer against the tessellated fold, including centroid, spread, finite receiver acceptance and endpoint support. |
+| `ink_material_growth_audit.mjs` | Reports actual collected-mass growth windows at several quantiles; distinguishes authored timing from the central, most visible growth interval. |
 | `seam_perf.mjs` | Timed seam playback and collection completion; accepts `--passes`, `--secs`, `--cpu`, `--size`, `--dpr` and `--strict`. |
 | `tests/*.test.mjs` | unit tests: `node --test tools/site/tests/*.test.mjs` |
 | `trace_route.py` | traces a Strava route screenshot into a vector polyline (`static/site/route-birkie.json`) |
 | `serve.mjs` | static server close to GitHub Pages: `node tools/site/serve.mjs --port 8100` |
 | `cdp.mjs`, `shoot.mjs` | headless Chrome library and screenshots of routes and sizes |
 | `fixtures/` | Chess.com answers for the chess tests, and the original racing page the racing figures are checked against |
+
+Run `node tools/site/ink_material_transfer_audit.mjs` or `node tools/site/ink_material_growth_audit.mjs` from the repository root. Each prepares the desktop and phone plans from the current checkout and writes its report under `scene-shots/ink-material/membrane-v2/`. To reuse the same prepared plans across both audits, run `node tools/site/ink_material_fixture.mjs scene-shots/ink-material/plans.bin`, then pass that file as the first argument to either audit. An optional second argument selects a report path. Regenerate the saved plans after editing the scene.
 
 A destination's package is `<dir>/page/`:
 
