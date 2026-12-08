@@ -15,6 +15,14 @@
 // --landing  mean |Δ| (8-bit) at 1.08, 1.12, 1.17 against 1.22, screen-aligned (the scene draws worlds in
 //            screen coordinates) over the rows both bands cover; 1.3 is the control (both settled ≈ 0).
 // --roundtrip  first scroll through Chess (its seam to P 0.6 and past release) and back, then shoot.
+// --rest S  the scene alive (its time running) for S seconds at each --at moment (default 1.22), a frame
+//            every --every ms (on a fixed schedule from the first, at render scale 1): luma per frame, and
+//            the text's and column's p95 relative luminance, worst frame and mean, and their brightest
+//            pixel. Alone: not with --dim, --left, --edge or --landing.
+// --limit-text L, --limit-column L  fail when the worst frame's p95 under the text (or over the column)
+//            is above L.
+// --page gallery  Photography's own page instead (its hero at the top; implies --rest): the text is the
+//            hero's kicker (05 of 06), title, lede and index, the column their union.
 // --no-freeze  leave the scene's time running; --show-text  keep the DOM.
 // Before the clock freezes: every band the run shows has arrived (its sheen swept), the scroll velocity
 // home.js smooths has snapped to 0 and the render scale is 1; each shot records the render scale.
@@ -41,17 +49,30 @@ const { values: o } = parseArgs({ options: {
   'no-freeze': { type: 'boolean', default: false },
   'show-text': { type: 'boolean', default: false },
   pointer: { type: 'string' },
+  rest: { type: 'string' },
+  every: { type: 'string', default: '500' },
+  page: { type: 'string', default: 'home' },
+  'limit-text': { type: 'string' },
+  'limit-column': { type: 'string' },
 } });
+const gallery = o.page === 'gallery';
+if (gallery && !o.rest) o.rest = '10';
+if (o.rest && (o.dim || o.left || o.edge || o.landing)) { console.error('--rest runs alone: leave out --dim, --left, --edge and --landing'); process.exit(2); }
 const size = parseSize(o.size), style = o.seam;
 const init = [CLOCK, ...(o.probe ? [UNIT7] : [])];
-const out = { seam: style, size: o.size, base: o.base, roundtrip: o.roundtrip, frozen: !o['no-freeze'], shots: [] };
+const out = { seam: style, page: o.page, size: o.size, base: o.base, roundtrip: o.roundtrip, frozen: !o['no-freeze'] && !o.rest, shots: [] };
 if (o.shots) fs.mkdirSync(o.shots, { recursive: true });
 
 const browser = await launch({ preset: 'gpu' });
 let failed = false;
 try {
   const page = await browser.newPage({ ...size, timeout: 120000, init });
-  await openHome(page, o.base, { ink: o.roundtrip });
+  if (gallery) {
+    await page.goto(`${o.base}/image%20portfolio/gallery.html`, { waitUntil: 'load', timeout: 30000 });
+    await page.waitFor(() => /\bgl\b/.test(document.documentElement.className), { timeout: 20000 });
+    await page.waitFor(() => !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+    await sleep(4000);
+  } else await openHome(page, o.base, { ink: o.roundtrip || style === 'ink' });
   if (o.pointer) { const [fx, fy] = o.pointer.split(',').map(Number); await page.mouse(fx * size.width, fy * size.height); }
   if (o.roundtrip) {
     for (const [P, ms] of [[-0.1, 1500], [0.3, 1500], [0.6, 2500], [0.9, 1500], [1.3, 1500]]) { await page.eval((P, s) => window.__seek(P, s), P, 'ink'); await sleep(ms); }
@@ -66,17 +87,17 @@ try {
   // a 30-screen jump: e^(−20) of it, under approach()'s 1e-4 snap).
   let frozen = false;
   const SETTLE = 2400;
-  if (!o['no-freeze']) for (const P of [-0.2, 1.3]) { await page.eval((P, s) => window.__seek(P, s), P, style); await sleep(SETTLE); }
+  if (!o['no-freeze'] && !o.rest) for (const P of [-0.2, 1.3]) { await page.eval((P, s) => window.__seek(P, s), P, style); await sleep(SETTLE); }
   const shoot = async (P, tag = '') => {
-    await page.eval((P, s) => window.__seek(P, s), P, style);
-    if (!frozen && !o['no-freeze']) {
+    if (!gallery) await page.eval((P, s) => window.__seek(P, s), P, style);
+    if (!frozen && !o['no-freeze'] && !o.rest) {
       await sleep(SETTLE);
       for (let k = 0; k < 40 && (await renderScale()) !== 1; k++) await sleep(250);
       await page.eval(() => window.__clock.freeze()); frozen = true;
     }
     const u0 = await probe();
-    await sleep(Number(o.wait));
-    const info = await page.eval(s => {
+    if (!o.rest) await sleep(Number(o.wait));
+    const info = await page.eval((s, gallery) => {
       const band = document.querySelector(`.band[data-style="${s}"]`), r = band?.getBoundingClientRect();
       const holdEl = document.querySelector(`.seam-hold[data-to="${s}"]`), hold = holdEl?.getBoundingClientRect();
       // A held band sits first in its wrap, sticky; the seam starts at the wrap's top, not the hold's.
@@ -95,12 +116,17 @@ try {
         return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
       };
       const n = glyphs(band?.querySelector('.band-n')), cta = glyphs(band?.querySelector('.band-cta a') ?? band?.querySelector('.band-cta'));
+      if (gallery) {
+        const t = ['.d-hero .d-kicker', '.d-hero .d-title .tt', '.d-hero .d-lede', '.d-hero .d-index'].map(q => glyphs(document.querySelector(q))).filter(Boolean);
+        const x0 = Math.min(...t.map(b => b.x)), y0 = Math.min(...t.map(b => b.y)), x1 = Math.max(...t.map(b => b.x + b.w)), y1 = Math.max(...t.map(b => b.y + b.h));
+        return { scrollY, vh: innerHeight, cssW: innerWidth, clientW: document.documentElement.clientWidth, bandTop: null, edgeTop: null, held: null, surface: null, text: t, column: t.length ? [{ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }] : [] };
+      }
       return { scrollY, vh: innerHeight, cssW: innerWidth, clientW: document.documentElement.clientWidth, bandTop: r?.top ?? null, bandH: r?.height ?? null, holdTop: hold?.top ?? null,
         edgeTop: edgeEl?.getBoundingClientRect().top ?? null, held: band?.classList.contains('is-held') ?? null,
         surface: band?.style.getPropertyValue('--surface') || null,
         text: [n, cta].filter(Boolean),
         column: n && cta ? [{ x: Math.min(n.x, cta.x), y: n.y, w: Math.max(n.x + n.w, cta.x + cta.w) - Math.min(n.x, cta.x), h: cta.y + cta.h - n.y }] : [] };
-    }, style);
+    }, style, gallery);
     const u1 = await probe();
     const shot = await page.screenshot(o.shots ? path.join(o.shots, `${tag || 'P'}${P}.png`) : undefined);
     const img = crop(decode(shot.buffer), info.cssW, info.clientW);
@@ -109,7 +135,31 @@ try {
     return { rec, img, info };
   };
 
+  if (o.rest) {
+    out.rest = [];
+    for (const P of (o.at || (gallery ? '0' : '1.22')).split(',').filter(Boolean).map(Number)) {
+      if (!gallery) { await page.eval((P, s) => window.__seek(P, s), P, style); await sleep(2400); }
+      // The scene drops its render scale while a jump settles; the frames are of the page at rest.
+      for (let k = 0; k < 40 && (await renderScale()) !== 1; k++) await sleep(250);
+      const frames = [], every = Number(o.every), t0 = Date.now();
+      for (let k = 0; k * every < Number(o.rest) * 1000; k++) {
+        await sleep(Math.max(0, t0 + k * every - Date.now()));
+        const { rec, img, info } = await shoot(P, 'rest');
+        const t = rectLuminance(img, info.text, info.cssW), c = rectLuminance(img, info.column, info.cssW);
+        frames.push({ s: +((Date.now() - t0) / 1000).toFixed(2), scale: rec.renderScale, mean: rec.mean, p95: rec.p95, black: rec.black, text: t.p95, textMax: t.max, column: c.p95, columnMax: c.max });
+      }
+      const avg = k => +(frames.reduce((a, f) => a + f[k], 0) / frames.length).toFixed(4), worst = k => Math.max(...frames.map(f => f[k]));
+      const r = { P, frames: frames.length, minScale: Math.min(...frames.map(f => f.scale ?? 1)), mean: avg('mean'), p95: avg('p95'), black: avg('black'), text: { worst: worst('text'), mean: avg('text'), max: worst('textMax') }, column: { worst: worst('column'), mean: avg('column'), max: worst('columnMax') }, perFrame: frames };
+      out.rest.push(r);
+      const { perFrame, ...head } = r; console.log('rest', JSON.stringify(head));
+      for (const [k, lim] of [['text', o['limit-text']], ['column', o['limit-column']]]) {
+        if (lim != null && r[k].worst > Number(lim)) { console.log(`rest: the ${k}'s worst p95 ${r[k].worst} is above ${lim} at P ${P}`); failed = true; }
+      }
+      if (r.minScale < 1) console.log(`rest: the render scale fell to ${r.minScale} during the run at P ${P}`);
+    }
+  }
   for (const s of o.at.split(',').filter(Boolean)) {
+    if (o.rest) break;
     const { rec } = await shoot(Number(s));
     out.shots.push(rec);
     console.log(`P ${s}`, JSON.stringify(rec));

@@ -23,14 +23,27 @@ export function mount(main, ctx) {
 
   const scene = getScene();
   if (scene) {
-    // Document offsets, measured on resize; per frame only scrollY is read.
+    // Document offsets, measured on resize; per frame only scrollY is read. Each area's text (its
+    // contents' box, overflow and all, from the area's top) is kept clear of a darkroom's motes
+    // (glsl/darkroom.js drKeep).
     const next = main.querySelector('.d-next');
     const areas = [
-      { el: hero, style: STYLE_ID[main.dataset.style], top: 0, h: 0 },
-      { el: next, style: STYLE_ID[next?.dataset.style], top: 0, h: 0 },
+      { el: hero, text: hero?.querySelector('.d-hero-inner'), style: STYLE_ID[main.dataset.style], top: 0, h: 0, keep: null },
+      { el: next, text: next?.querySelector('.d-next-inner'), style: STYLE_ID[next?.dataset.style], top: 0, h: 0, keep: null },
     ].filter(a => a.el && a.style != null && a.style !== 0);
     let vw = 0;
-    const measure = () => { vw = document.documentElement.clientWidth; areas.forEach(a => { const r = a.el.getBoundingClientRect(); a.top = r.top + scrollY; a.h = r.height; }); };
+    const range = document.createRange();
+    const measure = () => {
+      vw = document.documentElement.clientWidth;
+      areas.forEach(a => {
+        const r = a.el.getBoundingClientRect();
+        a.top = r.top + scrollY; a.h = r.height; a.keep = null;
+        if (!a.text) return;
+        range.selectNodeContents(a.text);
+        const t = range.getBoundingClientRect();
+        if (t.width > 0 && t.height > 0) a.keep = [t.left, t.top - r.top, t.width, t.height];
+      });
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(main);
@@ -41,7 +54,8 @@ export function mount(main, ctx) {
         update() {
           const y = a.top - scrollY;
           if (y + a.h <= 0 || y >= innerHeight) return null;
-          return { region: [0, y, vw, a.h], mode: 0, a: a.style };
+          const k = a.keep;
+          return { region: [0, y, vw, a.h], mode: 0, a: a.style, keep: k ? [k[0], k[1] + y, k[2], k[3]] : undefined };
         },
       });
       scope.add(stop);

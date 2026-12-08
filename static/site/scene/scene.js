@@ -15,7 +15,7 @@ import { startSlots } from './staunton.js';
 import { inkFineDisplay, INK_UHD_PIXELS } from './ink-material-layout.js';
 
 export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkroom: 5 };
-const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uOrbitSeconds', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR',
+const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uOrbitSeconds', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
   'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uFlow', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On', 'uInkAir', 'uPrecipitationP', 'uInkPigmentOnly', 'uInkOpticalSize', 'uInkFocus', 'uBathRoom', 'uB3Geo', 'uB3Eye', 'uDrain'];
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
@@ -183,6 +183,9 @@ function createScene() {
     const c = s.card;
     gl.uniform4f(U.uCard, c ? c[0] : 0, c ? c[1] : 0, c ? c[2] : 0, c ? c[3] : 0);
     gl.uniform1f(U.uCardR, s.cardR ?? 24);
+    // (The text over a darkroom, which its motes leave clear: glsl/darkroom.js drKeep.)
+    const k = s.keep;
+    gl.uniform4f(U.uKeep, k ? k[0] : 0, k ? k[1] : 0, k ? k[2] : 0, k ? k[3] : 0);
     // (Photography → Chess's board, curing out of its ink: glsl/unmix.js.)
     const bb = s.b3box;
     gl.uniform4f(U.uB3Box, bb ? bb[0] : 0, bb ? bb[1] : 0, bb ? bb[2] : 1, bb ? bb[3] : 1);
@@ -235,6 +238,7 @@ function createScene() {
     gl.uniform1i(U.uA, style);
     gl.uniform1f(U.uVel, motion.paused ? 0 : (vel ?? 0));
     gl.uniform4f(U.uCard, 0, 0, 0, 0);
+    gl.uniform4f(U.uKeep, 0, 0, 0, 0);
     gl.uniform1f(U.uCardMix, 0);
     gl.uniform1f(U.uPlateOn, transit?.bindPlate() ? 1 : 0);
     const sky = typeof noDrops === 'number';

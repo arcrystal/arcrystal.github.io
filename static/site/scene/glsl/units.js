@@ -11,6 +11,7 @@ import { ACCRETION_COMMON } from './accretion.js';
 import { TRACK_GLSL } from '../track-plan.js';
 import { DEW, FIELD, FREEZE, CLICK, SKY, SHARD_TEXELS } from '../dew-plan.js';
 import { PALETTE, rgb } from '../palette.js';
+import { photoGLSL } from '../photo-palette.js';
 import { FIRE_UNITS } from './fire.js';
 const pv3 = h => `vec3(${rgb(h).map(x => x.toFixed(4)).join(', ')})`;
 
@@ -58,7 +59,7 @@ vec2 tUV(vec2 q) { return vec2(q.x / uRegion.z, 1.0 - q.y / uRegion.w); }
 vec3 spectrum(float x) { return 0.5 + 0.5 * cos(TAU * (x + vec3(0.0, 0.33, 0.67))); }
 const vec3 EMBER = vec3(0.910, 0.706, 0.396);
 const vec3 BRASS = vec3(0.804, 0.647, 0.384);
-const vec3 DR_RED = vec3(0.78, 0.19, 0.16);
+${photoGLSL()}
 const vec3 INK_BLACK = vec3(0.110, 0.102, 0.090);
 const vec3 INK_INDIGO = vec3(0.184, 0.290, 0.420);
 `;
