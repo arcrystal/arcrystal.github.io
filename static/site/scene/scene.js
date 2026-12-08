@@ -178,7 +178,7 @@ function createScene() {
     const iceEffect = (s.mode === 2 || s.mode === 3) && s.a === 2 && !s.h;
     const iceReady = iceEffect ? transit?.bindIce(cssW,cssH) : s.iceReady;
     gl.uniform1f(U.uIceReady, iceReady ? 1 : 0);
-    gl.uniform1f(U.uPlateOn, transit?.plateReady() ? 1 : 0);
+    gl.uniform1f(U.uPlateOn, transit?.bindPlate() ? 1 : 0);
     gl.uniform1f(U.uIceDetail, iceDetail);
     const c = s.card;
     gl.uniform4f(U.uCard, c ? c[0] : 0, c ? c[1] : 0, c ? c[2] : 0, c ? c[3] : 0);
@@ -236,6 +236,7 @@ function createScene() {
     gl.uniform1f(U.uVel, motion.paused ? 0 : (vel ?? 0));
     gl.uniform4f(U.uCard, 0, 0, 0, 0);
     gl.uniform1f(U.uCardMix, 0);
+    gl.uniform1f(U.uPlateOn, transit?.bindPlate() ? 1 : 0);
     const sky = typeof noDrops === 'number';
     if (sky) { gl.uniform1f(U.uNoDrops, 1); gl.uniform1f(U.uSkyP, noDrops + 10); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);

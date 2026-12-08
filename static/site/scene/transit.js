@@ -489,8 +489,10 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     // Racing's plan (names kept from the ice transition this replaced; scene.js and the tools use them).
     iceReady: (w, h) => dew.ready(w, h),
     iceClickReady: (w,h) => !!programs.shards && !!programs.drops && !!programs.fieldlines && dew.clickReady(w,h),
-    // Outdoors' plate (its world's heights), on unit 7 once it has arrived.
+    // Outdoors' plate (its world's heights), read on unit 7 once it has arrived; bound again before each
+    // draw that may read it, as the ink uses that unit too.
     plateReady: () => terrain.plateReady(),
+    bindPlate: () => terrain.bindPlate(),
     bindIce: (w, h) => dew.bind(w, h, undefined, true),
     iceStats: (w, h) => dew.stats(w, h),
     // The ink's fluid, baked a little every frame (bake: dt, the screen, whether a seam is playing and how

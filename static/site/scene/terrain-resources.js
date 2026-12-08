@@ -10,7 +10,8 @@ export function createTerrainResources(gl, coarse) {
   let failed = false;
   const idle = fn => setTimeout(fn, 0);
   // Outdoors' plate (terrain-plan.js makePlate, shipped as data/plate.bin): heights for the art-glass
-  // world, on unit 7 from the moment it arrives, for good (nothing else uses that unit).
+  // world, read on unit 7. Chess's ink (ink-material.js) binds its own textures to unit 7 too, from its
+  // first bake while the page is idle, so scene.js binds the plate again before every draw (bindPlate).
   let plate = null, plateKm = null, plateN = 0;
   const fromHalf = x => { const sg = x >> 15 ? -1 : 1, e = (x >> 10) & 31, m = x & 1023; return e === 0 ? sg * m * 2 ** -24 : sg * (1 + m / 1024) * 2 ** (e - 15); };
   fetch(new URL('./data/plate.bin' + new URL(import.meta.url).search, import.meta.url))
@@ -117,6 +118,12 @@ export function createTerrainResources(gl, coarse) {
     ready: (W = innerWidth, H = innerHeight) => ready && plans.has(keyOf(W, H)),
     failed: () => failed,
     plateReady: () => !!plate,
+    // The plate onto unit 7 (active unit left at 0), or nothing there until it has arrived, so no other
+    // world's texture is ever read as heights; false until it has arrived.
+    bindPlate() {
+      gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, plate); gl.activeTexture(gl.TEXTURE0);
+      return !!plate;
+    },
     plateData: () => (plateKm ? { km: plateKm, n: plateN } : null),
     stats: () => info && { ...info, plans: [...plans].map(([k, v]) => ({ key: k, count: v.count, ms: v.ms })) },
     // The field (4), its relief (6) and this screen's paint (5); false (and the paint asked for) until

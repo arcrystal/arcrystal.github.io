@@ -1,0 +1,180 @@
+#!/usr/bin/env node
+// Measurements for the Outdoors → Photography seam (and any held seam): frame statistics at chosen
+// moments of its clock P, with the DOM hidden (the canvas alone) and the scene's time frozen, so
+// numbers compare across shots and builds. Needs the site served (tools/site/serve.mjs).
+//   node tools/site/lens_check.mjs [--seam darkroom] [--size 1440x900@2] [--at -0.2,0.2,0.7,0.96]
+//     [--dim] [--left] [--edge] [--landing] [--probe] [--roundtrip] [--shots DIR] [--json FILE]
+// Per shot: luma8 mean / p95 / p99.5, black share (luma8 ≤ 16), the strongest row-to-row jumps (a tear
+// is one row far above the median), and, with --probe, the unit-7 probe's counts (lens-common.mjs).
+// --dim      every 0.01 of P over −0.13 … 1.0; the longest stretch, in screens, with p95 < 110.
+// --left     p95 relative luminance at 1.08 … 1.22 under the band's ▸05 and its CTA (their glyph boxes:
+//            text ranges, plus the ▸ drawn before the number), and over the whole text column (▸05's top
+//            to the CTA's bottom, the column's left to the CTA's right).
+// --edge     at −0.17, −0.15, −0.135: the row jump across the seam's top edge (the top of its wrap when
+//            the band is held, else of its hold) against the median.
+// --landing  mean |Δ| (8-bit) at 1.08, 1.12, 1.17 against 1.22, screen-aligned (the scene draws worlds in
+//            screen coordinates) over the rows both bands cover; 1.3 is the control (both settled ≈ 0).
+// --roundtrip  first scroll through Chess (its seam to P 0.6 and past release) and back, then shoot.
+// --no-freeze  leave the scene's time running; --show-text  keep the DOM.
+// Before the clock freezes: every band the run shows has arrived (its sheen swept), the scroll velocity
+// home.js smooths has snapped to 0 and the render scale is 1; each shot records the render scale.
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { launch, parseSize } from './cdp.mjs';
+import { CLOCK, UNIT7, HIDE_TEXT, openHome, sleep, decode, crop, frameStats, rectLuminance, frameDiff } from './lens-common.mjs';
+
+const { values: o } = parseArgs({ options: {
+  seam: { type: 'string', default: 'darkroom' },
+  size: { type: 'string', default: '1440x900@2' },
+  at: { type: 'string', default: '' },
+  base: { type: 'string', default: 'http://127.0.0.1:8101' },
+  wait: { type: 'string', default: '500' },
+  shots: { type: 'string' },
+  json: { type: 'string' },
+  dim: { type: 'boolean', default: false },
+  left: { type: 'boolean', default: false },
+  edge: { type: 'boolean', default: false },
+  landing: { type: 'boolean', default: false },
+  probe: { type: 'boolean', default: false },
+  roundtrip: { type: 'boolean', default: false },
+  'no-freeze': { type: 'boolean', default: false },
+  'show-text': { type: 'boolean', default: false },
+  pointer: { type: 'string' },
+} });
+const size = parseSize(o.size), style = o.seam;
+const init = [CLOCK, ...(o.probe ? [UNIT7] : [])];
+const out = { seam: style, size: o.size, base: o.base, roundtrip: o.roundtrip, frozen: !o['no-freeze'], shots: [] };
+if (o.shots) fs.mkdirSync(o.shots, { recursive: true });
+
+const browser = await launch({ preset: 'gpu' });
+let failed = false;
+try {
+  const page = await browser.newPage({ ...size, timeout: 120000, init });
+  await openHome(page, o.base, { ink: o.roundtrip });
+  if (o.pointer) { const [fx, fy] = o.pointer.split(',').map(Number); await page.mouse(fx * size.width, fy * size.height); }
+  if (o.roundtrip) {
+    for (const [P, ms] of [[-0.1, 1500], [0.3, 1500], [0.6, 2500], [0.9, 1500], [1.3, 1500]]) { await page.eval((P, s) => window.__seek(P, s), P, 'ink'); await sleep(ms); }
+    out.inkState = await page.eval(async () => { const s = (await import('/static/site/scene/scene.js')).getScene(); return { ready: !!s?.inkReady?.() }; });
+  }
+  if (!o['show-text']) await page.eval(css => { const s = document.createElement('style'); s.id = '__lens-hide'; s.textContent = css; document.head.append(s); }, HIDE_TEXT);
+  // Arrive at the first moment with the clock running, then freeze it there.
+  const probe = () => o.probe ? page.eval(() => ({ ...window.__u7 })) : null;
+  const renderScale = () => page.eval(async () => (await import('/static/site/scene/scene.js')).getScene()?.iceStats?.().renderScale ?? null);
+  // Arrivals happen once per band (home.js), so visit both ends of the seam with the clock running
+  // first; then each shot's sheens are spent. 2.4 s: the sheen (1.6 s) and the velocity (τ 0.12 s from
+  // a 30-screen jump: e^(−20) of it, under approach()'s 1e-4 snap).
+  let frozen = false;
+  const SETTLE = 2400;
+  if (!o['no-freeze']) for (const P of [-0.2, 1.3]) { await page.eval((P, s) => window.__seek(P, s), P, style); await sleep(SETTLE); }
+  const shoot = async (P, tag = '') => {
+    await page.eval((P, s) => window.__seek(P, s), P, style);
+    if (!frozen && !o['no-freeze']) {
+      await sleep(SETTLE);
+      for (let k = 0; k < 40 && (await renderScale()) !== 1; k++) await sleep(250);
+      await page.eval(() => window.__clock.freeze()); frozen = true;
+    }
+    const u0 = await probe();
+    await sleep(Number(o.wait));
+    const info = await page.eval(s => {
+      const band = document.querySelector(`.band[data-style="${s}"]`), r = band?.getBoundingClientRect();
+      const holdEl = document.querySelector(`.seam-hold[data-to="${s}"]`), hold = holdEl?.getBoundingClientRect();
+      // A held band sits first in its wrap, sticky; the seam starts at the wrap's top, not the hold's.
+      const edgeEl = holdEl?.parentElement?.classList.contains('seam-wrap') ? holdEl.parentElement : holdEl;
+      const box = b => ({ x: b.x, y: b.y, w: b.width, h: b.height });
+      // An element's glyphs: its text ranges, widened left to the element's own left edge (a ▸ or other
+      // marker drawn before the text belongs to it).
+      const glyphs = el => {
+        if (!el) return null;
+        const rg = document.createRange(); rg.selectNodeContents(el);
+        const rs = [...rg.getClientRects()].filter(b => b.width > 0 && b.height > 0);
+        if (!rs.length) return null;
+        const e = el.getBoundingClientRect();
+        const x0 = Math.min(e.left, ...rs.map(b => b.left)), x1 = Math.max(...rs.map(b => b.right));
+        const y0 = Math.min(...rs.map(b => b.top)), y1 = Math.max(...rs.map(b => b.bottom));
+        return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      };
+      const n = glyphs(band?.querySelector('.band-n')), cta = glyphs(band?.querySelector('.band-cta a') ?? band?.querySelector('.band-cta'));
+      return { scrollY, vh: innerHeight, cssW: innerWidth, clientW: document.documentElement.clientWidth, bandTop: r?.top ?? null, bandH: r?.height ?? null, holdTop: hold?.top ?? null,
+        edgeTop: edgeEl?.getBoundingClientRect().top ?? null, held: band?.classList.contains('is-held') ?? null,
+        surface: band?.style.getPropertyValue('--surface') || null,
+        text: [n, cta].filter(Boolean),
+        column: n && cta ? [{ x: Math.min(n.x, cta.x), y: n.y, w: Math.max(n.x + n.w, cta.x + cta.w) - Math.min(n.x, cta.x), h: cta.y + cta.h - n.y }] : [] };
+    }, style);
+    const u1 = await probe();
+    const shot = await page.screenshot(o.shots ? path.join(o.shots, `${tag || 'P'}${P}.png`) : undefined);
+    const img = crop(decode(shot.buffer), info.cssW, info.clientW);
+    const rec = { P, ...frameStats(img), bandTop: info.bandTop, edgeTop: info.edgeTop, held: info.held, surface: info.surface, screens: +(info.scrollY / info.vh).toFixed(3), renderScale: await renderScale() };
+    if (u1) rec.u7 = { plate: u1.plate, draws: u1.draws - u0.draws, bad: u1.bad - u0.bad, wrongSampler: u1.wrongSampler - u0.wrongSampler };
+    return { rec, img, info };
+  };
+
+  for (const s of o.at.split(',').filter(Boolean)) {
+    const { rec } = await shoot(Number(s));
+    out.shots.push(rec);
+    console.log(`P ${s}`, JSON.stringify(rec));
+  }
+  if (o.edge) {
+    out.edge = [];
+    for (const P of [-0.17, -0.15, -0.135]) {
+      const { img, info } = await shoot(P, 'edge');
+      // The seam's top edge on screen, in image rows; the jump across it against the frame's median jump.
+      const y = Math.round((info.edgeTop ?? -1) * img.scale), st = frameStats(img);
+      if (!(y > 1 && y < img.h - 2)) { console.log(`edge: the seam's top (${info.edgeTop} CSS px) is off the frame at P ${P}`); failed = true; }
+      let across = NaN;
+      if (y > 1 && y < img.h - 2) {
+        let s = 0; for (let x = 0; x < img.w; x += 2) { const i = (y * img.w + x) * 3, j = ((y - 1) * img.w + x) * 3; s += Math.abs(0.2126 * (img.rgb[i] - img.rgb[j]) + 0.7152 * (img.rgb[i + 1] - img.rgb[j + 1]) + 0.0722 * (img.rgb[i + 2] - img.rgb[j + 2])); }
+        across = s / Math.ceil(img.w / 2);
+      }
+      const r = { P, edgeY: y, across: +across.toFixed(3), median: st.rowJumpMedian, ratio: +(across / st.rowJumpMedian).toFixed(2) };
+      out.edge.push(r); console.log('edge', JSON.stringify(r));
+    }
+  }
+  if (o.dim) {
+    const rows = [];
+    for (let k = 0; k <= 113; k++) { const P = +(-0.13 + k * 0.01).toFixed(3); const { rec } = await shoot(P, 'dim'); rows.push({ P, p95: rec.p95, mean: rec.mean, screens: rec.screens }); }
+    let best = { len: 0 }, start = null;
+    for (let i = 0; i < rows.length; i++) {
+      const dim = rows[i].p95 < 110;
+      if (dim && start === null) start = i;
+      if ((!dim || i === rows.length - 1) && start !== null) {
+        const end = dim ? i : i - 1, len = rows[end].screens - rows[start].screens;
+        if (len > best.len) best = { len: +len.toFixed(3), from: rows[start].P, to: rows[end].P };
+        start = null;
+      }
+    }
+    out.dim = { rows, longest: best };
+    console.log('dim: longest stretch with p95 < 110', JSON.stringify(best));
+  }
+  if (o.left) {
+    out.left = [];
+    for (const P of [1.08, 1.11, 1.14, 1.17, 1.2, 1.22]) {
+      const { img, info } = await shoot(P, 'left');
+      const t = rectLuminance(img, info.text, info.cssW), c = rectLuminance(img, info.column, info.cssW);
+      const r = { P, text: { ...t, boxes: info.text.map(b => [b.x, b.y, b.w, b.h].map(v => Math.round(v))) }, column: { ...c, box: info.column.map(b => [b.x, b.y, b.w, b.h].map(v => Math.round(v)))[0] } };
+      out.left.push(r); console.log('left', JSON.stringify(r));
+    }
+  }
+  if (o.landing) {
+    const ref = await shoot(1.22, 'land');
+    out.landing = [];
+    // 1.3 is the control: both frames settled, so it measures the alignment itself (≈ 0).
+    for (const P of [1.08, 1.12, 1.17, 1.3]) {
+      const s = await shoot(P, 'land');
+      // Screen-aligned (worlds are drawn in screen coordinates), over the rows both bands cover.
+      const top = Math.max(0, s.info.bandTop ?? 0, ref.info.bandTop ?? 0);
+      const bottom = Math.min(s.info.vh, (s.info.bandTop ?? 0) + s.info.bandH, (ref.info.bandTop ?? 0) + ref.info.bandH);
+      const r = { P, against: 1.22, rows: [Math.round(top), Math.round(bottom)], ...frameDiff(s.img, ref.img, 0, s.info.cssW, [top, bottom]) };
+      out.landing.push(r); console.log('landing', JSON.stringify(r));
+    }
+  }
+  if (o.probe) {
+    out.u7 = await probe();
+    console.log('unit 7', JSON.stringify(out.u7));
+    if (out.u7.bad || out.u7.wrongSampler) failed = true;
+  }
+  out.problems = page.problems();
+  if (out.problems.exceptions.length || out.problems.consoleErrors.length) { console.log('problems', JSON.stringify(out.problems).slice(0, 1500)); failed = true; }
+} finally { await browser.close(); }
+if (o.json) { fs.mkdirSync(path.dirname(o.json), { recursive: true }); fs.writeFileSync(o.json, JSON.stringify(out, null, 2)); console.log('wrote', o.json); }
+process.exit(failed ? 1 : 0);
