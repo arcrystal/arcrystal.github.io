@@ -128,15 +128,29 @@ function paceTable(PACE) {
   const inverse = P => { const k = Math.max(0, Math.min(N, (P + 0.2) / 1.4 * N)), i = Math.min(N - 1, Math.floor(k)); return raw[i] + (raw[i + 1] - raw[i]) * (k - i); };
   return { ease, inverse };
 }
-// Photography's, likewise (scene/fire-plan.js): the low sun creeping up the window while the strip
-// comes in (slowly, so it is held before the sun has reached its top or anything has caught), the fire
-// and its embers at an even pace, the one ember and the ribbons unhurried, the torus's weave held
-// longest, on through it into the veil, the waves and their silver a little slower, and the picture
-// developing slowest of all.
-const DARKROOM_PACE = [[-0.2, 3.6], [-0.1, 3.6], [-0.06, 1.3], [0.2, 1.25], [0.3, 1.2], [0.42, 1.3], [0.54, 1.7], [0.63, 1.25], [0.8, 1.3], [0.96, 1.4], [1.02, 1.6], [1.17, 1.7], [1.2, 1.5]];
+// Photography's (scene/lens-plan.js, "Circles of confusion"): each beat gets the same share of the
+// hold on every screen, so the lead-in is what gives: the Outdoors window held as it was until the hold
+// begins (P -0.13 is at the lead-in's end, 0.99 screens in), then the lens letting go, the circles,
+// the iris stopping down, the night photograph, the summits gathering into the safelight (the longest),
+// the motes settling, and the band surfacing. The lead-in's stretch is found for each pin (lensTable).
+const LENS_PACE = lead => [[-0.2, lead], [-0.142, lead], [-0.124, 1.48], [0.054, 1.48], [0.066, 1.87], [0.314, 1.87], [0.326, 1.98],
+  [0.55, 1.98], [0.562, 2.23], [0.734, 2.23], [0.746, 2.97], [0.994, 2.97], [1.006, 1.86], [1.074, 1.86], [1.086, 2.68], [1.2, 2.68]];
 // Linger over the falling heads, folding plumes and the reverse fluid flow.
 const INK_PACE = [[-.2,2.4],[-.05,1.3],[.08,1.7],[.20,2.1],[.42,2.4],[.55,1.8],[.67,2.4],[.80,2.3],[.91,1.4],[1.06,1.5],[1.2,1.4]];
-const GLASS_TABLE = paceTable(GLASS_PACE), FOLIO_TABLE = paceTable(FOLIO_PACE), DARKROOM_TABLE = paceTable(DARKROOM_PACE), INK_TABLE = paceTable(INK_PACE);
+const GLASS_TABLE = paceTable(GLASS_PACE), FOLIO_TABLE = paceTable(FOLIO_PACE), INK_TABLE = paceTable(INK_PACE);
+// Photography's table for a pin: the lead-in stretched so the window rests 0.99 screens (of the hold's
+// darkroom pin x pin + leadIn), the rest in proportion. Made once a pin.
+const LENS_TABLES = new Map();
+function lensTable(pin) {
+  let t = LENS_TABLES.get(pin);
+  if (!t) {
+    const screens = HOLD.by.darkroom.pin * pin + HOLD.leadIn;
+    let lo = 0.1, hi = 200;
+    for (let i = 0; i < 36; i++) { const m = (lo + hi) / 2; if (paceTable(LENS_PACE(m)).inverse(-0.13) * screens < 0.99) lo = m; else hi = m; }
+    LENS_TABLES.set(pin, t = paceTable(LENS_PACE((lo + hi) / 2)));
+  }
+  return t;
+}
 // Add scroll only after condensation. Before .5 the absolute scroll distance is unchanged,
 // on both touch and desktop; the old pace table remains the reference measure.
 export const glassRaw = (P, pin=HOLD.pin) => {
@@ -156,7 +170,8 @@ function invertHold(raw, pin, distanceAt) {
 }
 export const glassEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,glassRaw);
 export const folioEase = FOLIO_TABLE.ease, folioRaw = FOLIO_TABLE.inverse;
-export const darkroomEase = DARKROOM_TABLE.ease, darkroomRaw = DARKROOM_TABLE.inverse;
+export const darkroomEase = (raw, pin = HOLD.pin) => lensTable(pin).ease(raw);
+export const darkroomRaw = (P, pin = HOLD.pin) => lensTable(pin).inverse(P);
 // The integral of a smoothstep velocity ramp. Its slope stays at one past
 // the ramp, so a constant scroll carries through adjoining material stages.
 function integratedRamp(P,start,end){
@@ -200,7 +215,7 @@ export function inkScrollFollower(){
 const inkTouchEase=raw=>inkEase(raw,HOLD.pinTouch);
 export function easeFor(style,pin=HOLD.pin) {
   if(style==='ink')return pin===HOLD.pinTouch?inkTouchEase:pin===HOLD.pin?inkEase:raw=>inkEase(raw,pin);
-  return style==='glass'?raw=>glassEase(raw,pin):style==='folio'?folioEase:style==='darkroom'?darkroomEase:holdEase;
+  return style==='glass'?raw=>glassEase(raw,pin):style==='folio'?folioEase:style==='darkroom'?(pin===HOLD.pin?darkroomEase:raw=>darkroomEase(raw,pin)):holdEase;
 }
 
 // Mirrors scene/glsl/flight.js. A seam's progress p → P, past both ends so p = 0 and p = 1 are at rest.

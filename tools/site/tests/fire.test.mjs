@@ -45,11 +45,11 @@ test('the sun creeps up from the foot: it stays below the strip\'s top edge whil
   for (const pin of [HOLD.pin, HOLD.pinTouch]) for (const vh of [900, 844]) {
     const L = holdFor('darkroom', pin), H = vh * (1 + pin * L.pin), T = 5000;
     for (let sy = T - L.leadIn * vh; sy <= T; sy += 4) {
-      const { y, p } = holdAt(sy, T, H, vh, L.leadIn, L.leadOut), P = transitP(darkroomEase(p));
+      const { y, p } = holdAt(sy, T, H, vh, L.leadIn, L.leadOut), P = transitP(darkroomEase(p, pin));
       for (const xn of [0, 0.5, 1]) assert.equal(sunAt(xn, y / vh, P), 0, `pin ${pin} top ${y / vh} P ${P}`);
     }
     // Held before anything has caught.
-    assert.ok(transitP(darkroomEase(holdAt(T, T, H, vh, L.leadIn, L.leadOut).p)) < FIRE.ignite[0] - 0.05);
+    assert.ok(transitP(darkroomEase(holdAt(T, T, H, vh, L.leadIn, L.leadOut).p, pin)) < FIRE.ignite[0] - 0.05);
   }
   assert.ok(sunStart(1, 1) <= FIRE.sun + 1e-9, 'the lower right first');
   assert.ok(sunStart(0, 0) > sunStart(1, 1) && sunStart(0, 0) + FIRE.sunUp < FIRE.ignite[1], 'the upper left last, and lit before the fire is done');

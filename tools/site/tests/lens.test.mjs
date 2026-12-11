@@ -2,6 +2,7 @@
 // draw that reads it. Chess's ink binds its own textures to unit 7 (ink-material.js) from its first bake
 // while the page is idle; the plate read through that unit tore the art-glass window along straight rows.
 // Stage 1: Photography's one palette (photo-palette.js) and the darkroom the lens lands on.
+// Stage 2: the lens's plan (lens-plan.js) and the hold's new pacing (lerp.js LENS_PACE).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -9,6 +10,10 @@ import { createHash } from 'node:crypto';
 import { PHOTO, photoGLSL } from '../../../static/site/scene/photo-palette.js';
 import { DARKROOM } from '../../../static/site/scene/glsl/darkroom.js';
 import { fragment } from '../../../static/site/scene/glsl/index.js';
+import * as L from '../../../static/site/scene/lens-plan.js';
+import { GLASS, REDS, JEWELS, FOLIO, leadCell } from '../../../static/site/scene/glsl/folio.js';
+import { TERRAIN, FT, HIKED, toHalf } from '../../../static/site/scene/terrain-plan.js';
+import { HOLD, HELD, holdFor, holdAt, darkroomEase, darkroomRaw, easeFor, transitP } from '../../../static/site/lerp.js';
 
 const src = f => readFileSync(new URL(`../../../static/site/scene/${f}`, import.meta.url), 'utf8');
 const body = (code, head) => {
@@ -201,4 +206,526 @@ test('the darkroom\'s motes are the lens\'s circles of confusion and stay inside
   }
   // A point mote: 8.5 px of jitter and 2.5 of bob, its Gaussian (σ 1 px) gone by 6 px: inside 17.
   assert.ok(0.25 * 34 + 2.5 + 6 <= 17);
+});
+
+// ---- Stage 2: the lens's plan and the hold's pacing ------------------------------------------------------
+
+const near = (a, b, e, m = '') => assert.ok(Math.abs(a - b) <= e, `${m} ${a} != ${b}`);
+const SIZES = [[1440, 900], [390, 844], [2560, 1440]];
+// The plate as the GPU has it (terrain-resources.js: feet → km in float32 → half floats → back).
+const world = (() => {
+  const buf = readFileSync(new URL('../../../static/site/scene/data/plate.bin', import.meta.url));
+  const ft = new Uint16Array(buf.buffer, buf.byteOffset, buf.length / 2), km = Float32Array.from(ft, v => v * 0.0003048);
+  return { km: L.asGPU(km), raw: km, n: Math.round(Math.sqrt(ft.length)), reds: REDS, jewels: JEWELS, hiked: HIKED };
+})();
+const BEATS = ['rest', 'letGo', 'circles', 'stop', 'night', 'gather', 'settle', 'band'];
+// What folio.js's GLSL was compiled with: fgFt's km a foot (FG_KM, written to four places, float32 on the
+// GPU) and the glass's opalescence, a band's and a summit's and a tarn's.
+const nums = s => s.split(',').map(Number);
+const FG = (() => {
+  const km = FOLIO.match(/const float FG_S = [\d.]+, FG_M = [\d.]+, FG_KM = ([\d.]+);/);
+  const red = FOLIO.match(/tint = vec3\(\.7, \.12, \.06\); opal = ([\d.]+); gain = \.08;/), tarn = FOLIO.match(/tint = vec3\(\.5, \.78, \.82\); opal = ([\d.]+);/);
+  return { km: Math.fround(Number(km[1])), opal: nums(FOLIO.match(/const float FG_OPAL\[7\] = float\[7\]\(([^)]*)\)/)[1]), redOpal: Number(red[1]), tarnOpal: Number(tarn[1]) };
+})();
+// darkroom.js's cone (drCone: the lamp's place and the spread, screen fractions) and how fast its glow
+// and its lamp's bloom fall off across it.
+const CONE = (() => {
+  const at = DARKROOM.match(/vec2 L = R \* vec2\(([-\d.]+), ([-\d.]+)\);/), by = DARKROOM.match(/return \(px - L\) \/ vec2\(R\.x \* ([\d.]+), R\.y \* ([\d.]+)\);/);
+  const k = name => Number(DARKROOM.match(new RegExp(`float ${name}\\(vec2 px\\) \\{ vec2 dl = drCone\\(px\\); return exp\\(-dot\\(dl, dl\\) \\* ([\\d.]+)\\); \\}`))[1]);
+  return { at: [Number(at[1]), Number(at[2])], by: [Number(by[1]), Number(by[2])], glow: k('drGlow'), lamp: k('drLamp') };
+})();
+const drAt = (x, y, W, H, k) => { const dx = (x - CONE.at[0] * W) / (CONE.by[0] * W), dy = (y - CONE.at[1] * H) / (CONE.by[1] * H); return Math.exp(-(dx * dx + dy * dy) * k); };
+
+test('the hold: every beat gets its share of the screens on both pins, and the lead-in shows only the rest', () => {
+  assert.equal(HOLD.by.darkroom.pin, 4.4, 'the hold is as long as it was');
+  assert.deepEqual(HELD.darkroom, [1.08, 0.115]);
+  // Screens a beat, desktop and touch: the lead-in gives way so the rest stays a screen.
+  const want = { [HOLD.pin]: [0.99, 0.75, 1.29, 1.24, 1.09, 2.04, 0.40, 0.85], [HOLD.pinTouch]: [0.99, 0.39, 0.66, 0.63, 0.56, 1.04, 0.20, 0.43] };
+  for (const pin of [HOLD.pin, HOLD.pinTouch]) {
+    const screens = HOLD.by.darkroom.pin * pin + HOLD.leadIn;
+    BEATS.forEach((b, k) => {
+      const [a, z] = L.LENS.beats[b];
+      // The table is to two places; the plan's ±0.02 is met to ±0.01.
+      near((darkroomRaw(z, pin) - darkroomRaw(a, pin)) * screens, want[pin][k], 0.01, `pin ${pin} ${b}`);
+    });
+    for (const P of [-0.19, -0.15, -0.1, 0.06, 0.3, 0.7, 0.99, 1.1, 1.19]) near(transitP(darkroomEase(darkroomRaw(P, pin), pin)), P, 2e-3, `pin ${pin} round trip`);
+    for (let r = 0; r < 1; r += 0.01) assert.ok(darkroomEase(r + 0.01, pin) >= darkroomEase(r, pin), 'the ease never runs backward');
+    // While the band's top edge comes up the screen nothing has moved: the lead-in ends in the rest.
+    for (const vh of [900, 844]) {
+      const H = holdFor('darkroom', pin), T = 5000, h = vh * (1 + pin * H.pin);
+      const P = transitP(darkroomEase(holdAt(T, T, h, vh, H.leadIn, H.leadOut).p, pin));
+      assert.ok(P <= -0.133 && P > L.LENS.beats.rest[0], `pin ${pin} vh ${vh}: the lead-in ends at ${P}`);
+    }
+  }
+  // Each beat keeps one pace: the pace (screens a unit of P) is flat inside every beat and changes only in
+  // a step of ±0.006 about its boundary; the lead-in's stretch gives way by -0.133, before the lens lets go.
+  for (const pin of [HOLD.pin, HOLD.pinTouch]) {
+    const pace = P => (darkroomRaw(P + 1e-5, pin) - darkroomRaw(P - 1e-5, pin)) / 2e-5;
+    BEATS.forEach(b => {
+      const [a, z] = L.LENS.beats[b], from = b === 'rest' ? a + 0.001 : a + 0.007, to = b === 'rest' ? -0.143 : z - 0.007, p0 = pace(from);
+      for (let P = from; P <= to; P += 0.001) near(pace(P) / p0, 1, 1e-6, `pin ${pin}: ${b} keeps one pace at ${P}`);
+    });
+    const half = (pace(-0.19) + pace(-0.1)) / 2;
+    let lo = -0.16, hi = -0.11;
+    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (pace(m) > half) lo = m; else hi = m; }
+    assert.ok(lo <= -0.133, `pin ${pin}: the lead-in gives way at ${lo}`);
+  }
+  assert.equal(easeFor('darkroom'), darkroomEase);
+  assert.equal(easeFor('darkroom', HOLD.pinTouch)(0.37), darkroomEase(0.37, HOLD.pinTouch));
+  assert.equal(holdFor('darkroom').leadOut, 0, 'the band is held to the very end');
+});
+
+test('the lens: f/8, f/1.41, f/32, f/2; focus leaves the glass for the room once; the exposure is held', () => {
+  const { LENS, stopAt, focusAt, exposureAt, coc, cocAt, kvOf, airy, lampAt, MIRROR } = L;
+  // The beats tile the clock.
+  BEATS.slice(1).forEach((b, k) => assert.equal(LENS.beats[b][0], LENS.beats[BEATS[k]][1], `${b} follows ${BEATS[k]}`));
+  assert.deepEqual([LENS.beats.rest[0], LENS.beats.band[1]], [-0.2, 1.2]);
+  assert.deepEqual(LENS.open, LENS.beats.letGo);
+  assert.deepEqual(LENS.close, LENS.beats.stop);
+  assert.ok(LENS.reopen[0] === LENS.beats.gather[0] && LENS.reopen[1] <= LENS.beats.gather[1]);
+  // The knots (±0.5%).
+  for (const [P, N] of [[-0.2, 8], [-0.13, 8], [0.06, Math.SQRT2], [0.32, Math.SQRT2], [0.556, 32], [0.74, 32], [0.98, 2], [1.2, 2]]) near(stopAt(P) / N, 1, 5e-3, `f-number at ${P}`);
+  // The aperture's one arc: open, closed, open; never back over a beat.
+  for (let P = -0.2; P < 1.2; P += 0.002) {
+    const d = stopAt(P + 0.002) - stopAt(P);
+    if (P + 0.002 <= LENS.open[1]) assert.ok(d <= 1e-12, `opening at ${P}`);
+    else if (P >= LENS.close[0] && P + 0.002 <= LENS.close[1]) assert.ok(d >= -1e-12, `closing at ${P}`);
+    else if (P >= LENS.reopen[0]) assert.ok(d <= 1e-12, `reopening at ${P}`);
+    assert.ok(focusAt(P + 0.002) >= focusAt(P) - 1e-9, 'focus never comes back');
+  }
+  near(focusAt(-0.2), LENS.z.glass, 1e-9); near(focusAt(0.06), LENS.z.room, 1e-9); near(focusAt(1.2), LENS.z.room, 1e-9);
+  near(exposureAt(-0.2), 1, 1e-12);
+  for (const P of [0.06, 0.3, 0.5, 0.9, 1.2]) near(exposureAt(P), Math.sqrt(8 / Math.SQRT2), 1e-9, 'the shutter holds the exposure');
+  // A source at the focus is a point; the window is sharp at rest.
+  for (const z of [1000, 1750, 2000]) assert.equal(coc(z, z, 2, 66.2), 0);
+  assert.equal(cocAt(-0.2, LENS.z.glass, 1440, 900), 0);
+  // The circles frame: the glass's circles, and the lantern's reflection, the one near-sharp point.
+  [60.0, 39.5, 75.9].forEach((c, k) => near(cocAt(LENS.at, LENS.z.glass, ...SIZES[k]), c, 0.1, `c_W at ${SIZES[k]}`));
+  near(cocAt(LENS.at, LENS.z.lantern, 1440, 900), 8.6, 0.1);
+  near(kvOf(1440, 900), 66.2, 1e-12);
+  near(airy(32, kvOf(1440, 900)), 2.84, 0.01, 'the Airy disc at f/32');
+  // Petzval: a circle at the corner is 18% wider.
+  near(cocAt(LENS.at, LENS.z.glass, 1440, 900, 1) / cocAt(LENS.at, LENS.z.glass, 1440, 900, 0), 1.18, 1e-12);
+  // The lantern: idle at rest, toward the summits once the lens is open, the safelight's lamp at the end.
+  for (const [P, at] of [[-0.2, MIRROR.idle], [0.5, LENS.lamp.walk], [1.2, LENS.lamp.top]]) lampAt(P).forEach((v, i) => near(v, at[i], 1e-12, `the lantern at ${P}`));
+  assert.deepEqual([...LENS.lamp.top], [0.5, -0.1], 'darkroom.js drCone\'s lamp');
+  assert.ok(DARKROOM.includes('vec2 L = R * vec2(0.5, -0.1);'));
+});
+
+test('lens-plan.js imports nothing, and every copy in it is its source\'s', () => {
+  const plan = src('lens-plan.js');
+  assert.doesNotMatch(plan, /^\s*import\b|\bimport\s*\(/m, 'a worker loads it by URL: no imports (their ?v= is lost)');
+  const { MIRROR } = L;
+  assert.equal(MIRROR.size, TERRAIN.size);
+  assert.equal(MIRROR.ft, FG.km, 'the plate\'s feet as fgFt divides them out (FG_KM as compiled)');
+  assert.notEqual(FG.km, Math.fround(FT), 'if folio.js writes FT in full, the plan follows it');
+  assert.equal(MIRROR.module, GLASS.module); assert.deepEqual([...MIRROR.bands], GLASS.bands);
+  assert.equal(MIRROR.top, GLASS.top); assert.equal(MIRROR.focal, GLASS.focal);
+  assert.deepEqual([...MIRROR.opal], FG.opal);
+  const red = FOLIO.match(/tint = vec3\(([^)]*)\); opal = ([\d.]+); gain = \.08;/);
+  assert.deepEqual([...MIRROR.redTint], nums(red[1])); assert.equal(MIRROR.redOpal, FG.redOpal);
+  assert.equal(MIRROR.tarnOpal, FG.tarnOpal);
+  assert.ok(FOLIO.includes(`vec3(${MIRROR.lantern.map(v => (v === 1 ? '1.0' : String(v).replace(/^0/, ''))).join(', ')}) * pow(light, 3.0)`), 'the lantern\'s colour');
+  assert.ok(FOLIO.includes(`const vec3 BRASS = vec3(${MIRROR.brass.join(', ')});`));
+  assert.ok(FOLIO.includes(`float light = exp(-pow(length(px - lamp) / ${MIRROR.reach}.0, 2.0))`), 'the lantern\'s reach');
+  assert.ok(FOLIO.includes(`vec2 idle = R * vec2(${MIRROR.idle.map(v => String(v).replace(/^0/, '')).join(', ')})`), 'the lantern\'s idle place');
+  assert.deepEqual([...MIRROR.drRed], [...PHOTO.scene.red]); assert.deepEqual([...MIRROR.drLamp], [...PHOTO.scene.lamp]);
+  // The framing, the bubbles and the came as fgShade draws them.
+  assert.ok(FOLIO.includes('float fgSpan() { return min(${f(GLASS.top)}, 1.07 * FG_S * min(1.0, R.y / R.x) * .97) / ${f(GLASS.focal)}; }'.replace(/\$\{f\(GLASS\.(\w+)\)\}/g, (_, k) => GLASS[k].toFixed(4))));
+  for (const [W, H] of SIZES) near(L.spanOf(W, H), Math.min(GLASS.top, 1.07 * TERRAIN.size * Math.min(1, H / W) * 0.97) / GLASS.focal, 1e-12);
+  for (const line of ['float seed = float(band) * 7.3 + glow * 3.1;', 'vec2 bi = floor(px / 7.0);', 'vec2 bo = (hash2(bi + seed) - .5) * 4.0;',
+    'float bub = step(band == 1 ? .95 : .99, hash(bi + seed * 3.0)) * (1.0 - opal) * step(float(band), 2.5);', 'br = .7 + .9 * hash(bi + 5.0);',
+    'float w = clamp(mpx * .09, 1.1, 2.2)', 'vec2 fgMap(vec2 px) { return vec2(FG_S * .5) + vec2(px.x - R.x * .5, R.y * .5 - px.y) / R.y * fgSpan(); }'])
+    assert.ok(FOLIO.includes(line), line);
+  // The safelight the pools add up to.
+  for (const line of ['float drGlow(vec2 px) { vec2 dl = drCone(px); return exp(-dot(dl, dl) * 2.0); }', 'float drLamp(vec2 px) { vec2 dl = drCone(px); return exp(-dot(dl, dl) * 14.0); }',
+    `col += DR_RED * drGlow(px) * ${L.LENS.pool.red};`, `col += DR_LAMP * drLamp(px) * ${L.LENS.pool.lampAmp};`, 'return (px - L) / vec2(R.x * 0.6, R.y * 0.8);'])
+    assert.ok(DARKROOM.includes(line), line);
+  // The hash, step by step in float32 as common.js has it.
+  const common = src('glsl/common.js');
+  assert.ok(common.includes('float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }'));
+  assert.ok(common.includes('vec2 hash2(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }'));
+  const f32 = x => Math.fround(x), fr = x => f32(x - Math.floor(x));
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 4000; n++) {
+    const x = Math.floor(rnd() * 600) + [0, 0.5, 7.3, 21.9][n % 4], y = Math.floor(rnd() * 400) + [0, 3.1, 5.3, 71.3][n % 4];
+    // Written out again from the GLSL, independently of lens-plan.js's arrangement.
+    // p3 = fract(p.xyx * k); p3 += dot(p3, p3.yzx + 33.33).
+    const stir = k => {
+      const p = [fr(f32(f32(x) * f32(k[0]))), fr(f32(f32(y) * f32(k[1]))), fr(f32(f32(x) * f32(k[2])))];
+      const d = f32(f32(f32(p[0] * f32(p[1] + f32(33.33))) + f32(p[1] * f32(p[2] + f32(33.33)))) + f32(p[2] * f32(p[0] + f32(33.33))));
+      return p.map(v => f32(v + d));
+    };
+    const q = stir([0.1031, 0.1031, 0.1031]), h = L.hash(x, y);
+    assert.equal(h, fr(f32(f32(q[0] + q[1]) * q[2])));
+    assert.ok(h >= 0 && h < 1);
+    // hash2: fract((p3.xx + p3.yz) * p3.zy).
+    const r = stir([0.1031, 0.1030, 0.0973]);
+    assert.deepEqual(L.hash2(x, y), [fr(f32(f32(r[0] + r[1]) * r[2])), fr(f32(f32(r[0] + r[2]) * r[1]))]);
+  }
+  // The plate as terrain-resources.js uploads it, and reads it back.
+  assert.ok(Buffer.from(L.toHalf(world.raw).buffer).equals(Buffer.from(toHalf(world.raw).buffer)), 'toHalf');
+  assert.ok(src('terrain-resources.js').includes(`const fromHalf = ${L.fromHalf.toString()};`), 'fromHalf');
+  for (const [v, h] of [[1, 0x3c00], [0.5, 0x3800], [65504, 0x7bff], [0, 0]]) { assert.equal(L.toHalf([v])[0], h); assert.equal(L.fromHalf(h), v); }
+  // The came, as leadCell finds it, on every kind of cell.
+  seed = 5;
+  for (let n = 0; n < 3000; n++) {
+    const v = [0, 1, 2, 3].map(() => 1000 + rnd() * 4000), mid = 1000 + rnd() * 4000, thr = [1200, 1700, 2400, 3200, 4000, 4800][n % 6];
+    if (n % 7 === 0) { v[0] = v[2] = thr + 50; v[1] = v[3] = thr - 50; }
+    assert.deepEqual(L.cameSegs(v, mid, thr), leadCell(v, mid, thr).segs);
+  }
+});
+
+// fgShade's glass at a W×H screen, written out again from folio.js: the plate filtered as the GPU does
+// (LINEAR, clamped to the edge, texel centres at (i + .5) / n), fgFt over FG_KM as compiled, fgLeading's
+// corners (00, 10, 01, 11), fgMS, then the summits' and the tarns' sheets over the band's.
+function shaderGlass(W, H) {
+  const { km, n } = world, SZ = TERRAIN.size, M = GLASS.module, C = SZ / 2;
+  const span = Math.min(GLASS.top, 1.07 * SZ * Math.min(1, H / W) * 0.97) / GLASS.focal, kpx = span / H;
+  const texel = (i, j) => km[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))];
+  const fgFt = (x, z) => {
+    const s = x / SZ * n - 0.5, t = z / SZ * n - 0.5, i = Math.floor(s), j = Math.floor(t), a = s - i, b = t - j;
+    return ((texel(i, j) * (1 - a) + texel(i + 1, j) * a) * (1 - b) + (texel(i, j + 1) * (1 - a) + texel(i + 1, j + 1) * a) * b) / FG.km;
+  };
+  const fgMS = (u, v, c, mid, thr) => {
+    const b = c.map(h => h > thr), k = b.filter(Boolean).length;
+    if (k === 0) return 1;
+    if (k === 4) return -1;
+    const dd = [u + v, 1 - u + v, u + 1 - v, 2 - u - v].map(d => (d - 0.5) * 0.70711);
+    if (k === 1) return dd[b.indexOf(true)];
+    if (k === 3) return -dd[b.indexOf(false)];
+    if (b[0] && b[1]) return v - 0.5;
+    if (b[2] && b[3]) return 0.5 - v;
+    if (b[0] && b[2]) return u - 0.5;
+    if (b[1] && b[3]) return 0.5 - u;
+    const up = mid > thr;
+    if (b[0]) return up ? -Math.min(dd[1], dd[2]) : Math.min(dd[0], dd[3]);
+    return up ? -Math.min(dd[0], dd[3]) : Math.min(dd[1], dd[2]);
+  };
+  return (px, py) => {
+    const x = C + (px - W / 2) / H * span, z = C + (H / 2 - py) / H * span;
+    const mx = (x - C) / M, mz = (z - C) / M, i = Math.floor(mx), j = Math.floor(mz), ox = C + i * M, oz = C + j * M;
+    const c = [fgFt(ox, oz), fgFt(ox + M, oz), fgFt(ox, oz + M), fgFt(ox + M, oz + M)], mid = fgFt(ox + M / 2, oz + M / 2);
+    let band = 0, came = 1e3;
+    for (const t of GLASS.bands) { const sd = fgMS(mx - i, mz - j, c, mid, t); band += sd < 0 ? 1 : 0; came = Math.min(came, Math.abs(sd)); }
+    let edge = came * M, glow = 0, opal = FG.opal[band], glass = band;
+    for (const r of REDS) {
+      const s = Math.max(Math.abs(x - r.c[0]) - r.h[0], Math.abs(z - r.c[1]) - r.h[1]);
+      if (s > M) continue;
+      edge = Math.min(edge, Math.abs(s));
+      if (s < 0) { glow = 1; opal = FG.redOpal; glass = 7; }
+    }
+    for (const t of JEWELS) {
+      const s = Math.abs(x - t.p[0]) + Math.abs(z - t.p[1]) - Math.max(0.3, t.r * 1.1);
+      if (s > M) continue;
+      edge = Math.min(edge, Math.abs(s) * 0.70711);
+      if (s < 0) { opal = FG.tarnOpal; glass = 8; }
+    }
+    return { band, glow, opal, glass, came: edge / kpx, w: Math.min(2.2, Math.max(1.1, M / kpx * 0.09)) };
+  };
+}
+
+test('what the plan reads off the window and the darkroom is what their shaders draw, number for number', () => {
+  const f32 = Math.fround;
+  let seed = 3;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const [W, H] of SIZES) {
+    const tag = `${W}×${H}`, glass = L.makeGlass(W, H, world), gpu = shaderGlass(W, H);
+    // The glass at random points: its band, its sheet and the came.
+    for (let k = 0; k < 2000; k++) {
+      const x = rnd() * W, y = rnd() * H, a = glass.at(x, y), b = gpu(x, y);
+      assert.deepEqual([a.band, a.glow, a.opal, a.glass], [b.band, b.glow, b.opal, b.glass], `${tag}: the glass at ${x}, ${y}`);
+      near(a.came, b.came, 1e-6, `${tag}: the came at ${x}, ${y}`);
+    }
+    // Every summit's and tarn's middle is its own sheet. (Their middles sit on the module lattice, where
+    // which cell, so which band, is a rounding tie; the sheet over it is not.)
+    for (const r of REDS) {
+      const [x, y] = glass.toPx(r.c[0], r.c[1]), a = glass.at(x, y), b = gpu(x, y);
+      assert.deepEqual([a.glow, a.opal, a.glass], [b.glow, b.opal, b.glass]); assert.deepEqual([b.glow, b.opal, b.glass], [1, FG.redOpal, 7], `${tag}: a summit is red glass`);
+    }
+    for (const t of JEWELS) {
+      const [x, y] = glass.toPx(t.p[0], t.p[1]);
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const a = glass.at(x, y), b = gpu(x, y);
+      assert.deepEqual([a.opal, a.glass], [b.opal, b.glass]); assert.deepEqual([b.opal, b.glass], [FG.tarnOpal, 8], `${tag}: a tarn is pale glass`);
+    }
+    assert.equal(glass.w, gpu(0, 0).w, `${tag}: the came's width`);
+    // folio.js's bubbles (fgShade: a 7 px lattice; the band's seed, its keep, the jitter and the ring),
+    // found again where the glass is the band and glow they were drawn for and clear of the came.
+    const B = { cell: 7, band: 7.3, glow: 3.1, seedy: 0.95, clear: 0.99, jitter: 4, base: 0.7, spread: 0.9, salt: 5, ring: 0.7, clearBands: 2.5 };
+    for (const line of [`float seed = float(band) * ${B.band} + glow * ${B.glow};`, `vec2 bi = floor(px / ${B.cell}.0);`, `vec2 bo = (hash2(bi + seed) - .5) * ${B.jitter}.0;`,
+      `float bub = step(band == 1 ? ${String(B.seedy).slice(1)} : ${String(B.clear).slice(1)}, hash(bi + seed * 3.0)) * (1.0 - opal) * step(float(band), ${B.clearBands});`,
+      `float bd = length(px - (bi + .5) * ${B.cell}.0 - bo), br = ${String(B.base).slice(1)} + ${String(B.spread).slice(1)} * hash(bi + ${B.salt}.0);`,
+      `smoothstep(.6, .0, abs(bd - br * ${String(B.ring).slice(1)}))`]) assert.ok(FOLIO.includes(line), line);
+    const want = [];
+    for (let by = 0; by * B.cell < H; by++) for (let bx = 0; bx * B.cell < W; bx++) for (let band = 0; band < B.clearBands; band++) for (const glow of [0, 1]) {
+      const sd = f32(f32(band * f32(B.band)) + f32(glow * f32(B.glow))), s3 = f32(sd * 3);
+      if (L.hash(f32(bx + s3), f32(by + s3)) < f32(band === 1 ? B.seedy : B.clear)) continue;
+      const [ox, oy] = L.hash2(f32(bx + sd), f32(by + sd));
+      const x = (bx + 0.5) * B.cell + f32(f32(ox - 0.5) * B.jitter), y = (by + 0.5) * B.cell + f32(f32(oy - 0.5) * B.jitter);
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const g = gpu(x, y);
+      if (g.band !== band || g.glow !== glow || g.came < g.w + 1) continue;
+      want.push(`${x},${y},${(B.base + B.spread * L.hash(f32(bx + B.salt), f32(by + B.salt))) * B.ring}`);
+    }
+    const cen = L.census(W, H, world);
+    assert.deepEqual(cen.seeds.map(s => `${s.x},${s.y},${s.r}`).sort(), want.sort(), `${tag}: the seeds are the bubbles`);
+    // A bubble's light is its ring's (bub: its length, through the glass's opalescence).
+    const per = cen.seeds.map(s => s.weight / (s.r * (1 - gpu(s.x, s.y).opal)));
+    for (const v of per) near(v / per[0], 1, 1e-12, `${tag}: a seed's light, its ring through its glass`);
+    // darkroom.js's motes (DR_RICH), written out again: the beam's points (a 34 px lattice, one cell in
+    // ten), the near dust (90 px cells), the tray's glints (24 px), each at its brightest, left of the
+    // text the drKeep way.
+    const D = { cell: 34, keep: 0.9, jit: 0.5, amp: 0.3, size: 3, ncell: 90, nsalt: 71.3, nkeep: 0.9, r: [5.3, 10.2], rsalt: 5.3, osalt: 17.9, njit: 0.6, namp: 0.25, ref: 7, cap: 1.3,
+      gcell: 24, gsalt: 5.7, gjit: 0.55, gr: 2.35, gmax: 5.1, tray: [0.66, 0.86], lsalt: 9.1, lkeep: 0.35, bsalt: 3.3, bright: [0.55, 0.45], gamp: 0.5, gbase: 0.4 };
+    const g1 = v => (Number.isInteger(v) ? v.toFixed(1) : String(v));
+    const rich = DARKROOM.slice(DARKROOM.indexOf('#if DR_RICH'), DARKROOM.indexOf('#else'));
+    for (const line of [`vec2 id = floor(px / ${g1(D.cell)});`, `if (hash(id) > ${D.keep}) {`, `vec2 cd = (id + 0.5 + (hash2(id) - 0.5) * ${D.jit}) * ${g1(D.cell)} + drBob(id);`,
+      `col += DR_DUST * exp(-d * d * 0.5) * glow * ${D.amp} * drKeep(cd, ${g1(D.size)}) * gD;`, `float cn = ${g1(D.ncell)} * kv;`, `vec2 idn = floor(px / cn), hn = hash2(idn + ${D.nsalt});`,
+      `if (hn.x > ${D.nkeep}) {`, `float r = mix(${D.r[0]}, ${D.r[1]}, hash(idn + ${D.rsalt})) * kv;`, `vec2 c = (idn + 0.5 + (hash2(idn + ${D.osalt}) - 0.5) * ${D.njit}) * cn + `,
+      `float a = min(${D.cap}, ${D.namp} * gc * gc * gc * (${g1(D.ref)} / r) * (${g1(D.ref)} / r));`, `col += DR_NEAR * (0.8 + 0.2 * (1.0 - rho * rho)) * clamp((r - dc) / 0.6 + 0.5, 0.0, 1.0) * a * drKeep(c, r) * gD;`,
+      `vec2 ig = floor(px / ${g1(D.gcell)}), cg = (ig + 0.5 + (hash2(ig + ${D.gsalt}) - 0.5) * ${D.gjit}) * ${g1(D.gcell)};`,
+      `float rg = min(${D.gr} * kv, ${D.gmax}), dg = length(px - cg), tg = smoothstep(${D.tray[0]}, ${D.tray[1]}, cg.y / R.y) * eR;`,
+      `if (dg < rg + 0.3 && tg > 0.0 && hash(ig + ${D.lsalt}) > ${D.lkeep}) {`, `float lit = smoothstep(0.12, 0.5, drCrest(cg)) * (${D.bright[0]} + ${D.bright[1]} * hash(ig + ${D.bsalt}));`,
+      `col += DR_CREST * clamp((rg - dg) / 0.6 + 0.5, 0.0, 1.0) * lit * tg * (${D.gbase} + drGlow(cg)) * ${D.gamp} * drKeep(cg, rg) * gD;`]) assert.ok(rich.includes(line), line);
+    const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    for (const line of ['if (uKeep.z > 0.0) return smoothstep(16.0, 48.0, length(max(max(uKeep.xy - at, at - uKeep.xy - uKeep.zw), 0.0)) - r);',
+      'return R.x >= R.y ? smoothstep(0.40, 0.50, uv.x) : smoothstep(0.45, 0.58, uv.y);']) assert.ok(DARKROOM.includes(line), line);
+    for (const box of [undefined, [40, 120, 0.35 * W, 0.4 * H]]) {
+      const keep = (x, y, r) => (box ? ss(16, 48, Math.hypot(Math.max(box[0] - x, x - box[0] - box[2], 0), Math.max(box[1] - y, y - box[1] - box[3], 0)) - r)
+        : W >= H ? ss(0.4, 0.5, x / W) : ss(0.45, 0.58, y / H));
+      const glow = (x, y) => drAt(x, y, W, H, CONE.glow), kv = Math.sqrt(Math.min(W, H) / 900), SEEN = 2 / 255;
+      const pts = [], nr = [], gl = [];
+      for (let j = 0; j * D.cell < H; j++) for (let i = 0; i * D.cell < W; i++) {
+        if (!(L.hash(i, j) > f32(D.keep))) continue;
+        const [hx, hy] = L.hash2(i, j), x = (i + 0.5 + (hx - 0.5) * D.jit) * D.cell, y = (j + 0.5 + (hy - 0.5) * D.jit) * D.cell, a = D.amp * glow(x, y) * keep(x, y, D.size);
+        if (x < W && y < H && a >= SEEN) pts.push([x, y, a, 0]);
+      }
+      const cn = D.ncell * kv, ad = v => (k => f32(k + f32(v)));
+      for (let j = 0; j * cn < H; j++) for (let i = 0; i * cn < W; i++) {
+        if (!(L.hash2(ad(D.nsalt)(i), ad(D.nsalt)(j))[0] > f32(D.nkeep))) continue;
+        const r = (D.r[0] + (D.r[1] - D.r[0]) * L.hash(ad(D.rsalt)(i), ad(D.rsalt)(j))) * kv, [ox, oy] = L.hash2(ad(D.osalt)(i), ad(D.osalt)(j));
+        const x = (i + 0.5 + (ox - 0.5) * D.njit) * cn, y = (j + 0.5 + (oy - 0.5) * D.njit) * cn, g = glow(x, y);
+        const a = Math.min(D.cap, D.namp * g * g * g * (D.ref / r) * (D.ref / r)) * keep(x, y, r);
+        if (x < W && y < H && a >= SEEN) nr.push([x, y, a, r]);
+      }
+      const rg = Math.min(D.gr * kv, D.gmax);
+      for (let j = 0; j * D.gcell < H; j++) for (let i = 0; i * D.gcell < W; i++) {
+        const [ox, oy] = L.hash2(ad(D.gsalt)(i), ad(D.gsalt)(j)), x = (i + 0.5 + (ox - 0.5) * D.gjit) * D.gcell, y = (j + 0.5 + (oy - 0.5) * D.gjit) * D.gcell, tg = ss(D.tray[0], D.tray[1], y / H);
+        if (!(tg > 0 && L.hash(ad(D.lsalt)(i), ad(D.lsalt)(j)) > f32(D.lkeep)) || x >= W || y >= H) continue;
+        const a = (D.bright[0] + D.bright[1] * L.hash(ad(D.bsalt)(i), ad(D.bsalt)(j))) * tg * (D.gbase + glow(x, y)) * D.gamp * keep(x, y, rg);
+        if (a >= SEEN) gl.push([x, y, a, rg]);
+      }
+      const m = L.motes(W, H, box), same = (got, exp, what) => {
+        const k = v => `${v[0].toFixed(6)},${v[1].toFixed(6)}`, byKey = new Map(exp.map(v => [k(v), v]));
+        assert.equal(got.length, exp.length, `${tag} ${what}: how many`);
+        for (const d of got) {
+          const e = byKey.get(k([d.x, d.y]));
+          assert.ok(e, `${tag} ${what}: a mote at ${d.x}, ${d.y} the shader has none at`);
+          near(d.a, e[2], 1e-9 * Math.max(1, e[2]), `${tag} ${what}: brightness`); near(d.r, e[3], 1e-9, `${tag} ${what}: radius`);
+        }
+      };
+      same(m.points, pts, 'points'); same(m.near, nr, 'near dust'); same(m.glints, gl, 'glints');
+    }
+    // The safelight's glow and its lamp's bloom (drGlow, drLamp) and the pools' widths they imply.
+    for (let j = 0; j <= 20; j++) for (let i = 0; i <= 20; i++) {
+      const x = i / 20 * W, y = j / 20 * H;
+      near(L.glowAt(x, y, W, H), drAt(x, y, W, H, CONE.glow), 1e-12, `${tag}: drGlow`);
+      near(L.lampGlowAt(x, y, W, H), drAt(x, y, W, H, CONE.lamp), 1e-12, `${tag}: drLamp`);
+    }
+  }
+  // exp(-k |dl|²) is a Gaussian of σ = spread / √(2k).
+  [0, 1].forEach(i => {
+    near(L.LENS.pool.glow[i], CONE.by[i] / Math.sqrt(2 * CONE.glow), 1e-15, 'the glow\'s width');
+    near(L.LENS.pool.lamp[i], CONE.by[i] / Math.sqrt(2 * CONE.lamp), 1e-15, 'the lamp\'s width');
+  });
+  assert.deepEqual([...L.LENS.lamp.top], CONE.at, 'the lamp, where the cone starts');
+});
+
+test('the thinning: brightest first under the lantern, crowns only where it reaches, the spare seeds feed the dust', () => {
+  const { KIND, LANDS, MIRROR } = L;
+  // What the lantern gives a point on the glass, and the plan's priority: a seed by its light through its
+  // glass, a crown (thinner, its line along the came) by less.
+  const light = (x, y, [lx, ly]) => Math.exp(-((x - lx) ** 2 + (y - ly) ** 2) / MIRROR.reach ** 2);
+  const score = (c, lamp) => c.kind === KIND.seed ? c.weight * (0.02 + 0.17 * light(c.x, c.y, lamp)) : c.weight * 0.45 * (0.05 + 0.55 * light(c.x, c.y, lamp));
+  for (const [W, H] of SIZES) {
+    const cen = L.census(W, H, world), sel = L.select(W, H, cen), tag = `${W}×${H}`;
+    // The came's crowns are sources only where the lantern reaches them, and all the way to that edge.
+    const lit = cen.crowns.map(c => light(c.x, c.y, cen.lamp));
+    assert.ok(cen.crowns.length > 0 && Math.min(...lit) >= 0.15, `${tag}: every crown is lantern-lit`);
+    assert.ok(Math.min(...lit) < 0.17, `${tag}: the crowns reach to where the lantern leaves off (${Math.min(...lit)})`);
+    // One lead line is one line, however many bands it bounds.
+    assert.equal(new Set(cen.crowns.map(c => `${c.x},${c.y}`)).size, cen.crowns.length, `${tag}: each crown counted once`);
+    // Poisson-disk, brightest first: no two kept within dmin of each other or of a fixed unit, and every
+    // source thinned away lies within dmin of a fixed unit or of a kept one at least as bright.
+    const cands = [...cen.seeds.map(s => ({ ...s, kind: KIND.seed })), ...cen.crowns.map(c => ({ ...c, kind: KIND.crown }))].map(c => ({ ...c, score: score(c, cen.lamp) }));
+    const k = c => `${c.kind},${c.x},${c.y}`, keptKeys = new Set(sel.units.filter(u => (u.kind === KIND.seed || u.kind === KIND.crown) && !u.late).map(k));
+    const kept = cands.filter(c => keptKeys.has(k(c))), thinned = cands.filter(c => !keptKeys.has(k(c)));
+    assert.equal(kept.length, sel.stats.kept, `${tag}: the kept are sources`);
+    const fixed = sel.units.filter(u => u.kind === KIND.summit || u.kind === KIND.tarn), d2 = sel.dmin ** 2;
+    const close = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 < d2;
+    kept.forEach((a, i) => {
+      assert.ok(!fixed.some(f => close(a, f)), `${tag}: a kept source clear of the fixed`);
+      for (let j = i + 1; j < kept.length; j++) assert.ok(!close(a, kept[j]), `${tag}: kept sources dmin apart`);
+    });
+    for (const c of thinned) assert.ok(fixed.some(f => close(c, f)) || kept.some(o => o.score >= c.score && close(c, o)), `${tag}: ${k(c)} gave way to a brighter one`);
+    assert.ok(sel.stats.kept > 20, `${tag}: thinning keeps a field of sources`);
+  }
+  // When the summits' circles leave no seed room (here a summit every 40 px), the spare seeds come late:
+  // each visible mote still gets its own source, a seed nobody else took.
+  const [W, H] = SIZES[0], cen = L.census(W, H, world), s0 = cen.summits[0], summits = [];
+  for (let y = 20; y < H; y += 40) for (let x = 20; x < W; x += 40) summits.push({ ...s0, x, y });
+  const sel = L.select(W, H, { ...cen, summits }), late = sel.units.filter(u => u.late);
+  assert.equal(sel.stats.kept, 0, 'no seed kept');
+  assert.equal(sel.stats.fed, sel.stats.points + sel.stats.near, 'every mote fed');
+  assert.equal(late.length, sel.stats.fed, 'all of them late');
+  const seeds = new Set(cen.seeds.map(s => `${s.x},${s.y}`)), used = new Set(late.map(u => `${u.x},${u.y}`));
+  assert.equal(used.size, late.length, 'a seed feeds one mote');
+  for (const u of late) assert.ok(u.kind === KIND.seed && seeds.has(`${u.x},${u.y}`) && (u.tkind === LANDS.point || u.tkind === LANDS.near), 'a late unit is a seed, to a mote');
+});
+
+test('the census and the selection: discs cover half the frame at every size, each its own light, every mote fed', () => {
+  const { KIND, LANDS } = L;
+  for (const [W, H] of SIZES) {
+    const cen = L.census(W, H, world), sel = L.select(W, H, cen), tag = `${W}×${H}`;
+    near(sel.coverage, L.LENS.coverage, 0.05, `${tag} coverage`);
+    // Measured again, pixel by pixel: the circles every unit makes at P 0.2 (a diameter each, the
+    // field's curve with them) cover half the frame.
+    assert.equal(L.LENS.at, 0.2); assert.equal(L.LENS.coverage, 0.5);
+    const hit = new Uint8Array(W * H);
+    for (const u of sel.units) {
+      if (u.late) continue;
+      const r2 = ((u.x - W / 2) ** 2 + (u.y - H / 2) ** 2) / ((W / 2) ** 2 + (H / 2) ** 2), r = L.cocAt(0.2, u.z, W, H, r2) / 2;
+      for (let y = Math.max(0, Math.floor(u.y - r)); y <= Math.min(H - 1, Math.ceil(u.y + r)); y++) for (let x = Math.max(0, Math.floor(u.x - r)); x <= Math.min(W - 1, Math.ceil(u.x + r)); x++) {
+        if ((x + 0.5 - u.x) ** 2 + (y + 0.5 - u.y) ** 2 <= r * r) hit[y * W + x] = 1;
+      }
+    }
+    const covered = hit.reduce((a, b) => a + b, 0) / (W * H);
+    near(covered, 0.5, 0.05, `${tag}: the circles cover half the frame, counted pixel by pixel`);
+    near(covered, sel.coverage, 0.01, `${tag}: what select measured on its 3 px grid is what the circles cover`);
+    assert.ok(sel.dmin > 0, `${tag}: thinned`);
+    const of = k => sel.units.filter(u => u.kind === k);
+    assert.equal(of(KIND.lantern).length, 1);
+    assert.equal(of(KIND.lantern)[0].tkind, LANDS.lamp);
+    assert.equal(of(KIND.summit).length, REDS.length, `${tag}: every summit, on screen or off`);
+    assert.equal(of(KIND.tarn).length, cen.tarns.length);
+    near(of(KIND.summit).reduce((s, u) => s + u.tr, 0), 1, 1e-12, 'the shares');
+    for (const u of sel.units) {
+      assert.ok(Number.isFinite(u.x + u.y + u.z + u.weight + u.tx + u.ty + u.tr), `${tag}: finite`);
+      if (u.kind !== KIND.summit) assert.ok(u.x >= 0 && u.y >= 0 && u.x < W && u.y < H, `${tag}: only the summits are off screen`);
+      if (u.kind === KIND.summit) assert.equal(u.tkind, LANDS.pool);
+    }
+    // The light is kept: what the thinned sources had, the kept ones carry.
+    const had = cen.tarns.reduce((s, t) => s + Math.PI * t.r * t.r, 0) + cen.seeds.reduce((s, x) => s + x.weight, 0) + cen.crowns.reduce((s, x) => s + x.weight, 0);
+    const carry = sel.units.filter(u => u.kind >= KIND.tarn && !u.late).reduce((s, u) => s + u.weight, 0);
+    near(carry / had, 1, 1e-9, `${tag}: flux`);
+    // Every visible mote of the darkroom is fed, once.
+    const m = L.motes(W, H), key = (x, y) => `${x},${y}`;
+    const want = new Set([...m.points, ...m.near].map(d => key(d.x, d.y)));
+    const got = sel.units.filter(u => u.tkind === LANDS.point || u.tkind === LANDS.near).map(u => key(u.tx, u.ty));
+    assert.equal(got.length, want.size, `${tag}: one unit a mote`);
+    assert.deepEqual(new Set(got), want, `${tag}: every mote`);
+    assert.equal(sel.stats.fed, sel.stats.points + sel.stats.near);
+    assert.equal(sel.stats.tarnsToGlints, Math.min(cen.tarns.length, m.glints.length), `${tag}: water to water`);
+    const toGlints = sel.units.filter(u => u.tkind === LANDS.glint).map(u => key(u.tx, u.ty)).sort();
+    assert.deepEqual(toGlints, m.glints.slice(0, sel.stats.tarnsToGlints).map(d => key(d.x, d.y)).sort(), `${tag}: the tarns become the tray's brightest glints`);
+    for (const u of sel.units.filter(u => u.late)) assert.equal(u.kind, KIND.seed, 'only seeds join late');
+    // Baked twice, the same bytes.
+    const a = L.planTexels(sel), b = L.planTexels(L.select(W, H, L.census(W, H, world)));
+    assert.equal(a.width, 3); assert.equal(a.height, sel.units.length); assert.equal(a.data.length, 12 * sel.units.length);
+    assert.ok(Buffer.from(a.data.buffer).equals(Buffer.from(b.data.buffer)), `${tag}: deterministic`);
+  }
+});
+
+test('the safelight: the summits pool in the order they were climbed, the Presidentials last, and add up to its glow', () => {
+  const { CLIMBS, climbAt, climbOf, poolsAt, glowAt, lampGlowAt, MIRROR, LENS } = L;
+  // The climbs are peaks.json's hikes by date, and HIKED's order.
+  const peaks = JSON.parse(readFileSync(new URL('../../../outdoors/page/peaks.json', import.meta.url), 'utf8'));
+  const byDate = new Map();
+  for (const h of peaks.hikes) byDate.set(h.date, [...(byDate.get(h.date) || []), ...h.peaks]);
+  assert.deepEqual(CLIMBS.map(c => ({ date: c.date, peaks: [...c.peaks] })), [...byDate].sort((a, b) => a[0].localeCompare(b[0])).map(([date, p]) => ({ date, peaks: p })));
+  assert.deepEqual(CLIMBS.flatMap(c => c.peaks), [...HIKED]);
+  assert.deepEqual({ ...CLIMBS.at(-1), peaks: [...CLIMBS.at(-1).peaks] },
+    { date: '2026-08-01', peaks: ['Washington', 'Adams', 'Jefferson', 'Monroe', 'Madison', 'Eisenhower', 'Pierce', 'Jackson'] });
+  for (const name of HIKED) assert.ok(climbOf(name) >= 0, name);
+  // One climb after another, all done by 0.985; none before the gather.
+  for (let P = 0.7; P <= 1.2; P += 0.001) for (let g = 1; g < CLIMBS.length; g++) assert.ok(climbAt(P, g - 1) >= climbAt(P, g));
+  assert.equal(climbAt(LENS.climb.t0, 0), 0);
+  assert.equal(climbAt(0.985, CLIMBS.length - 1), 1);
+  // Every summit is in a climb; the Presidentials' glass is in the last.
+  for (const [W, H] of SIZES) {
+    const cen = L.census(W, H, world);
+    assert.equal(cen.summits.length, REDS.length);
+    for (const s of cen.summits) assert.ok(CLIMBS[s.g]?.peaks.includes(HIKED[s.order]), `${HIKED[s.order]} pools with the day it was climbed`);
+    const last = cen.summits.filter(s => s.g === CLIMBS.length - 1);
+    assert.equal(last.length, REDS.filter(r => CLIMBS.at(-1).peaks.includes(HIKED[r.order])).length, 'every Presidential pools last');
+    assert.ok(last.length >= 4);
+  }
+  // Nothing pools before the gather; from 0.985 the sum is the darkroom's glow and lamp, exactly.
+  for (const [W, H] of SIZES) {
+    const { summits } = L.census(W, H, world);
+    let err = 0, before = 0;
+    for (let j = 0; j <= 40; j++) for (let i = 0; i <= 40; i++) {
+      const x = i / 40 * W, y = j / 40 * H;
+      before = Math.max(before, ...poolsAt(0.74, x, y, W, H, summits));
+      for (const P of [0.985, 1, 1.05, 1.2]) {
+        const p = poolsAt(P, x, y, W, H, summits), g = glowAt(x, y, W, H), l = lampGlowAt(x, y, W, H);
+        for (let c = 0; c < 3; c++) err = Math.max(err, Math.abs(p[c] - (LENS.pool.red * g * MIRROR.drRed[c] + LENS.pool.lampAmp * l * MIRROR.drLamp[c])));
+      }
+    }
+    assert.equal(before, 0, `${W}×${H}: nothing before the gather`);
+    assert.ok(err < 1e-6, `${W}×${H}: the pools are the glow (${err})`);
+  }
+});
+
+test('the pools on their way: each a Gaussian centred on its path, carrying its share of the glow as it climbs', () => {
+  const { climbAt, poolsAt, lampAt, LENS, MIRROR } = L;
+  assert.equal(LENS.pool.path, 1.6);
+  const S3 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // A Gaussian's peak, its widths from how it falls 3 px out, and so the light it carries, channel by channel.
+  // Its width grows from the summit's 2 px to the glow's as 1 - (1 - u)^2.2.
+  assert.equal(LENS.pool.s0, 2); assert.equal(LENS.pool.grow, 2.2);
+  const measure = (f, mx, my, u, wx, wy) => {
+    const p = f(mx, my), d = 3;
+    for (const [dx, dy] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) assert.ok(f(mx + dx, my + dy)[0] <= p[0] * (1 + 1e-12), 'the peak is where its path has it');
+    const sx = d / Math.sqrt(2 * Math.log(p[0] / f(mx + d, my)[0])), sy = d / Math.sqrt(2 * Math.log(p[0] / f(mx, my + d)[0])), k = 1 - (1 - u) ** 2.2;
+    near(sx / (2 + (wx - 2) * k), 1, 1e-6, 'its width across'); near(sy / (2 + (wy - 2) * k), 1, 1e-6, 'its width down');
+    return p.map(v => v * 2 * Math.PI * sx * sy);
+  };
+  const mixc = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+  for (const [W, H] of SIZES) {
+    const { summits } = L.census(W, H, world), tag = `${W}×${H}`;
+    const gx = CONE.by[0] / Math.sqrt(2 * CONE.glow) * W, gy = CONE.by[1] / Math.sqrt(2 * CONE.glow) * H, tx = CONE.at[0] * W, ty = CONE.at[1] * H;
+    let seen = 0;
+    for (const P of [0.8, 0.85, 0.9, 0.95]) {
+      for (const s of summits) {
+        const u = climbAt(P, s.g);
+        if (u < 0.05 || u > 0.95) continue;
+        const m = u ** 1.6, f = (x, y) => { const a = poolsAt(P, x, y, W, H, [s]), b = poolsAt(P, x, y, W, H, []); return a.map((v, i) => v - b[i]); };
+        const got = measure(f, s.x + (tx - s.x) * m, s.y + (ty - s.y) * m, u, gx, gy), want = mixc(MIRROR.redTint, PHOTO.scene.red, u).map(c => LENS.pool.red * s.w * 2 * Math.PI * gx * gy * u * c);
+        got.forEach((v, c) => near(v / want[c], 1, 1e-6, `${tag}: ${HIKED[s.order]}'s light at ${P}`));
+        seen++;
+      }
+      // The lantern's pool: up from its reflection to the lamp, its own share of the lamp's bloom.
+      const u = S3(...LENS.rise, P);
+      if (u < 0.05 || u > 0.95) continue;
+      const lx = CONE.by[0] / Math.sqrt(2 * CONE.lamp) * W, ly = CONE.by[1] / Math.sqrt(2 * CONE.lamp) * H, [fx, fy] = lampAt(P);
+      const got = measure((x, y) => poolsAt(P, x, y, W, H, []), fx * W, fy * H, u, lx, ly), want = mixc(MIRROR.lantern, PHOTO.scene.lamp, u).map(c => LENS.pool.lampAmp * 2 * Math.PI * lx * ly * u * c);
+      got.forEach((v, c) => near(v / want[c], 1, 1e-6, `${tag}: the lantern's light at ${P}`));
+    }
+    assert.ok(seen >= 10, `${tag}: summits measured on their way (${seen})`);
+  }
+});
+
+test('the band surfaces into focus, the centre first, and is sharp from 1.195', () => {
+  const { bandCoC, coc, kvOf, LENS } = L;
+  for (const [W, H] of SIZES) {
+    near(bandCoC(LENS.surface[0], 0, W, H), coc(LENS.z.glass, LENS.z.room, 2, kvOf(W, H)), 1e-9, 'it surfaces as blurred as the room makes the glass');
+    for (const r2 of [0, 0.3, 1]) {
+      for (const P of [1.195, 1.2]) assert.equal(bandCoC(P, r2, W, H), 0);
+      for (let P = 1.08; P < 1.2; P += 0.001) assert.ok(bandCoC(P + 0.001, r2, W, H) <= bandCoC(P, r2, W, H) + 1e-12, 'focus only comes in');
+    }
+    for (let P = 1.08; P < 1.2; P += 0.005) assert.ok(bandCoC(P, 0, W, H) <= bandCoC(P, 1, W, H), 'the centre first');
+  }
 });
