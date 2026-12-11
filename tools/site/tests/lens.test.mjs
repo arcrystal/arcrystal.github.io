@@ -325,7 +325,8 @@ test('lens-plan.js imports nothing, and every copy in it is its source\'s', () =
   const red = FOLIO.match(/tint = vec3\(([^)]*)\); opal = ([\d.]+); gain = \.08;/);
   assert.deepEqual([...MIRROR.redTint], nums(red[1])); assert.equal(MIRROR.redOpal, FG.redOpal);
   assert.equal(MIRROR.tarnOpal, FG.tarnOpal);
-  assert.ok(FOLIO.includes(`vec3(${MIRROR.lantern.map(v => (v === 1 ? '1.0' : String(v).replace(/^0/, ''))).join(', ')}) * pow(light, 3.0)`), 'the lantern\'s colour');
+  assert.ok(FOLIO.includes(`const vec3 FG_LANTERN = vec3(${MIRROR.lantern.map(v => (v === 1 ? '1.0' : String(v).replace(/^0/, ''))).join(', ')});`), 'the lantern\'s colour');
+  assert.ok(FOLIO.includes('FG_LANTERN * pow(light, 3.0)'), 'the lantern\'s colour, where it lights the glass');
   assert.ok(FOLIO.includes(`const vec3 BRASS = vec3(${MIRROR.brass.join(', ')});`));
   assert.ok(FOLIO.includes(`float light = exp(-pow(length(px - lamp) / ${MIRROR.reach}.0, 2.0))`), 'the lantern\'s reach');
   assert.ok(FOLIO.includes(`vec2 idle = R * vec2(${MIRROR.idle.map(v => String(v).replace(/^0/, '')).join(', ')})`), 'the lantern\'s idle place');
@@ -727,5 +728,27 @@ test('the band surfaces into focus, the centre first, and is sharp from 1.195', 
       for (let P = 1.08; P < 1.2; P += 0.001) assert.ok(bandCoC(P + 0.001, r2, W, H) <= bandCoC(P, r2, W, H) + 1e-12, 'focus only comes in');
     }
     for (let P = 1.08; P < 1.2; P += 0.005) assert.ok(bandCoC(P, 0, W, H) <= bandCoC(P, 1, W, H), 'the centre first');
+  }
+});
+
+// Stage 3: the floor.
+test('the film keeps the blacks black: the window\'s light is clamped at zero before the toe, and the curve only rises', async () => {
+  const { LENS_GLSL } = await import('../../../static/site/scene/glsl/lens.js');
+  const f = body(LENS_GLSL, 'vec3 lnFilm(');
+  assert.ok(f.indexOf('x = max(x, 0.0);') >= 0 && f.indexOf('x = max(x, 0.0);') < f.indexOf('vec3 toe'), 'clamped before the toe (its other branch has a pole at -TOE)');
+  const K = +f.match(/K = ([\d.]+)/)[1], TOE = +f.match(/TOE = ([\d.]+)/)[1];
+  const film = (x0, w) => {
+    const x = Math.max(x0, 0), toe = x * x / (x + TOE), sh = K + (1 - K) * (1 - Math.exp(-(toe - K) / (1 - K)));
+    return x + ((toe < K ? toe : sh) - x) * w;
+  };
+  for (const w of [0, 0.07, 0.42, 1]) {
+    let prev = -Infinity;
+    for (let x = -0.01; x <= 4; x += 0.0001) {
+      const y = film(x, w);
+      assert.ok(Number.isFinite(y) && y >= 0 && y <= Math.max(1, x) + 1e-9, `film(${x}, ${w}) = ${y}`);
+      assert.ok(y >= prev - 1e-12, `the curve only rises (x ${x}, w ${w})`);
+      prev = y;
+    }
+    assert.equal(film(-0.0019, w), 0, 'just above the pole it is black');
   }
 });

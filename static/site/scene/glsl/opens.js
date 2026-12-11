@@ -243,11 +243,13 @@ void main() {
   else if (uMode == 6) o = vec4(seam(uA, uB, px), 1.0);
   else if (uMode == 7) o = vec4(heroScene(px), 1.0);
   else if (uMode == 8) o = vec4(transitGround(uA, px0 - uRegion.xy, px), 1.0);
-  else if (uMode == 9) o = dewGasPacked(px0 - uRegion.xy, transitP(uH));   // Racing's lit gas, for transit.js
+  // For transit.js: the window's field through the lens (Outdoors → Photography), Racing's lit gas.
+  else if (uMode == 9) o = uA == 4 ? lensField(px, transitP(uH)) : dewGasPacked(px0 - uRegion.xy, transitP(uH));
   else o = vec4(mix(sceneOf(uA, px), sceneOf(uB, px), smoothstep(0.3, 0.7, uH)), 1.0);
   bool icePass = (uMode == 8 && uB == 2 && uH > -.2 && uH < 1.12)
               || ((uMode == 2 || uMode == 3) && uA == 2 && uH < .5 && (uMode == 2 || uE < .7777778));
-  o.rgb += (hash(gl_FragCoord.xy + (icePass ? 0.0 : fract(T) * 17.0)) - 0.5) / 255.0 * o.a;
+  // (Not over the lens's field in half floats: it is linear light, and 8-bit dither there would be grain.)
+  if (!(uMode == 9 && uA == 4 && uLensTier > 1.5)) o.rgb += (hash(gl_FragCoord.xy + (icePass ? 0.0 : fract(T) * 17.0)) - 0.5) / 255.0 * o.a;
   outColor = o;
 }
 `;

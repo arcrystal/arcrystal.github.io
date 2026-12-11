@@ -17,7 +17,9 @@
 import { createDewResources } from './dew-resources.js';
 import { createTerrainResources } from './terrain-resources.js';
 import { makeLead } from './lead-plan.js';
-import { FIRE, FIREC, makeIgnition, ignitionTexels } from './fire-plan.js';
+import { FIRE, FIREC } from './fire-plan.js';
+import { createLens } from './lens-resources.js';
+import { LENS } from './lens-plan.js';
 import { createLivingInk } from './living-ink.js';
 import { INK_TILE_VERTEX, INK_TILE_FRAGMENT } from './glsl/ink-tiles.js';
 import { drainUniforms, boxCamera } from './ink-drain.js';
@@ -35,7 +37,7 @@ const KINDS = {
   '0-3': { id: 'cubes', units: ['cubes:back', 'flow', 'cubes:front'], plan: true, mips: true },   // About Me → Science: a vortex
   '3-2': { id: 'dew', units: ['fieldlines', 'drops', 'shards'], mips: true, mipsA: true },   // Science → Racing: remnants, gravity's spots, cold from the card, the vacuum
   '2-4': { id: 'peaks', units: [], live: true },                     // Racing → Outdoors: paint into the White Mountains into art glass
-  '4-5': { id: 'fire', units: ['embers', 'ribbons', 'grains'], live: true },   // Outdoors → Photography: fire becoming memory
+  '4-5': { id: 'lens', units: [], live: true },                      // Outdoors → Photography: circles of confusion
   '5-1': { id: 'unmix', units: [], live: true },                     // Photography → Chess: ink, unmixed
 };
 // Cell sizes in CSS px (fine pointer, touch).
@@ -334,49 +336,41 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     terrain.request(w, h);
   });
 
-  // Outdoors → Photography (glsl/fire.js): when the fire reaches each point of the window (fire-plan.js
-  // makeIgnition, from Outdoors' plate), once a screen size, worked out in fire-worker.js (here, should
-  // the worker be unavailable): half floats, filtered, on unit 5 while the seam draws. Null until it is in.
-  const fire = { key: null, t: null, asked: null, worker: undefined };
-  function fireUpload(key, w, h, half) {
-    if (gl.isContextLost()) return;
-    if (fire.t) gl.deleteTexture(fire.t);
-    const t = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE5);
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, h, 0, gl.RED, gl.HALF_FLOAT, half);
-    for (const q of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, q, gl.LINEAR);
-    for (const q of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.activeTexture(gl.TEXTURE0);
-    fire.key = key; fire.t = t;
-  }
-  function fireTexture(w, h) {
-    const W = Math.round(w), H = Math.round(h), key = `${W} ${H}`;
-    if (fire.key === key) return fire.t;
-    const plate = terrain.plateData();
-    if (!plate || fire.asked === key) return null;
-    fire.asked = key;
-    if (fire.worker === undefined) {
-      try {
-        fire.worker = new Worker(new URL('./fire-worker.js', import.meta.url), { type: 'module' });
-        fire.worker.onmessage = ({ data }) => {
-          if (data.error) { fire.failed = true; console.warn('The fire\'s plan failed', data.error); return; }
-          if (data.key === fire.asked) fireUpload(data.key, data.w, data.h, data.half);
-        };
-        fire.worker.onerror = () => { fire.worker = null; fire.asked = null; };
-      } catch (e) { fire.worker = null; }
-    }
-    if (fire.worker) { fire.worker.postMessage({ km: plate.km, n: plate.n, W, H, key }); return null; }
-    const plan = makeIgnition(plate.km, plate.n, W, H);
-    fireUpload(key, plan.w, plan.h, ignitionTexels(plan));
-    return fire.t;
-  }
-  // Asked for ahead, for this screen, once the plate has arrived.
+  // Outdoors → Photography (glsl/lens.js): the lens's plan (lens-plan.js, from Outdoors' plate, built in
+  // lens-worker.js) and the window's field, which the ground gathers through the aperture. Asked for
+  // ahead, for this screen, once the plate has arrived.
+  const lens = createLens(gl, { terrain, later, coarse });
   (function ahead(tries) {
-    later(() => { if (!gl.isContextLost() && !fire.asked && !fireTexture(document.documentElement.clientWidth, innerHeight) && !fire.asked && tries > 0) setTimeout(() => ahead(tries - 1), 500); });
+    // (At the canvas's size, which is the seam's: scene.js vpW × vpH.)
+    later(() => { if (!gl.isContextLost() && !lens.failed() && !lens.ready(gl.canvas.clientWidth, gl.canvas.clientHeight) && tries > 0) setTimeout(() => ahead(tries - 1), 500); });
   })(20);
+  // The seam: the window's field when it is due, then the ground over it. The field is drawn while the
+  // window shows (−0.13 < P < 0.86): every frame as the lens opens, every other frame after (or at once,
+  // if the scroll has run on), and once for the night photograph (0.556–0.74), where it barely changes.
+  const NIGHT = [LENS.close[1] - 0.006, LENS.reopen[0] + 0.005];
+  function lensDraw(s, f, drawGround) {
+    const P = transitP(s.p ?? 0), tier = lens.tier + 1;
+    let on = tier, fld = null;
+    if (P > LENS.open[0] && P < LENS.fieldOff) {
+      fld = lens.fieldTarget(gl.drawingBufferWidth, gl.drawingBufferHeight, f.now);
+      if (!fld) on = 0;
+      else {
+        const night = P > NIGHT[0] && P < NIGHT[1];
+        const due = !fld.ok || (night ? !(fld.P > NIGHT[0] && fld.P < NIGHT[1])
+          : P < LENS.open[1] || ++fld.frame % 2 === 0 || Math.abs(fld.P - P) > 0.02);
+        if (due) {
+          // (Unit 14 is the field's own: not bound while it is drawn into.)
+          gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+          renderPane({ ...s, mode: 9, h: s.p ?? 0, e: 0, clip: null, lensTier: tier }, fld.fb, fld.tw, fld.th);
+          lens.finishField(P);
+        }
+      }
+    }
+    gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, on && fld ? fld.t : null); gl.activeTexture(gl.TEXTURE0);
+    const drew = drawGround({ ...s, mode: 8, h: s.p ?? 0, iceReady: true, lensTier: on });
+    gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+    return drew;
+  }
 
   const liquid = createLivingInk(gl,coarse,programs);
   const inkB = { box: null, W: 0, H: 0, mask: null, key: '' };
@@ -479,12 +473,15 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
       const failed = jobs.some(j => !programs[j.name] &&
         !(home && liquid.fallback() && inkWater.includes(j.name)));
       if (!home || failed) return { stage: 'ready', ready: !failed, failed };
-      if (liquid.failed() || terrain.failed() || fire.failed || dew.failed(w, h)) return { stage: 'ready', ready: false, failed: true };
+      if (liquid.failed() || terrain.failed() || dew.failed(w, h)) return { stage: 'ready', ready: false, failed: true };
       if (!dew.ready(w, h)) return { stage: 'motion', ready: false, percent: 14 + .79 * dew.percent(w, h) };
       terrain.request(w, h);
-      const finished = Number(terrain.ready(w, h)) + Number(!!fireTexture(w, h)) + Number(inkFits());
-      const ready = finished === 3;
-      return { stage: ready ? 'ready' : 'finish', ready, percent: 93 + 2 * finished + (inkFits() ? 0 : 2 * liquid.progress()) };
+      // (Not the lens's plan: until it is in, Outdoors → Photography plays plain. Asked for here, though,
+      // at this screen's size, so it is in by the time the seam is reached.)
+      if (terrain.ready(w, h)) lens.ready(w, h);
+      const finished = Number(terrain.ready(w, h)) + Number(inkFits());
+      const ready = finished === 2;
+      return { stage: ready ? 'ready' : 'finish', ready, percent: 93 + 3 * finished + (inkFits() ? 0 : 2 * liquid.progress()) };
     },
     // Racing's plan (names kept from the ice transition this replaced; scene.js and the tools use them).
     iceReady: (w, h) => dew.ready(w, h),
@@ -504,7 +501,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     // The board for a click into Chess: where it stands, and its ink (null until drawn).
     inkClick: (W, H) => (inkB.mask ? { box: inkB.at || inkBox(W, H), mask: inkB.mask } : null),
     inkBoard(box, W, H) { if (box) { inkB.box = box; inkB.W = W; inkB.H = H; } },
-    dispose() { document.removeEventListener('dew:card', updateCard); liquid.dispose(); dew.dispose(); terrain.dispose(); fire.worker?.terminate(); if (fire.t) gl.deleteTexture(fire.t); fire.t = fire.key = fire.asked = null; fire.worker = undefined; snaps.forEach(dropSnap); snaps.clear(); plans.forEach(p=>gl.deleteTexture(p.t)); if (lead) gl.deleteTexture(lead.t); lead = null; },
+    dispose() { document.removeEventListener('dew:card', updateCard); liquid.dispose(); dew.dispose(); terrain.dispose(); lens.dispose(); snaps.forEach(dropSnap); snaps.clear(); plans.forEach(p=>gl.deleteTexture(p.t)); if (lead) gl.deleteTexture(lead.t); lead = null; },
     // What a click's cover reads (opens.js), made once per click from its origin O and far corner:
     // the maze (house), the lead's run (Outdoors); null for processes computed on the fly.
     bakeEffect(style, O, far, w, h) {
@@ -520,16 +517,19 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
       const K = kindOf(s);
       if (!K) return false;
       const [, , w, h] = s.region;
-      // A seam plays as it began, whole or plain (the fire waits for its plan, Chess for its fluid), until it
+      // A seam plays as it began, whole or plain (the lens waits for its plan, Chess for its fluid), until it
       // is at an end of its hold or has been off the screen: what it needs coming in mid-way must not
       // change it in front of the visitor.
       const was = tiers.get(K.id), fresh = !was || f.now - was.seen > 400 || !(s.p > 0.02 && s.p < 0.98);
-      const can = usable(K) && (K.id !== 'fire' || !!fireTexture(w, h));
+      const can = usable(K) && (K.id !== 'lens' || lens.ready(w, h));
       // A resize or WebGL restoration can finish preparing mid-hold. Ink
       // already latches its explicit static fallback in the renderer. Once
       // the live cache is ready, sample this scroll position immediately.
       const whole = can && (K.id === 'unmix' || fresh || was.whole);
-      tiers.set(K.id, { whole, seen: f.now });
+      // (Under the opening screen, which is opaque until it starts to fade, the seam has not been seen: a
+      // page restored mid-hold plays whole if what it needs is in by the time the screen lifts.)
+      const root = document.documentElement, covered = root.classList.contains('site-loading') && !root.classList.contains('visuals-ready');
+      tiers.set(K.id, { whole, seen: covered ? -Infinity : f.now });
       if (!whole) return false;
       if (K.id === 'unmix') return unmixPass(s, f);
       if (K.live) return true;
@@ -580,16 +580,17 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
       const snap = K.live ? null : snaps.get(K.id);
       if (!snap && !K.live) return false;
       const [, , w, h] = s.region;
+      if (K.id === 'lens') return lensDraw(s, f, drawGround);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, snap?.tex[0] ?? null);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, snap?.tex[1] ?? null);
       const simOn = false;
-      const ground = K.id === 'cubes' ? grid('cubes', w, h, f) : K.id === 'fire' ? grid('embers', w, h, f) : null;
+      const ground = K.id === 'cubes' ? grid('cubes', w, h, f) : null;
       // The seam's plan (Racing's binds its own below).
-      const reach = K.plan ? planTexture(K.id, w, h, ground) : K.id === 'fire' ? fireTexture(w, h) : null;
+      const reach = K.plan ? planTexture(K.id, w, h, ground) : null;
       gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, reach);
       gl.activeTexture(gl.TEXTURE0);
       // (Outdoors' mountains: their heightfield, on unit 4, in the same flag.)
-      const iceReady = K.id === 'dew' ? snap.planMode && dew.bind(w, h) : K.id === 'peaks' ? terrain.bind(w, h) : K.id === 'fire' ? !!reach : false;
+      const iceReady = K.id === 'dew' ? snap.planMode && dew.bind(w, h) : K.id === 'peaks' ? terrain.bind(w, h) : false;
       // The drops from the first until the last has split, the shards and their lines until the last has
       // fused (the drops' lenses read Science's snapshot, unit 0, and its gas, unit 3).
       const P = transitP(s.p ?? 0), st = K.id === 'dew' && iceReady && renderPane ? dew.stats(w, h) : null;
@@ -728,6 +729,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     // Let go of the snapshots of seams that have been off screen for a while.
     sweep(now) {
       if (++frame % 120) return;
+      lens.sweep(now);
       for (const [id, snap] of snaps) if (now - snap.used > 4000) { dropSnap(snap); snaps.delete(id); }
     },
   };

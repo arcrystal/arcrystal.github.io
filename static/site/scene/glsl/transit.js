@@ -91,7 +91,7 @@ vec3 groundSheets(vec2 q, vec2 px, float P) {
   return underFold(sceneFolio(px), above, q);
 }
 
-// Outdoors → Photography: fire becoming memory (glsl/fire.js groundFire).
+// Outdoors → Photography: circles of confusion (glsl/lens.js groundLens).
 
 // Photography → Chess: ink, unmixed (glsl/unmix.js groundUnmix).
 
@@ -101,7 +101,7 @@ vec3 transitGround(int a, vec2 q, vec2 px) {
   if (a == 0) return groundCubes(q, px, P);
   if (a == 3) return groundDew(q, px, P);
   if (a == 2) return groundPeaks(q, px, P);
-  if (a == 4) return groundFire(q, px, P);
+  if (a == 4) return groundLens(q, px, P);
   return groundUnmix(q, px, P);
 }
 `;

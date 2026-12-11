@@ -73,6 +73,13 @@ uniform float uPlateOn;
 // fgShade found here, for the fire that follows: the glass's tint and how near the came is (px).
 float gSun = 0.0, gFgNear = 1e3;
 vec3 gFgTint = vec3(1.0);
+// The lens (glsl/lens.js): gNight, how far night has fallen on the glass; gLamp, the lantern on the
+// lens's path (xy px, z its gain) and how far it has been handed to it (w); gGlint, how much of the
+// seed bubbles' and the came crown's glints the lens's discs have taken. At 0 the window is as it was.
+float gNight = 0.0, gGlint = 0.0;
+vec4 gLamp = vec4(0.0);
+const vec3 FG_LANTERN = vec3(1.0, .86, .62);
+const float FG_NIGHT_REACH = 330.0;
 const float FG_S = ${f(TERRAIN.size)}, FG_M = ${f(GLASS.module)}, FG_KM = ${f(FT)};
 const int FG_NB = ${NB};
 const float FG_T[${NB}] = float[${NB}](${GLASS.bands.map(b => f(b)).join(', ')});
@@ -136,7 +143,9 @@ vec3 fgOutside(vec2 p) {
   // Leaves near the window: their shadows drift and sway.
   vec2 lp = p / 190.0 + vec2(T * .012 + .2 * sin(T * .19), T * .005);
   float leaf = smoothstep(.52, .76, fbm3(lp + .25 * vec2(sin(T * .33 + p.y / 340.0), cos(T * .27))));
-  return col * (1.0 - .35 * leaf);
+  col *= 1.0 - .35 * leaf;
+  if (gNight > 0.0) col *= 1.0 - .97 * gNight;
+  return col;
 }
 // The glass of each band (0 the lowland, clear antique) and of the summits and tarns: its transmission
 // and how opalescent it is.
@@ -158,7 +167,9 @@ vec3 fgShade(vec2 px, vec2 xz, float sd[FG_NB], float solder, float lead, float 
   vec2 idle = R * vec2(.8, .9) + vec2(sin(T * .21), cos(T * .17)) * 34.0;
   vec2 lamp = mix(idle, PTR, uPtrOn);
   // (Left to itself, with no pointer to carry it, it is turned low.)
-  float light = exp(-pow(length(px - lamp) / 420.0, 2.0)) * mix(.35, 1.0, uPtrOn);
+  float lgain = mix(.35, 1.0, uPtrOn);
+  if (gLamp.w > 0.0) { lamp = mix(lamp, gLamp.xy, gLamp.w); lgain = mix(lgain, gLamp.z, gLamp.w); }
+  float light = exp(-pow(length(px - lamp) / 420.0, 2.0)) * lgain;
   // The glass: which sheet (summit square, tarn jewel, or the band's), refracting what is outside.
   vec3 tint = FG_TINT[band];
   float opal = FG_OPAL[band], gain = FG_GLOW[band], irid = band == 6 ? .6 : 0.0, glow = 0.0, edge = came * FG_M;
@@ -185,6 +196,7 @@ vec3 fgShade(vec2 px, vec2 xz, float sd[FG_NB], float solder, float lead, float 
   vec3 out_ = fgOutside(q);
   // A coloured glass glows with the window's backlight gathered (warmer low, where the last light is).
   vec3 diffuse = mix(vec3(1.0, .82, .6), vec3(.7, .8, .82), smoothstep(R.y * .8, R.y * .1, px.y)) * mix(.42, 1.0, smoothstep(R.x * .12, R.x * .8, px.x));
+  if (gNight > 0.0) diffuse *= 1.0 - .97 * gNight;
   // (Cathedral glass: its density streaks and swirls a little through each sheet.)
   vec2 sw = xz / 1.7 + .6 * vec2(noise(xz / 2.3 + seed), noise(xz / 2.3 - seed));
   float dens = .8 + .4 * noise(sw + seed) * (.7 + .3 * noise(sw * 2.6 - seed));
@@ -195,6 +207,7 @@ vec3 fgShade(vec2 px, vec2 xz, float sd[FG_NB], float solder, float lead, float 
   vec2 bi = floor(px / 7.0);
   vec2 bo = (hash2(bi + seed) - .5) * 4.0;
   float bub = step(band == 1 ? .95 : .99, hash(bi + seed * 3.0)) * (1.0 - opal) * step(float(band), 2.5);
+  if (gGlint > 0.0) bub *= 1.0 - gGlint;
   float bd = length(px - (bi + .5) * 7.0 - bo), br = .7 + .9 * hash(bi + 5.0);
   through += (out_ * .6 + vec3(1.0, .82, .55) * light * .2) * bub * smoothstep(.6, .0, abs(bd - br * .7)) * .5;
   // Iridized glass: a thin film whose colours turn with the angle to the lantern.
@@ -205,7 +218,7 @@ vec3 fgShade(vec2 px, vec2 xz, float sd[FG_NB], float solder, float lead, float 
   through += glow * vec3(.2, .022, .008) * (.7 + .3 * sin(T * .7 + xz.x)) * (.8 + .4 * noise(xz * 3.0)) * luma(diffuse);
   // The lantern's light on the glass from inside: opalescent glass takes it up; clear glass shows its
   // reflection.
-  through += tint * vec3(1.0, .8, .55) * light * (.025 + opal * .1 + gain * 2.0) + vec3(1.0, .86, .62) * pow(light, 3.0) * .03 * (1.0 - opal);
+  through += tint * vec3(1.0, .8, .55) * light * (.025 + opal * .1 + gain * 2.0) + FG_LANTERN * pow(light, 3.0) * .03 * (1.0 - opal);
   // Near the came the glass sits in its channel: a little shadow, and a fine bright line where its edge
   // turns the light.
   float near = edge / kpx;
@@ -232,12 +245,16 @@ vec3 fgShade(vec2 px, vec2 xz, float sd[FG_NB], float solder, float lead, float 
   float aa = fwidth(edge) / kpx + .5;
   float cameA = smoothstep(w + aa, w - aa, dl);
   float prof = 1.0 - clamp(dl / max(w, 1e-3), 0.0, 1.0);
-  vec3 bronze = vec3(.007, .006, .005) + BRASS * pow(prof, 6.0) * (.05 + light * .55) * lead;
+  float crown = lead;
+  if (gGlint > 0.0) crown *= 1.0 - gGlint;
+  vec3 bronze = vec3(.007, .006, .005) + BRASS * pow(prof, 6.0) * (.05 + light * .55) * crown;
   // (The glass's light halates a little over the came's edge.)
   bronze += through * lit * .18 * pow(1.0 - prof, 3.0);
   col = mix(col, mix(vec3(.36, .22, .1), bronze, lead), cameA * mix(.55, 1.0, lead));
   float sol = smoothstep(w * 1.6 + aa, w * 1.6 - aa, solder * FG_M / kpx) * lead;
   col = mix(col, vec3(.03, .028, .024) + vec3(.9, .82, .65) * pow(light, 2.0) * .3, sol);
+  // Night: the glass lit by the lantern alone, falling off to black away from it.
+  if (gNight > 0.0) col *= mix(1.0, exp(-pow(length(px - lamp) / FG_NIGHT_REACH, 2.0)), gNight);
   return col;
 }
 // The world, at rest: the window lit, every summit glowing. Linear, and as displayed.

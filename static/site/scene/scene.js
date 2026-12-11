@@ -17,7 +17,8 @@ import { inkFineDisplay, INK_UHD_PIXELS } from './ink-material-layout.js';
 export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkroom: 5 };
 const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uOrbitSeconds', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
-  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uFlow', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On', 'uInkAir', 'uPrecipitationP', 'uInkPigmentOnly', 'uInkOpticalSize', 'uInkFocus', 'uBathRoom', 'uB3Geo', 'uB3Eye', 'uDrain'];
+  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uFlow', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On', 'uInkAir', 'uPrecipitationP', 'uInkPigmentOnly', 'uInkOpticalSize', 'uInkFocus', 'uBathRoom', 'uB3Geo', 'uB3Eye', 'uDrain',
+  'uLensField', 'uLensAcc', 'uLensTier'];
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
 const EFFECT_PX = 6e6;
@@ -107,6 +108,9 @@ function createScene() {
         gl.uniform1i(U.uB3, 11);
         gl.uniform1i(U.uB3Mask, 12);
         gl.uniform1i(U.uB3Geo, 13);
+        // (Outdoors → Photography: the window's field and the lens's discs, bound by transit.js while it draws.)
+        gl.uniform1i(U.uLensField, 14);
+        gl.uniform1i(U.uLensAcc, 15);
         gl.uniform1i(U.uInkAir, 9);
         gl.uniform1i(U.uBathRoom, 10);
         // Draw once, off screen, so the driver finishes the work before the first visible frame.
@@ -180,6 +184,7 @@ function createScene() {
     gl.uniform1f(U.uIceReady, iceReady ? 1 : 0);
     gl.uniform1f(U.uPlateOn, transit?.bindPlate() ? 1 : 0);
     gl.uniform1f(U.uIceDetail, iceDetail);
+    gl.uniform1f(U.uLensTier, s.lensTier ?? 0);
     const c = s.card;
     gl.uniform4f(U.uCard, c ? c[0] : 0, c ? c[1] : 0, c ? c[2] : 0, c ? c[3] : 0);
     gl.uniform1f(U.uCardR, s.cardR ?? 24);
@@ -313,7 +318,7 @@ function createScene() {
       // selects its textures, so a frame cannot sample a retired allocation.
       if (inkBoardBox) transit.inkBoard(inkBoardBox, cssW, cssH);
       transit.bake(cssW, cssH, largeInk && focusInk ? inkScale : 1);
-      for (const u of [0, 1, 2, 5]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
+      for (const u of [0, 1, 2, 5, 14, 15]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
       gl.activeTexture(gl.TEXTURE0);
       for (const s of list) {
         s.transit = s.mode === 6 && s.p !== undefined && transit.prepare(s, dt, info);
