@@ -10,7 +10,7 @@
 // Per frame this reads scrollY and writes only the header's ink (when the band under it changes)
 // and the dial's state; everything else is measured on resize.
 import { createCover } from './cover.js';
-import { mountainPrint } from './mountain-print.js';
+import { mountainPrint, galleryLayout } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
 import { approach, smoothstep, HOLD, HELD, holdAt, holdFor, easeFor, inkScrollFollower, transitP } from './lerp.js';
 import { getScene, STYLE_ID } from './scene/scene.js';
@@ -23,8 +23,7 @@ import { dryEdge } from './scene/ink-drain.js';
 import { trappistLayout } from './scene/trappist-layout.js';
 import { IGNITION, orbitPulse, stormRelease, waveDistance } from './scene/vortex-plan.js';
 import { createLightbox } from '/image%20portfolio/page/lightbox.js';
-import { screenRects } from './scene/afterimage-vault.js';
-import { dock } from './scene/afterimage-plan.js';
+import { printOpacity } from './scene/afterimage-plan.js';
 
 const TAU = Math.PI * 2;
 const CYCLE_MS = 5000;
@@ -68,35 +67,36 @@ export function mount(main, ctx) {
     play.hidden = false;
     scope.on(play, 'click', () => { if (raf) { stop(); return; } last = 0; carry = 0; set(true); raf = requestAnimationFrame(step); });
     for (const type of ['wheel', 'touchstart', 'keydown']) scope.on(window, type, e => { if (e.target !== play) stop(); }, { passive: true });
-    // A click on the monitors should keep the wall in place behind the viewer.
+    // Keep the prints in place behind the open lightbox.
     scope.on(main, 'click', e => { if (e.target.closest('[data-lightbox-item]')) stop(); });
     scope.add(stop);
   }
 
-  // The wall stays in the cavern. Project its fronts once per resize for
-  // the links, still images and the next transition's launch positions.
+  // The last airborne sheet and the first paper print share a pose.
+  // Measure once, before the camera moves, including direct seeks.
   const reel = main.querySelector('[data-reel]');
   const archive = reel.closest('.band');
   const frames = [...reel.querySelectorAll('.dr-print')];
+  const aspects = frames.map(frame => {
+    const img = frame.querySelector('img');
+    return +img.getAttribute('width') / +img.getAttribute('height');
+  });
   const print = mountainPrint(reel);
   if (print) scope.add(print.release);
   createLightbox(main, scope);
-  let wallWidth, wallHeight, titleExit;
-  function placeScreens(width, height) {
-    if (width === wallWidth && height === wallHeight) return;
-    wallWidth = width;
-    wallHeight = height;
-    archive.classList.add('has-wall');
-    const { tall } = dock(width, height);
-    archive.classList.toggle('tall-wall', tall);
-    archive.style.setProperty('--wall-h', height + 'px');
-    const boxes = screenRects(width, height);
-    const top = Math.min(...boxes.map(r => r[1]));
-    archive.style.setProperty('--wall-top', top + 'px');
-    titleExit = tall ? Math.min(.135 * height, Math.max(24, (top - headH - 100) * .55)) : .157 * height;
+  let paperWidth, paperHeight;
+  function placePrints(width, height) {
+    if (width === paperWidth && height === paperHeight) return;
+    paperWidth = width;
+    paperHeight = height;
+    const layout = galleryLayout(width, height, aspects);
+    archive.classList.add('has-prints');
+    archive.style.setProperty('--print-height', height + 'px');
+    archive.style.setProperty('--print-top', Math.min(...layout.map(s => s.rect[1])) + 'px');
     frames.forEach((frame, i) => {
-      const [left, top, w, h] = boxes[i];
-      Object.assign(frame.style, { left: left + 'px', top: top + 'px', width: w + 'px', height: h + 'px' });
+      const {rect:[x,y,w,h],tilt} = layout[i];
+      frame.style.setProperty('--edge', Math.max(2, Math.min(5, Math.min(w,h)*.034)) + 'px');
+      Object.assign(frame.style, { left:x+'px', top:y+'px', width:w+'px', height:h+'px', rotate:tilt+'rad' });
     });
   }
 
@@ -163,7 +163,7 @@ export function mount(main, ctx) {
     // with a reserved scrollbar gutter this can be narrower than clientWidth
     // on the root element.
     vw = main.clientWidth; vh = innerHeight; headH = header?.offsetHeight || 64;
-    placeScreens(vw, vh);
+    placePrints(vw, vh);
     if (!holdVh || vw !== holdVw || Math.abs(vh - holdVh) > 140) { holdVh = vh; holdVw = vw; }
     const pin = coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin;
     cover.size(holdVh, pin === HOLD.pinTouch);
@@ -626,18 +626,21 @@ export function mount(main, ctx) {
                 c.el.classList.toggle('is-held', sf <= 0);
               }
               if (c.el === archive) {
-                // Clear the header sooner when the title sits above the bank.
-                const remain = smoothstep(1 + y / titleExit);
+                const remain = smoothstep(1 + y / (.163 * vh));
+                const shown = printOpacity(transitP(p));
+                if (c.printed !== shown) {
+                  c.printed = shown;
+                  archive.style.setProperty('--printed', shown.toFixed(3));
+                  reel.inert = shown < 1;
+                }
                 if (c.remain !== remain) {
                   c.remain = remain;
-                  archive.style.setProperty('--wall-title', remain.toFixed(3));
-                  archive.style.setProperty('--wall-info', smoothstep(1 + y / 28).toFixed(3));
+                  archive.style.setProperty('--print-title', remain.toFixed(3));
+                  archive.style.setProperty('--print-info', smoothstep(1 + y / 28).toFixed(3));
                 }
               }
             }
             if (y + vh <= 0 || y >= vh) return null;
-            // During the lead-in the camera still covers the foot of the screen.
-            if (c.style === 'ink' && raw === 0 && archive.classList.contains('has-archive')) return null;
             // The live game draws the whole board after the transition.
             if (c.style === 'ink' && c.stick && raw >= 1) return null;
             // (A held band's pictures are decoded while its transition plays, not as it surfaces.)
@@ -668,7 +671,7 @@ export function mount(main, ctx) {
             const clipY = photo && raw > 0 ? 0 : science && raw < 1 ? Math.max(0, y) : y;
             // Drawn on the whole screen as if held; the strip's place on screen (clip) reveals it.
             return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, board, photo, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
-              archive: c.el === archive ? archive : null, inkHold: !!sections[i + 1]?.hold,
+              archive: c.el === archive ? archive : null,
               revealInk: board ? revealInk : null, p, h: 1 - p, vel: clamp(vel, -3, 3), keep: darkKeep(a, c) };
           }
           if (!c.seam) return null;
@@ -752,9 +755,11 @@ export function mount(main, ctx) {
           b.classList.remove('is-held', 'is-surfacing', 'is-draining');
           b.style.removeProperty('--dry-edge');
           b.style.removeProperty('--surface');
+          if (b === archive) reel.inert = false;
           b.classList.remove('has-archive');
-          b.style.removeProperty('--wall-title');
-          b.style.removeProperty('--wall-info');
+          b.style.removeProperty('--printed');
+          b.style.removeProperty('--print-title');
+          b.style.removeProperty('--print-info');
           wrap.before(b);
           wrap.remove();
         } else el.remove();
@@ -765,10 +770,10 @@ export function mount(main, ctx) {
     measure();
     if (inside) scrollTo({top: heroTop + heroH, behavior:'instant'});
     else if (on && anchor === archive && archive.classList.contains('is-in')) {
-      // The visible wall belongs at the end of the new spacer. Restoring
+      // The finished prints belong at the end of the new spacer. Restoring
       // the sticky element's top would rewind to the Outdoors window.
-      const wall = sections[bands.indexOf(archive)];
-      scrollTo({ top: wall.top - Math.min(0, before), behavior: 'instant' });
+      const gallery = sections[bands.indexOf(archive)];
+      scrollTo({ top: gallery.top - Math.min(0, before), behavior: 'instant' });
     }
     else if (anchor && !onCover) scrollBy(0, anchor.getBoundingClientRect().top - before);
   }

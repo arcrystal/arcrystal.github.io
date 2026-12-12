@@ -21,6 +21,7 @@ import { createDewResources } from './dew-resources.js';
 import { createTerrainResources } from './terrain-resources.js';
 import { makeLead } from './lead-plan.js';
 import { CAMERA } from './ink-tank.js';
+import { EXPOSE } from './afterimage-plan.js';
 import { createAfterimage, AFTERIMAGE_JOBS } from './afterimage.js';
 import { createLens } from './lens-resources.js';
 import { LENS } from './lens-plan.js';
@@ -685,11 +686,13 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const [, , w, h] = s.region;
       if (K.id === 'lens') {
         const P = transitP(s.p);
-        // The last camera pose stays on the canvas as the band scrolls
-        // away. Only hide the HTML stills after drawing a real wall.
+        // Develop against the actual darkroom. Once the paper has
+        // settled the real image links are the only foreground layer.
         if (f.inkCoversArchive) return true;
+        if (P >= EXPOSE[1]) return drawGround({ ...s, mode: 0, a: 5, e: 0 });
         if (P <= LENS.open[0]) return drawGround({ ...s, mode: 0, a: 4, e: 0 });
         if (afterimage.ready()) {
+          if (P > EXPOSE[0]) drawGround({ ...s, mode: 0, a: 5, e: 0 });
           const drew = afterimage.draw(s, f, P);
           restore();
           if (drew) {

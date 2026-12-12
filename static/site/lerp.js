@@ -72,15 +72,16 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 // scale on the pin; leadIn, leadOut). A negative leadOut finishes before the next band enters.
 export const HOLD = {
   pin: 1.75, pinTouch: 0.9, leadIn: 0.95, leadOut: 0.2,
-  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 4.4 } },
+  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 5.2 } },
 };
 // Racing's, Photography's and Chess's bands surface in place inside their transitions (home.js wraps
 // each with its hold): the hold ends, and the band scrolls on, at the transition's very end. HELD: the P
 // at which a band's content begins to surface, and over how much of P it comes.
 export const GLASS_RELEASE = 1.2;
 // (Chess's page dries from the back as its water drains away behind the board: scene/ink-drain.js.)
+export const PRINT_CLEAR = Object.freeze([1.08, 1.17]);
 export const INK_CLEAR = Object.freeze([1.04, 1.196]);
-export const HELD = Object.freeze({ glass: [1.08, 0.10], darkroom: [1.08, 0.115], ink: [INK_CLEAR[0], INK_CLEAR[1] - INK_CLEAR[0]] });
+export const HELD = Object.freeze({ glass: [1.08, 0.10], darkroom: [PRINT_CLEAR[0], PRINT_CLEAR[1] - PRINT_CLEAR[0]], ink: [INK_CLEAR[0], INK_CLEAR[1] - INK_CLEAR[0]] });
 export const holdFor = (style, pin = HOLD.pin) => {
   const h = { pin: 1, leadIn: HOLD.leadIn, leadOut: HOLD.leadOut, ...HOLD.by[style] };
   if (style === 'cosmos' && pin !== HOLD.pin) h.pin = cosmosPacing(pin).pin;

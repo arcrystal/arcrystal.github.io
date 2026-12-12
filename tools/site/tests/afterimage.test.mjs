@@ -8,37 +8,51 @@ import { REDS } from '../../../static/site/scene/glsl/folio.js';
 import { spanOf } from '../../../static/site/scene/lens-plan.js';
 import { MATERIAL, STRIDE, monitors, screenRects, vaultMesh } from '../../../static/site/scene/afterimage-vault.js';
 import { MOUNTAIN, PHOTO_ROUTES } from '../../../static/site/mountain-print.js';
-import { MOUTH, EXIT, SCREEN, DOCK, dock, boreY, flightTime, CONTACT, POWER, LIFT, SAMPLES, circuit, beacons, lightPaths, framing, filmTime } from '../../../static/site/scene/afterimage-plan.js';
+import { MOUTH, EXIT, SCREEN, DOCK, dock, boreY, flightTime, CONTACT, POWER, LIFT, SAMPLES,
+  circuit, beacons, lightPaths, framing, filmTime, EXPOSE, releaseAt, printOpacity } from '../../../static/site/scene/afterimage-plan.js';
 
 const sizes=[[1440,900],[3440,1440],[768,1024],[390,844],[320,940],
   [844,390],[568,320],[1024,1024],[1119,1000],[1120,1000]];
 const [reveal,duration]=HELD.darkroom;
+const arrival=.92;
 const near=(x,y,tol=1e-6)=>assert.ok(Math.abs(x-y)<tol,`${x} ≠ ${y}`);
 
-test('the bank docks before the Photography title surfaces and stays put through release',()=>{
+test('the camera locks on the processor before the prints separate and stays put through landing',()=>{
   assert.equal(flightTime(-.13),0);
-  assert.ok(flightTime(1)<CONTACT && CONTACT<flightTime(reveal));
-  assert.ok(flightTime(reveal)<flightTime(reveal+duration));
-  near(flightTime(reveal+duration),flightTime(1.2));
+  assert.ok(flightTime(.8)<CONTACT && CONTACT<flightTime(arrival));
+  assert.ok(arrival<=EXPOSE[0] && EXPOSE[0]<reveal);
+  assert.ok(reveal<EXPOSE[1]);
+  assert.equal(EXPOSE[1],reveal+duration,'the links unlock on the landing frame');
+  assert.equal(releaseAt(EXPOSE[0]),0);
+  assert.equal(printOpacity(reveal),0);
+  assert.equal(printOpacity(EXPOSE[1]),1);
+  assert.equal(flightTime(1.2),1);
   for(const [w,h] of sizes){
     const end=framing(CONTACT,w,h);
-    for(const p of [reveal,reveal+duration/2,reveal+duration,1.2]){
+    for(const p of [arrival,EXPOSE[0],reveal,reveal+duration/2,EXPOSE[1],reveal+duration,1.2]){
       assert.deepEqual(framing(flightTime(p),w,h),end);
     }
   }
 });
 
-test('the full window and monitor bank bookend a distance-paced, seekable exposure on both holds',()=>{
+test('both the flight and the release follow scroll distance in either direction on both holds',()=>{
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
-    const a=darkroomRaw(-.13,pin), b=darkroomRaw(reveal,pin);
-    const seek=i=>filmTime(transitP(darkroomEase(a+(b-a)*i/1000,pin)));
-    assert.equal(filmTime(-.17),0);
-    assert.equal(filmTime(1.19),1);
-    const forward=Array.from({length:1001},(_,i)=>seek(i));
-    for(let i=1000;i>=0;i--){
-      assert.equal(forward[i],seek(i));
-      near(forward[i],i/1000,.0013);
-      if(i)assert.ok(forward[i]>forward[i-1]);
+    for(const [start,end,clock] of [[-.13,arrival,filmTime],[...EXPOSE,releaseAt]]){
+      const a=darkroomRaw(start,pin),b=darkroomRaw(end,pin);
+      const phase=i=>transitP(darkroomEase(a+(b-a)*i/1000,pin));
+      const seek=i=>clock(phase(i));
+      assert.equal(clock(start-.01),0);
+      assert.equal(clock(end+.01),1);
+      const forward=Array.from({length:1001},(_,i)=>seek(i));
+      for(let i=1000;i>=0;i--){
+        assert.equal(forward[i],seek(i));
+        near(forward[i],i/1000,.0013);
+        if(i)assert.ok(forward[i]>forward[i-1]);
+        if(clock===releaseAt && i){
+          const delta=printOpacity(phase(i))-printOpacity(phase(i-1));
+          assert.ok(delta>=0 && delta<.016);
+        }
+      }
     }
   }
 });
@@ -158,7 +172,7 @@ test('the camera projects the glass 1:1, clears both bridges and descends inside
 
 test('a steady scroll carries a smooth, reversible camera through the floodgate and archive',()=>{
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
-    const a=darkroomRaw(-.13,pin),b=darkroomRaw(reveal+duration,pin);
+    const a=darkroomRaw(-.13,pin),b=darkroomRaw(EXPOSE[0],pin);
     const [w,h]=pin===HOLD.pin?sizes[0]:sizes[3];
     const sample=i=>{
       const t=flightTime(transitP(darkroomEase(a+(b-a)*i/5000,pin)));
@@ -201,16 +215,20 @@ test('the wide archive carries all twelve photographs once, with the mountain on
   assert.deepEqual(monitors.find(m=>m[0]===MOUNTAIN).slice(1,4),[0,0,SCREEN]);
 });
 
-test('all twelve hit areas line up with the projected glass, stay in view and never overlap',()=>{
+test('all twelve launch rectangles line up with the projected glass, stay in view and never overlap',()=>{
   const meshes=[vaultMesh(false),vaultMesh(true)];
   for(const [w,h] of sizes){
-    const {eye:[x,y,z,f],focus:[sx,sy,tall]}=framing(flightTime(1.2),w,h);
-    const rects=screenRects(w,h), {vertices}=meshes[tall];
+    const {eye:[x,y,z,f],focus:[sx,sy,tall]}=framing(flightTime(EXPOSE[0]),w,h);
+    const skews=new Float32Array(12);
+    const rects=screenRects(w,h,skews), {vertices}=meshes[tall];
     const tag=`${w}×${h}`;
     assert.equal(rects.length,12);
     assert.equal(tall,Number(w/h<1.12),tag);
     for(const [id,[left,top,width,height]] of rects.entries()){
-      assert.ok(width>=24 && height>=24,`${tag} small target ${id}`);
+      // Even the smallest image has two world units of glass on the
+      // centre plane. The clickable print is sized in galleryLayout.
+      const unit=h*f/(SCREEN-DOCK);
+      assert.ok(width>=2*unit && height>=2*unit,`${tag} small display ${id}`);
       assert.ok(left>=0 && top>=0 && left+width<=w && top+height<=h,`${tag} clipped ${id}`);
       for(const [other,[a,b,c,d]] of rects.slice(0,id).entries()){
         assert.ok(left+width<=a || a+c<=left || top+height<=b || b+d<=top,
@@ -218,7 +236,7 @@ test('all twelve hit areas line up with the projected glass, stay in view and ne
       }
     }
     // At lock the camera faces +z with no roll. Project the actual display
-    // triangles as the shader does, including the shift for the title.
+    // triangles as the shader does, including the changing edge depth.
     const counts=rects.map(()=>0);
     for(let i=0;i<vertices.length;i+=STRIDE){
       if(vertices[i+5]!==MATERIAL.display)continue;
@@ -228,9 +246,9 @@ test('all twelve hit areas line up with the projected glass, stay in view and ne
       const px=w*.5+h*sx+(X-x)*scale,py=h*(.5-sy)-(Y-y)*scale;
       assert.ok(Z>z && px>=0 && px<=w && py>=0 && py<=h,`${tag} clipped glass ${id}`);
       near(px,left+u*width,.001);
-      // The wings toe inward. The rectangular hit area follows the
-      // height at the centre of the trapezoid, within the outer bezel.
-      near(py,top+(1-v)*height,.04*height);
+      const slope=skews[id]*(2*u-1);
+      const releaseY=h*.5+(top+(1-v)*height-h*.5)/(1+slope);
+      near(py,releaseY,.001);
       counts[id]++;
     }
     assert.deepEqual(counts,Array(12).fill(6));

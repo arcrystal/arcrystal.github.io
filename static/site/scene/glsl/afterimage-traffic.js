@@ -138,8 +138,10 @@ void main(){
   vec3 eye=view/max(.01,distanceToEye);
   float rim=sq(1.-abs(dot(eye,n)));
   vec3 sky=mix(ice,rose,.5+.5*n.x);
-  vec3 lacquer=vPaint*(.14+.16*step(.4,n.y)+.18*step(.91,n.y));
-  vec3 c=vec3(.013,.012,.047)+(.09+rim*.39)*sky;
+  // Let the painted panels fall into ink shadow between bright edges.
+  float grazing=smoothstep(.55,.69,rim);
+  vec3 lacquer=vPaint*(.078+.196*step(.4,n.y)+.209*step(.91,n.y));
+  vec3 c=vec3(.008,.01,.028)+(.036+rim*.16+grazing*.11)*sky;
   vec3 steel=vec3(.44,.57,.78);
   vec3 reflection=reflect(-eye,n);
   float rail=fract(reflection.x*.72+reflection.z*2.+.174);
@@ -148,6 +150,13 @@ void main(){
     // headlight extending around the front corners into the fenders.
     c+=lacquer*step(.047,y)*(.4+.6*step(.28,x));
     c+=vPaint*(.44*trim(y+.117,.024)+.39*trim(x-.34,.029)*step(.21,y));
+    if(n.y>.51){
+      float chevron=z+.53*x;
+      float hashMark=trim(fract(chevron*4.)-.5,.18)*trim(chevron-1.58,.34);
+      float panel=trim(z-1.18,.019)+trim(x-.771,.009);
+      c*=1.-.82*panel;
+      c+=hashMark*step(.44,x)*(vPaint*.43+steel*.31);
+    }
     if(z>1.975){
       c=vec3(.019,.022,.066)+sky*.07;
       c+=vec3(.68,.91,1.)*(2.7*trim(y-.02,.038)*step(.31,x)+.62*trim(y,.008));
@@ -177,7 +186,11 @@ void main(){
     }
   }else if(vPart==1){
     c+=vec3(.063,.084,.15)*step(.68,n.y);
-    c+=(sky+.13)*(.23*step(.65,rail)+trim(rail-.63,.017)*.67);
+    c+=(sky+.13)*(.25*step(.65,rail)+trim(rail-.63,.017)*.67);
+    float canopy=step(.32,reflection.y);
+    float city=trim(fract(reflection.x*6.7+.57*reflection.y)-.5,.31);
+    c+=vec3(.21,.32,.54)*(.41+.4*city)*canopy;
+    c*=1.-.79*trim(z-.34*x+.46,.018);
     c+=lacquer*(trim(z+.57,.06)+trim(z-.026,.045)+step(.76,y));
     if(z<-.64){
       float louvre=trim(fract(y*12.)-.5,.17);
@@ -201,9 +214,17 @@ void main(){
     float diamonds=.64+.36*sq(cos(8.4*z+t*74.));
     c=(.55+heat)*diamonds*(vPaint+heat*heat*.98);
   }
-  vec2 q=(gl_FragCoord.xy-uPixels*.5)/uPixels.y;
-  float fog=1.-exp(-.023*distanceToEye);
-  c=mix(c,haze(q),fog);
+  if(vPart<3){
+    // Passing under the railway throws a real diagonal shadow over
+    // the airframe. A thin cold flicker picks out the rain on its roof.
+    float gantry=min(abs(vWorld.z-.134*vWorld.x-42.),abs(vWorld.z+.134*vWorld.x-67.5));
+    float shadow=1.-smoothstep(1.13,1.44,gantry-.11*vWorld.y);
+    float edge=trim(rail-.276,.013);
+    float skyLight=.43*step(.58,n.y)+.17*rim+.33*edge;
+    vec3 paint=c+steel*(.18+storm())*skyLight;
+    c=mix(paint*(1.-.49*shadow),c,smoothstep(.58,.92,max(c.r,max(c.g,c.b))));
+  }
+  c=streetAir(c,vWorld,eye,distanceToEye);
   o=vec4(c,vMirror);
 }
 `;

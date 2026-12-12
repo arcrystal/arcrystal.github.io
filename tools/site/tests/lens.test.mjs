@@ -239,10 +239,10 @@ const CONE = (() => {
 const drAt = (x, y, W, H, k) => { const dx = (x - CONE.at[0] * W) / (CONE.by[0] * W), dy = (y - CONE.at[1] * H) / (CONE.by[1] * H); return Math.exp(-(dx * dx + dy * dy) * k); };
 
 test('the hold: every beat gets its share of the screens on both pins, and the lead-in shows only the rest', () => {
-  assert.equal(HOLD.by.darkroom.pin, 4.4, 'the hold ends on the monitors');
-  assert.deepEqual(HELD.darkroom, [1.08, 0.115]);
+  assert.equal(HOLD.by.darkroom.pin, 5.2, 'the hold includes the release into the gallery');
+  assert.deepEqual(HELD.darkroom, [L.LENS.surface[0], L.LENS.surface[1]-L.LENS.surface[0]]);
   // Screens a beat, desktop and touch: the lead-in gives way so the rest stays a screen.
-  const want = { [HOLD.pin]: [0.99, 0.75, 1.29, 1.24, 1.09, 2.04, 0.40, 0.85], [HOLD.pinTouch]: [0.99, 0.39, 0.66, 0.63, 0.56, 1.04, 0.20, 0.43] };
+  const want = { [HOLD.pin]: [0.99, 0.89, 1.52, 1.47, 1.29, 2.41, 0.47, 1.01], [HOLD.pinTouch]: [0.99, 0.46, 0.78, 0.75, 0.66, 1.24, 0.24, 0.51] };
   for (const pin of [HOLD.pin, HOLD.pinTouch]) {
     const screens = HOLD.by.darkroom.pin * pin + HOLD.leadIn;
     BEATS.forEach((b, k) => {
@@ -809,7 +809,7 @@ test('the gather is wired: pools from the rise to the surface, discs over the ro
   assert.match(src('glsl/lens.js'), /if \(P >= LN_END\) return sceneDarkroom\(px\);/);
 });
 
-test('the monitor bank is the live Photography section and all twelve images are real links', () => {
+test('the film lands on twelve real Photography links at their shared gallery positions', () => {
   const home = repo('static/site/home.js'), css = repo('static/site/site.css');
   const html = repo('index.html');
   const band = html.split('id="band-photography"')[1].split('</section>')[0];
@@ -818,12 +818,16 @@ test('the monitor bank is the live Photography section and all twelve images are
   for (const i of [1, 2]) assert.equal(new Set(photos.map(m => m[i])).size, 12);
   assert.equal((html.match(/<dialog class="mt-lightbox"/g) || []).length, 1);
   assert.match(home, /createLightbox\(main, scope\)/);
-  assert.match(home, /screenRects\(width, height\)/);
+  assert.match(home, /galleryLayout\(width, height, aspects\)/);
+  assert.match(src('afterimage.js'), /galleryLayout\(w,h,sheet.aspects\)/);
+  assert.match(home, /printOpacity\(transitP\(p\)\)/);
   assert.doesNotMatch(home, /reel\.scrollLeft|bandCoC/);
-  assert.match(css, /\.gl \.has-archive \.dr-print img \{ opacity: 0; \}/);
+  assert.match(css, /\.band--photography \.band-body .*opacity: var\(--printed, 1\)/);
   const transit = src('transit.js');
   const live = transit.indexOf('afterimage.draw(s, f, P)');
-  assert.ok(live >= 0 && live < transit.indexOf('if (P >= LENS.surface[0])'), 'only the fallback leaves the cavern');
+  const landing = transit.indexOf('if (P >= EXPOSE[1]) return drawGround');
+  assert.ok(landing >= 0 && landing < live, 'only the darkroom remains once the real links take over');
+  assert.ok(live < transit.indexOf('if (P >= LENS.surface[0])'), 'the lens remains the fallback');
   assert.ok(transit.includes("s.archive?.classList.remove('has-archive')"), 'fallback restores the HTML photographs');
 });
 
@@ -1070,9 +1074,9 @@ test('Afterimage leads the Photography notes and card, with lens optics for the 
   assert.deepEqual(arrival, ['instancing', ...film, 'iris'], 'scroll and click');
   const entry = id => algorithms.find(a => a.id === id);
   assert.match(entry('afterimage').what, /motherboard.*rail bridges/);
-  assert.match(entry('monitor-bank').what, /twelve monitors/);
+  assert.match(entry('monitor-bank').what, /twelve photographs/);
   assert.match(entry('light-trails').what, /spline/);
-  assert.match(entry('monitor-bank').what, /projection.*link.*glass/);
+  assert.match(entry('monitor-bank').what, /paper.*two rows.*three.*link/);
   assert.match(entry('coc').what, /plane of focus/i);
   assert.match(entry('iris').where, /Clicking/);
   // The Science catalogue also documents the fallback. Its separate

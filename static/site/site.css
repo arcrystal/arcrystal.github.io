@@ -287,10 +287,11 @@ html.gl .band-art { opacity: 0; }
   opacity: 1; filter: none;
 }
 .seam-wrap > .band--chess .pv-board-wrap { opacity: clamp(0.002, calc(var(--surface, 1) * 5 - 4), 1); will-change: opacity; }
-/* The camera has already landed. Only the heading surfaces here. */
+/* The links take over only once the prints have finished moving. */
 .seam-wrap > .band--photography .band-head > * { filter: none; }
-.seam-wrap > .band--photography .band-info { opacity: clamp(0, calc(var(--surface, 1) * 3 - 2), var(--wall-info, 1)); }
-.seam-wrap > .band--photography .band-body { filter: none; opacity: 1; }
+.seam-wrap > .band--photography .band-info { opacity: clamp(0, calc(var(--surface, 1) * 3 - 2), var(--print-info, 1)); }
+.seam-wrap > .band--photography .band-body { filter: none; opacity: var(--printed, 1); }
+.seam-wrap > .band--photography.is-surfacing .dr-print a { pointer-events: none; }
 .seam-wrap > .band--photography:not(.has-archive) .band-body { opacity: var(--surface, 1); }
 
 /* (The card is painted, unseen, while its band waits: its washes' filter is slow to draw, and is not
@@ -510,70 +511,66 @@ html.gl .band-art { opacity: 0; }
 .o-band-ultra { margin-top: var(--s-5); color: var(--c-fg-mute); font-size: var(--t-body); }
 .o-band-ultra b { color: var(--c-fg); }
 
-/* Photography. Real image links over the projected monitor faces. The
-   still version uses the same arrangement, with a grid before JS loads. */
-.band--photography { --ph-light: #ffd79b; }
+/* Photography. The contact sheets develop under the safelight. JavaScript
+   sets their exact positions from the same two or three curves as the ink. */
+.band--photography { --ph-light: #ffae92; }
 .band--photography .band-inner { grid-template-columns: minmax(0, 1fr); }
-.band--photography.has-wall { min-height: var(--wall-h); height: var(--wall-h); padding: 0; }
-.has-wall .band-head {
-  position: absolute; z-index: 1; left: 4.5%; width: 30%; top: 52%; transform: translateY(-50%);
-  gap: clamp(8px, 1.45vh, 20px); opacity: var(--wall-title, 1); color: #fff5e4;
-  text-shadow: 0 2px 12px #040710, 0 1px 36px #050917;
+.band--photography.has-prints { min-height: var(--print-height); height: var(--print-height); padding: 0; }
+.has-prints .band-head {
+  position: absolute; z-index: 1; top: var(--header-h); left: 7%; width: 86%;
+  height: calc(var(--print-top) - var(--header-h)); padding-bottom: 1.5vh;
+  gap: clamp(5px, 1.15vh, 16px); align-content: center;
+  justify-items: center; text-align: center; opacity: var(--print-title, 1);
+  color: #fff7ec; text-shadow: 0 2px 20px #200608;
 }
-.band.has-wall[data-style="darkroom"] .band-n { color: var(--ph-light); }
-.has-wall .band-title { font-size: min(4.6vw, 6.7rem); }
-.has-wall .band-title a::after { display: none; }
-.has-wall .band-title a:hover { color: var(--ph-light); }
-.has-wall .band-line { text-wrap: balance; color: #e7dee0; font-size: clamp(.94rem, 1.46vw, 1.48rem); }
-.has-wall .band-cta a { color: var(--ph-light); padding-block: .4em; margin: 0; }
-.has-wall .band-info { color: var(--ph-light); border-color: #ffd79b70; }
-.has-wall.tall-wall .band-head {
-  top: var(--header-h); height: calc(var(--wall-top) - var(--header-h)); transform: none;
-  width: 90%; left: 5%; justify-items: center; align-content: center; text-align: center;
-  gap: clamp(4px, 1vh, 12px);
+.has-prints .band-title { font-size: min(6.35vw, 8.5vh, 6.8rem); }
+.has-prints .band-title a::after { display: none; }
+.has-prints .band-title a:hover { color: var(--ph-light); }
+.has-prints .band-line { color: #e3cfc4; max-width: 55ch; text-wrap: balance; font-size: clamp(.92rem, 2.08vh, 1.4rem); }
+.has-prints .band-cta a { color: var(--ph-light); padding-block: .28em; margin: 0; }
+.has-prints .band-info { color: var(--ph-light); border-color: #faae9470; }
+@media (max-aspect-ratio: 1/1) {
+  .has-prints .band-title { font-size: min(11.8vw, 6.3vh); }
+  .has-prints .band-line { max-width: 34ch; }
 }
-.tall-wall .band-title { font-size: min(11vw, 6vh, 4.7rem); }
-.tall-wall .band-line { font-size: clamp(.9rem, 2.05vh, 1.26rem); }
-@media (max-height: 769px) {
-  .tall-wall .band-n { display: none; }
-  .tall-wall .band-head { gap: 4px; }
+@media (max-height: 680px) {
+  .has-prints .band-n { display: none; }
+  .has-prints .band-line { font-size: .9rem; line-height: 1.25; }
+  .has-prints .band-cta a { font-size: .85rem; }
 }
-@media (max-height: 620px) {
-  .has-wall .band-n { display: none; }
-  .has-wall .band-line { font-size: .86rem; line-height: 1.24; }
-  .has-wall .band-cta a { font-size: .85rem; }
-  .has-wall:not(.tall-wall) .band-head { top: 55%; }
+@media (max-height: 535px) {
+  .has-prints .band-line { display: none; }
+  .has-prints .band-head { padding: 0; gap: 3px; }
 }
-@media (max-height: 520px) {
-  .tall-wall .band-line { display: none; }
+@media (max-height: 360px) {
+  .has-prints .band-head { grid-template-columns: auto auto; gap: 20px; align-items: center; justify-content: center; }
 }
 .dr-reel { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .dr-print { position: relative; aspect-ratio: 1.5; min-width: 0; }
-.has-wall :is(.dr-band, .dr-reel) { position: absolute; inset: 0; pointer-events: none; }
-.has-wall .dr-print { position: absolute; }
-.dr-print a { display: block; height: 100%; pointer-events: auto; cursor: zoom-in; text-decoration: none; border-radius: 5%; }
+.has-prints :is(.dr-band, .dr-reel) { position: absolute; inset: 0; pointer-events: none; }
+.has-prints .dr-print { position: absolute; }
+.dr-print a { display: block; height: 100%; pointer-events: auto; cursor: zoom-in; text-decoration: none; }
 .dr-print figure { height: 100%; margin: 0; }
-.dr-print img { width: 100%; height: 100%; object-fit: cover; border: 3px solid #242024; border-radius: 5%;
-  box-shadow: 0 0 0 1px #bf935a, 0 5px 20px #02041299, 0 0 28px #ffac6026; }
-.gl .has-archive .dr-print img { opacity: 0; }
+.dr-print img { display: block; width: 100%; height: 100%; object-fit: cover; background: #f2eee6;
+  box-shadow: 0 0 0 var(--edge, 3px) #f2eee6, 0 12px 26px -6px #070306b3; }
 .dr-print figcaption {
-  position: absolute; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%); width: max-content;
-  max-width: min(15rem, 142%); overflow-wrap: anywhere; font-size: .8rem; line-height: 1.35; color: #fff4df; background: #080d18ed;
-  border: 1px solid #ffd79b66; padding: 7px 10px; border-radius: 4px; opacity: 0; pointer-events: none;
+  position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); width: max-content;
+  max-width: min(14rem, 143%); overflow-wrap: anywhere; font-size: .78rem; line-height: 1.3;
+  color: #fff4df; background: #1e1010f5; border: 1px solid #efab9077; padding: 6px 9px; border-radius: 3px;
+  opacity: 0; pointer-events: none;
 }
 .dr-frame { font-family: var(--font-mono); color: var(--ph-light); margin-right: 4px; }
-.has-wall .dr-reel { overflow: clip; }
-.tall-wall .dr-print figcaption { max-width: min(15rem, 132%); }
+.has-prints .dr-reel { overflow: clip; }
 .dr-print:focus-within { z-index: 2; }
-.dr-print a:focus-visible { outline: 2px solid var(--ph-light); outline-offset: 2px; }
+.dr-print a:focus-visible { outline: 2px solid var(--ph-light); outline-offset: 5px; }
 .dr-print a:focus-visible figcaption { opacity: 1; }
 @media (hover: hover) {
   .dr-print:hover { z-index: 2; }
-  .dr-print a:hover { box-shadow: 0 0 0 1px #fff4cd, 0 0 22px #ffb84f77, inset 0 0 18px #ffe69c40; }
+  .dr-print a:hover img { box-shadow: 0 0 0 var(--edge, 3px) #fff9e9, 0 0 34px #fe764f91; }
   .dr-print a:hover figcaption { opacity: 1; }
 }
 .dr-reel.is-spilling { opacity: var(--reel-ink, 1); }
-.dr-reel.is-spilling a, .has-wall:has(.is-spilling) :is(.band-head, .band-info) { pointer-events: none; }
+.dr-reel.is-spilling a, .has-prints:has(.is-spilling) :is(.band-head, .band-info) { pointer-events: none; }
 
 /* Chess: the board and the live ratings. */
 .ch-band { display: grid; gap: var(--s-5); justify-items: start; }

@@ -198,7 +198,7 @@ void main(){o=vec4(vLight*(1.-abs(vOffset.x))*(1.-sq(vOffset.y)),0.);}
 
 // Prefilter only the light above a soft knee. Bloom is computed at
 // quarter resolution, independently of the sharp plate.
-export const BLOOM=CITY_COMMON+/* glsl */`
+export const BLOOM=CITY_COMMON+optics+/* glsl */`
 uniform sampler2D uFilm;
 out vec4 o;
 void main(){
@@ -208,13 +208,22 @@ void main(){
     vec3 c=texture(uFilm,uv+(vec2(x,y)-.5)*.5/uPixels).rgb;
     sum+=c*c*smoothstep(.27,.92,max(c.x,max(c.y,c.z)));
   }
-  o=vec4(sum*.25,1.);
+  // The spare quarter-resolution channel carries a low, wind-sheared
+  // cloud layer. Fold its underside into narrow creases of bright mist.
+  vec2 xy=(uv-.5)*uPixels/uPixels.y;
+  vec2 drift=vec2(.053*uTime+3.1*t,t*.63);
+  vec2 p=vec2(xy.x*3.48,xy.y*10.1+.68*xy.x)-drift;
+  float roll=plasma(.58*p+vec2(2.,1.2));
+  float pleat=plasma(p+vec2(1.5,4.9)*roll);
+  float air=.58*roll+.42*pleat;
+  o=vec4(sum*.25,air);
 }
 `;
 
 export const FINISH=CITY_COMMON+optics+/* glsl */`
 uniform sampler2D uFilm;
 uniform sampler2D uGlow;
+uniform float uRelease;
 out vec4 o;
 vec3 bloom(vec2 uv){
   vec3 sum=vec3(0.);
@@ -237,7 +246,22 @@ void main(){
   vec3 source=texture(uFilm,uv).rgb;
   vec3 col=vec3(texture(uFilm,uv+spectral).r,source.g,texture(uFilm,uv-spectral).b);
   vec3 glow=bloom(uv);
-  col+=glow*w*mix(.84,.31,smoothstep(.691,.8,t));
+  // Separate the soft volumes from the hard painted edges of the
+  // architecture. A restrained ink line survives the mist on the
+  // shadow side of each silhouette.
+  float air=textureLod(uGlow,uv,0.).a;
+  float openAir=smoothstep(.113,.267,t)*(1.-smoothstep(.625,.735,t));
+  float low=1.-smoothstep(-.14,.42,q.y+.37*(air-.5));
+  float veil=smoothstep(.37,.74,air);
+  float folds=smoothstep(.62,.665,air)-smoothstep(.665,.74,air);
+  float fog=w*(.06+.3*openAir)*(veil+.22*folds)*(.42+.58*low);
+  vec3 gas=mix(vec3(.119,.49,.69),vec3(.49,.22,.57),smoothstep(.17,.88,uv.x));
+  float luma=dot(source,vec3(.25,.62,.13));
+  float ink=smoothstep(.057,.28,fwidth(luma))*(1.-smoothstep(.14,.48,luma));
+  float bands=smoothstep(.16,.19,luma)-smoothstep(.29,.325,luma);
+  col*=1.-w*(.3*ink+.075*(1.-bands)*(1.-smoothstep(.23,.6,luma)));
+  col+=fog*(gas+glow*.8-col*.76);
+  col+=glow*w*mix(.78,.172,smoothstep(.659,.754,t));
   float approach=smoothstep(.004,.034,t)*(1.-smoothstep(.736,.758,t));
   if(approach>0.){
     float radius=mix(.017,.032,smoothstep(.156,.49,t))*sqrt(m);
@@ -254,18 +278,23 @@ void main(){
       col+=vec3(.85,.88,1.)*phase*pulse*exp(-spoke*27.);
     }
   }
-  // The shutter never cuts away from the monitors. A short pulse from
-  // the lower frame lights their rims. Leave the title side in shadow.
-  vec2 origin=vec2(.5)+uFocus.xy*vec2(uPixels.y/uPixels.x,1.);
-  float radius=length(q-uFocus.xy);
+  // The lower induction rail fires, followed by a wave through the
+  // rest of the device. Its reflected glow becomes the red safelight.
+  float radius=length(q);
   float contact=sharp(t-meeting,.012);
-  col+=vec3(.97,.62,.27)*contact*sharp(radius-(.123+9.*(t-meeting))*uEye.w,.019)*.36;
-  float cut=mix(1.-smoothstep(origin.x-.37,origin.x-.22,uv.x),
-                smoothstep(.655,.792,uv.y),uFocus.z);
-  col=mix(col,vec3(.009,.017,.028),cut*lock*.89);
+  col+=vec3(.66,.59,1.)*contact*sharp(radius-(.123+9.*(t-meeting))*uEye.w,.019)*.4;
   float vignette=dot(uv-.5,uv-.5);
-  col*=1.-w*((.77-.42*lock)*vignette+.47*smoothstep(.852,.982,uv.y)+(.029-.021*lock)*sin(gl_FragCoord.y*2.29));
+  float corner=smoothstep(.112,.463,vignette+.053*(air-.52));
+  col*=1.-w*((.69-.28*lock)*vignette+.41*corner+.34*smoothstep(.84,.99,uv.y)
+         +(.016-.009*lock)*sin(gl_FragCoord.y*2.29));
+  col=max(col,vec3(.003,.006,.024)*w);
   col+=w*(hash(gl_FragCoord.xy)-.5)*.022;
-  o=vec4(col,1.);
+  float outflow=radius/max(.28,uEye.w)+.19*(value(q*7.)-.5);
+  float front=1.87*uRelease-.54;
+  float flood=smoothstep(-.4,.41,front-outflow);
+  float room=1.-max(flood,smoothstep(.38,.815,uRelease));
+  float edge=exp(-sq((outflow-front)*5.4))*sin(PI*uRelease);
+  col+=vec3(.43,.084,.034)*edge;
+  o=vec4(col*room,room);
 }
 `;

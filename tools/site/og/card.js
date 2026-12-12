@@ -223,22 +223,45 @@ ART.folio = () => {
     <path d="${came}" fill="none" stroke="${C.accent}" stroke-opacity=".22" stroke-width=".7"/></g>`;
 };
 
-// Photography, Afterimage. Load the same photographs and mounting positions
-// as the flight so the suspended screens follow any change to the reel.
-const archive = [];
+// Photography. Project the actual induction rails and photo sockets from
+// the end of the flight, scaled down to the space above the canal.
+const processor = [];
 if (P.art === 'darkroom') {
-  const [{ monitors }, home] = await Promise.all([import('/static/site/scene/afterimage-vault.js'), html('/')]);
-  const prints = home.querySelectorAll('[data-reel] .dr-print img');
-  for (const [id, x, y, , width, yaw] of monitors) {
+  const [{ vaultMesh, STRIDE, MATERIAL }, { DOCK, SCREEN, EXIT, boreY }, home] = await Promise.all([
+    import('/static/site/scene/afterimage-vault.js'), import('/static/site/scene/afterimage-plan.js'), html('/'),
+  ]);
+  const prints = [...home.querySelectorAll('[data-reel] .dr-print img')].map(({ src }) => {
     const image = new Image();
-    image.src = prints[id].src;
-    archive.push({ image, x, y, width, yaw });
+    image.src = src;
+    return image;
+  });
+  await Promise.all(prints.map(image => image.decode()));
+  const { vertices, tunnelEnd } = vaultMesh();
+  const project = offset => {
+    const scale = 14.2 * (SCREEN - DOCK) / (vertices[offset + 2] - DOCK);
+    return [vertices[offset] * scale, (boreY(EXIT) - vertices[offset + 1]) * scale];
+  };
+  // Two triangles per face. The front of each rail identifies its type,
+  // while its bevel and return faces can be reduced to strokes at card size.
+  for (let i = tunnelEnd * STRIDE; i < vertices.length; i += 6 * STRIDE) {
+    const kind = vertices[i + 5], key = vertices[i + 6];
+    const chip = kind === MATERIAL.display, rail = kind === MATERIAL.armor && key < 5;
+    if (!chip && !rail && kind !== MATERIAL.plasma && kind !== MATERIAL.substrate) continue;
+    const [a, b, c, d] = [0, 1, 2, 5].map(j => project(i + j * STRIDE));
+    const x = (a[0] + b[0]) / 2, y = (a[1] + b[1] + c[1] + d[1]) / 4;
+    const w = Math.hypot(b[0] - a[0], b[1] - a[1]), h = (a[1] + b[1] - c[1] - d[1]) / 2;
+    const edge = (p, q) => p.map((v, k) => f((v + q[k]) / 2)).join(' ');
+    processor.push({
+      x, y, w, h, rail, key, arc: kind === MATERIAL.plasma, depth: vertices[i + 2], image: chip && prints[key],
+      line: rail && `M${edge(a, d)}L${edge(b, c)}`, gauge: Math.hypot(d[0] - a[0], d[1] - a[1]),
+    });
   }
-  await Promise.all(archive.map(({ image }) => image.decode()));
+  processor.sort((a, b) => b.depth - a.depth);
 }
+
 ART.darkroom = () => {
   const r = rng(601), cx = 938, horizon = 375;
-  const cyan = '#20DBFF', pink = '#FF247D';
+  const cyan = '#20DBFF', pink = '#FF247D', violet = '#AF78FF';
   const path = (d, stroke, width, alpha = 1) =>
     `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" opacity="${alpha}"/>`;
   const dot = (x, y, radius, fill, alpha = 1) =>
@@ -255,38 +278,78 @@ ART.darkroom = () => {
     glints += path(`M${f(cx + x)} ${f(horizon + 255 * d)}h${f(2 + 28 * d * r())}`, x < 0 ? cyan : pink, .8, f(.04 + .26 * r()));
   }
 
-  // The illuminated segments, radial louvers and outer rails sit behind
-  // the wiring. Their reflection is drawn with the city in the canal.
-  const cy = 212, amber = '#FF9A3F';
-  const ring = (radius, col, weight, segments, duty, turn = 0) =>
-    `<circle r="${radius}" fill="none" stroke="${col}" stroke-width="${weight}" pathLength="${segments}" stroke-dasharray="${duty} ${1-duty}" transform="rotate(${turn})"/>`;
-  const halo = ring(128, '#FFE6AF', 2, 12, .94) + ring(137, amber, 13, 112, .68)
-    + ring(145, '#FFE6AF', 3, 24, .91) + ring(155, amber, 2, 5, .76, 8)
-    + ring(158, '#FFD086', 1, 5, .76, 8) + ring(166, amber, 1, 1, 1)
-    + ring(176, '#FFAE58', 7, 96, .83) + ring(183, amber, 1, 6, .62, -14);
-  let cables = '', screens = '';
-  const wire = rng(209);
+  const cy = 184, wire = rng(209);
+  let cables = '', screens = '', rails = '', backplane = '', plasma = '';
+  // Branch a few of the turns in each discharge through the vapour.
+  function arc(x, y, tx, ty, color, spread, fork = false) {
+    const n = fork ? 8 : 24, dx = tx - x, dy = ty - y, length = Math.hypot(dx, dy);
+    let d = `M${x} ${y}`, forks = '';
+    for (let i = 1; i <= n; i++) {
+      const u = i / n, offset = spread * (wire() - .5) * Math.sin(Math.PI * u) / length;
+      const X = f(x + u * dx + offset * dy), Y = f(y + u * dy - offset * dx);
+      d += `L${X} ${Y}`;
+      if (!fork && i % 7 === 3) forks += arc(X, Y, X + (wire() - .5) * 102, Y + (wire() - .5) * 84, color, 11, true);
+    }
+    if (fork) return path(d, color, 1.3, .43) + path(d, '#F0FBFF', .6, .8);
+    return forks + `<g filter="url(#bloom)">${path(d, color, 12)}</g>` + path(d, color, 4, .66) + path(d, '#F7FAFF', 1.45);
+  }
   for (const side of [-1, 1]) {
+    const col = side < 0 ? cyan : pink;
     for (let i = 0; i < 24; i++) {
       const x = f(side * (27 + 122 * wire())), y = f(23 - wire() * 68), w = f(.9 + 4 * wire() ** 3);
       const d = i < 16
         ? `M${x} ${y} Q${f(x * 1.4)} ${f(-140 * wire())} ${f(x * (.4 + wire()))} -231`
         : `M${x} ${y} Q${side * 201} ${f(199 * wire())} ${side * 375} ${f(42 - 262 * wire())}`;
-      cables += path(d, '#060919', w) + path(d, i % 5 ? '#B29275' : amber, .66, i % 5 ? .38 : .9);
+      cables += path(d, '#060919', w) + path(d, col, .62, i % 5 ? .28 : .9);
     }
+    cables += arc(70 * side, -134, side * 236, -201, col, 45) + arc(124 * side, 87, side * 263, 158, col, 31);
   }
-  // Recess the photographs in worn metal casings, with a cool/warm
-  // split reflected in the glass on the two sides of the archive.
-  for (const { image, x, y, width, yaw } of archive) {
-    const w = f(16 * width * Math.cos(yaw)), h = f(11.15 * width);
-    const a = -w / 2, b = -h / 2, rim = x < 0 ? cyan : x > 0 ? amber : '#FFE9C2';
-    const face = `x="${a + 3}" y="${b + 3}" width="${w - 6}" height="${h - 6}"`;
-    screens += `<g transform="translate(${f(x*16)} ${f(-y*16)}) skewY(${f(yaw*6)})">
-      <rect x="${a - 1}" y="${b - 1}" width="${w + 2}" height="${h + 2}" rx="3" fill="#060B1B" stroke="${rim}" stroke-opacity=".56"/>
-      <image ${face} href="${image.src}" preserveAspectRatio="xMidYMid slice" opacity="${x===0 && y===0?1:.76}"/>
-      <rect ${face} fill="url(#emulsion)" stroke="${rim}" rx="4" stroke-opacity=".8"/>
-      <rect ${face} fill="url(#scan)"/>${dot(-a - 5,-b - 1,.95,amber)}
-    </g>`;
+
+  // Quantise a tiny contact print before enlargement. Six ink levels, a
+  // fine dither and a single tint match the running processor's display.
+  function signal(image, wide, tint) {
+    const film = document.createElement('canvas');
+    const W = film.width = wide ? 78 : 44, H = film.height = wide ? 52 : 30;
+    const ctx = film.getContext('2d'), scale = Math.min(image.width / W, image.height / H);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, (image.width - W * scale) / 2, (image.height - H * scale) / 2, W * scale, H * scale, 0, 0, W, H);
+    const frame = ctx.getImageData(0, 0, W, H), rgb = frame.data, c = rgbOf(tint);
+    for (let i = 0; i < rgb.length; i += 4) {
+      const v = (.28 * rgb[i] + .61 * rgb[i + 1] + .11 * rgb[i + 2]) / 255;
+      const dither = ((i / 4 % W) * .754878 + Math.floor(i / 4 / W) * .56984) % 1 - .5;
+      const t = Math.max(0, Math.min(1, (v - .105) / .75));
+      const exposure = Math.round(5 * t * t * (3 - 2 * t) + .82 * dither) / 5;
+      for (let j = 0; j < 3; j++) rgb[i + j] = 7 + c[j] * (.04 + exposure) + 74 * exposure ** 3;
+    }
+    ctx.putImageData(frame, 0, 0);
+    return film.toDataURL();
+  }
+  for (const { x, y, w, h, rail, key, arc: gap, line, gauge, image } of processor) {
+    const tint = Math.abs(x) < 32 ? violet : x < 0 ? cyan : pink;
+    if (rail) {
+      const live = key === 3, metal = ['#161D33', '#354060', '#1B223D', tint, '#162A47'][key];
+      rails += path(line, '#040917', f(gauge + 3)) + path(line, tint, f(gauge + 1.2), .7)
+        + path(line, metal, f(gauge)) + path(line, live ? '#D4EFFF' : '#070817', f(gauge * .52), .91);
+      if (key === 2 || key === 4) rails += `<g stroke-dasharray="2 2.5">${path(line, tint, f(gauge * .44), .9)}</g>`;
+      if (live) rails += `<g filter="url(#bloom)">${path(line, tint, 6, .88)}</g>`;
+      continue;
+    }
+    if (gap) {
+      const peak = f(y - h * .5), foot = f(y + h * .5);
+      plasma += `<ellipse cx="0" cy="${y}" rx="52" ry="78" fill="url(#fog)"/>`
+        + arc(0, peak, 0, foot, violet, 26) + arc(-6, peak, 5, foot, cyan, 20) + glint(0, foot, 1.5);
+      continue;
+    }
+    const box = `x="${f(x-w/2)}" y="${f(y-h/2)}" width="${f(w)}" height="${f(h)}"`;
+    if (!image) {
+      backplane += `<rect ${box} fill="url(#pins)" stroke="#514C9D"/>`;
+      continue;
+    }
+    const face = `x="${f(x-w/2+3)}" y="${f(y-h/2+3)}" width="${f(w-6)}" height="${f(h-6)}"`;
+    screens += `<rect ${box} fill="#050C21" stroke="${tint}" stroke-width=".9"/>
+      <image ${face} style="image-rendering:pixelated" href="${signal(image, w > 100, tint)}" preserveAspectRatio="none"/>
+      <rect ${face} fill="url(#emulsion)"/><rect ${face} fill="url(#scan)"/>
+      ${path(`M${f(x-w/2)} ${f(y-h/2+9)}v-9h15M${f(x+w/2)} ${f(y+h/2-9)}v9h-15`, '#E4FEFF', 1.5)}`;
   }
 
   let city = '', reflection = '';
@@ -351,7 +414,7 @@ ART.darkroom = () => {
 
   // The two points trail long paths on opposite sides of the canal.
   const filament = (side, col) => {
-    const tip = 146, y = side < 0 ? -236 : -105;
+    const tip = 146, y = side < 0 ? -286 : -91;
     const d = z => `M410 ${163 + z} C257 ${93 + z} ${-158 + z} 68 -40 9 S${257 + z} ${y + 118} ${tip} ${y}`;
     let hair = '';
     for (let i = 0; i < 175; i++) {
@@ -372,9 +435,19 @@ ART.darkroom = () => {
   return `<defs>${fade(550, 775)}
     <radialGradient id="sky" cx=".6" cy="1" r=".95"><stop stop-color="#CE89BF"/><stop offset=".26" stop-color="#553879"/><stop offset=".74" stop-color="#12153C"/><stop offset="1" stop-color="#050617"/></radialGradient>
     <radialGradient id="fog"><stop stop-color="#F4DEFF"/><stop offset=".12" stop-color="#D38AFF" stop-opacity=".66"/><stop offset=".4" stop-color="#4852D5" stop-opacity=".3"/><stop offset="1" stop-color="#5E326E" stop-opacity="0"/></radialGradient>
-    <linearGradient id="emulsion" x2="1" y2=".5"><stop stop-color="${cyan}" stop-opacity=".26"/><stop offset=".5" stop-color="#FFF5CE" stop-opacity=".04"/><stop offset="1" stop-color="${amber}" stop-opacity=".21"/></linearGradient>
+    <linearGradient id="emulsion" x2="1" y2=".5"><stop stop-color="${cyan}" stop-opacity=".2"/><stop offset=".5" stop-color="#B4A8FF" stop-opacity=".05"/><stop offset="1" stop-color="${pink}" stop-opacity=".14"/></linearGradient>
     <pattern id="scan" width="2" height="2" patternUnits="userSpaceOnUse"><rect width="2" height="1" fill="#0F1325" opacity=".19"/></pattern>
-    <g id="halo" transform="translate(${cx} ${cy})"><g filter="url(#bloom)">${halo}</g>${halo}</g>
+    <pattern id="pins" width="20" height="18" patternUnits="userSpaceOnUse"><rect width="20" height="18" fill="#11122E"/>
+      <path d="M0 2h5l6 6h9M0 5h4l6 6h10M0 8h3l6 6h11" fill="none" stroke="#6868B2" stroke-width=".7"/>
+      ${dot(15,3,1.4,cyan)}${dot(5,14,.8,pink)}</pattern>
+    <linearGradient id="horizon" x2="0" y1="${horizon - 25}" y2="${horizon}" gradientUnits="userSpaceOnUse">
+      <stop stop-color="white"/><stop offset="1" stop-color="black"/>
+    </linearGradient>
+    <mask id="depth"><rect width="${W}" height="${horizon}" fill="url(#horizon)"/></mask>
+    <g id="processor" mask="url(#depth)"><g transform="translate(${cx} ${cy})">${plasma}${backplane}${rails}${screens}</g></g>
+    <filter id="mist"><feTurbulence baseFrequency=".009 .032" numOctaves="3" seed="59"/>
+      <feColorMatrix values="0 0 0 0 .31 0 0 0 0 .68 0 0 0 0 1 1 0 0 0 -.29"/><feGaussianBlur stdDeviation="3.8"/>
+    </filter>
     <filter id="bloom" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="11"/></filter>
     <filter id="ripples"><feTurbulence baseFrequency=".007 .39" numOctaves="2" seed="31"/><feDisplacementMap in="SourceGraphic" scale="47" xChannelSelector="R" yChannelSelector="B"/><feGaussianBlur stdDeviation="1 .45"/></filter>
     <clipPath id="water"><rect y="${horizon}" width="${W}" height="${H - horizon}"/></clipPath>
@@ -383,12 +456,13 @@ ART.darkroom = () => {
   <g mask="url(#fade)">
     <rect x="500" width="700" height="${horizon}" fill="url(#sky)"/>${stars}
     <g clip-path="url(#water)"><rect x="470" y="${horizon}" width="730" height="270" fill="#0B0922"/>
-      <g filter="url(#ripples)" opacity=".53">${reflection}<use href="#halo" transform="translate(0 750) scale(1 -1)" opacity=".52"/><use href="#trails" transform="translate(0 885) scale(1 -.84)"/></g>${glints}
+      <g filter="url(#ripples)" opacity=".53">${reflection}<use href="#processor" transform="translate(0 750) scale(1 -1)" opacity=".66"/><use href="#trails" transform="translate(0 885) scale(1 -.84)"/></g>${glints}
     </g>
     ${city}
     <ellipse cx="${cx}" cy="${horizon - 2}" rx="149" ry="134" fill="url(#fog)"/>
-    <use href="#halo"/>
-    <g transform="translate(${cx} ${cy})">${cables}${screens}</g>
+    <rect x="494" y="0" width="732" height="446" opacity=".68" filter="url(#mist)"/>
+    <g transform="translate(${cx} ${cy})">${cables}</g>
+    <use href="#processor"/>
     <use href="#trails"/>
   </g>`;
 };

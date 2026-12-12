@@ -221,7 +221,7 @@ void main(){
    vec2 margin=min(local,1.-local)*size;
    float edge=min(margin.x,margin.y);
    float damp=smoothstep(releaseAt(lane)-.009,releaseAt(lane)+.076,uProgress+.025*local.y);
-   float width=mix(1.4,clamp(.034*min(size.x,size.y),2.,5.),smoothstep(-.19,-.09,uProgress));
+   float width=clamp(.034*min(size.x,size.y),2.,5.);
    float rim=smoothstep(-.7,.7,edge+width)*(1.-smoothstep(-.4,.4,edge));
    float shadow=.23*exp(-.012*max(0.,-edge-width)*max(0.,-edge-width))*float(edge<0.);
    float glint=.5+.5*cos(7.*local.x+16.*damp+float(lane));

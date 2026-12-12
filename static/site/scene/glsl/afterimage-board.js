@@ -1,11 +1,14 @@
 // A reverse projection onto the window. The metal underneath the enamel
 // stays put while the eye tips from plan view into the first city block.
-import { POWER, LIFT } from '../afterimage-plan.js';
+import { LATENT } from './afterimage-print.js';
+import { POWER, LIFT, PLATE_END } from '../afterimage-plan.js';
 export const BOARD=/* glsl */`
 uniform vec3 uTracks[20]; // world XY, distance along the route as a fraction
 uniform vec4 uBeacons;
 uniform sampler2D uPlateRoom;
 uniform sampler2D uCity;
+uniform sampler2D uPrints;
+${LATENT}
 const vec3 nickel=vec3(.67,.75,.9);
 const vec3 brass=vec3(1.,.597,.221);
 float boxDist(vec2 p,vec2 extent){
@@ -46,7 +49,7 @@ vec3 processor(vec2 p,vec3 base,vec3 tint,float px,float power,float gloss,float
     silicon+=vec3(.17,.17,.23)*gloss+brass*.34*sharp(die+.055,.01);
     epoxy=mix(epoxy,silicon,stroke(die+.034,px));
     epoxy+=mix(nickel,brass,.43)*(.92*sharp(die,.006)+.37*sharp(die-.04,.008))*(.57+.57*rim);
-    // Nine etched vanes around the sensor echo the closing shutter.
+    // Nine etched vanes ring the sensor.
     float r=length(p),a=atan(p.y,p.x+.00001);
     float phase=fract(a*1.43239+1.18*r);
     float blade=stroke(r-.33,px);
@@ -59,6 +62,51 @@ vec3 processor(vec2 p,vec3 base,vec3 tint,float px,float power,float gloss,float
     epoxy+=cut*line*(.06+.23*step(.27,hash(floor(p*vec2(41.,10.)))))*nickel;
   }
   return mix(base,epoxy,s);
+}
+
+// Six paired memory cells sit below the power rails. The same stored
+// silhouettes will wake again when the camera reaches the mainframe.
+vec3 memoryCell(vec2 g,vec3 base,float m,float px,float gloss){
+  vec2 grid=vec2(abs(g.x)/m,g.y);
+  float col=step(.349,grid.x),row=clamp(floor(grid.y/.294+.5),-1.,1.);
+  vec2 point=vec2(mix(.234,.454,col),row*.296+.015*col);
+  float scale=m*(.81+.19*m);
+  // On narrow boards the outer sockets fold into the gaps between
+  // terminals, keeping all six cells on each side of the sensor.
+  if(uPixels.x<1.23*uPixels.y){
+    row=clamp(floor((grid.y+.018)/.356+.5),-1.,1.);
+    // Two contacts above the high rail, two within it, two below.
+    float offset=row==0.?-.013:.285*row-.006;
+    col=step(offset,grid.y);
+    point=vec2(.246,offset+(col-.5)*(row==0.?.186:.083));
+    scale=min(.556,m*.884);
+  }
+  vec2 v=(grid-point)*vec2(m,1.)/scale;
+  vec2 u=abs(v);
+  if(u.x>.11||u.y>.087)return base;
+  int index=int(1.-row)*2+int(1.-col)+(g.x<0.?0:6);
+  const float ranks[12]=float[12](0.,2.,3.,4.,5.,1.,10.,9.,11.,8.,7.,6.);
+  float id=ranks[index];
+  vec3 tint=dye(id);
+  float wall=max(max(u.x-.09,u.y-.067),dot(u,vec2(1.))-.144);
+  float dp=px/scale;
+  float seat=stroke(wall,dp);
+  float f=fract(u.y*101.);
+  float pins=stroke(u.y-.046,dp)*stroke(abs(u.x-.092)-.016,dp)*step(.48,f);
+  float wake=smoothstep(.014,.061,t+row*.008-.014*col);
+  float scan=sharp(v.y-.071+.146*fract(t*5.7+.18*row+.09*col),.005);
+  vec3 nickelEdge=nickel*(.28+.4*gloss+.12*(v.y-v.x)*8.);
+  vec3 c=base+pins*nickelEdge;
+  c=mix(c,coal*.43,seat);
+  c+=sharp(wall+.002,.00133)*(nickelEdge+.25*tint*scan);
+  c+=sharp(wall+.01,.00086)*tint*(.26+.24*gloss);
+  vec2 mask=vec2(.072,.048);
+  float slab=stroke(boxDist(v,mask),dp);
+  vec2 coord=v*vec2(sign(g.x),-1.)/(2.*mask)+.5;
+  vec3 etched=latentImage(id,clamp(coord,0.,1.));
+  c=mix(c,etched*(.33+.52*wake)+tint*(.026+.08*scan+.06*gloss),slab);
+  c+=tint*sharp(length(v-vec2(.059,-.057)),.0028)*wake;
+  return mix(base,c,1.-smoothstep(.0038,.008,dp));
 }
 
 vec3 motherboard(vec2 g,float px,vec3 tint,float lead,float power){
@@ -136,6 +184,7 @@ vec3 motherboard(vec2 g,float px,vec3 tint,float lead,float power){
     float size=min(.056+.045*seed,(clearPad-.021)/scale*.87);
     if(size>.042)col=processor(q/size,col,tint,dp/size,power,gloss,seed);
   }
+  col=memoryCell(g,col,m,px,gloss);
   col+=tint*.148*lead;
 
   float progress=(t-${POWER})/(${LIFT}-${POWER});
@@ -165,8 +214,11 @@ vec3 traces(vec3 ray,vec3 city,float mirror){
   if(ray.y>=-.001||t>=.34)return city;
   vec2 st=g*vec2(uPixels.y/uPixels.x,1.)+.5;
   vec2 edge=min(st,1.-st);
-  vec4 pane=texture(uPlateRoom,st);
+  vec4 pane=t<${PLATE_END}?texture(uPlateRoom,st):vec4(0.);
   float guard=mix(1.,smoothstep(-.002,.063,min(edge.x,edge.y)),smoothstep(.035,.083,t));
+  // Retire the lead seams once the power front has crossed the board.
+  // The glass target can be skipped entirely for the rest of the shot.
+  guard*=1.-smoothstep(.068,${PLATE_END},t);
   vec2 delta=vec2(length(g-uBeacons.xy),length(g-uBeacons.zw));
   float d=min(delta.x,delta.y);
   float charge=14.*t-d;

@@ -45,7 +45,7 @@ export const LENS = Object.freeze({
   open: [-0.13, 0.06], close: [0.32, 0.556], reopen: [0.74, 0.98], dark: [-0.13, 0.04], hand: [-0.13, -0.02],
   // The lantern rises to the safelight; the room comes up; the units hand over to the room's motes; the
   // window's field is no longer drawn; the band surfaces.
-  rise: [0.74, 0.985], room: [0.8, 1.04], settle: [1.04, 1.07], fieldOff: 0.86, surface: [1.08, 1.195],
+  rise: [0.74, 0.985], room: [0.8, 1.04], settle: [1.04, 1.07], fieldOff: 0.86, surface: [1.08, 1.17],
   // The lantern's path (screen fractions): from its idle place toward the summits, carried on through
   // the circles (span: so its light moves across them as the page scrolls) and set down as the iris
   // closes; then up to the safelight's lamp just above the frame (drCone's).

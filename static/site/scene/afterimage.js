@@ -2,45 +2,49 @@
 // the city; no persistent simulation or history buffers. Every frame can
 // be sampled in isolation, including the entire length of the light trails.
 import { VERTEX } from './glsl/index.js';
-import { printSources } from '../mountain-print.js';
+import { printSources, galleryLayout } from '../mountain-print.js';
+import { CURRENT_VS, CURRENT_FS, ARC_COUNT, ARC_STEPS } from './glsl/afterimage-current.js';
 import { SILVER_VS, SILVER_FS } from './glsl/afterimage-film.js';
-import { vaultMesh, STRIDE } from './afterimage-vault.js';
+import { TETHER_VS, PRINT_VS, PRINT_FS, PAPER_X, PAPER_Y } from './glsl/afterimage-print.js';
+import { vaultMesh, STRIDE, screenRects } from './afterimage-vault.js';
 import { VAULT_VS, VAULT_FS } from './glsl/afterimage-vault.js';
 import { TRAFFIC_VS, TRAFFIC_FS, TRAFFIC_COUNT, TRAFFIC_VERTICES } from './glsl/afterimage-traffic.js';
 import { CITY_VS, CITY_FS, CITY_COUNT } from './glsl/afterimage-city.js';
 import { NIGHT, EXPOSURE, LIGHT_VS, LIGHT_FS, RAIN_VS, RAIN_FS, BLOOM, FINISH } from './glsl/afterimage.js';
-import { SAMPLES, circuit, lightPaths, framing, flightTime } from './afterimage-plan.js';
+import { SAMPLES, CONTACT, PLATE_END, circuit, lightPaths, framing, flightTime, releaseAt } from './afterimage-plan.js';
 
 export const AFTERIMAGE_JOBS=[
   {name:'nightSky',vs:VERTEX,fs:NIGHT},
   {name:'towers',vs:CITY_VS,fs:CITY_FS},
   {name:'aircars',vs:TRAFFIC_VS,fs:TRAFFIC_FS},
   {name:'exposure',vs:VERTEX,fs:EXPOSURE},
+  {name:'current',vs:CURRENT_VS,fs:CURRENT_FS},
   {name:'filaments',vs:LIGHT_VS,fs:LIGHT_FS},
   {name:'silver',vs:SILVER_VS,fs:SILVER_FS},
   {name:'vault',vs:VAULT_VS,fs:VAULT_FS},
   {name:'rain',vs:RAIN_VS,fs:RAIN_FS},
   {name:'halation',vs:VERTEX,fs:BLOOM},
   {name:'afterimage',vs:VERTEX,fs:FINISH},
+  {name:'tether',vs:TETHER_VS,fs:CURRENT_FS},
+  {name:'exposePrints',vs:PRINT_VS,fs:PRINT_FS},
 ];
 
-// Same twelve URLs as the monitor links and ink. Decode independently of
-// lazy DOM visibility, keeping the crop centred on the 36:24 film gate.
+// Same twelve URLs as the prints and ink. Decode independently of
+// lazy DOM visibility. Store the whole negative so the crop can open as it lifts.
 // Transparent frames are unexposed stock, including on a failed load.
 function contactSheet(){
   const canvas=document.createElement('canvas');
   const width=480,height=320;
   canvas.width=4*width; canvas.height=3*height;
   const ctx=canvas.getContext('2d');
-  const sheet={canvas,version:0};
+  const sheet={canvas,version:0,aspects:new Float32Array(12).fill(1.5)};
   const prints=printSources(document.querySelector('[data-reel]'));
   if(ctx)prints?.forEach((print,i)=>{
+    sheet.aspects[i]=+print.getAttribute("width") / +print.getAttribute("height");
     const image=new Image();
     image.decoding='async';
     image.onload=()=>{
-      const w=image.naturalWidth,h=image.naturalHeight,scale=Math.min(w/width,h/height);
-      const x=width*scale,y=height*scale;
-      ctx.drawImage(image,(w-x)/2,(h-y)/2,x,y,i%4*width,Math.floor(i/4)*height,width,height);
+      ctx.drawImage(image,i%4*width,Math.floor(i/4)*height,width,height);
       sheet.version++;
     };
     image.src=print.src;
@@ -54,7 +58,16 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
   const tracks=new Float32Array(60);
   let sheet,prints,printed=-1;
   let city,film,glow,glass,paths,data,aspect;
-  let vault;
+  let vault,paper;
+  function printTargets(w,h){
+    if(paper && paper.w===w && paper.h===h)return paper;
+    const targets=galleryLayout(w,h,sheet.aspects);
+    const skews=new Float32Array(targets.length);
+    paper={w,h,from:Float32Array.from(screenRects(w,h,skews).flat()),
+      to:Float32Array.from(targets.flatMap(p=>p.rect)),
+      pose:Float32Array.from(targets.flatMap((p,i)=>[p.tilt,p.lane,skews[i]]))};
+    return paper;
+  }
   function prepareVault(tall){
     const vao=gl.createVertexArray(), buffer=gl.createBuffer();
     if(!vao||!buffer){
@@ -130,10 +143,7 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
     if(!ready())return false;
     const {vpW:w,vpH:h}=f;
     const t=flightTime(P), {eye,basis,focus,heading}=framing(t,w,h);
-    // Track the moving links with the projection itself. This reveals
-    // more cavern below them until ink fills the frame.
-    const rise=warm?0:Math.max(0,-s.clip[1]/h);
-    focus[1]+=rise;
+    const release=releaseAt(P);
     const phone=coarse||w<700;
     const cw=warm?w:gl.drawingBufferWidth, ch=warm?h:gl.drawingBufferHeight;
     const scale=Math.min(1,Math.sqrt((phone?1030000:2210000)/(cw*ch)));
@@ -147,6 +157,8 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
       gl.useProgram(p);
       if(U.uPixels)gl.uniform2f(U.uPixels,width,height);
       if(U.t)gl.uniform1f(U.t,t);
+      if(U.uRelease)gl.uniform1f(U.uRelease,release);
+      if(U.uAspects)gl.uniform1fv(U.uAspects,sheet.aspects);
       if(U.uTime)gl.uniform1f(U.uTime,f.time);
       if(U.uEye)gl.uniform4fv(U.uEye,eye);
       if(U.uBasis)gl.uniform4fv(U.uBasis,basis);
@@ -184,7 +196,7 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
       }
       if(!warm){
         sheet??=contactSheet();
-        // New photographs can finish decoding while the wall is in use.
+        // New photographs can finish decoding during the flight.
         if(!prints || printed!==sheet.version){
           prints??=gl.createTexture();
           bind(0,prints);
@@ -195,7 +207,7 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
           bind(0,null);
         }
       }
-      if(!warm && t<.34){
+      if(!warm && t<PLATE_END){
         renderPane({...s,clip:null,a:4,mode:10,h:0,e:0,vel:0},glass.fb,W,H);
       }
       gl.disable(gl.SCISSOR_TEST);
@@ -237,6 +249,7 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
       const e=use('exposure',film);
       bind(0,city.texture); gl.uniform1i(e.uCity,0);
       bind(1,glass.texture); gl.uniform1i(e.uPlateRoom,1);
+      bind(3,warm?glass.texture:prints);gl.uniform1i(e.uPrints,3);
       gl.uniform4fv(e.uBeacons,data,0,4);
       gl.uniform3fv(e.uTracks,tracks);
       fill();
@@ -254,6 +267,11 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
           gl.uniform1i(u.uPaths,0); gl.uniform1f(u.uSteps,steps);
           gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(steps+1),phone?54:84);
         }
+        if(warm||(t>.019&&t<CONTACT)){
+          const u=use('current',film);
+          gl.uniform1i(u.uPaths,0);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(ARC_STEPS+1),ARC_COUNT);
+        }
         if(t<.799){
           const r=use('rain',film);
           gl.uniform1i(r.uPaths,0);
@@ -265,17 +283,34 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
       bind(0,film.texture); gl.uniform1i(g.uFilm,0);
       fill();
       const u=use('afterimage',warm?glass:null);
-      if(rise && !s.inkHold){
-        // A static Chess section follows immediately, with its own ground.
-        const bottom=Math.round(rise*ch);
-        gl.enable(gl.SCISSOR_TEST);
-        gl.scissor(0,bottom,cw,Math.max(0,ch-bottom));
-      }
       bind(1,glow.texture);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.uniform1i(u.uFilm,0); gl.uniform1i(u.uGlow,1);
       bind(2,paths); gl.uniform1i(u.uPaths,2);
+      if(release>0.){
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+      }
       fill();
+      if(warm||release>0.){
+        const bounds=printTargets(w,h);
+        function sheets(name){
+          const u=use(name,warm?glass:null);
+          gl.uniform2f(u.uViewport,w,h);
+          gl.uniform4fv(u.uFrom,bounds.from);
+          gl.uniform4fv(u.uTo,bounds.to);
+          gl.uniform3fv(u.uPose,bounds.pose);
+          return u;
+        }
+        if(warm||release<.71){
+          sheets('tether');
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(ARC_STEPS+1),12);
+        }
+        const page=sheets('exposePrints');
+        bind(3,warm?city.texture:prints);
+        gl.uniform1i(page.uPrints,3);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(PAPER_X+1),12*PAPER_Y);
+      }
       return true;
     }catch(error){
       failed=true;
@@ -286,7 +321,7 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
       gl.bindVertexArray(null);
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
-      bind(2,null); bind(1,null); bind(0,null);
+      bind(3,null); bind(2,null); bind(1,null); bind(0,null);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
       gl.enable(gl.SCISSOR_TEST);

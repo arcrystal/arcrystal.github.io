@@ -5,7 +5,7 @@ import { MOUNTAIN } from '../mountain-print.js';
 
 const centre=boreY(EXIT);
 const tau=2*Math.PI;
-export const MATERIAL={gate:0,lining:1,rib:2,rock:3,habitat:4,steel:5,wire:6,halo:7,display:8};
+export const MATERIAL={gate:0,lining:1,rib:2,rock:3,habitat:4,steel:5,wire:6,armor:7,display:8,substrate:9,plasma:10,spark:11};
 export const STRIDE=8;
 
 // Negative reveals first on the two wings. The only screen on the
@@ -13,28 +13,30 @@ export const STRIDE=8;
 export const monitors=[
   // photograph, centre x/y, front z, width, toe-in
   [MOUNTAIN,0,0,SCREEN,8.7,0],
-  [0,-6.78,1.59,184.8,4.18,.38], [2,6.78,1.59,184.8,4.18,-.38],
-  [3,-6.71,-1.62,184.8,4.02,.38], [4,6.71,-1.62,184.8,4.02,-.38],
-  [5,-10.54,.36,182.84,3.41,.61],[6,10.54,.36,182.84,3.41,-.61],
-  [7,-3.68,4.65,186.23,3.86,.14], [8,3.68,4.65,186.23,3.86,-.14],
-  [9,-2.41,-4.93,185.6,4.36,.16],[10,2.41,-4.93,185.6,4.36,-.16],
-  [11,0,4.39,186.14,3.,0],
+  [2,-6.78,1.59,184.8,4.18,.38], [9,6.78,1.59,184.8,4.18,-.38],
+  [3,-6.71,-1.62,184.8,4.02,.38], [11,6.71,-1.62,184.8,4.02,-.38],
+  [0,-10.54,.36,182.84,3.41,.61],[10,10.54,.36,182.84,3.41,-.61],
+  [4,-3.68,4.65,186.23,3.86,.14], [8,3.68,4.65,186.23,3.86,-.14],
+  [5,-2.41,-4.93,185.6,4.36,.16],[7,2.41,-4.93,185.6,4.36,-.16],
+  [6,0,4.39,186.14,3.,0],
 ];
 
-// The two outer screens move above and below the array on a phone.
-// No horizontal scroll or off-screen prints. Both layouts use the same
-// photo IDs and centres for rendering, pointer targets and the ink lift.
-const upright=monitors.map(screen=>screen[0]===5?[5,0,7.96,185.55,5.06,0]:
-  screen[0]===6?[6,0,-8.63,185.55,5.06,0]:screen);
+// Socket order follows the columns the prints will occupy. Retain the
+// central exposure and place the two tips on the vertical bus.
+const upright=monitors.map(([id,...rest])=>id===0?[3,0,7.96,185.55,5.06,0]:
+  id===10?[8,0,-8.63,185.55,5.06,0]:[[3,1,0,2,4,5,6,11,9,10,8,7][id],...rest]);
 const bank=tall=>tall?upright:monitors;
 
-export function screenRects(width,height){
+export function screenRects(width,height,skews){
   const {tall,focal,x:offsetX,y:offsetY}=dock(width,height);
   const rects=[];
   for(const [id,x,y,z,w,yaw] of bank(tall)){
     const half=w*.5,dx=half*Math.cos(yaw),dz=half*Math.sin(yaw);
     const left=(x-dx)*focal/(z-dz-DOCK),right=(x+dx)*focal/(z+dz-DOCK);
     const scale=focal/(z-DOCK);
+    // Relative depth of each outer edge lets the releasing mesh
+    // start on the angled pane, including its perspective divide.
+    if(skews)skews[id]=dz/(z-DOCK);
     rects[id]=[width*.5+height*(offsetX+left),height*(.5-offsetY-(y+.348*w)*scale),
       height*(right-left),height*.696*w*scale];
   }
@@ -42,7 +44,7 @@ export function screenRects(width,height){
 }
 
 export function vaultMesh(tall=false) {
-  const {gate,lining,rib,rock,habitat,steel,wire,halo,display}=MATERIAL;
+  const {gate,lining,rib,rock,habitat,steel,wire,armor,display,substrate,plasma,spark}=MATERIAL;
   let state=7491;
   const rnd=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
   let data=new Float32Array(65536*STRIDE), n=0;
@@ -103,17 +105,126 @@ export function vaultMesh(tall=false) {
     }
   }
   const tunnelEnd=n/STRIDE;
-  // The halo is a broken assembly of nested metal sectors. A second,
-  // deeper set of arcs is visible between the banks of monitors.
-  function arc(a,r,z){return [Math.cos(a)*r,centre+Math.sin(a)*r,z];}
-  for(let i=0;i<128;i++){
-    const a=tau*i/128,b=tau*(i+1)/128;
-    for(const [r,w,z,j] of [[8.5,1.7,189,0],[10.65,.36,188,1],[12.16,.19,190,2],[13.1,.84,192,3]]){
-      if(j===3 && (i+3)%16<4)continue;
-      quad(arc(a,r,z),arc(b,r,z),arc(b,r+w,z),arc(a,r+w,z),halo,i,j);
-      quad(arc(a,r,z),arc(b,r,z),arc(b,r,z+1),arc(a,r,z+1),steel,i);
+  // A suspended processor. The twelve chips plug into a stepped backplane
+  // between two induction gaps. Each quadrant has its own bank of cooling
+  // blades and two bus bars reaching out to the cavern walls. Coordinates
+  // on the fabrication drawing are measured at the depth of the main chip.
+  const point=(x,y,z)=>{
+    const k=(z-DOCK)/(SCREEN-DOCK);
+    return [x*k,centre+y*k,z];
+  };
+  const plate=(x,y,w,h,z,mat,k=0,j=0)=>{
+    quad(point(x-w/2,y-h/2,z),point(x+w/2,y-h/2,z),
+         point(x+w/2,y+h/2,z),point(x-w/2,y+h/2,z),mat,k,j);
+  };
+  // Each armor extrusion carries its own physical UV scale for the fine
+  // etched lines and fluted edges. Raise a bevel on all four sides.
+  function rail(ax,ay,bx,by,width,z,depth,kind=0){
+    const len=Math.hypot(bx-ax,by-ay),dx=(bx-ax)/len,dy=(by-ay)/len;
+    const inset=Math.min(.088,width*.188,len*.127);
+    const face=(margin,offset)=>{
+      const corner=(s,u)=>{
+        const [x,y,Z]=point(ax+dx*s-dy*u,ay+dy*s+dx*u,z);
+        return [x,y,Z+offset];
+      };
+      const w=width*.5-margin;
+      return [corner(margin,-w),corner(len-margin,-w),
+              corner(len-margin,w),corner(margin,w)];
+    };
+    const front=face(inset,0),bevel=face(0,inset*1.15),back=face(0,depth);
+    quad(...front,armor,kind,width,len-2*inset,1);
+    for(let j=0;j<4;j++){
+      const k=(j+1)%4;
+      quad(front[j],front[k],bevel[k],bevel[j],armor,5,j);
+      quad(bevel[j],bevel[k],back[k],back[j],armor,6,j);
     }
   }
+  for(const sign of [-1,1]){
+    const base=(sign===1?6.15:6.84)+(tall?4.04:0);
+    // Bright ion column in an open slot. Stacks of metal on either side
+    // shield the bus bars from the arc. The lower lead is longer.
+    plate(0,sign*(base+3.12),5.62,6.4,187.88,plasma,sign);
+    for(const [y,w] of [[.5,1.85],[.81,1.2],[5.22,1.2],[5.55,1.85]]){
+      rail(-w*.5,sign*(base+y),w*.5,sign*(base+y),.37,184.62,2.31,2);
+    }
+    for(const side of [-1,1]){
+      const arm=(x,y,X,Y,w,z,d,k)=>rail(side*x,sign*y,side*X,sign*Y,w,z,d,k);
+      arm(.12,base+.31,3.28,base+.31,.65,184.92,2.51,2);
+      arm(.16,base+5.89,3.37,base+5.89,.69,185.07,3.43,2);
+      arm(1.77,base+.51,3.11,base+2.51,1.47,185.3,3.1,1);
+      arm(3.11,base+2.51,1.59,base+5.84,1.34,185.3,3.44,1);
+      arm(1.35,base+.28,2.55,base+2.61,.27,184.32,1.23,3);
+      arm(2.55,base+2.61,1.11,base+5.84,.27,184.32,1.23,3);
+      arm(1.22,base+6.17,.83,base+46.,1.43,185.94,3.51,1);
+      for(let i=0;i<6;i++){
+        const off=base+6.72+i*.72;
+        arm(.0,off,2.25-i*.14,off,.51,184.94,3.24,4);
+      }
+      // Shielded circuit board and diagonal outriggers keep the large
+      // silhouette readable while the processor is still far away.
+      arm(5.09,4.19,9.17,4.19,1.48,187.73,1.52,2);
+      arm(6.31,4.55,3.06,7.84,.99,187.2,3.29,1);
+      arm(5.86,3.66,7.37,3.66,.21,184.61,.82,3);
+      arm(6.44,5.75,3.42,8.82,.24,184.66,.92,3);
+      const edge=tall?10.5:15.05;
+      arm(8.8,2.68,edge,2.68,1.31,186.93,2.87,2);
+      arm(9.14,3.52,edge,3.52,.79,184.85,2.6,1);
+      arm(6.26,4.07,9.81,4.07,.56,185.8,2.35,4);
+      arm(6.31,4.52,9.83,4.52,.26,185.13,1.12,3);
+      arm(9.33,3.76,edge,3.76,.18,184.51,1.1,3);
+      arm(edge-.3,2.94,edge+2.66,.18,.78,185,2.91,1);
+      arm(edge-.13,2.41,edge+2.22,.07,.19,184.27,1.02,3);
+      arm(edge-.48,.28,edge+9.41,.28,.39,188,2.72,4);
+      arm(edge-.58,1.19,edge+14.44,1.19,.44,191,3.74,2);
+      arm(edge+1.06,1.64,edge+8.13,8.77,1.71,191.22,2.73,1);
+      // A comb of tapered heat sinks. A deep slot between adjoining
+      // blades admits a narrow shaft of light behind the voltage rails.
+      for(let i=0;i<12;i++){
+        const x=6.35+i*(tall?.29:.67);
+        const y=x<9.72?4.33:3.57;
+        const h=(i===0?3.72:5.92)-.267*i-.66*(i%3===2);
+        const tilt=tall?.16:.68;
+        const z=189.45-Math.min(3.9,i*.41);
+        arm(x,y,x+h*tilt,y+h,tall?.247:.45,z,1.24,i%3===0?4:0);
+      }
+      const slope=tall?.18:.68;
+      arm(6.94,4.91,6.94+5.91*slope,10.82,1.34,184.56,2.81,1);
+      arm(7.37,5.18,7.37+4.91*slope,10.09,.32,184.3,1.92,3);
+      arm(7.93,4.87,7.93+4.13*slope,9.,.44,184.81,2.41,4);
+      arm(5.76,5.6,5.76+5.11*slope,10.71,.184,185.04,2.25,3);
+      arm(3.46,base+.61,3.46,base+3.96,.57,188.24,1.64,4);
+      // A fork can leave the leader at any shared vertex. A zero
+      // branch displacement at that join keeps both strands connected
+      // as the current bends and the camera approaches the device.
+      const terminal=6.94+5.91*slope;
+      const lane=(side+1)+(sign+1)*.5;
+      const gap=base+5.64;
+      // Bow the landscape arcs into the recess, below the site navigation.
+      const arch=tall?1.35+.3*lane:-1.62+.21*lane;
+      for(const [start,end,bend] of [[0,96,0],[17,47,1.26],[45,79,-1.87],[67,86,.96]]){
+        const pin=(i,s)=>{
+          const u=i/96,v=(i-start)/(end-start);
+          const y=gap+(10.59-gap)*u+arch*Math.sin(u*Math.PI)+bend*v;
+          const p=point(side*(2.51+(terminal-2.51)*u),sign*y,184.05);
+          vertex(p,u,s,spark,lane,bend===0?0:v);
+        };
+        for(let i=start;i<end;i++){
+          pin(i,-1);pin(i+1,-1);pin(i+1,1);
+          pin(i,-1);pin(i+1,1);pin(i,1);
+        }
+      }
+      if(tall){
+        arm(2.92,6.36,2.92,10.43,.46,185.22,1.14,3);
+        arm(3.49,6.36,3.49,10.87,.45,185.4,1.41,4);
+      }
+    }
+  }
+  // The etched substrate continues from chip to chip in one plane. Its
+  // sealed bays are visible once the photographs peel off the glass.
+  plate(0,0,19.62,7.06,188.04,substrate);
+  plate(0,0,11.89,13.73,188.11,substrate);
+  if(tall)plate(0,0,6.34,21.04,188.16,substrate);
+  else plate(0,0,29.64,4.09,188.14,substrate);
   for(const [id,x,y,z,w,angle] of bank(tall)){
     block(x,y+centre,z,w,w*.696,1.82,display,id,angle);
     block(x-.83*Math.sin(angle),y+centre,z+1.2,w*1.08,w*.74,1.91,steel,id,angle);
@@ -126,7 +237,7 @@ export function vaultMesh(tall=false) {
       const x=sign*(2.2+7.9*k),z=187.44-2.5*k+3.*r;
       const above=i%3===0;
       cable(u=>[x+sign*(u*u*12.*j+Math.sin(u*5+r*3)*u*5.),
-        centre+(above?1:-1)*(1.6+u*38),z+u*(r*15-4)],21,.04+.33*j*j,i%7===0?.54:0,true);
+        centre+(above?1:-1)*(1.6+u*50),z+u*(r*15-4)],24,.04+.33*j*j,i%7===0?.54:0,true);
     }
     for(let i=0;i<23;i++){
       const y=centre+9*(rnd()-.5),d=4+10*rnd(),h=15*rnd(),z=187.8+4*rnd();
@@ -138,7 +249,8 @@ export function vaultMesh(tall=false) {
       const row=i%4, col=Math.floor(i/4), j=rnd();
       const back=col>17;
       const z=120.7+col*4.57+2*rnd();
-      const x=sign*(back?4+row*10:7.6+row*6.3+2.1*rnd()+5*Math.sin(.19*col));
+      const x=sign*(back?4+row*10:7.6+row*6.3+2.1*rnd()+5*Math.sin(.19*col)
+        +Math.max(0,Math.min(5.5,.38*(z-159))));
       const hanging=i%7===0;
       const w=1.4+3.77*rnd(),d=1.8+2.5*j;
       const edge=(hanging?8:4.75)-j*18-3*row;
@@ -153,7 +265,10 @@ export function vaultMesh(tall=false) {
     }
     for(let i=0;i<16;i++){
       const z=123+rnd()*55, h=rnd()*6;
-      cable(u=>[sign*(6.2+u*24),centre+9+h+7*u-(3+4*h)*u*(1-u),z+18*u],15,.08,.04);
+      // Sink the near anchor into the ceiling and the far one into the
+      // canyon wall. The low point of the loop clears the service bore.
+      cable(u=>[sign*(5.7+u*36),centre+8+h+34*(1-u)**7+10*u*u-(2+4*h)*u*(1-u),
+        z+18*u],24,.08,.04);
     }
     // Near rails and fluorescent pylons briefly wipe the outskirts of
     // the frame just as the small service bore opens into the chasm.
@@ -225,7 +340,7 @@ export function vaultMesh(tall=false) {
   // Black drifts of suspended cable sit against the light.
   for(let i=0;i<10;i++){
     const z=140+2.6*i,low=6+3.6*rnd();
-    cable(u=>[(u-.5)*53,centre+low+(u-.5)**2*38,z+u*2],26,.038+.066*rnd(),0.);
+    cable(u=>[(u-.5)*87,centre+low+(u-.5)**2*88,z+u*2],42,.038+.066*rnd(),0.);
   }
   quad([-60,centre-60,231],[60,centre-60,231],[60,centre+60,231],[-60,centre+60,231],rock);
   return {vertices:data.subarray(0,n),tunnelEnd};

@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mountainPrint, printLayout, PHOTO_ROUTES, MOUNTAIN } from '../../../static/site/mountain-print.js';
-import { screenRects } from '../../../static/site/scene/afterimage-vault.js';
-import { HOLD, inkRaw } from '../../../static/site/lerp.js';
+import { mountainPrint, galleryLayout, printLayout, PHOTO_ROUTES, MOUNTAIN } from '../../../static/site/mountain-print.js';
+import { HOLD, holdFor, inkRaw } from '../../../static/site/lerp.js';
 import { PLUMES, CAMERA } from '../../../static/site/scene/ink-tank.js';
 
-const aspects = [.75,1.5,.75,1.6,4/3,4/3,2/3,1.6,4/3,1.59,1.5,.75];
+const aspects = [.75,2000/1333,.75,2000/1248,4/3,4/3,.667,2000/1248,4/3,2000/1256,2000/1333,.75];
+const sizes = [[1440,900],[1280,800],[3440,1440],[390,844],[320,568],[844,390],[568,320],
+  [768,1024],[1024,1024],[999,1000],[1001,1000]];
 
 test('twelve exposures each feed the bath, with a single donor per inlet and the tracked ridge on p33', () => {
   assert.equal(PHOTO_ROUTES.length, 12);
@@ -14,37 +15,56 @@ test('twelve exposures each feed the bath, with a single donor per inlet and the
   assert.ok(PHOTO_ROUTES[MOUNTAIN].includes(0));
 });
 
-test('the two or three drying lines fit all twelve tilted photos between the header and bath', () => {
-  for (const [W,H] of [[1440,900],[1280,800],[3440,1440],[390,844],[320,568],[844,390],[768,1024],[1024,1024]]) {
-    const layout = printLayout(W, H, aspects);
-    assert.equal(new Set(layout.map(p => p.lane)).size, W < H ? 3 : 2);
-    const boxes = layout.map(({rect:[x,y,w,h],tilt}) => {
-      const dx = Math.abs(Math.sin(tilt)) * h/2, dy = Math.abs(Math.sin(tilt)) * w/2;
-      return [x-dx,y-dy,x+w+dx,y+h+dy];
-    });
-    for (const [i, [l,t,r,b]] of boxes.entries()) {
-      assert.ok(l > 0 && r < W && t > Math.min(60,H*.115) && b < .475*H, `${W} × ${H}, print ${i}`);
-      for (const [L,T,R,B] of boxes.slice(i+1)) {
-        assert.ok(R < l || r < L || B < t || b < T, `${W} × ${H}, overlap at print ${i}`);
-      }
+function checkBounds(layout, W, top, bottom) {
+  const boxes = layout.map(({rect:[x,y,w,h],tilt}) => {
+    const dx = Math.abs(Math.sin(tilt)) * h/2, dy = Math.abs(Math.sin(tilt)) * w/2;
+    return [x-dx,y-dy,x+w+dx,y+h+dy];
+  });
+  for (const [i, [l,t,r,b]] of boxes.entries()) {
+    assert.ok(l > 0 && r < W && t > top && b < bottom, `width ${W}, clipped print ${i}`);
+    for (const [L,T,R,B] of boxes.slice(i+1)) {
+      assert.ok(R < l || r < L || B < t || b < T, `width ${W}, overlap at print ${i}`);
+    }
+  }
+}
+
+test('the landing and drying lines have two rows in landscape and three in portrait, with room for every print', () => {
+  for (const [W,H] of sizes) {
+    const gallery = galleryLayout(W,H,aspects), ink = printLayout(W,H,aspects);
+    assert.equal(gallery.length,PHOTO_ROUTES.length);
+    assert.equal(new Set(gallery.map(p => p.lane)).size, W < H ? 3 : 2);
+    checkBounds(gallery, W, .35*H, .85*H);
+    checkBounds(ink, W, Math.min(60,H*.115), .475*H);
+    for (const [i,{rect:[x,y,w,h],tilt,lane}] of gallery.entries()) {
+      assert.ok(w >= 24 && h >= 24, `${W} × ${H}, small click target ${i}`);
+      assert.ok(y > ink[i].rect[1]);
+      assert.deepEqual(ink[i], {rect:[x,ink[i].rect[1],w,h],tilt,lane});
     }
   }
 });
 
+test('the WebGL atlas and the image links agree to a thousandth of a CSS pixel', () => {
+  const atlas=Float32Array.from(aspects);
+  for (const [w,h] of sizes) {
+    const links=galleryLayout(w,h,aspects);
+    const paper=galleryLayout(w,h,atlas);
+    assert.equal(paper.length,links.length);
+    paper.forEach(({rect,tilt,lane},i) => {
+      assert.equal(tilt,links[i].tilt);
+      assert.equal(lane,links[i].lane);
+      rect.forEach((n,j) => assert.ok(Math.abs(Math.fround(n)-links[i].rect[j]) < .001));
+    });
+  }
+});
+
 function fixture(W = 1280, H = 800, pin = HOLD.pin) {
-  const boxes = screenRects(W, H);
-  const screens = pin === HOLD.pin ? 12 : 6.6;
-  let scroll;
+  const hold = holdFor('ink',pin);
+  const screens = hold.leadIn + hold.pin * pin;
   const classes = new Set(), style = new Map();
-  let reads = 0;
   const prints = aspects.map((aspect,i) => ({
     src: i === MOUNTAIN ? '/photos/p33-960.webp' : '/photos/' + i,
-    getAttribute: name => name === 'width' ? aspect * 600 : 600,
-    getBoundingClientRect() {
-      reads++;
-      const [left, top, width, height] = boxes[i];
-      return { left, top: top - scroll, width, height };
-    }
+    getAttribute: name => name === 'width' ? aspect : 1,
+    getBoundingClientRect() { assert.fail('a tilted DOM bounding box would distort the print'); },
   }));
   const reel = {
     classList: classes, style: {
@@ -54,35 +74,53 @@ function fixture(W = 1280, H = 800, pin = HOLD.pin) {
   };
   classes.remove = classes.delete.bind(classes);
   const print = mountainPrint(reel);
-  const seek = (P,ready=true) => {
-    const distance = (HOLD.leadIn - inkRaw(P, pin) * screens) * H;
-    scroll = H - distance;
-    return print.update(distance, P, W, H, ready);
-  };
-  return { reel, style, seek, prints, reads: () => reads };
+  const distance = P => (hold.leadIn - inkRaw(P, pin) * screens) * H;
+  const seek = (P,ready=true) => print.update(distance(P), P, W, H, ready);
+  return { reel, style, seek, prints, distance };
 }
 
-test('ink lifts all twelve exposures from their own glass before moving them into rows', () => {
+test('the first ink exposure inherits the gallery crop, angle, position and row of every print', () => {
   for (const [w,h,pin] of [[1440,900,HOLD.pin],[390,844,HOLD.pinTouch],[844,390,HOLD.pinTouch]]) {
-    const {seek, reads} = fixture(w,h,pin);
-    const boxes = screenRects(w,h);
+    const {seek, distance} = fixture(w,h,pin);
+    const gallery = galleryLayout(w,h,aspects);
+    const pose = Float32Array.from(gallery.flatMap(({tilt,lane},i) => [aspects[i],tilt,lane]));
     for (const p of [-.1999,-.1955,-.191]) {
       const photo = seek(p);
-      const scroll = h * (1 - HOLD.leadIn + inkRaw(p,pin) * (pin === HOLD.pin ? 12 : 6.6));
-      const expected = boxes.flatMap(([x,y,width,height]) => [x,y-scroll,width,height]);
-      photo.rects.forEach((v,i) => assert.ok(Math.abs(v - expected[i]) < .001));
-      assert.equal(photo.pose.length, 3 * boxes.length);
+      const scroll = h - distance(p);
+      const expected = gallery.flatMap(({rect:[x,y,width,height]}) => [x,y-scroll,width,height]);
+      assert.deepEqual(photo.rects, Float32Array.from(expected));
+      assert.deepEqual(photo.pose, pose);
       if (p === -.1955) assert.ok(Math.abs(photo.transfer - .5) < 1e-6);
       if (p === -.191) assert.equal(photo.transfer, 1);
     }
     const rows = printLayout(w,h,aspects);
     assert.deepEqual(seek(-.08).rects, Float32Array.from(rows.flatMap(row => row.rect)));
-    assert.equal(reads(), 12);
   }
 });
 
-test('scrolling either way reconstructs the same exposure positions, with one DOM measurement per visit', () => {
-  const {reel,style,seek,reads} = fixture();
+test('the lift is continuous, reversible and clear of neighbouring tilted prints', () => {
+  for (const [w,h] of sizes) {
+    const {seek} = fixture(w,h,w < 900 ? HOLD.pinTouch : HOLD.pin);
+    const gallery = galleryLayout(w,h,aspects);
+    const sample = i => seek(-.2 + i/1000).rects.slice();
+    const forward = [];
+    for (let i = 1; i <= 120; i++) {
+      const frame = sample(i);
+      const layout = gallery.map(({tilt},j) => ({rect:frame.subarray(4*j,4*j+4),tilt}));
+      checkBounds(layout,w,0,h);
+      if (i > 1) frame.forEach((v,k) => {
+        const dy = forward[i-1][k] - v;
+        if (k%4 === 1) assert.ok(dy >= 0 && dy < .01*h);
+        else assert.equal(dy,0);
+      });
+      forward[i] = frame;
+    }
+    for (let i = 120; i > 0; i--) assert.deepEqual(sample(i),forward[i]);
+  }
+});
+
+test('a direct seek under water keeps the mountain crop and surfaces back on the same prints', () => {
+  const {reel,style,seek} = fixture();
   const opening = seek(-.15).rects.slice(), held = seek(-.06).rects.slice();
   assert.equal(style.get('--reel-ink'), '0');
   assert.deepEqual(seek(.19).rects, held);
@@ -90,20 +128,17 @@ test('scrolling either way reconstructs the same exposure positions, with one DO
   assert.equal(under.submerged, true);
   assert.deepEqual(Float32Array.from(under.rect), held.slice(4,8));
   assert.deepEqual(seek(-.15).rects, opening);
-  assert.equal(reads(), 12);
   assert.equal(seek(-.2), null);
   assert.ok(!reel.classList.has('is-spilling') && !style.size);
 });
 
 test('late or missing prints leave the whole visit to the normal ink path', () => {
-  const {seek,reel,prints,reads} = fixture();
+  const {seek,reel,prints} = fixture();
   assert.equal(seek(-.17, false), null);
   assert.equal(seek(-.05), null);
   assert.equal(seek(.65), null);
-  assert.equal(reads(), 0);
   assert.equal(seek(-.2), null);
   assert.ok(seek(.65).submerged);
-  assert.equal(reads(), 0);
   assert.ok(seek(.15));
   assert.equal(seek(.16, false), null);
   assert.ok(!reel.classList.has('is-spilling'));

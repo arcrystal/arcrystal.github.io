@@ -52,13 +52,46 @@ vec4 project(vec3 point){
   vec2 q=mat2(uBasis.z,uBasis.w,-uBasis.w,uBasis.z)*vec2(p.x,p.y*uBasis.x-p.z*uBasis.y)*uEye.w;
   return vec4(2.*(q+uFocus.xy*depth)*vec2(uPixels.y/uPixels.x,1.),depth*1.002-.48,depth);
 }
-// One slow, distant strike also grazes the rain and facades.
-float storm(){return exp(-sq((t-.389)/.019));}
-vec3 haze(vec2 q){
-  float pulse=exp(-sq((t-.451)/.078));
-  float r=unroll(q).y*uBasis.x+uBasis.y*uEye.w;
-  vec3 tint=mix(vec3(.035,.28,.49),vec3(.49,.085,.32),smoothstep(-.34,.32,q.x+.056));
-  return mix(tint,vec3(.26,.19,.57),.42)*(.195+.53*exp(-abs(r)*6.)+.18*pulse);
+// The leader, return stroke and glow on the cloud bank share a clock
+// with the rim lights on the trains, glass and traffic. No strobe on pause.
+float storm(){
+  return .22*exp(-sq((t-.369)/.008))+.98*exp(-sq((t-.389)/.013))
+       +.31*exp(-sq((t-.411)/.009));
+}
+// Integrate the river fog along the line of sight. Sample the suspended
+// drizzle near the middle of the visible column, so it slips between the
+// towers with parallax. The same column runs up from the virtual camera
+// below the water for both the cars and their reflections.
+vec3 streetAir(vec3 surface,vec3 wall,vec3 view,float distanceToEye){
+  float path=distanceToEye;
+  float sampleZ=19.*(1.-exp(-.031*path));
+  vec3 air=wall+view*(path-sampleZ);
+  float drift=t*5.+uTime*.051;
+  vec2 deck=vec2(air.x+.57*air.z,air.y-.041*air.x);
+  vec2 p=deck*vec2(.113,.44)-vec2(drift,.14*drift);
+  float curl=value(p*.53+19.);
+  float falling=value(vec2(.328*air.x+.133*air.z-.059*air.y,.157*air.z)+.45*curl);
+  float wisp=.53*value(p+2.1*curl)+.27*value(p*2.38-.51*drift)+.2*curl;
+  // A cyan cloud deck above the brighter magenta canal vapour. Leave
+  // the near towers almost black so the far side reads in silhouette.
+  float low=exp(-.28*abs(air.y-.8+1.7*(curl-.5)));
+  float distanceFog=1.-exp(-path*(.022+.014*low));
+  float sky=smoothstep(.08,.56,-view.y);
+  float mist=smoothstep(.195,.817,wisp);
+  float tint=smoothstep(-.51,.57,-view.x+.34*curl-.28);
+  vec3 river=mix(vec3(.041,.309,.456),vec3(.39,.089,.37),tint);
+  vec3 night=mix(vec3(.07,.168,.36),vec3(.223,.131,.37),tint);
+  vec3 light=mix(night,river,.78*low);
+  float above=storm();
+  // Shafts shear through gaps between roofs. The second, narrow band
+  // is the hard edge of a cloud illuminated from behind.
+  float slot=falling+.23*curl;
+  float shaft=smoothstep(.4,.86,slot)+.38*smoothstep(.775,.809,slot);
+  float skyLight=(.194+.52*sky+.395*above)*(.29+.62*mist+.4*shaft);
+  light+=mix(vec3(.26,.64,1.),vec3(.57,.48,.94),tint)*skyLight;
+  light*=.66+.58*mist;
+  float density=sat(distanceFog*(.78+.32*mist)+.15*low*mist*smoothstep(2.,17.,path));
+  return mix(surface,light,density);
 }
 `;
 
@@ -420,8 +453,16 @@ void main(){
   }else if(vId.w==11.){
     col=vec3(1.,.48,.12)*(.63+smoothstep(.02,.09,edge.x));
   }else if(vId.w==10.){
-    col=vec3(.011,.01,.031)+.037*neon*litSide;
+    col=vec3(.006,.009,.024)+.019*neon*litSide;
     if(vSize.x>2.)col+=.12*tint*edgeLight(edge.y,.014,px.y);
+    else if(vSize.y<.1){
+      // Current travels along the catenaries, underlighting individual
+      // strands before a charged pulse leaps to the next railway.
+      float phase=vPoint.x*.069+vPoint.z*.035+t*24.;
+      float arc=abs(fract(phase)-.5);
+      float surge=exp(-arc*26.)*(.78+1.77*storm());
+      col+=(vec3(.34,.54,.93)+tint*.44)*surge;
+    }
   }else if(vId.w==9.){
     // Faceted decks, service trusses and the rings of reflected light.
     float stripe=slats(vWall.x*6.4,.34,px.x*6.4);
@@ -440,8 +481,15 @@ void main(){
     float sheen=.092*step(.0,s)+.072*step(.64,s)+.19*step(.97,s);
     col=vec3(.008,.014,.043)+tint*(.039+sheen);
     col*=.68+.32*step(.08,edge.x);
-    col+=shaft*(tint+.26)*(.08+.69*step(.72,cell));
-    col+=.43*tint*edgeLight(edge.x-.046,.016,px.x);
+    // Ceramic cladding masks a few glass bays. Standing ribs, vents
+    // and the oblique cut of the overhanging deck break up each drum.
+    float rib=slats(vWall.x*3.,.048,px.x*3.);
+    float canopy=step(.49,fract(vWall.y*.212+vWall.x*.061));
+    float fins=slats(vWall.y*12.6,.23,px.y*12.6);
+    shaft*=1.-.96*rib;
+    float blind=step(.75,hash(vec2(floor(vWall.x*3.),id.x*89.)));
+    col+=shaft*(tint+.26)*(.055+.67*step(.74,cell))*(.46+.54*canopy)*(1.-blind*(.94-.51*fins));
+    col+=.28*tint*edgeLight(edge.x-.046,.016,px.x);
     col+=.26*(tint+.42)*slats(vWall.y*.77,.018,px.y*.77);
   }else if(vId.w>=6.){
     vec3 train=mix(vec3(.26,.7,1.),vec3(1.,.28,.55),id.x);
@@ -449,14 +497,31 @@ void main(){
     if(vId.w==7. && vFace<1.5){
       float windows=slats(vWall.x*2.17,.34,px.x*2.17)*edgeLight(up-.47,.18,px.y);
       windows*=smoothstep(.13,.36,edge.x);
-      col+=train*.18+windows*vec3(.84,.8,.69)*(.51+.41*hash(vec2(floor(vWall.x*2.17),id.x)));
-      light=.45*edgeLight(up-.84,.046,px.y);
+      vec2 uv=vWall/vSize.xy;
+      float bay=fract(uv.x*4.);
+      float seam=edgeLight(bay-.5,.032,px.x*4./vSize.x);
+      float topTrim=edgeLight(up-.16,.013,px.y);
+      vec3 brass=mix(vec3(1.,.39,.18),vec3(.83,.82,.51),step(.4,id.x));
+      col+=train*(.15+.11*step(.63,uv.y))*(1.-seam)+brass*topTrim;
+      // Angled reflections slide down the doors of passing carriages.
+      float glare=step(.66,fract(uv.x-.083*uv.y+1.74*t));
+      float shade=.51+.41*hash(vec2(floor(vWall.x*2.17),id.x));
+      col+=windows*vec3(.88,.82,.64)*shade*(.84+.4*glare);
+      light=.65*edgeLight(up-.82,.031,px.y)+.32*edgeLight(up-.92,.017,px.y);
+      col+=brass*edgeLight(edge.x-.1,.017,px.x);
     }else{
       float crossTie=slats(vWall.x*1.48,.033,px.x*1.48);
       col+=train*(.04+.06*crossTie+.035*sin(vWall.y*18.));
       float marker=slats(vWall.x*.59,.141,px.x*.59);
       light=.61*edgeLight(edge.y,.023,px.y)+marker*.65*edgeLight(vWall.y-.16,.048,px.y);
       if(vSize.x<3.)light=.43*edgeLight(edge.x,.034,px.x);
+      else{
+        float f=fract((vWall.x+.52*vWall.y)*.84);
+        float girder=edgeLight(f-.5,.034,px.x+.52*px.y);
+        col*=1.-.61*girder;
+        float surge=exp(-7.7*abs(fract(vPoint.x*.061-t*19.)-.5));
+        col+=(train+.31)*surge*edgeLight(vWall.y-.049,.026,px.y);
+      }
     }
   }else if(vFace>1.5){
     vec2 uv=vWall/vSize.xy;
@@ -494,13 +559,25 @@ void main(){
       vec3 sodium=mix(tint,vec3(1.,.52,.23),step(.72,id.y));
       col+=sodium*(.064+.34*bars)*bay;
     }
-    col+=office*bars*(.032+lit*(.46+.45*run)*shadow);
+    // Vary how much of a block has power, from unlit service floors to
+    // bands of flooded offices. Skylight falls in long, slanted cuts.
+    float vane=slats(grid.x*.5,.048,footprint.x*.5);
+    float pitch=slats(grid.y*4.,.121,footprint.y*4.);
+    float darkBay=step(.63,hash(vec2(floor(rc.x*.23),id.x*53.)));
+    float occlusion=step(.56,fract(grid.y*.079+grid.x*.011+.82*id.z));
+    float blind=1.-darkBay*(.92-.66*pitch);
+    col+=office*bars*(.018+lit*(.45+.36*run)*shadow)*blind*(.62+.38*occlusion);
+    col*=1.-.62*vane*step(.41,id.y);
     // Narrow images of neighboring towers run down the glass. Their
     // parallax follows the actual view vector and yaw of this wall.
     vec3 refl=reflect(-view,vNormal);
     float stripe=abs(fract(refl.z*3.1+refl.x*.71+.084*refl.y+id.y)-.5);
     float highlight=(.34+1.12*fresnel)*(.15+bars*.85);
-    col+=highlight*(tint+.09)*(.09+.43*exp(-stripe*18.));
+    col+=highlight*(tint+.09)*(.046+.28*exp(-stripe*18.));
+    vec2 pane=vWall/vSize.xy;
+    float gleam=fract(refl.y*.81+id.x*.71+pane.x*.087);
+    float cut=step(.733,gleam)-step(.887,gleam);
+    col+=vec3(.117,.24,.38)*cut*bars*(.11+.84*litSide);
     vec4 d=(q.xyxy-vHeads)*vec4(10.,4.,10.,4.);
     vec3 reflected=ice*exp(-dot(d.xy,d.xy))+rose*exp(-dot(d.zw,d.zw));
     col+=reflected*(.097+.59*bars)*(.27+.73*litSide);
@@ -523,10 +600,20 @@ void main(){
     }
   }
   col+=neon*light*(.51+.57*id.z);
-  float fog=1.-exp(-z*(.014+.024*bounce));
-  col=mix(col,haze(q),min(.979,fog*.88+.12*smoothstep(70.,149.,z)));
-  float backlight=smoothstep(3.,18.,vPoint.y)*storm();
-  col+=vec3(.38,.65,.8)*backlight*(.15*litSide+.2*fresnel+.36*exp(-edge.x*5.));
+  // The film has a few broad ink values. Deepen unlit planes and let
+  // the wet, sloping crowns catch a sharp sliver of blue from the storm.
+  float rim=min(edge.x/px.x,edge.y/px.y);
+  float outline=1.-smoothstep(.13,1.18,rim);
+  float backlight=smoothstep(2.,15.,vPoint.y)*storm();
+  float wet=edgeLight(edge.x-.036,.012,px.x)+edgeLight(up-.032,.012,px.y);
+  float inShadow=.18+.4*step(.4,litSide)+.42*step(.85,litSide);
+  if(vId.w<10. && vId.w!=2.){
+    col*=.56+.12*inShadow+.32*smoothstep(.25,.89,max(col.r,max(col.g,col.b)));
+    col*=1.-outline*.69;
+    col+=mix(tint,vec3(.51,.78,1.),.57)*wet*(.012+.065*inShadow+.29*backlight);
+    col+=vec3(.142,.26,.46)*backlight*(.21*litSide+.31*fresnel+.39*exp(-edge.x*5.));
+  }
+  col=streetAir(col,vPoint,view,z);
   o=vec4(col*smoothstep(.0,.019,vSize.z),vMirror);
 }
 `;

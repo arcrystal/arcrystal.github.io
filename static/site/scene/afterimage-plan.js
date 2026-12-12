@@ -1,35 +1,39 @@
 // Afterimage. The scroll clock has different slopes through the hold. Measure
 // the choreography in distance so a steady scroll gives one continuous dolly.
-import { darkroomRaw } from '../lerp.js';
+import { darkroomRaw, PRINT_CLEAR } from '../lerp.js';
 import { GLASS, REDS } from './glsl/folio.js';
 import { HIKED, TERRAIN } from './terrain-plan.js';
 
 const clamp = x => Math.min(1, Math.max(0, x));
 const ramp = (a,b,t) => { const x=clamp((t-a)/(b-a)); return x*x*(3-2*x); };
-const begin = darkroomRaw(-.13), end = darkroomRaw(1.08);
-export const filmTime = P => clamp((darkroomRaw(P)-begin)/(end-begin));
+const begin = darkroomRaw(-.13), end = darkroomRaw(.92);
+const progress = P => (darkroomRaw(P)-begin)/(end-begin);
+export const filmTime = P => clamp(progress(P));
+export const PLATE_END = .093;
 export const CONTACT = .737;
 export const LIFT = .223;
 export const SAMPLES = 1024;
 
-// Keep the speed through the city. The short final stretch belongs to
-// the archive itself as the glow recedes and the heading comes into view.
+// Bank and prints share one distance clock. The camera loses its last
+// bit of speed before the circuits unlock, while the light keeps moving.
+export const EXPOSE = [.925, PRINT_CLEAR[1]];
+const unlock=darkroomRaw(EXPOSE[0]), settle=darkroomRaw(EXPOSE[1]);
+export const releaseAt = P => clamp((darkroomRaw(P)-unlock)/(settle-unlock));
+export const printOpacity = P => ramp(.902,1,releaseAt(P));
 export function flightTime(P) {
-  const d=filmTime(P)*.795;
-  return 1.245*d-.245*ramp(.285,.885,d)+.062*ramp(1.08,1.195,P);
+  const d=clamp(progress(P)*.795);
+  return 1.245*d-.245*ramp(.285,.885,d);
 }
 
 export const MOUTH=87, EXIT=119, SCREEN=186, DOCK=161.5;
 export const boreY=z=>3.8-.55*(z-MOUTH);
 const roundCorner=x=>x<=-6?0:x>=6?x:(x+6)**2/24;
 
-// The screen wall is the live tile. Set off the title beside the bank
-// in landscape and above it in portrait. Units here are viewport heights.
+// The whole machine is on axis. Its side sockets fold onto the
+// vertical bus in portrait to keep all twelve images in the frame.
 export function dock(w,h){
   const aspect=w/h, tall=aspect<1.12;
-  return tall
-    ? {tall,focal:Math.min(.702,1.146*aspect),x:0,y:-.121}
-    : {tall,focal:Math.min(1.1,.502*aspect),x:.164*aspect,y:-.023};
+  return {tall,focal:tall?Math.min(.78,1.03*aspect):Math.min(.87,.625*aspect),x:0,y:0};
 }
 
 // Look ahead into the incline. The centre line turns before the floodgate
@@ -164,7 +168,7 @@ export function lightPaths(w,h,tracks=circuit(w,h)) {
     [.406,X*.50,-.055,-X*.44,-.194],
     [.44,X*.34,.034,-X*.34,.083],
     // Slip under the lintel, chase the two service rails, then part
-    // around the suspended archive before joining on the lower bezel of the central CRT.
+    // around the suspended archive before joining on the lower bezel of the central exposure.
     [.472,-.045*m,-.18*m,.063*m,.013*m],
     [.505,-.247*m,.021*m,.245*m,-.127*m],
     [.537,.014*m,.211*m,-.019*m,-.206*m],
