@@ -9,8 +9,8 @@ uniform sampler2D uPlateRoom;
 uniform sampler2D uCity;
 uniform sampler2D uPrints;
 ${LATENT}
-const vec3 nickel=vec3(.67,.75,.9);
-const vec3 brass=vec3(1.,.597,.221);
+const vec3 nickel=vec3(.544,.575,.768);
+const vec3 brass=vec3(.898,.382,.221);
 float boxDist(vec2 p,vec2 extent){
   vec2 d=abs(p)-extent;
   return min(0.,max(d.x,d.y))+length(max(d,0.));
@@ -23,7 +23,7 @@ vec3 processor(vec2 p,vec3 base,vec3 tint,float px,float power,float gloss,float
   vec2 u=abs(p);
   vec2 q=u.x>u.y?p.xy:p.yx;
   float side=abs(q.x);
-  float n=seed>1.?17.:8.;
+  float n=seed>1.?11.:6.;
   float pitch=1.31/(2.*n+1.);
   float v=abs(fract(q.y/pitch+.5)-.5)*pitch;
   float legs=boxDist(vec2(side-.841,v),vec2(.124,pitch*.258));
@@ -44,18 +44,25 @@ vec3 processor(vec2 p,vec3 base,vec3 tint,float px,float power,float gloss,float
     vec2 g=fract((p+.481)*vec2(5.,8.));
     float pads=smoothstep(.032,.078,min(min(g.x,1.-g.x),min(g.y,1.-g.y)));
     float k=hash(floor((p+.481)*vec2(5.,8.)));
-    float etch=sharp(fract(73.*p.x)-.52,.14);
+    float etch=sharp(fract(13.*p.x)-.52,.21);
     vec3 silicon=vec3(.03,.026,.063)+tint*(.03+(.12+.17*k)*pads*(.3+.7*etch)+.074*power);
     silicon+=vec3(.17,.17,.23)*gloss+brass*.34*sharp(die+.055,.01);
     epoxy=mix(epoxy,silicon,stroke(die+.034,px));
     epoxy+=mix(nickel,brass,.43)*(.92*sharp(die,.006)+.37*sharp(die-.04,.008))*(.57+.57*rim);
-    // Nine etched vanes ring the sensor.
+    // The sleeping camera. Nine vanes reappear at the end of the bore.
     float r=length(p),a=atan(p.y,p.x+.00001);
-    float phase=fract(a*1.43239+1.18*r);
-    float blade=stroke(r-.33,px);
-    epoxy=mix(epoxy,vec3(.024,.019,.05)+tint*(.05+.22*phase*phase)*smoothstep(.114,.132,r),blade);
-    epoxy+=tint*(.54+.21*power)*(sharp(r-.332,.009)+sharp(r-.122,.009));
-    epoxy+=.43*nickel*sharp(r-.36,.005);
+    float wake=smoothstep(.068,.113,t);
+    float phase=fract(a*1.43239+.98*r-.37*wake);
+    float blade=stroke(r-.427,px);
+    float rim=stroke(r-.314,px)-stroke(r-.131,px);
+    vec3 iron=vec3(.018,.012,.047)+nickel*.15*step(.49,phase);
+    vec3 lamp=vec3(1.,.203,.108)*(.27+.75*wake);
+    iron+=lamp*rim*(.47+.59*phase);
+    iron+=lamp*(sharp(r-.39,.021)*step(.23,phase)+sharp(r-.138,.016));
+    iron+=vec3(1.,.78,.51)*sharp(r,.035)*wake;
+    iron+=nickel*.76*stroke(boxDist(vec2(p.x+.124,p.y-.12-.38*p.x),vec2(.13,.026)),px);
+    epoxy=mix(epoxy,iron,blade);
+    epoxy+=.28*nickel*sharp(r-.45,.014);
   }else{
     float cut=stroke(boxDist(p-vec2(.012,.12),vec2(.38,.17)),px);
     float line=sharp(fract(p.y*10.)-.5,.15);
@@ -143,13 +150,13 @@ vec3 motherboard(vec2 g,float px,vec3 tint,float lead,float power){
   if(seed<.46)q=q.yx;
   if(seed<.27||seed>.77)q.x=-q.x;
   float shift=clamp(q.y+.034,0.,.068)-.034;
-  float bus=(q.x-shift)/.0108;
+  float bus=(q.x-shift)/.0162;
   float lane=floor(bus+.5);
   float k=hash(tile*29.+lane);
-  float width=abs(bus-lane)*.0108;
+  float width=abs(bus-lane)*.0162;
   float along=q.y+.128-.071*k;
   float fade=1.-smoothstep(.002,.009,dp);
-  float trace=stroke(width-.00118,dp)*smoothstep(.0,.003,along);
+  float trace=stroke(width-.00149,dp)*smoothstep(.0,.003,along);
   float via=length(vec2(width,along));
   float solder=stroke(abs(via-.00353)-.0013,dp);
   float stamp=smoothstep(.0015,.0025,via);
@@ -162,7 +169,7 @@ vec3 motherboard(vec2 g,float px,vec3 tint,float lead,float power){
   // Tiny capacitors and pairs of polished end caps.
   vec2 r=vec2(q.y+.012,q.x);
   vec2 cell=floor(r/vec2(.038,.057)+.5);
-  float small=step(.65,hash(cell+tile*23.))*fade;
+  float small=step(.72,hash(cell+tile*23.))*fade;
   vec2 v=mod(r+vec2(.019,.0285),vec2(.038,.057))-vec2(.019,.0285);
   float d=boxDist(v,vec2(.007,.014))-.0008;
   float caps=smoothstep(.007,.009,abs(v.y));
@@ -177,7 +184,7 @@ vec3 motherboard(vec2 g,float px,vec3 tint,float lead,float power){
   float notch=stroke(min(slot.x,slot.y)-.0018,dp)*stroke(b-.008,dp);
   col=mix(col,nickel*(.23+.34*gloss+.18*sin(b*520.))*(1.-notch),stroke(b-.014,dp)*room);
   col+=room*(nickel*.5*sharp(b-.015,.0013)+tint*.32*sharp(b-.021,.0011));
-  float hero=.125*m;
+  float hero=.135*m;
   if(max(abs(g.x),abs(g.y))<hero*1.035){
     col=processor(g/hero,col,tint,px/hero,power,gloss,2.);
   }else if(seed>.19 && max(abs(q.x),abs(q.y))<.111 && dot(tile,tile)>.5){
@@ -231,7 +238,7 @@ vec3 traces(vec3 ray,vec3 city,float mirror){
   vec3 col=mix(base,board,power);
   col+=tint*(wire+.12*guard)*power*1.2*(1.-smoothstep(.02,.095,t));
   col+=wave*(.63*tint+.19)*(.12+1.15*wire)*smoothstep(0.,.02,t);
-  float takeover=smoothstep(.191,.242,t);
+  float takeover=smoothstep(.21,.269,t);
   float distanceFade=1.-smoothstep(.77,1.7,length(g-uEye.xz/40.));
   float keep=mix(1.,mirror*distanceFade*(1.-smoothstep(.24,.336,t)),takeover);
   return mix(city,col,keep);

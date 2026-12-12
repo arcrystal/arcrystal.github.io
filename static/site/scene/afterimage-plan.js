@@ -10,6 +10,9 @@ const begin = darkroomRaw(-.13), end = darkroomRaw(.92);
 const progress = P => (darkroomRaw(P)-begin)/(end-begin);
 export const filmTime = P => clamp(progress(P));
 export const PLATE_END = .093;
+// The camera finds the lamp on leaving the tunnel. Its shutter clears
+// the entire image array before either current reaches the contacts.
+export const IRIS = Object.freeze({wake:.561,open:.589,snap:.638,reveal:.648,clear:.724});
 export const CONTACT = .737;
 export const LIFT = .223;
 export const SAMPLES = 1024;
@@ -20,14 +23,37 @@ export const EXPOSE = [.925, PRINT_CLEAR[1]];
 const unlock=darkroomRaw(EXPOSE[0]), settle=darkroomRaw(EXPOSE[1]);
 export const releaseAt = P => clamp((darkroomRaw(P)-unlock)/(settle-unlock));
 export const printOpacity = P => ramp(.902,1,releaseAt(P));
+// Integrate the smooth velocity changes directly. Both acceleration and
+// velocity are continuous, and seeking needs no previous frame or inertia.
+function run(a,b,t){
+  const u=clamp((t-a)/(b-a));
+  return (b-a)*u*u*u*(1-.5*u)+Math.max(0,t-b);
+}
+// Short eases around a constant-speed middle keep long turns from
+// whipping through their midpoint. The end is the mirror of the start.
+function glide(a,b,t){
+  const x=clamp((t-a)/(b-a)),d=run(0,.32,Math.min(x,1-x))/.68;
+  return x<.5?d:1-d;
+}
+// Rates relative to scroll distance. Let the currents run on the flat
+// board, ease off before rising into the street, then hold a steady
+// pace through the gate and the eye's turn towards the viewer.
+function distance(d){
+  return .94*d+.185*run(0,.075,d)-.42*run(.075,.25,d)
+    -.115*run(.25,.58,d)-.081*run(.58,.79,d)+.151*run(.91,1,d);
+}
+const contactAt=progress(.913), clockScale=CONTACT/distance(1);
+const endAt=progress(1.2)/contactAt, remaining=1-distance(endAt)*clockScale;
 export function flightTime(P) {
-  const d=clamp(progress(P)*.795);
-  return 1.245*d-.245*ramp(.285,.885,d);
+  const d=Math.max(0,progress(P)/contactAt);
+  if(d>=endAt)return 1;
+  // Continue at the contact velocity as the ink moves onto the paper.
+  return distance(d)*clockScale+remaining*glide(1,endAt,d);
 }
 
 export const MOUTH=87, EXIT=119, SCREEN=186, DOCK=161.5;
 export const boreY=z=>3.8-.55*(z-MOUTH);
-const roundCorner=x=>x<=-6?0:x>=6?x:(x+6)**2/24;
+const roundCorner=x=>run(-8,8,x);
 
 // The whole machine is on axis. Its side sockets fold onto the
 // vertical bus in portrait to keep all twelve images in the frame.
@@ -39,29 +65,36 @@ export function dock(w,h){
 // Look ahead into the incline. The centre line turns before the floodgate
 // and levels out under the cavern roof, without a cut at either end.
 export function framing(t,w,h) {
-  const m=Math.min(w/h,1), tilt=ramp(.166,.353,t);
-  const approach=.49+.37*m-.095*ramp(.42,.505,t)*(1-ramp(.58,.708,t))
-    -.156*(1-m)*ramp(.526,.591,t)*(1-ramp(.622,.698,t));
-  const port=dock(w,h), lock=ramp(.615,CONTACT,t);
-  const f=approach+(port.focal-approach)*lock;
-  // Match the value and slope of the bridge dolly at its inflection.
-  const u=clamp((t-.43)/.287);
+  t=Math.min(t,CONTACT);
+  const m=Math.min(w/h,1), tilt=glide(.117,.364,t);
+  const port=dock(w,h), lock=glide(.605,CONTACT,t);
+  // Keep the portrait lens wide through the gate. Pull focus just
+  // once, as the dark mouth of the tunnel gives way to the archive.
+  const street=.49+.37*m-.318*(1-m)*glide(.201,.359,t);
+  const tunnel=.777-.525*(1-m);
+  const approach=street+(tunnel-street)*glide(.393,.533,t);
+  const f=approach+(port.focal-approach)*glide(.535,CONTACT,t);
+  // Quintic Hermite from the bridge dolly to a stationary camera.
+  // Match the previous velocity and zero acceleration at both ends.
+  const duration=CONTACT-.43, u=clamp((t-.43)/duration);
   const z=t<=.43 ? 122*ramp(.19,.67,t)
-    : 61+(DOCK-61)*u*u*(3-2*u)+381.25*.287*u*(1-u)**2;
-  const dive=ramp(71,91,z)*(1-ramp(106,128,z));
-  const pitch=-Math.PI/2*(1-tilt)+tilt*(-.061+.123*ramp(.34,.451,t))*(1-ramp(62,85,z))
-    -.506*dive+.113*ramp(113,143,z)*(1-ramp(141,DOCK,z));
-  const walk=ramp(.213,.331,t)*(1-ramp(62,92,z));
-  const bank=Math.sin(.124*(z-96))*ramp(68,93,z)*(1-ramp(126,DOCK,z));
-  const roll=.07*Math.sin(21*t-1.63)*ramp(.016,.145,t)*(1-ramp(.18,.285,t))
-      +.129*Math.cos(32*t+.36)*walk+.174*bank;
-  const yaw=.128*Math.cos(29*t-2.46)*walk+.054*bank;
-  const x=2.48*Math.sin(29*t-2.46)*walk-.64*bank
-    -2.55*Math.sin(.111*(z-119))*ramp(111,132,z)*(1-ramp(141,DOCK,z));
-  const dolly=40*f*(1-.16*ramp(.032,.203,t));
+    : 61+(DOCK-61)*u**3*(10-15*u+6*u*u)+381.25*duration*u*(1-u)**3*(1+3*u);
+  // Look through the tunnel before entering. Avoid pitching, changing
+  // the lens and rolling abruptly at the same crossing.
+  const dive=glide(56,94,z)*(1-glide(100,139,z));
+  const pitch=-Math.PI/2*(1-tilt)+tilt*(-.055+.078*glide(.324,.441,t))*(1-glide(49,74,z))
+    -.506*dive+.067*glide(115,142,z)*(1-glide(142,DOCK,z));
+  const walk=glide(.196,.347,t)*(1-glide(48,90,z));
+  const bank=Math.sin(.074*(z-95))*glide(51,87,z)*(1-glide(111,145,z));
+  const roll=.048*Math.sin(18*t-1.34)*glide(.005,.126,t)*(1-glide(.15,.287,t))
+      +.088*Math.cos(30*t+.92)*walk+.095*bank;
+  const yaw=.093*Math.cos(29*t-2.46)*walk+.026*bank;
+  const x=2.36*Math.sin(29*t-2.46)*walk-.38*bank
+    -1.85*glide(119,137,z)*(1-glide(137,DOCK,z));
+  const dolly=40*f*(1-.16*glide(.018,.205,t));
   const level=3.8-.55*(roundCorner(z-MOUTH)-roundCorner(z-EXIT));
-  const y=dolly*(1-tilt)+tilt*(level+(.68+.79*Math.cos(23*t-.37))*(1-ramp(67,82,z))
-    -2.56*ramp(115,139,z)*(1-ramp(140,DOCK,z)));
+  const y=dolly*(1-tilt)+tilt*(level+(.68+.71*Math.cos(23*t-.37))*(1-glide(57,82,z))
+    -2.14*glide(119,141,z)*(1-glide(141,DOCK,z)));
 
   return {
     eye:[x,y,z,f], basis:[Math.cos(pitch),Math.sin(pitch),Math.cos(roll),Math.sin(roll)],
@@ -184,7 +217,7 @@ export function lightPaths(w,h,tracks=circuit(w,h)) {
   for(let i=0;i<SAMPLES;i++){
     const t=i/(SAMPLES-1);
     const value=t<=LIFT?pad(t):spline(keys,t,velocity);
-    const lock=ramp(.615,CONTACT,t);
+    const lock=glide(.605,CONTACT,t);
     for(let j=0;j<4;j++)data[4*i+j]=value[j]+lock*(j%2?port.y:port.x);
   }
   return data;

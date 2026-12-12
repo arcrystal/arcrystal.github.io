@@ -19,10 +19,10 @@ vec3 dye(float id){
   // The two signals arrive from opposite sides and meet in violet.
   const float rank[12]=float[12](.0,.53,.08,.15,.22,.31,.55,.76,.68,.88,1.,.94);
   float k=rank[int(id)];
-  return mix(vec3(.028,.86,1.),vec3(1.,.08,.48),k)+vec3(.12,.02,.38)*sin(k*3.14159);
+  return mix(ice,rose,k)+vec3(.04,.065,.255)*sin(k*3.14159);
 }
 vec3 latentImage(float id,vec2 at){
-  vec2 count=id==1.?vec2(78.,52.):vec2(44.,30.);
+  vec2 count=id==1.?vec2(58.,39.):vec2(32.,22.);
   vec2 cell=floor(at*count);
   vec2 uv=printCrop(id,(cell+.5)/count,1.5);
   vec4 pixel=textureLod(uPrints,printCell(id,uv),id==1.?2.:3.);
@@ -30,7 +30,7 @@ vec3 latentImage(float id,vec2 at){
   // A stepped emulsion curve keeps silhouettes distinct on the little panes.
   float dither=fract(dot(cell,vec2(.754878,.56984)))-.5;
   float value=floor(5.*smoothstep(.105,.855,tone)+.5+.82*dither)*.2;
-  float bars=.84+.16*smoothstep(.04,.23,fract(at.y*count.y));
+  float bars=.93+.07*smoothstep(.04,.23,fract(at.y*count.y));
   float line=1.-smoothstep(.0,.10,abs(at.y-fract(t*5.3+.239*id)));
   vec3 tint=dye(id);
   return vec3(.009,.014,.052)+tint*(.046+line*.13)+
@@ -160,10 +160,10 @@ void main(){
   float develop=sin(p*PI);
   float beam=exp(-abs(line)*49.)+.39*exp(-abs(line)*10.);
   float rim=exp(-abs(d+width)*.48);
-  vec3 edge=mix(tint*1.3+.27,vec3(.949,.933,.902),smoothstep(.31,.86,p));
+  vec3 edge=mix(tint*1.06+.27,vec3(.949,.933,.902),smoothstep(.31,.86,p));
   col=mix(edge,col,smoothstep(-.53,.53,d));
   col*=1.+.103*vFlex;
-  col+=develop*(tint+.39)*(.81*beam+.22*rim);
+  col+=develop*(tint+.39)*(.66*beam+.18*rim);
   float gate=smoothstep(-.62,.62,d+width);
   float shadow=.26*smoothstep(-12.,0.,d)*smoothstep(.38,.71,p);
   float alpha=smoothstep(.0,.028,p);

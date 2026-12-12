@@ -261,19 +261,19 @@ if (P.art === 'darkroom') {
 
 ART.darkroom = () => {
   const r = rng(601), cx = 938, horizon = 375;
-  const cyan = '#20DBFF', pink = '#FF247D', violet = '#AF78FF';
+  const cyan = '#94AFF7', pink = '#FF5030', violet = '#9DA1DB';
   const path = (d, stroke, width, alpha = 1) =>
     `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" opacity="${alpha}"/>`;
   const dot = (x, y, radius, fill, alpha = 1) =>
     `<circle cx="${f(x)}" cy="${f(y)}" r="${f(radius)}" fill="${fill}" opacity="${alpha}"/>`;
   const glint = (x, y, size) => `<path transform="translate(${f(x)} ${f(y)}) scale(${size})" d="M-15 0L-1 -1L0 -9L1 -1L15 0L1 1L0 9L-1 1Z" fill="white"/>`;
   let stars = '', glints = '';
-  for (let i = 0; i < 780; i++) {
+  for (let i = 0; i < 67; i++) {
     const x = 550 + 650 * r(), y = 400 * r();
     stars += dot(x, y, .35 + r() ** 10 * 1.15, '#D5EEFF', f(.2 + .72 * r()));
     if (i % 35 === 0) stars += glint(x, y, .21 + .5 * r());
   }
-  for (let i = 0; i < 450; i++) {
+  for (let i = 0; i < 94; i++) {
     const x = r() * 640 - 320, d = r() ** 2;
     glints += path(`M${f(cx + x)} ${f(horizon + 255 * d)}h${f(2 + 28 * d * r())}`, x < 0 ? cyan : pink, .8, f(.04 + .26 * r()));
   }
@@ -291,13 +291,13 @@ ART.darkroom = () => {
       if (!fork && i % 7 === 3) forks += arc(X, Y, X + (wire() - .5) * 102, Y + (wire() - .5) * 84, color, 11, true);
     }
     if (fork) return path(d, color, 1.3, .43) + path(d, '#F0FBFF', .6, .8);
-    return forks + `<g filter="url(#bloom)">${path(d, color, 12)}</g>` + path(d, color, 4, .66) + path(d, '#F7FAFF', 1.45);
+    return forks + `<g filter="url(#bloom)">${path(d, color, 6, .4)}</g>` + path(d, color, 2.3, .53) + path(d, '#F7FAFF', .83);
   }
   for (const side of [-1, 1]) {
     const col = side < 0 ? cyan : pink;
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 12; i++) {
       const x = f(side * (27 + 122 * wire())), y = f(23 - wire() * 68), w = f(.9 + 4 * wire() ** 3);
-      const d = i < 16
+      const d = i < 9
         ? `M${x} ${y} Q${f(x * 1.4)} ${f(-140 * wire())} ${f(x * (.4 + wire()))} -231`
         : `M${x} ${y} Q${side * 201} ${f(199 * wire())} ${side * 375} ${f(42 - 262 * wire())}`;
       cables += path(d, '#060919', w) + path(d, col, .62, i % 5 ? .28 : .9);
@@ -319,7 +319,7 @@ ART.darkroom = () => {
       const dither = ((i / 4 % W) * .754878 + Math.floor(i / 4 / W) * .56984) % 1 - .5;
       const t = Math.max(0, Math.min(1, (v - .105) / .75));
       const exposure = Math.round(5 * t * t * (3 - 2 * t) + .82 * dither) / 5;
-      for (let j = 0; j < 3; j++) rgb[i + j] = 7 + c[j] * (.04 + exposure) + 74 * exposure ** 3;
+      for (let j = 0; j < 3; j++) rgb[i + j] = 7 + c[j] * (.04 + .85 * exposure) + 58 * exposure ** 3;
     }
     ctx.putImageData(frame, 0, 0);
     return film.toDataURL();
@@ -328,10 +328,10 @@ ART.darkroom = () => {
     const tint = Math.abs(x) < 32 ? violet : x < 0 ? cyan : pink;
     if (rail) {
       const live = key === 3, metal = ['#161D33', '#354060', '#1B223D', tint, '#162A47'][key];
-      rails += path(line, '#040917', f(gauge + 3)) + path(line, tint, f(gauge + 1.2), .7)
+      rails += path(line, '#040917', f(gauge + 3)) + path(line, tint, f(gauge + 1.2), .33)
         + path(line, metal, f(gauge)) + path(line, live ? '#D4EFFF' : '#070817', f(gauge * .52), .91);
-      if (key === 2 || key === 4) rails += `<g stroke-dasharray="2 2.5">${path(line, tint, f(gauge * .44), .9)}</g>`;
-      if (live) rails += `<g filter="url(#bloom)">${path(line, tint, 6, .88)}</g>`;
+      if (key === 2 || key === 4) rails += `<g stroke-dasharray="2 2.5">${path(line, tint, f(gauge * .44), .34)}</g>`;
+      if (live) rails += `<g filter="url(#bloom)">${path(line, tint, 5, .28)}</g>`;
       continue;
     }
     if (gap) {
@@ -352,89 +352,66 @@ ART.darkroom = () => {
       ${path(`M${f(x-w/2)} ${f(y-h/2+9)}v-9h15M${f(x+w/2)} ${f(y+h/2-9)}v9h-15`, '#E4FEFF', 1.5)}`;
   }
 
-  let city = '', reflection = '';
-  for (const side of [-1, 1]) {
-    const col = side < 0 ? cyan : pink;
-    let blocks = '', ripples = '';
-    for (let row = 2; row >= 0; row--) {
-      // Walk towards the lens one tower at a time, projecting the facade
-      // and the inner wall facing the canal at their true depths.
-      for (let z = 148; z > 3.8; ) {
-        const x = 5.6 + row * 4 + r(), w = 2.2 + r() * 1.75;
-        const h = 4 + 7 * r() + row * (1 + 7 * r()), far = 200 / z;
-        z -= 2.1 + 1.4 * r();
-        const near = 200 / z;
-        if (far * x > 410) break;
-        const plane = (u, v, depth = near) => `${f(u * depth)} ${f((2.4 - v) * depth)}`;
-        const wall = (a, b, d, e) => `M${plane(a, 0, d)}L${plane(a, h, d)}L${plane(b, h, e)}L${plane(b, 0, e)}Z`;
-        const top = plane(x, h), tip = plane(x + w * .37, h + .5 + 2.4 * r() ** 2);
-        const tint = r() < .75 ? col : '#A38BFF';
-        const body = wall(x, x, far, near);
-        let panes = '', lamps = '', bars = '';
-        if (near > 3) {
-          for (let y = .32; y < h - .18; y += .32) {
-            if (r() < .15) continue;
-            const light = r() < .28;
-            for (let a = x + .16; a < x + w - .18; a += .3) {
-              if (r() < .71) continue;
-              const d = `M${plane(a, y)}h${f(.17 * near)}`;
-              if (light) lamps += d;
-              else panes += d;
-            }
-            for (let u = .08; u < .95; u += .12) {
-              const q = far + (near - far) * u;
-              if (r() > .52) bars += `M${plane(x, y, q)}L${plane(x, y, q + (near - far) * .072)}`;
-            }
-          }
-        }
-        const key = `b${side}_${row}_${f(z)}`;
-        blocks += `<g id="${key}">
-          <path d="${wall(x, x + w, near, near)}" fill="#04061A"/>
-          <path d="${body}" fill="#060821"/><path d="${body}" fill="${tint}" opacity=".12"/>
-          ${path(`M${plane(x, h, far)}L${top}L${plane(x + w, h)}M${top}L${plane(x, 0)}`, tint, 1.2, .68)}
-          ${path(`M${plane(x + w * .37, h)}L${tip}`, tint, .95, .45)}
-          <circle transform="translate(${tip})" r="1.15" fill="#FFBED5"/>
-          ${path(`M${plane(x, h, far)}L${top}L${plane(x, 0)}`, col, .23 * near, .14)}
-          ${path(`M${plane(x, 2, far)}L${plane(x, 2)}`, col, Math.max(.75, .05 * near), .6)}
-          ${path(`M${plane(x, 2.15, far)}L${plane(x, 2.15)}`, col, Math.max(.55, .02 * near), .48)}
-          ${path(panes, tint, Math.max(.8, .11 * near), .55)}
-          ${path(lamps, '#BACDFB', Math.max(.85, .097 * near), .72)}
-          ${path(bars, tint, Math.max(.9, .09 * near), .85)}
-          ${path(`M${plane(x + .15, h)}L${plane(x + .15, 0)}`, col, near * .13, .54)}
-          ${path(`M${plane(x, 0, far)}L${plane(x, 0)}L${plane(x + w, 0)}`, tint, 1.6, .8)}
-          <path d="${wall(x, x + w, near, near)}${body}" fill="#493375" opacity="${.42 * Math.exp(-near / 10)}"/>
-        </g>`;
-        ripples += `<use href="#${key}" transform="translate(0 ${4.8 * near}) scale(1 -1)"/>`;
-      }
-    }
-    const group = elements => `<g transform="translate(${cx} ${horizon}) scale(${side} 1)">${elements}</g>`;
-    city += group(blocks);
-    reflection += group(ripples);
-  }
+  // The same slanted canopy and silhouettes as the channel. Leave
+  // a narrow gap to the violet fog beyond the second railway.
+  const city = `<g id="shops">
+    <path fill="#373754" d="M540 180L713 86L795 252L824 220L872 249L895 313L905 336L905 391H540Z
+      M1200 103L1118 162L1086 246L1048 229L1037 281L986 315L980 394H1200Z"/>
+    <path d="M811 328L1091 300L1092 324L811 344Z" fill="#14152B"/>
+    ${path('M831 332L1053 311', '#FF9871', 5, .88)}
+    <path d="M831 332L1053 311" stroke="#161320" stroke-width="6" stroke-dasharray="2 9"/>
+    <path d="M515 207L727 214L790 296L822 284L854 309L885 312L885 398L838 409L739 473L515 536Z
+      M1237 125L1137 221L1105 273L1061 260L1051 287L1008 312L998 388L1093 433L1237 493Z" fill="#101022"/>
+    <path d="M657 241L820 316L807 452L657 484ZM1124 258L1021 321L1054 417L1214 467Z" fill="#23223E"/>
+    <path d="M701 321L799 346L790 422L702 453ZM832 338L862 346L863 394L839 402Z
+      M1045 343L1086 333L1093 423L1054 406ZM1124 327L1182 308L1198 455L1138 427Z" fill="#E8492E"/>
+    <path d="M709 338L779 393L710 442ZM839 347L856 385L838 392ZM1052 355L1083 350L1083 378Z
+      M1141 354L1159 338L1178 395L1141 417Z" fill="#FFA266" opacity=".66"/>
+    <path d="M1120 319L1183 294L1190 336L1124 365ZM716 338L805 352L788 375L736 365Z" fill="#601E30" opacity=".66"/>
+    <path d="M585 249L873 331L871 342L555 304ZM1226 215L1002 316L1004 340L1226 294Z" fill="#080717"/>
+    <path d="M771 332L769 449M826 313L829 427M1152 315L1172 448M1091 303L1105 445" fill="none" stroke="#0C0919" stroke-width="9"/>
+    <path d="M604 509L914 380L835 424L787 466L622 551ZM1214 475L986 381L1114 449L1214 516Z" fill="#131224"/>
+    <path d="M1150 438L1189 451L1155 462L1104 445ZM687 468L784 428L773 457L709 483Z" fill="#BD4633" opacity=".57"/>
+    <g transform="translate(-26 -7)"><path d="M1117 430L1112 403L1105 404L1107 433L1099 436L1096 381L1095 358L1100 350L1098 339L1104 334L1111 336L1113 347L1122 354L1130 410L1123 408L1125 436Z
+      M796 444L800 393L806 383L805 371L810 366L817 370L817 382L824 387L830 428L825 428L822 440L815 441L813 417L809 443Z" fill="#090819"/>
+    ${path('M1095 358L1100 350L1098 339L1104 334M817 370L817 382L824 387', '#FD7F55', 1.9)}</g>
+    <g transform="translate(746 282) rotate(7)">
+      <path d="M-5 -6H34V84H-5Z" fill="#0C0C1A"/><path d="M0 0H29V80H0Z" fill="#FF6341"/>
+      ${dot(14,16,9,'#802135')}${path('M7 10L21 23', '#FF6341', 3)}
+      ${path('M15 32L12 72M5 44L21 39L22 49M4 61L23 64', '#782137', 4)}
+    </g>
+  </g>`;
+  const wires = `<g stroke="#0B0A1C" fill="none">
+    ${path('M642 211Q907 406 1253 242', '#090719', 4)}
+    ${path('M691 208Q889 428 1218 231M679 261Q832 384 1199 186', '#121128', 2)}
+    ${path('M874 312v19M1037 305v27', '#0A091B', 2)}
+    <path d="M865 333L869 327H879L886 333ZM1028 334L1032 329H1041L1045 334Z" fill="#FFAC73"/>
+  </g>`;
+  const reflection = '<use href="#shops" transform="translate(0 750) scale(1 -1)"/>';
 
   // The two points trail long paths on opposite sides of the canal.
   const filament = (side, col) => {
     const tip = 146, y = side < 0 ? -286 : -91;
     const d = z => `M410 ${163 + z} C257 ${93 + z} ${-158 + z} 68 -40 9 S${257 + z} ${y + 118} ${tip} ${y}`;
     let hair = '';
-    for (let i = 0; i < 175; i++) {
+    for (let i = 0; i < 32; i++) {
       const a = r() * 6.283, dist = 10 + 75 * r() ** 2;
       const x = tip + Math.cos(a) * dist, h = y + Math.sin(a) * dist;
       hair += dot(x, h, .33 + .68 * r(), r() < .6 ? col : '#BDDEFA', f(.32 + .51 * r()));
       if (i % 45 === 0) hair += glint(x, h, .43);
     }
-    for (let i = 0; i < 18; i++) hair += path(d(f((r() - .5) * 42)), col, f(.35 + r() * .72), f(.23 + .5 * r()));
+    for (let i = 0; i < 4; i++) hair += path(d(f((r() - .5) * 42)), col, f(.35 + r() * .72), f(.23 + .5 * r()));
     return `<g transform="translate(${cx} ${horizon}) scale(${side} 1)" style="mix-blend-mode:screen">
-      <g filter="url(#bloom)">${path(d(0), col, 21, .79)}${dot(tip, y, 30, col)}</g>
-      ${hair}${path(d(0), col, 4.3)}${path(d(0), '#FFF9FF', 1.5)}
+      <g filter="url(#bloom)">${path(d(0), col, 14, .51)}${dot(tip, y, 30, col)}</g>
+      ${hair}${path(d(0), col, 3.1)}${path(d(0), '#FFF9FF', 1.1)}
       ${dot(tip, y, 10, col)}${dot(tip, y, 5, '#FFFFFF')}${glint(tip, y, 1.4)}
-      <path transform="translate(${tip} ${y})" d="M-82 0L0 -1.3L82 0L0 1.3Z" fill="#FFF" opacity=".7"/>
+      <path transform="translate(${tip} ${y})" d="M-82 0L0 -1.3L82 0L0 1.3Z" fill="#FFF" opacity=".36"/>
     </g>`;
   };
 
   return `<defs>${fade(550, 775)}
-    <radialGradient id="sky" cx=".6" cy="1" r=".95"><stop stop-color="#CE89BF"/><stop offset=".26" stop-color="#553879"/><stop offset=".74" stop-color="#12153C"/><stop offset="1" stop-color="#050617"/></radialGradient>
-    <radialGradient id="fog"><stop stop-color="#F4DEFF"/><stop offset=".12" stop-color="#D38AFF" stop-opacity=".66"/><stop offset=".4" stop-color="#4852D5" stop-opacity=".3"/><stop offset="1" stop-color="#5E326E" stop-opacity="0"/></radialGradient>
+    <radialGradient id="sky" cx=".6" cy="1" r=".95"><stop stop-color="#A6B6ED"/><stop offset=".26" stop-color="#60628A"/><stop offset=".74" stop-color="#262647"/><stop offset="1" stop-color="#0B091B"/></radialGradient>
+    <radialGradient id="fog"><stop stop-color="#F4DEFF"/><stop offset=".12" stop-color="#C2CEF2" stop-opacity=".66"/><stop offset=".4" stop-color="#959FE2" stop-opacity=".3"/><stop offset="1" stop-color="#52577B" stop-opacity="0"/></radialGradient>
     <linearGradient id="emulsion" x2="1" y2=".5"><stop stop-color="${cyan}" stop-opacity=".2"/><stop offset=".5" stop-color="#B4A8FF" stop-opacity=".05"/><stop offset="1" stop-color="${pink}" stop-opacity=".14"/></linearGradient>
     <pattern id="scan" width="2" height="2" patternUnits="userSpaceOnUse"><rect width="2" height="1" fill="#0F1325" opacity=".19"/></pattern>
     <pattern id="pins" width="20" height="18" patternUnits="userSpaceOnUse"><rect width="20" height="18" fill="#11122E"/>
@@ -446,7 +423,7 @@ ART.darkroom = () => {
     <mask id="depth"><rect width="${W}" height="${horizon}" fill="url(#horizon)"/></mask>
     <g id="processor" mask="url(#depth)"><g transform="translate(${cx} ${cy})">${plasma}${backplane}${rails}${screens}</g></g>
     <filter id="mist"><feTurbulence baseFrequency=".009 .032" numOctaves="3" seed="59"/>
-      <feColorMatrix values="0 0 0 0 .31 0 0 0 0 .68 0 0 0 0 1 1 0 0 0 -.29"/><feGaussianBlur stdDeviation="3.8"/>
+      <feColorMatrix values="0 0 0 0 .44 0 0 0 0 .49 0 0 0 0 .79 1 0 0 0 -.23"/><feGaussianBlur stdDeviation="3.8"/>
     </filter>
     <filter id="bloom" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="11"/></filter>
     <filter id="ripples"><feTurbulence baseFrequency=".007 .39" numOctaves="2" seed="31"/><feDisplacementMap in="SourceGraphic" scale="47" xChannelSelector="R" yChannelSelector="B"/><feGaussianBlur stdDeviation="1 .45"/></filter>
@@ -455,14 +432,15 @@ ART.darkroom = () => {
   </defs>
   <g mask="url(#fade)">
     <rect x="500" width="700" height="${horizon}" fill="url(#sky)"/>${stars}
-    <g clip-path="url(#water)"><rect x="470" y="${horizon}" width="730" height="270" fill="#0B0922"/>
-      <g filter="url(#ripples)" opacity=".53">${reflection}<use href="#processor" transform="translate(0 750) scale(1 -1)" opacity=".66"/><use href="#trails" transform="translate(0 885) scale(1 -.84)"/></g>${glints}
+    <g clip-path="url(#water)"><rect x="470" y="${horizon}" width="730" height="270" fill="#353351"/>
+      <g filter="url(#ripples)" opacity=".33">${reflection}<use href="#processor" transform="translate(0 750) scale(1 -1)" opacity=".66"/><use href="#trails" transform="translate(0 885) scale(1 -.84)"/></g>${glints}
     </g>
     ${city}
     <ellipse cx="${cx}" cy="${horizon - 2}" rx="149" ry="134" fill="url(#fog)"/>
     <rect x="494" y="0" width="732" height="446" opacity=".68" filter="url(#mist)"/>
     <g transform="translate(${cx} ${cy})">${cables}</g>
-    <use href="#processor"/>
+    <use href="#processor"/>${wires}
+    <rect x="545" y="42" width="690" height="426" opacity=".37" filter="url(#mist)"/>
     <use href="#trails"/>
   </g>`;
 };

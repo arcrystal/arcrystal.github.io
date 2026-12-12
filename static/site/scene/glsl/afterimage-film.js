@@ -30,7 +30,7 @@ void main(){
   on*=.32+.68*wake;
   on*=1.-.77*smoothstep(.527,.61,t)*(1.-smoothstep(.71,.753,t));
   float big=step(.965,c)*smoothstep(.33,.8,depth);
-  float size=(.0016+.0026*c+.019*pow(k,21.)+.018*big)*sqrt(m);
+  float size=(.0019+.0026*c+.013*pow(k,21.)+.014*big)*sqrt(m);
   size=max(size,2.46/uPixels.y);
   vec3 tint=mix(ice,rose,smoothstep(-.42,.42,q.x-.25*q.y+.33*sin(a*33.)));
   tint=mix(tint,vec3(.77,.77,1.),.25+.64*twinkle);
@@ -46,9 +46,9 @@ flat in vec4 vStar;
 out vec4 o;
 void main(){
   float r=length(vLocal);
-  float ray=min(abs(vLocal.x),abs(vLocal.y));
-  float crosslight=.83*exp(-r*6.8)+.68*exp(-ray*44.)*sq(max(0.,1.-r));
-  float halo=.13*(1.-smoothstep(.5,.77,r))+.087*exp(-abs(r-.65)*31.);
-  o=vec4(vStar.rgb*mix(crosslight,halo,vStar.a),0.);
+  // A handful of flat flakes pass the lens, with soft foreground ones.
+  float fleck=1.-smoothstep(.33,.49,abs(vLocal.x)+abs(vLocal.y+vLocal.x*.5)*.52);
+  float halo=.12*(1.-smoothstep(.13,.85,r));
+  o=vec4(vStar.rgb*mix(.42*fleck,halo,vStar.a),0.);
 }
 `;

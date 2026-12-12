@@ -5,7 +5,7 @@ import { MOUNTAIN } from '../mountain-print.js';
 
 const centre=boreY(EXIT);
 const tau=2*Math.PI;
-export const MATERIAL={gate:0,lining:1,rib:2,rock:3,habitat:4,steel:5,wire:6,armor:7,display:8,substrate:9,plasma:10,spark:11};
+export const MATERIAL={gate:0,lining:1,rib:2,rock:3,habitat:4,steel:5,wire:6,armor:7,display:8,substrate:9,plasma:10,spark:11,duct:12,gantry:13,signal:14};
 export const STRIDE=8;
 
 // Negative reveals first on the two wings. The only screen on the
@@ -44,7 +44,7 @@ export function screenRects(width,height,skews){
 }
 
 export function vaultMesh(tall=false) {
-  const {gate,lining,rib,rock,habitat,steel,wire,armor,display,substrate,plasma,spark}=MATERIAL;
+  const {gate,lining,rib,rock,habitat,steel,wire,armor,display,substrate,plasma,spark,duct,gantry,signal}=MATERIAL;
   let state=7491;
   const rnd=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
   let data=new Float32Array(65536*STRIDE), n=0;
@@ -76,15 +76,26 @@ export function vaultMesh(tall=false) {
     quad(a,b,B,A,body,k,2,w,d);quad(e,c,C,E,body,k,2,w,d);
     quad(A,B,C,E,body,k,0,w,h);
   }
-  // Strip suspended between two mounts. Width follows a fixed local
-  // axis, so the strands keep their shape through the whole bank.
-  function cable(at,steps,width,light,vertical=false){
-    const edge=([x,y,z])=>[x+(vertical?width:0),y+(vertical?0:width),z];
-    let p=at(0);
-    for(let i=1;i<=steps;i++){
-      const q=at(i/steps);
-      quad(p,q,edge(q),edge(p),wire,light,i/steps);
-      p=q;
+  // A continuous normal at each bend keeps the suspension wires
+  // connected. Pass the signed offset to the vertex shader so a thin
+  // wire can keep its silhouette on the smaller painted canvas.
+  function cable(at,steps,width,light){
+    const path=Array.from({length:steps+1},(_,i)=>at(i/steps));
+    const pin=(i,u,v)=>{
+      const p=path[i];
+      vertex([p[0]+u,p[1]+v,p[2]],u,v,wire,light,i/steps);
+    };
+    let prevU=0,prevV=0;
+    for(let i=0;i<=steps;i++){
+      const a=path[Math.max(0,i-1)],b=path[Math.min(steps,i+1)];
+      const dx=b[0]-a[0],dy=b[1]-a[1];
+      const scale=width*.5/Math.max(.0001,Math.hypot(dx,dy));
+      const u=-dy*scale,v=dx*scale;
+      if(i>0){
+        pin(i-1,-prevU,-prevV);pin(i,-u,-v);pin(i,u,v);
+        pin(i-1,-prevU,-prevV);pin(i,u,v);pin(i-1,prevU,prevV);
+      }
+      prevU=u;prevV=v;
     }
   }
 
@@ -99,9 +110,25 @@ export function vaultMesh(tall=false) {
     ring(a,b,MOUTH,.99,3.5,gate,i);
     quad(round(a,MOUTH,1),round(b,MOUTH,1),round(b,EXIT,1),round(a,EXIT,1),lining,i,0,1,32);
     for(let j=0;j<=8;j++){
-      const z=MOUTH+4*j-.07;
-      ring(a,b,z,.883,1.025,rib,i,j);
-      quad(round(a,z,.883),round(b,z,.883),round(b,z+.42,.883),round(a,z+.42,.883),rib,i,j+10);
+      // Heavy collars separate the older, irregular service bays.
+      const z=MOUTH+4*j-.07+.37*Math.sin(j*2.5);
+      const r=j%4===0?.86:.906+.043*Math.sin(2.1*j);
+      const thick=j%4===0?.66:.34;
+      ring(a,b,z,r,1.025,rib,i,j);
+      quad(round(a,z,r),round(b,z,r),round(b,z+thick,r),round(a,z+thick,r),rib,i,j+10);
+    }
+  }
+  // The descending pipe runs break the cylindrical silhouette and
+  // pick up narrow painted edges of light near the inspection bays.
+  for(const [angle,radius] of [[.58,.18],[.72,.27],[1.89,.12],[2.61,.23],
+    [2.8,.13],[3.73,.17],[3.89,.25],[5.19,.21],[5.36,.31]]){
+    const pipe=(theta,z)=>{
+      const [x,y]=round(angle,z,.859);
+      return [x+radius*Math.cos(theta),y+radius*Math.sin(theta),z];
+    };
+    for(let j=0;j<6;j++){
+      const a=j*tau/6,b=(j+1)*tau/6;
+      quad(pipe(a,MOUTH),pipe(b,MOUTH),pipe(b,EXIT),pipe(a,EXIT),duct,j,angle,1,EXIT-MOUTH);
     }
   }
   const tunnelEnd=n/STRIDE;
@@ -176,16 +203,16 @@ export function vaultMesh(tall=false) {
       arm(edge-.13,2.41,edge+2.22,.07,.19,184.27,1.02,3);
       arm(edge-.48,.28,edge+9.41,.28,.39,188,2.72,4);
       arm(edge-.58,1.19,edge+14.44,1.19,.44,191,3.74,2);
-      arm(edge+1.06,1.64,edge+8.13,8.77,1.71,191.22,2.73,1);
+      arm(edge+.41,.93,edge+8.13,8.77,1.71,181.6,6.21,1);
       // A comb of tapered heat sinks. A deep slot between adjoining
       // blades admits a narrow shaft of light behind the voltage rails.
-      for(let i=0;i<12;i++){
-        const x=6.35+i*(tall?.29:.67);
+      for(let i=0;i<6;i++){
+        const x=6.35+i*(tall?.61:1.38);
         const y=x<9.72?4.33:3.57;
-        const h=(i===0?3.72:5.92)-.267*i-.66*(i%3===2);
+        const h=(i===0?3.72:5.68)-.46*i+.88*Math.sin(i*2+.7*sign+2.9*side);
         const tilt=tall?.16:.68;
-        const z=189.45-Math.min(3.9,i*.41);
-        arm(x,y,x+h*tilt,y+h,tall?.247:.45,z,1.24,i%3===0?4:0);
+        const z=189.45-Math.min(3.9,i*.82);
+        arm(x,y,x+h*tilt,y+h,tall?.51:1.06,z,1.24,i%3===0?4:0);
       }
       const slope=tall?.18:.68;
       arm(6.94,4.91,6.94+5.91*slope,10.82,1.34,184.56,2.81,1);
@@ -237,21 +264,22 @@ export function vaultMesh(tall=false) {
       const x=sign*(2.2+7.9*k),z=187.44-2.5*k+3.*r;
       const above=i%3===0;
       cable(u=>[x+sign*(u*u*12.*j+Math.sin(u*5+r*3)*u*5.),
-        centre+(above?1:-1)*(1.6+u*50),z+u*(r*15-4)],24,.04+.33*j*j,i%7===0?.54:0,true);
+        centre+(above?1:-1)*(1.6+u*50),z+u*(r*15-4)],24,.084+.29*j*j,i%7===0?.54:0);
     }
     for(let i=0;i<23;i++){
       const y=centre+9*(rnd()-.5),d=4+10*rnd(),h=15*rnd(),z=187.8+4*rnd();
-      cable(u=>[sign*(7+36*u),y+u*h-d*4*u*(1-u),z-27*u],26,.05+.38*rnd()**3,i%6===0?.88:.02);
+      cable(u=>[sign*(7+36*u),y+u*h-d*4*u*(1-u),z-27*u],26,.084+.34*rnd()**3,i%6===0?.88:.02);
     }
-    // A stepped city rises from both sides of the gorge. Some districts
-    // hang from the ceiling. Keep the channel open all the way to the gate.
+    // A stepped city rises from both sides of the gorge. Pull the
+    // hanging districts back around the outriggers of the machine.
     for(let i=0;i<96;i++){
       const row=i%4, col=Math.floor(i/4), j=rnd();
       const back=col>17;
       const z=120.7+col*4.57+2*rnd();
-      const x=sign*(back?4+row*10:7.6+row*6.3+2.1*rnd()+5*Math.sin(.19*col)
-        +Math.max(0,Math.min(5.5,.38*(z-159))));
       const hanging=i%7===0;
+      const setback=hanging&&z>178&&z<193?10:0;
+      const x=sign*(back?4+row*10:7.6+row*6.3+2.1*rnd()+5*Math.sin(.19*col)
+        +Math.max(0,Math.min(5.5,.38*(z-159)))+setback);
       const w=1.4+3.77*rnd(),d=1.8+2.5*j;
       const edge=(hanging?8:4.75)-j*18-3*row;
       const h=33+edge;
@@ -270,17 +298,66 @@ export function vaultMesh(tall=false) {
       cable(u=>[sign*(5.7+u*36),centre+8+h+34*(1-u)**7+10*u*u-(2+4*h)*u*(1-u),
         z+18*u],24,.08,.04);
     }
-    // Near rails and fluorescent pylons briefly wipe the outskirts of
-    // the frame just as the small service bore opens into the chasm.
-    for(let i=0;i<4;i++){
-      const x=sign*(6.13+2.17*i),z=122+i*12;
-      block(x,centre,z,1.33,54,1.98,steel,i);
-      for(let j=-1;j<=1;j++){
-        block(x,centre+j*10,z-.21,1.81,1.04,2.45,habitat,.81);
-        cable(u=>[x-.55,centre+j*10+.86+7.9*u,z-.05],1,.13,i%2?.39:1.,true);
+    // A tipped row of dwellings hangs out over each lip of the pit.
+    // Cutting each level back exposes strips of light under the awnings.
+    for(let i=0;i<6;i++){
+      const z=128+i*9.53+sign*3.3;
+      const x=sign*(9.6+.132*(z-128)+rnd()*3);
+      const y=centre+3.7-7.8*rnd();
+      const angle=-sign*(.24+rnd()*.47);
+      block(x,y-14,z,5,28,3,habitat,.21+i*.114,angle,.84);
+      for(let j=0;j<4;j++){
+        const floor=y-3.59*j;
+        const wall=x+sign*(.65-1.4*rnd());
+        block(wall,floor,z-1.1,6,3.1,1.31,habitat,.18+.8*rnd(),angle);
+        block(wall-sign*.82,floor+1.38,z-1.84,7.14,.37,2.61,gantry,1,angle);
+        if((i+j)%3===0){
+          const lamp=wall-sign*2.89;
+          block(lamp,floor-.58,z-1.86,.76,3.81,.74,gantry,3,angle);
+          block(lamp,floor-.58,z-1.91,.58,3.5,.08,signal,2,angle);
+        }
       }
     }
   }
+  // Loading derricks jut out of the opposing cliffs at different heights.
+  // Each hook hangs on two slack lines with a caged amber warning light.
+  function derrick(sign,z,reach,y,pitch){
+    const beam=(x,Y,X,T,width,depth=0,k=0)=>{
+      const L=Math.hypot(X-x,T-Y),dx=(T-Y)*width*.5/L,dy=(x-X)*width*.5/L;
+      const pt=(a,b,f)=>[(a+f*dx)*sign,centre+b+f*dy,z+depth];
+      quad(pt(x,Y,-1),pt(X,T,-1),pt(X,T,1),pt(x,Y,1),gantry,k,0,L,width);
+    };
+    const tip=reach, run=15.1, hub=tip+run;
+    const end=y+pitch;
+    block(sign*hub,centre+y-17,z+.23,2.04,38.7,4,gantry,2,0,-sign*3.8);
+    beam(hub-8,y-15,hub+4,y+6,.94,.33,2);
+    beam(hub-7.1,y-15,hub+5.03,y+6,.18,.01,1);
+    beam(hub+10,y-1,tip,end-1,1.33,0,2);
+    beam(hub+6,y+1.1,tip,end+.44,.36,-.06,0);
+    beam(hub,y+8,tip+1,end,.18,-.4);
+    beam(hub,y+8,tip+5,end,.15,-.4);
+    beam(hub,y+8,hub+6,y+1,.31,-.4);
+    block(sign*hub,centre+y+3,z-.14,.87,10.8,1,gantry,2);
+    for(let j=0;j<7;j++){
+      const h=end-j*pitch/7;
+      beam(tip+j*2,h+.43,tip+j*2+1,h-1,.24);
+      beam(tip+j*2+1,h-1,tip+j*2+2,h+.43,.24);
+    }
+    block(sign*tip,centre+end,z-.83,3.71,2.97,2.88,gantry,3);
+    block(sign*(tip-.34),centre+end-.08,z-.92,2.38,.52,.21,signal,0);
+    block(sign*(tip+.58),centre+end+1.64,z-.72,.27,.53,.66,signal,1);
+    beam(tip-.68,end-1,tip-.34,end-6.7,.14,-.62);
+    beam(tip+.44,end-1,tip-.02,end-6.7,.14,-.61);
+    block(sign*(tip-.17),centre+end-6.7,z-.71,1.02,1.31,1.15,gantry,3);
+    beam(tip-.19,end-7.3,tip-.21,end-8.43,.2,-.54);
+    beam(tip-.21,end-8.43,tip-.87,end-8.71,.25,-.55);
+    beam(tip-.87,end-8.71,tip-1.12,end-8.22,.23,-.56);
+    cable(u=>[sign*(tip+19*u),centre+end-1-13.1*u*(1-u),z+.81],18,.12,.01);
+  }
+  derrick(-1,138,7.2,11.32,-2.68);
+  derrick(1,150,8.15,8.75,3.89);
+  derrick(-1,171,11.52,13.8,-2.2);
+  derrick(1,192,18.8,8.16,4.56);
   // Closed triangulated rock shell with irregular basalt teeth. Reuse
   // the vertices at the edges of each patch to keep it watertight.
   let last;
@@ -340,7 +417,7 @@ export function vaultMesh(tall=false) {
   // Black drifts of suspended cable sit against the light.
   for(let i=0;i<10;i++){
     const z=140+2.6*i,low=6+3.6*rnd();
-    cable(u=>[(u-.5)*87,centre+low+(u-.5)**2*88,z+u*2],42,.038+.066*rnd(),0.);
+    cable(u=>[(u-.5)*87,centre+low+(u-.5)**2*88,z+u*2],42,.086+.047*rnd(),0.);
   }
   quad([-60,centre-60,231],[60,centre-60,231],[60,centre+60,231],[-60,centre+60,231],rock);
   return {vertices:data.subarray(0,n),tunnelEnd};

@@ -8,7 +8,7 @@ import { REDS } from '../../../static/site/scene/glsl/folio.js';
 import { spanOf } from '../../../static/site/scene/lens-plan.js';
 import { MATERIAL, STRIDE, monitors, screenRects, vaultMesh } from '../../../static/site/scene/afterimage-vault.js';
 import { MOUNTAIN, PHOTO_ROUTES } from '../../../static/site/mountain-print.js';
-import { MOUTH, EXIT, SCREEN, DOCK, dock, boreY, flightTime, CONTACT, POWER, LIFT, SAMPLES,
+import { MOUTH, EXIT, SCREEN, DOCK, dock, boreY, flightTime, IRIS, CONTACT, POWER, LIFT, SAMPLES,
   circuit, beacons, lightPaths, framing, filmTime, EXPOSE, releaseAt, printOpacity } from '../../../static/site/scene/afterimage-plan.js';
 
 const sizes=[[1440,900],[3440,1440],[768,1024],[390,844],[320,940],
@@ -97,6 +97,57 @@ test('the electrons stay on the copper through the camera tilt and depart from t
         near((x+scale*(a*u+b*forward))/40,px);
         near((z+scale*(a*forward-b*u))/40,py);
       }
+    }
+  }
+});
+
+test('the shutter wakes beyond the bore and opens before the lights reach the photographs',()=>{
+  const {wake,open,snap,reveal,clear}=IRIS;
+  assert.ok(wake<open && open<snap && snap<reveal && reveal<clear && clear<CONTACT);
+  for(const [w,h] of sizes){
+    assert.ok(framing(wake,w,h).eye[2]>EXIT);
+    assert.ok(framing(open,w,h).eye[2]<DOCK);
+    near(framing(clear,w,h).eye[2],DOCK,.05);
+  }
+  // Measure actual screen heights so that changes to the easing or the
+  // length of the hold cannot silently cut the alley or the iris short.
+  for(const [pin,alley,iris] of [[HOLD.pin,1.6,1.9],[HOLD.pinTouch,.8,.95]]){
+    const screens=HOLD.by.darkroom.pin*pin+HOLD.leadIn;
+    const distance=t=>{
+      let a=-.13,b=EXPOSE[0];
+      for(let i=0;i<24;i++){
+        const p=(a+b)/2;
+        if(flightTime(p)<t)a=p;else b=p;
+      }
+      return darkroomRaw(b,pin)*screens;
+    };
+    assert.ok(distance(.46)-distance(.285)>alley);
+    assert.ok(distance(clear)-distance(wake)>iris);
+    const pause=darkroomRaw(EXPOSE[0],pin)*screens-distance(CONTACT);
+    assert.ok(pause>0 && pause<.15,'the first prints lift within a quarter second of contact');
+  }
+});
+
+test('the board tilt and tunnel bank stay gentle at the playback rate on both holds',()=>{
+  // Measure actual camera angles per second, including the site easing.
+  // Smooth individual keyframes can still combine into a fast turn.
+  for(const [w,h,pin,pitch,roll] of [[1440,900,HOLD.pin,46,14],[390,844,HOLD.pinTouch,90,26]]){
+    const screens=HOLD.by.darkroom.pin*pin+HOLD.leadIn;
+    const start=darkroomRaw(-.13,pin),end=darkroomRaw(EXPOSE[0],pin);
+    const fps=120,step=.6/(screens*fps);
+    let previous,speed;
+    for(let raw=start;raw<=end;raw+=step){
+      const t=flightTime(transitP(darkroomEase(raw,pin)));
+      const {basis:[c,s,cr,sr],eye}=framing(t,w,h);
+      const angles=[Math.atan2(s,c),Math.atan2(sr,cr)].map(a=>a*180/Math.PI);
+      if(previous){
+        const rate=angles.map((v,i)=>(v-previous.angles[i])*fps);
+        assert.ok(Math.abs(rate[0])<pitch && Math.abs(rate[1])<roll,`turn too fast at ${t}`);
+        if(speed)assert.ok(Math.abs(rate[0]-speed[0])*fps<4.25*pitch,`pitch jerk at ${t}`);
+        assert.ok(Math.abs(Math.log(eye[3]/previous.focal))*fps<.5,`zoom surge at ${t}`);
+        speed=rate;
+      }
+      previous={angles,focal:eye[3]};
     }
   }
 });

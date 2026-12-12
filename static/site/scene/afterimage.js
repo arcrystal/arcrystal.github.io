@@ -3,6 +3,7 @@
 // be sampled in isolation, including the entire length of the light trails.
 import { VERTEX } from './glsl/index.js';
 import { printSources, galleryLayout } from '../mountain-print.js';
+import { IRIS_VS, IRIS_FS, SEARCHLIGHT } from './glsl/afterimage-iris.js';
 import { CURRENT_VS, CURRENT_FS, ARC_COUNT, ARC_STEPS } from './glsl/afterimage-current.js';
 import { SILVER_VS, SILVER_FS } from './glsl/afterimage-film.js';
 import { TETHER_VS, PRINT_VS, PRINT_FS, PAPER_X, PAPER_Y } from './glsl/afterimage-print.js';
@@ -11,7 +12,7 @@ import { VAULT_VS, VAULT_FS } from './glsl/afterimage-vault.js';
 import { TRAFFIC_VS, TRAFFIC_FS, TRAFFIC_COUNT, TRAFFIC_VERTICES } from './glsl/afterimage-traffic.js';
 import { CITY_VS, CITY_FS, CITY_COUNT } from './glsl/afterimage-city.js';
 import { NIGHT, EXPOSURE, LIGHT_VS, LIGHT_FS, RAIN_VS, RAIN_FS, BLOOM, FINISH } from './glsl/afterimage.js';
-import { SAMPLES, CONTACT, PLATE_END, circuit, lightPaths, framing, flightTime, releaseAt } from './afterimage-plan.js';
+import { SAMPLES, CONTACT, IRIS, PLATE_END, circuit, lightPaths, framing, flightTime, releaseAt } from './afterimage-plan.js';
 
 export const AFTERIMAGE_JOBS=[
   {name:'nightSky',vs:VERTEX,fs:NIGHT},
@@ -22,6 +23,8 @@ export const AFTERIMAGE_JOBS=[
   {name:'filaments',vs:LIGHT_VS,fs:LIGHT_FS},
   {name:'silver',vs:SILVER_VS,fs:SILVER_FS},
   {name:'vault',vs:VAULT_VS,fs:VAULT_FS},
+  {name:'vaultIris',vs:IRIS_VS,fs:IRIS_FS},
+  {name:'searchlight',vs:VERTEX,fs:SEARCHLIGHT},
   {name:'rain',vs:RAIN_VS,fs:RAIN_FS},
   {name:'halation',vs:VERTEX,fs:BLOOM},
   {name:'afterimage',vs:VERTEX,fs:FINISH},
@@ -146,7 +149,9 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
     const release=releaseAt(P);
     const phone=coarse||w<700;
     const cw=warm?w:gl.drawingBufferWidth, ch=warm?h:gl.drawingBufferHeight;
-    const scale=Math.min(1,Math.sqrt((phone?1030000:2210000)/(cw*ch)));
+    // Paint the industrial sequence on a coarser field. The stained glass,
+    // developing paper and text keep their native output resolution.
+    const scale=Math.min(1,Math.sqrt((phone?224000:438000)/(cw*ch)));
     const W=Math.max(1,Math.round(cw*scale)), H=Math.max(1,Math.round(ch*scale));
     used=f.now;
     function use(name,layer){
@@ -168,11 +173,11 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
     }
     const fill=()=>gl.drawArrays(gl.TRIANGLES,0,3);
     try{
-      if(!city||W!==city.w||H!==city.h){
+      if(!city||W!==city.w||H!==city.h||cw!==glass.w||ch!==glass.h){
         releaseLayers();
         city=target(W,H,true);
         film=target(W,H);
-        glass=target(W,H);
+        glass=target(cw,ch);
         glow=target(Math.ceil(W/4),Math.ceil(H/4),false,true);
       }
       if(!paths||aspect!==w/h){
@@ -208,7 +213,7 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
         }
       }
       if(!warm && t<PLATE_END){
-        renderPane({...s,clip:null,a:4,mode:10,h:0,e:0,vel:0},glass.fb,W,H);
+        renderPane({...s,clip:null,a:4,mode:10,h:0,e:0,vel:0},glass.fb,cw,ch);
       }
       gl.disable(gl.SCISSOR_TEST);
       use('nightSky',city);
@@ -243,6 +248,12 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
           const end=eye[2]<70&&!warm?vault.tunnelEnd:vault.count;
           gl.drawArrays(gl.TRIANGLES,start,end-start);
           gl.bindVertexArray(null);
+          if(warm||(eye[2]>=70 && t<IRIS.clear)){
+            const iris=use('vaultIris',city);
+            bind(2,paths);
+            gl.uniform1i(iris.uPaths,2);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,3);
+          }
         }
         gl.disable(gl.DEPTH_TEST);
       }
@@ -257,15 +268,20 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE,gl.ONE);
         bind(0,paths);
+        if(warm||(t>IRIS.wake && t<IRIS.reveal+.009)){
+          const beam=use('searchlight',film);
+          gl.uniform1i(beam.uPaths,0);
+          fill();
+        }
         if(t>.212){
           use('silver',film);
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,phone?1550:3490);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,phone?164:315);
         }
         if(t>.216&&t<.768){
           const u=use('filaments',film);
           const steps=phone?144:228;
           gl.uniform1i(u.uPaths,0); gl.uniform1f(u.uSteps,steps);
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(steps+1),phone?54:84);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(steps+1),phone?14:20);
         }
         if(warm||(t>.019&&t<CONTACT)){
           const u=use('current',film);
@@ -275,7 +291,7 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
         if(t<.799){
           const r=use('rain',film);
           gl.uniform1i(r.uPaths,0);
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,phone?1670:2600);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,phone?942:1130);
         }
         gl.disable(gl.BLEND);
       }
@@ -287,6 +303,7 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.uniform1i(u.uFilm,0); gl.uniform1i(u.uGlow,1);
       bind(2,paths); gl.uniform1i(u.uPaths,2);
+      bind(3,warm?film.texture:glass.texture); gl.uniform1i(u.uWindow,3);
       if(release>0.){
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);

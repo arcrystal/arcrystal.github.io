@@ -48,21 +48,21 @@ void main(){
     angle=atan(-.476*sin(a));
     pitch=-.102;
     lean=.27*cos(a);
-    vPaint=vec3(1.,.245,.048);
+    vPaint=vec3(.92,.207,.095);
   }else if(i==1){
     float a=46.*(t-.396);
     origin=vec3(1.3+1.65*cos(a),6.1+.55*sin(36.*(t-.367)),57.-(t-.37)*154.);
     angle=PI+atan(.493*sin(a));
     pitch=.095*cos(36.*(t-.367));
     lean=-.24*cos(a);
-    vPaint=vec3(.38,.72,1.);
+    vPaint=vec3(.45,.50,.78);
   }else if(i==2){
     float a=41.*(t-.39);
     origin=vec3(-.65-2.15*cos(a),2.15+.58*sin(39.*(t-.41)),62.+(t-.39)*179.);
     angle=atan(.492*sin(a));
     pitch=.114*cos(39.*(t-.41));
     lean=-.31*cos(a);
-    vPaint=vec3(.02,1.,.81);
+    vPaint=vec3(.424,.482,.73);
   }else{
     float j=float(i-3);
     origin=i==3?vec3(-2.95,1.39,33.-(t-.322)*159.):
@@ -71,7 +71,7 @@ void main(){
     origin.x+=.44*sin(54.*t+j);
     angle=PI;
     lean=.12*cos(57.*t+j);
-    vPaint=i==4?vec3(1.,.31,.087):vec3(.55,.33,1.);
+    vPaint=i==4?vec3(.92,.316,.116):vec3(.41,.39,.69);
     size=.62+.1*j;
   }
   size*=smoothstep(.226,.264,t);
@@ -136,93 +136,74 @@ void main(){
   // reflected hull, whose virtual eye is below the water.
   vec3 n=normalize(cross(dFdy(vWorld),dFdx(vWorld)))*(1.-2.*vMirror);
   vec3 eye=view/max(.01,distanceToEye);
-  float rim=sq(1.-abs(dot(eye,n)));
-  vec3 sky=mix(ice,rose,.5+.5*n.x);
-  // Let the painted panels fall into ink shadow between bright edges.
-  float grazing=smoothstep(.55,.69,rim);
-  vec3 lacquer=vPaint*(.078+.196*step(.4,n.y)+.209*step(.91,n.y));
-  vec3 c=vec3(.008,.01,.028)+(.036+rim*.16+grazing*.11)*sky;
-  vec3 steel=vec3(.44,.57,.78);
-  vec3 reflection=reflect(-eye,n);
-  float rail=fract(reflection.x*.72+reflection.z*2.+.174);
+  // Each face takes one of three ink values. Only two short slashes
+  // of the passing street survive on the dark windscreen.
+  vec3 black=vec3(.011,.01,.036);
+  vec3 slate=vec3(.221,.237,.401);
+  vec3 cloud=vec3(.648,.742,.988);
+  vec3 tail=vec3(1.,.19,.079);
+  float side=step(.2,n.y);
+  float top=step(.88,n.y);
+  float flare=step(.52,dot(n,vec3(-.73,.62,.24)));
+  float light=.092+.38*side+.32*top;
+  float rim=1.-smoothstep(.13,.26,abs(dot(eye,n)));
+  vec3 c=black;
   if(vPart==0){
-    // A dark waist between panels, twin rocker strips and a split
-    // headlight extending around the front corners into the fenders.
-    c+=lacquer*step(.047,y)*(.4+.6*step(.28,x));
-    c+=vPaint*(.44*trim(y+.117,.024)+.39*trim(x-.34,.029)*step(.21,y));
+    // Reserve the hottest vermilion for tail lights and the long
+    // chamfer. A black wedge across the hood turns as the car banks.
+    c+=vPaint*light*(.34+.52*step(.031,y));
+    c+=vPaint*.39*trim(y+.08,.03)*step(.58,x);
     if(n.y>.51){
-      float chevron=z+.53*x;
-      float hashMark=trim(fract(chevron*4.)-.5,.18)*trim(chevron-1.58,.34);
-      float panel=trim(z-1.18,.019)+trim(x-.771,.009);
-      c*=1.-.82*panel;
-      c+=hashMark*step(.44,x)*(vPaint*.43+steel*.31);
+      c*=.49+.51*step(.53,z+.46*local.x);
+      c+=slate*step(.57,x)*trim(z+.35*x-1.47,.26);
+      c=mix(c,black,.89*trim(x-.774,.025));
     }
-    if(z>1.975){
-      c=vec3(.019,.022,.066)+sky*.07;
-      c+=vec3(.68,.91,1.)*(2.7*trim(y-.02,.038)*step(.31,x)+.62*trim(y,.008));
-      c+=vPaint*trim(y+.084,.016);
+    if(z>1.974){
+      c=black+cloud*1.6*trim(y-.029,.044)*step(.26,x);
     }else if(z<-1.744){
-      float slat=trim(fract((x-.42*y)*13.)-.5,.32);
-      c=vec3(.025,.021,.074)+sky*.06+steel*.12*slat;
-      float indicator=.34+.66*slat*step(.32,x);
-      c+=vec3(1.,.065,.11)*indicator*(trim(y-.132,.046)*2.1+.83*trim(y-.053,.012));
-      c+=vec3(1.,.52,.38)*step(.58,x)*trim(y-.13,.013);
-      c+=steel*(.33*trim(y+.17,.009)+.14*trim(y-.203,.007));
-      // Stamped registration plate with an aperture mark.
-      float mark=trim(length(vec2(x,y+.075))-.043,.008);
-      float stamp=step(.08,x)*trim(fract(x*22.)-.5,.29)*trim(y+.075,.025);
-      c=mix(c,.12*steel+vec3(.62,.84,1.)*(stamp+mark),step(x,.18)*trim(y+.075,.065));
+      c=black+slate*(.15+.19*step(0.,y));
+      c+=tail*trim(y-.136,.073)*(1.34+.38*step(.49,x));
+      c+=vec3(.47,.91,1.)*trim(y-.14,.027)*step(.61,x);
+      c+=slate*trim(y+.099,.076)*step(x,.205);
+      c*=1.-.84*trim(x-.474,.032);
     }else if(n.y<-.62){
-      // Underbody lift vanes and two magnetic runners visible on a flyby.
-      float vanes=trim(fract(6.*(z-.44*x))-.5,.38);
-      c+=steel*(.083*vanes+.42*trim(x-.29,.019));
-      c+=vPaint*(1.2*trim(x-.432,.033)+.35*trim(x-.5,.014));
-      c+=(ice+.26)*trim(z-1.3,.046)*step(.32,x);
+      c=black+slate*.28*trim(x-.55,.138);
+      c+=cloud*.91*trim(z-1.26,.082)*step(.42,x);
     }else{
-      c+=vec3(.71,.91,1.)*1.4*trim(y-.027,.032)*smoothstep(1.24,1.78,z);
-      c+=vec3(.69,.8,1.)*.74*trim(z+.4,.049)*step(.62,x);
-      c+=vPaint*trim(y-.019,.02)*step(z,.96);
-      c+=(.3*vPaint+.32)*trim(y+.11,.016)*step(.42,x);
+      c+=cloud*1.43*trim(y-.025,.052)*smoothstep(1.24,1.7,z);
     }
   }else if(vPart==1){
-    c+=vec3(.063,.084,.15)*step(.68,n.y);
-    c+=(sky+.13)*(.25*step(.65,rail)+trim(rail-.63,.017)*.67);
-    float canopy=step(.32,reflection.y);
-    float city=trim(fract(reflection.x*6.7+.57*reflection.y)-.5,.31);
-    c+=vec3(.21,.32,.54)*(.41+.4*city)*canopy;
-    c*=1.-.79*trim(z-.34*x+.46,.018);
-    c+=lacquer*(trim(z+.57,.06)+trim(z-.026,.045)+step(.76,y));
+    vec3 echo=reflect(-eye,n);
+    float stripe=fract(echo.x*.81+echo.z*.46+.173*echo.y);
+    c+=slate*(.14+.31*side+.47*top);
+    c+=cloud*(.27*step(.69,stripe)+.25*trim(stripe-.637,.017));
+    c*=1.-.86*trim(z-.31*x+.346,.032);
+    c+=vPaint*.66*step(.754,y);
     if(z<-.64){
-      float louvre=trim(fract(y*12.)-.5,.17);
-      c=mix(c,.33*steel+.19*sky,louvre);
-      c+=vPaint*(.54*trim(x-.39,.018)+.67*trim(y-.38,.014));
+      float screen=step(.507,x)+step(y,.383);
+      c=mix(c,black+slate*.26,sat(screen));
+      c+=slate*.42*trim(y-.422,.025);
     }
   }else if(vPart==2){
-    c+=lacquer*(.27+.73*step(.13,y));
-    c+=vPaint*(.78*trim(y-.155,.027)+.46*trim(z+1.61,.031)+.41*trim(x-1.16,.019));
-    c*=1.-.61*trim(fract(z*7.)-.5,.29)*step(y,.115);
-    c+=(.13+sky)*(.46*trim(rail-.46,.068)+.44*trim(z+1.156,.013));
+    c+=vPaint*light*(.41+.43*step(.05,y));
+    c+=vPaint*.35*trim(y-.125,.044)*step(z,-.7);
+    c*=1.-.84*trim(z+1.6,.061);
     if(z<-1.995){
-      vec2 jet=vec2(x-1.1,y*1.35);
-      float nozzle=length(jet);
-      float turbine=.4+.6*step(.08,sin(16.*atan(jet.y,jet.x+.00001)+180.*t));
-      c=vec3(.023,.015,.058)+vPaint*(1.86*turbine*trim(nozzle-.168,.034)+1.1*trim(nozzle-.108,.016));
-      c+=steel*.64*trim(nozzle-.213,.006)+vec3(1.,.86,.77)*trim(nozzle,.082);
+      float ring=length(vec2(x-1.1,y*1.33));
+      c=black+vPaint*1.7*trim(ring-.17,.032)+vec3(1.,.88,.79)*trim(ring,.115);
     }
   }else{
     float heat=smoothstep(-4.8,-2.,z);
-    float diamonds=.64+.36*sq(cos(8.4*z+t*74.));
-    c=(.55+heat)*diamonds*(vPaint+heat*heat*.98);
+    float stutter=.91+.09*cos(8.4*z+t*74.);
+    c=(.33+.71*heat)*stutter*(vPaint+.66*heat*heat);
   }
   if(vPart<3){
-    // Passing under the railway throws a real diagonal shadow over
-    // the airframe. A thin cold flicker picks out the rain on its roof.
+    // Passing under a rail casts one angled shadow across the hull.
     float gantry=min(abs(vWorld.z-.134*vWorld.x-42.),abs(vWorld.z+.134*vWorld.x-67.5));
     float shadow=1.-smoothstep(1.13,1.44,gantry-.11*vWorld.y);
-    float edge=trim(rail-.276,.013);
-    float skyLight=.43*step(.58,n.y)+.17*rim+.33*edge;
-    vec3 paint=c+steel*(.18+storm())*skyLight;
-    c=mix(paint*(1.-.49*shadow),c,smoothstep(.58,.92,max(c.r,max(c.g,c.b))));
+    c*=1.-shadow*.56*(1.-smoothstep(.47,.92,max(c.r,max(c.g,c.b))));
+    c+=cloud*(.013+.086*flare+.051*rim+storm()*(.17*side+.176*flare+.49*rim));
+    c=mix(c,black,.91*rim);
   }
   c=streetAir(c,vWorld,eye,distanceToEye);
   o=vec4(c,vMirror);

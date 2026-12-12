@@ -1,7 +1,7 @@
 import { CITY_COMMON } from './afterimage-city.js';
 import { LATENT } from './afterimage-print.js';
 import { MATERIAL } from '../afterimage-vault.js';
-import { MOUTH, EXIT, boreY } from '../afterimage-plan.js';
+import { MOUTH, EXIT, IRIS, boreY } from '../afterimage-plan.js';
 
 export const VAULT_VS=CITY_COMMON+/* glsl */`
 layout(location=0) in vec3 location3;
@@ -20,7 +20,12 @@ float bend(float x,float y){
 }
 void main(){
   pos=location3;uv=st;info=material;
-  if(material.x==${MATERIAL.spark}.){
+  if(material.x==${MATERIAL.wire}.){
+    float pixel=(pos.z-uEye.z)/(uEye.w*uPixels.y);
+    float radius=max(.0001,length(st));
+    pos.xy+=st*max(0.,.72*pixel/radius-1.);
+    uv.y=.5+.5*st.y/radius;
+  }else if(material.x==${MATERIAL.spark}.){
     float k=material.y,branch=material.z;
     float u=st.x,frame=167.*t+17.26*k;
     float v=bend(8.*u,frame)+.48*bend(23.*u,frame+7.)+.26*bend(72.*u,frame+3.);
@@ -48,8 +53,11 @@ ${LATENT}
 out vec4 o;
 const float mouth=${MOUTH}.;
 const float vaultY=${boreY(EXIT)};
-const vec3 amber=vec3(1.,.395,.092);
-const vec3 gas=vec3(.24,.94,.84);
+const vec3 soot=vec3(.024,.019,.061);
+const vec3 slate=vec3(.18,.184,.342);
+const vec3 frost=vec3(.572,.658,.955);
+const vec3 copper=vec3(.96,.21,.117);
+const vec3 flame=vec3(1.24,.396,.172);
 
 float soft(float d,float w){return 1./(1.+sq(d/w));}
 float rect(vec2 p,vec2 size){vec2 d=abs(p)-size;return length(max(d,0.))+min(0.,max(d.x,d.y));}
@@ -57,93 +65,127 @@ float line(float d,float w,float px){
   return (1.-smoothstep(max(0.,w-.5*px),w+.5*px,abs(d)))*min(1.,2.*w/max(.0001,px));
 }
 
-// The first ring is a pressure door in the canal wall. Its lower lip
-// meets the water, with the same reflection mask as the raised railway.
+// Iron pressure door with a faded warning stencil, two service bays and
+// a single red inspection seal. Its lower lip meets the canal reflection.
 vec3 lock(vec2 p,float px){
   vec2 q=vec2(p.x/4.98,(p.y-3.8)/4.03);
   float r=length(q);
   float a=atan(q.y,q.x);
-  float sector=fract(a*5.093);
+  float section=4.*a/PI+.5;
+  float f=fract(section);
+  float edge=hash(vec2(floor(section),.27));
   vec2 v=vec2(abs(p.x),p.y);
-  float panels=hash(floor(p*vec2(.8,.36)));
-  float groove=abs(fract((v.y+.51*v.x)*2.)-.5);
-  float f=soft(r-1.09,.25);
-  vec3 color=mix(ice,rose,smoothstep(-5.,5.,p.x));
-  vec3 col=vec3(.013,.028,.055)+.09*color*panels;
-  col+=color*(.064*line(groove,.056,px)+.18*f);
-  col*=.51+.49*smoothstep(0.,.05,abs(fract(v.x*.8)-.5));
-  float gap=smoothstep(.055,.08,min(sector,1.-sector));
-  float tick=line(sector-.5,.18,px)*line(r-1.198,.041,px*.19);
-  col+=amber*(.94*line(r-1.11,.021,.21*px)*gap+.117*f+tick*.6);
-  col+=color*(line(r-1.02,.012,.22*px)+.55*line(r-1.3,.016,.21*px));
-  float bank=rect(v-vec2(6.91,4.33),vec2(.483,3.59));
-  col+=color*(.44*soft(bank,.05)+.068*soft(bank,.57));
-  float chevron=fract(.74*v.y-.41*abs(v.x-6.91)-t*7.);
-  if(bank<0.)col=vec3(.022,.026,.056)+amber*line(chevron-.5,.087,px);
-  float cap=abs(p.y-9.78);
-  col+=color*(line(cap,.047,px)+.31*line(cap-.23,.025,px));
-  float symbol=abs(v.y-8.84-.51*v.x);
-  col+=amber*line(symbol,.105,px)*(1.-smoothstep(1.02,1.2,v.x));
+  float dry=value(vec2(v.x*2.,v.y*.31));
+  float joins=step(.97,fract(.45*p.x+.06*p.y));
+  float wall=step(1.33,r);
+  float cap=step(.84,sin(a))+.43*step(.68,cos(a));
+  vec3 col=soot+slate*(.17+.14*dry+.28*cap+.17*edge);
+  col*=1.-.7*joins*wall;
+  col+=copper*.23*soft(r-1.16,.22);
+  col*=.23+.77*step(.08,min(f,1.-f));
+  col+=slate*(.12+.43*cap)*line(r-1.31,.021,.21*px);
+  col+=copper*(.23+step(.51,edge)*.51)*line(r-1.066,.018,.22*px);
+  float gill=step(.08,abs(q.x))*step(r,1.22)*step(1.11,r);
+  col+=flame*.42*step(.55,fract(a*13.4))*gill*step(.64,edge);
+  // Hard light wedges above the maintenance bays. A broad matte wall
+  // keeps the gate emblem and spill of light legible through canal fog.
+  vec2 bay=v-vec2(7.77,5.12);
+  float window=rect(bay,vec2(1.11,2.95));
+  float hood=rect(bay-vec2(.13,3.38),vec2(1.92,.48));
+  vec3 paint=p.x>0.?copper:frost;
+  col+=paint*.29*soft(max(0.,window),1.23)*step(.0,hood);
+  col*=.13+.87*step(.0,hood);
+  if(window<.0){
+    float vent=step(.55,fract(bay.y*.86+bay.x*.19));
+    float glass=step(.12,abs(bay.x-.32));
+    vec2 badge=bay-vec2(.03,.94);
+    float stamp=line(length(badge)-.72,.082,px)+step(length(badge),.31);
+    col=soot+paint*(.36-.21*dry+.49*vent)*glass;
+    if(p.x>0.)col=soot+flame*(.71+.25*dry-.17*vent)*(1.-stamp);
+  }
+  float flare=soft(p.x+1.21,1.88)*soft(p.y-8.62,.51);
+  col+=flame*(.84*flare+line(p.y-8.59,.14,px)*step(abs(p.x+1.21),1.58));
   return col;
 }
 
+// Descending into the lock. Intermittent banks of sodium light and
+// cold service windows briefly rake the pipes. The mouth loses light
+// before the blue draft from the far end picks out the final two ribs.
 vec3 tunnel(vec2 px){
-  float n=info.y;
-  float side=smoothstep(-1.,1.,pos.x);
-  vec3 flux=mix(ice,rose,side);
+  float sector=info.y;
   float z=pos.z-mouth;
-  float pulse=soft(z-(uEye.z-mouth)-5.,5.);
-  float rail=abs(abs(pos.x)-3.73);
-  vec3 col=vec3(.009,.011,.033);
-  vec2 d=min(uv,1.-uv);
+  float y=pos.y-3.8+.55*z;
+  float side=pos.x<0.?0.:1.;
+  float dist=length(pos-uEye.xyz);
+  float bay=floor(z*.25);
+  float rung=fract(z*.25);
+  float lampY=mix(1.73,.38,side)+.23*sin(bay);
+  float lampZ=mod(z+side*4.,12.)-2.1;
+  float lower=step(y,-2.97);
+  float service=soft(y-lampY,1.27)*soft(lampZ,1.83);
+  float dust=value(vec2(z*.57+pos.x*.04,y*.93+pos.x));
+  float flood=soft(pos.x+1.08,2.34)*soft(mod(z+5.,16.)-6.1,4.2)*step(2.7,y);
+  float pulse=soft(pos.z-uEye.z-3.,3.9);
+  float exitLight=smoothstep(19.,32.,z);
+  vec3 light=mix(frost,copper,side);
+  vec3 ink=soot;
   if(info.x==${MATERIAL.lining}.){
-    float shell=hash(vec2(floor(uv.y*.5),n));
-    float seam=line(d.x,.023,px.x);
-    float slit=abs(fract(uv.y*.5)-.5);
-    float panel=1.-line(slit,.041,.5*px.y);
-    float race=pow(max(0.,1.-3.*abs(fract(uv.y*.08-t*10.)-.5)),3.);
-    float vent=line(d.x-.21,.023,px.x)*line(fract(uv.y*5.)-.5,.32,px.y*5.);
-    float lamp=line(rail,.084,max(.01,px.x));
-    float shine=soft(rail,.43);
-    col+=flux*(.043+panel*(.113*shell+.15*seam)+.37*vent);
-    col+=flux*(lamp*(1.07+race)+shine*(.18+.17*pulse));
-    col+=vec3(.74,.66,.9)*lamp*race;
-    // Long wet tracks pick up the bank of light on the opposite wall.
-    float floorLamp=soft(abs(pos.x)-2.04,.12)*step(pos.y,3.8-.55*z);
-    col+=mix(rose,ice,side)*floorLamp*(.41+.48*shell);
+    float shell=hash(vec2(bay,sector));
+    float ledge=step(.81,uv.x+.126*shell)*step(.5,shell);
+    float beam=step(.36,shell+.15*dust)*.24;
+    float scrape=smoothstep(.51,.59,dust+.23*rung);
+    ink+=slate*(.12+beam+.08*scrape+.25*exitLight+.16*lower);
+    ink*=1.-.68*ledge;
+    ink+=light*service*(.29+.18*scrape);
+    ink+=frost*flood*(.44+.22*scrape);
+    float slot=rect(vec2(lampZ,y-lampY),vec2(1.22,.514));
+    if(slot<.13){
+      float mask=step(.19,abs(lampZ-.28))*step(.13,abs(lampZ+.88));
+      ink=soot+light*mask*step(slot,.0)*(.71+.28*dust);
+      ink+=light*line(slot,.035,px.x)*.21;
+    }
+    float wet=soft(abs(pos.x)-1.96,.35)*(.6+.4*dust);
+    ink+=lower*wet*(.16+.47*soft(lampZ,2.31))*light;
+  }else if(info.x==${MATERIAL.duct}.){
+    float edge=step(.5,cos(info.z+sector*1.0472));
+    float stripe=step(.86,fract(z*.25));
+    ink+=slate*edge*(.22+.35*stripe+.21*dust);
+    ink+=light*service*(.17+.53*edge);
   }else{
     float id=mod(info.z,10.);
-    vec3 lamp=mix(amber,gas,smoothstep(3.,7.,id));
-    float on=step(1.,mod(n+1.,4.));
-    float travel=sat(1.-abs(id-((uEye.z-76.)*.25))*.37);
+    float cover=hash(vec2(sector,id));
+    float wear=step(.62,cover+.11*dust);
+    float inset=step(.29,uv.y)*step(uv.y,.82);
+    float upper=step(3.,y);
+    float lightBay=step(.24,cover)*step(.63,fract((sector+.4)*.31));
+    float beam=step(.6,fract(uv.x*2.+uv.y*.53));
     if(info.z<10.){
-      float cut=line(d.x,.04,px.x);
-      float rim=line(uv.y-.176,.085,px.y);
-      float check=step(.46,fract((uv.x+uv.y*.13)*5.));
-      col+=flux*(.058+.071*check+.23*cut);
-      col+=lamp*(.62+.76*travel)*(rim*(.18+.82*on)+.12*soft(uv.y-.19,.4));
-      col+=(flux+.11)*line(uv.y-.86,.035,px.y);
+      ink+=slate*(.09+.23*wear+.38*step(.82,uv.y));
+      ink+=light*(.31*service+.067*cover)*inset;
+      ink+=copper*beam*lightBay*inset*(.47+.33*pulse);
+      ink+=frost*(.12+.48*upper)*(.21+.53*exitLight)*step(uv.y,.13);
+      ink*=.39+.61*step(.08,uv.x);
     }else{
-      col+=flux*(.053+.13*line(uv.y-.72,.04,px.y));
-      col+=lamp*line(d.x,.19,px.x)*on*(.39+.63*travel);
+      ink+=slate*(.27+.34*wear+.43*lower);
+      ink+=flame*lightBay*step(.27,uv.y)*(.36+.25*pulse);
+      ink+=frost*.46*flood;
     }
   }
-  col+=flux*(.11+.12*pulse)*soft(rail,.43);
-  // Vapour pouring back along the ribs catches the next running light.
-  float thick=1.-exp(-.052*length(pos-uEye.xyz));
-  float veil=value(pos.xy*.67+vec2(.12*z,.074*z+17.*t+.04*uTime));
-  float gust=value(pos.xy*1.84+vec2(.38*z,.4*uTime+29.*t+veil));
-  float drift=veil*.68+.32*gust;
-  vec3 mist=mix(vec3(.143,.184,.427),flux,.34)*(.41+.94*drift);
-  mist+=vec3(.142,.236,.352)*gust*pulse;
-  return mix(col,mist,thick*(.32+.61*drift));
+  // Cold air pours over the low rails, cutting into the darkness like
+  // broad swathes of dry pigment. The crest is brightest at the exit.
+  float air=1.-exp(-dist*.084);
+  float fog=value(vec2(.56*pos.x+.28*z,y*.84-.26*pos.x+.18*z+3.7*t-.09*uTime));
+  float low=smoothstep(-.77,1.68,-y+fog-.44);
+  vec3 mist=mix(vec3(.157,.151,.304),frost,.16+.27*exitLight+.18*low);
+  mist+=light*.32*service;
+  ink+=light*service*.15+frost*.1*flood;
+  return mix(ink,mist,air*(.3+.21*fog+.29*low+.16*exitLight));
 }
 
-// The silver traces in the substrate ramp into the two colours of the
-// travelling electrons. The middle stays nearly black between pulses.
+// The iron conducts the same cold and warm signals that feed the glass.
+// Shoulders look almost black until an impulse reaches them.
 vec3 voltage(float x){
-  return mix(vec3(.012,.731,1.),vec3(.986,.047,.422),smoothstep(-5.,5.,x))
-    +vec3(.037,.012,.49)*soft(x,3.17);
+  return mix(frost,copper,smoothstep(-5.,5.,x));
 }
 float surge(float d){
   return soft(d+190.*(t-.681),1.3)+1.44*soft(d-234.*(t-.733),1.9);
@@ -155,7 +197,7 @@ vec3 receiver(float id,vec2 px){
   vec2 v=abs(p);
   float width=max(.001,px.x+px.y);
   float reach=sat(abs(pos.x-.5*info.z*p.x)*.087);
-  float start=.598-.024*reach-.013*hash(vec2(id,.21))+.037*float(id==1.);
+  float start=id==1.?.708:.668-.018*reach-.007*hash(vec2(id,.21));
   float wake=smoothstep(start-.016,start+.023,t);
   float open=smoothstep(.021,.061,liftAt(id,uRelease));
   vec3 tint=dye(id);
@@ -169,65 +211,62 @@ vec3 receiver(float id,vec2 px){
   float glow=surge(.38*length(pos.xy-vec2(0.,vaultY)));
   vec3 socket=vec3(.009,.013,.039)+tint*(.029+.155*soft(d,.094));
   vec3 signal=latentImage(id,vec2(uv.x,1.-uv.y));
+  if(id==1.){
+    // A burnt-in negative waits behind the aperture. The first read
+    // of the mountain erases it from the centre line outwards.
+    float polarity=1.-smoothstep(.055,.73,dot(signal,vec3(.28,.55,.17)));
+    float latent=smoothstep(${IRIS.reveal},${IRIS.reveal}+.016,t)*(1.-smoothstep(.69,.733,t));
+    socket+=vec3(.42,.095,.064)*latent*(.14+.86*polarity);
+  }
   vec3 col=mix(socket,signal,(1.-smoothstep(-.013,.032,gate))*(1.-open));
   col+=tint*(led+.035*soft(d,.036)+.72*seam);
   col=mix(col,socket,smoothstep(.987,1.02,edge));
   return col+(tint+.3*corner)*(.2+.44*wake+.34*glow)*(border+.13*soft(d,.021));
 }
 
-// Rectangular bars have front, recessed, and bevel materials. Along
-// each bus, ions pass through alternating open and shielded segments.
+// The broad matt shields are almost black in silhouette. Two thin
+// scraps of painted highlight describe each plane during the surge.
 vec3 shielding(vec3 V,vec3 N,vec2 px){
   float id=info.y;
   vec3 ion=voltage(pos.x);
-  vec3 col=vec3(.005,.006,.021);
   float hi=max(dot(N,normalize(vec3(-.4,.9,-.58))),0.);
-  float plane=.055+.112*step(.355,hi)+.23*step(.77,hi);
+  float plane=.068+.17*step(.355,hi)+.24*step(.77,hi);
   float sink=abs(pos.y-vaultY)-6.;
   float distanceToGap=abs(abs(pos.y-vaultY)-9.45);
   float pulse=surge(abs(pos.x)+distanceToGap*.53);
   float field=soft(distanceToGap,3.51)*soft(pos.x,3.78);
-  vec3 key=vec3(.23,.391,.61)+.49*ion;
+  vec3 col=soot;
   if(id>=5.){
-    float end=step(.5,mod(info.z,2.));
+    float lip=step(.5,mod(info.z,2.));
     float edged=step(.51,1.-abs(dot(N,V)));
-    if(id==5.)return col+key*(plane*(.67+field)+.18*edged+.124*pulse);
-    return col+key*plane*(.129+.19*end+.25*edged);
+    if(id==5.)return col+slate*(plane*(.74+field)+.23*edged)+ion*.17*pulse;
+    return col+slate*plane*(.32+.24*lip+.38*edged);
   }
-  float x=uv.x,y=uv.y,dist=min(y,1.-y);
-  float metallic=.61-.54*smoothstep(.41,.428,y)+.2*step(.9,y);
-  float grain=hash(floor(pos.xy*81.));
-  col+=key*plane*(metallic+.09*grain);
-  float cut=line(dist-.128,.019,px.y);
-  float band=abs(fract(x*3.4)-.5);
-  float notch=line(band,.17,px.x*3.4);
-  float channel=soft(dist-.12,.11);
-  float slope=soft(x-sink*.31-(t-.64)*55.,.48);
-  col+=ion*(.119*field+.042*channel+.074*pulse);
+  float x=uv.x,y=uv.y;
+  float dist=min(y,1.-y);
+  float enamel=.51-.34*step(.428,y)+.26*step(.89,y);
+  float seam=step(.21,y)*step(y,.83);
+  float bevel=step(dist,.145);
+  float tag=floor(x*.58);
+  float panel=hash(vec2(tag,id));
+  float slope=soft(x-sink*.31-(t-.64)*55.,.8);
+  col+=slate*plane*(enamel+.21*panel);
+  col+=ion*(.17*field+.09*pulse)*seam;
   if(id==1.){
-    // Load bearing grooves and ceramic ribs.
-    float indented=step(.29,y)*step(y,.79);
-    float cutout=line(band,.34,px.x*3.4)*indented;
-    col*=1.-.67*cutout;
-    col+=ion*((.14+.77*slope+.23*pulse)*notch*indented*soft(y-.51,.13)+.35*cut);
-    col+=key*step(.7,y)*(.012+.19*line(y-.832,.022,px.y));
+    col*=1.-.78*seam*step(.31,panel);
+    col+=ion*(.083+.051*panel+.144*slope)*bevel;
   }else if(id==2.){
-    // Two rails carrying lockstep pulses, separated by thin pins.
-    float pin=line(fract(x*7.)-.5,.194,px.x*7.);
-    float beam=line(y-.47,.087,px.y);
-    col+=ion*(.48*cut+.26*pin*line(y-.69,.16,px.y)+.16*soft(y-.5,.28));
-    col+=(ion+.25)*beam*(.49+.54*slope+.65*pulse);
+    float bar=step(.21,fract(x*.58))*seam*step(.51,panel);
+    col+=ion*bar*(.28+.54*slope+.48*pulse);
   }else if(id==3.){
-    float live=smoothstep(.52,.664,t);
-    col+=ion*(.16+.61*live+.54*pulse)*soft(y-.5,.27);
-    col+=(ion+.64)*line(y-.5,.18,px.y)*(.29+.84*slope+.38*pulse);
+    float live=smoothstep(.656,.733,t);
+    col+=ion*(.081+.33*live+.45*pulse)*seam;
+    col+=(ion+.34)*(.83*slope+.23*pulse)*line(y-.43,.19,px.y);
   }else if(id==4.){
-    float slant=line(fract(3.73*x+.2*y)-.5,.195,px.x*3.73);
-    col+=ion*(.17+.67*pulse+.32*field)*slant*line(y-.5,.39,px.y);
-    col+=key*(.24+.57*slope)*cut;
+    float slant=step(.65,fract(1.67*x+.3*y));
+    col+=copper*(.41+.35*pulse+.28*field)*slant*seam;
   }else{
-    col+=key*line(y-.28,.092,px.y)*(.21+.26*step(.35,band)+.24*field);
-    col+=(ion+.12)*line(y-.44,.054,px.y)*(.41+.126*pulse);
+    col+=slate*bevel*(.23+.32*field);
   }
   return col;
 }
@@ -247,14 +286,13 @@ vec3 discharge(vec2 px){
   float signY=info.y;
   float seed=21.+63.*signY;
   float x=p.x,y=p.y*signY;
-  float live=smoothstep(.545,.64,t);
-  float charge=.45+.33*live+.17*sin(121.*t)+.42*soft(t-.742,.013);
-  vec3 cold=vec3(.168,.429,1.);
-  vec3 hue=mix(cold,vec3(.31,.79,1.),.5+.5*signY);
-  vec3 env=voltage(2.34*x);
+  float live=smoothstep(.634,.729,t);
+  float charge=.19+.46*live+.083*sin(121.*t)+.39*soft(t-.742,.013);
+  vec3 hue=mix(copper,frost,.5+.5*signY);
+  vec3 env=mix(hue,copper,.36);
   vec3 col=vec3(.007,.01,.037)+env*.117*soft(x,2.);
   float iron=smoothstep(1.03,1.17,abs(x)+abs(y)*.28);
-  float seam=step(.27,fract(abs(y)*3.07));
+  float seam=step(.27,fract(abs(y)*1.37));
   col+=env*iron*(.19+.14*seam)*soft(abs(x)+abs(y)*.34-1.37,.25);
   float gap=clamp(1.14-y*y*.209,0.,1.);
   float nozzle=soft(abs(y)-2.1,.39)*soft(x,.52);
@@ -273,64 +311,74 @@ vec3 discharge(vec2 px){
   col+=hue*(.49*corona+.28*soft(x,1.)+.77*core+beam*.6)*charge;
   col+=env*(.19*soft(split,.18)+.51*soft(split,.037));
   col+=env*soft(abs(y)-.86,.047)*soft(x,.72)*.37;
-  col+=vec3(.799,.982,1.)*(flare+1.2*core+.76*spike+filament)*charge;
+  col+=vec3(1.,.947,.81)*(flare+.76*core+.32*spike+.28*filament)*charge;
   return col;
 }
 
 vec3 etch(vec2 plane){
   vec2 p=abs(plane);
-  vec3 ion=voltage(plane.x);
   float run=p.x+.48*p.y;
-  float k=p.y+.381*clamp(p.x-4.,0.,3.61);
-  float route=line(fract(k*6.)-.5,.13,.35);
-  float node=step(.78,hash(floor(plane*vec2(3.,6.))));
-  return vec3(.018,.022,.057)+ion*(.083+.27*route+.34*node+.78*route*surge(run));
+  float k=p.y+.38*clamp(p.x-4.,0.,3.61);
+  float route=step(.83,fract(k*1.61));
+  return soot+voltage(plane.x)*(.072+.118*route+.56*route*surge(run));
 }
 
 vec3 chamber(vec3 V,vec3 N,vec2 px){
   float id=info.y;
   float x=pos.x,y=pos.y-vaultY;
-  float power=smoothstep(.563,.685,t);
-  vec3 rim=mix(vec3(.1,.68,.72),vec3(.82,.19,.25),smoothstep(-10.,10.,x));
+  vec3 rim=mix(slate,frost,smoothstep(1.,15.,y));
   vec3 hot=voltage(x);
-  vec3 col=vec3(.009,.011,.026);
+  vec3 col=soot;
   float key=max(0.,dot(N,normalize(vec3(-x,20.-y,191.-pos.z))));
-  float lit=.18+.48*smoothstep(.18,.21,key)+.34*smoothstep(.63,.69,key);
+  float lit=.18+.48*step(.21,key)+.34*step(.64,key);
   float angle=abs(dot(N,V));
   if(info.x==${MATERIAL.rock}.){
-    float seam=value(pos.xz*.22+pos.y*.028);
-    vec3 strata=vec3(.061,.136,.213)*(.34+id*.57);
-    float catchLight=smoothstep(.64,.68,key+.22*seam);
-    col+=strata*(lit+.41*seam)+gas*catchLight*sq(1.-angle)*.44;
-    col+=rim*(.08+.31*catchLight)*pow(seam,3.)*smoothstep(7.,22.,y);
-    if(info.z==2.){
-      // Broken strata on the wet lower face of each hanging spur.
-      float layer=value(pos.xz*.47+.11*pos.y+seam);
-      float shadow=smoothstep(.56,.59,layer+.14*lit);
-      col*=.24+.49*shadow;
-      col+=vec3(.11,.65,.69)*lit*pow(1.-angle,3.)*(.34+.45*shadow);
-      col+=gas*line(fract(7.*layer)-.5,.027,.113)*.081*lit;
-    }
+    float layer=value(pos.xz*.38+vec2(y*.051,.027*y));
+    float seam=step(.64,layer+.073*id);
+    col+=slate*(.11+.19*seam+.16*id)*lit;
+    col+=frost*step(.79,key)*pow(1.-angle,3.)*(.32+.18*seam);
+    if(info.z==2.)col*=.63+.31*seam;
   }else if(info.x==${MATERIAL.habitat}.){
-    vec2 scale=vec2(4.4,2.48),grid=uv*scale;
-    vec2 wide=px*scale;
+    vec2 grid=uv*vec2(.91,.81);
+    vec2 f=fract(grid);
     float deck=hash(vec2(floor(grid.y),id));
-    float window=hash(floor(grid)+id*3.);
-    float vents=line(fract(grid.x)-.5,.306,wide.x)*line(fract(grid.y)-.5,.202,wide.y);
-    float lights=vents*step(.745,window+.34*deck-.129);
-    vec3 lamp=mix(gas,amber,step(.62,deck));
-    float rails=line(fract(grid.y*.09)-.5,.012,wide.y*.09);
-    col+=rim*lit*(.099+.074*deck);
-    col+=lamp*(lights*(.21+.75*deck)+.42*rails*step(.53,id));
-    col+=rim*line(uv.x-.13,.035,px.x)*(.47+.32*power);
+    float room=hash(floor(grid)+id*3.);
+    float vent=step(.29,f.x)*step(.25,f.y)*step(f.y,.74);
+    float cut=step(.61,room+.07*deck);
+    float vacant=step(.7,deck);
+    float frame=step(.9,f.y);
+    vec3 lamp=mix(frost,copper,step(.38,deck));
+    col+=slate*(.14+.31*lit+.17*frame);
+    col+=lamp*vent*cut*vacant*(.41+.47*room);
+    col*=1.-.8*step(.77,f.y);
+    col+=lamp*step(uv.x,.14)*.18;
   }else if(info.x==${MATERIAL.wire}.){
-    float race=soft(info.z-1.+(t-.56)*8.,.086);
-    col+=rim*(.03+.13*soft(uv.y-.72,.08));
-    col+=mix(rim,hot,power)*id*(.36+1.16*race+.46*line(uv.y-.47,.13,px.y));
+    float race=soft(info.z-1.+(t-.56)*8.,.12);
+    col+=rim*(.026+.17*step(.79,uv.y));
+    col+=hot*id*(.24+.84*race+.18*step(.67,uv.y));
+  }else if(info.x==${MATERIAL.gantry}.){
+    float edge=step(uv.y,.137)+step(uv.x,.099);
+    float lamp=max(step(.14,id)*step(id,1.1),step(2.8,id));
+    col+=slate*(.04+.27*lit+.18*edge);
+    col+=copper*lamp*step(uv.y,.19)*.34;
+    col*=.52+.48*step(.35,info.z);
+  }else if(info.x==${MATERIAL.signal}.){
+    float shade=step(.63,fract(uv.y*1.8+.29*uv.x));
+    float flicker=.96-.26*step(1.8,id)*soft(sin(t*47.+pos.z*1.36),.27);
+    float mark=0.;
+    // The same iris stamp as the pressure door, black on red glass.
+    if(id==2.&&info.z==0.){
+      vec2 signUV=uv-vec2(.29,2.88);
+      float r=length(signUV);
+      mark=max(line(r-.19,.04,px.y),step(r,.077));
+      float slash=step(.62,fract((uv.y+.71*uv.x)*2.26));
+      mark+=slash*step(.057,uv.x)*step(uv.x,.523)*step(uv.y,1.56);
+    }
+    col+=flame*(.92+.26*shade)*flicker*(1.-.81*mark);
   }else if(info.x==${MATERIAL.armor}.){
     col=shielding(V,N,px);
   }else if(info.x==${MATERIAL.spark}.){
-    col=hot*(1.28+.62*info.z)+vec3(.34,.48,.74)*(1.-sq(uv.y));
+    col=hot*(.74+.43*info.z)+vec3(.38,.31,.29)*(1.-sq(uv.y));
   }else if(info.x==${MATERIAL.plasma}.){
     col=discharge(px);
   }else if(info.x==${MATERIAL.substrate}.){
@@ -338,42 +386,46 @@ vec3 chamber(vec3 V,vec3 N,vec2 px){
   }else if(info.x==${MATERIAL.display}.){
     col=receiver(id,px);
   }else{
-    float louvre=line(fract(uv.y*2.53)-.5,.12,px.y*2.53);
-    col+=rim*(.038+.116*lit+.107*louvre+.31*line(uv.x-.13,.026,px.x));
-    col+=hot*(.36+.38*power)*line(uv.y-.09,.04,px.y);
+    col+=rim*(.058+.147*lit+.21*step(uv.x,.17));
+    col+=hot*.22*step(uv.y,.11);
   }
-  // Turbulent curtains of vapour between the cliff faces. Sample the
-  // density along the view ray, so the nearer banks slide past first.
+
+  // Layer cold paint and diffuse light through the chasm. The nearer
+  // banks of vapour cross the gantries at a different speed than the
+  // shaft in the distance. A single moving edge rakes the upper fog.
   float dist=length(uEye.xyz-pos);
-  float sky=smoothstep(-.54,.48,-V.y);
-  float reach=22.*(1.-exp(-dist*.036));
+  float sky=smoothstep(-.44,.46,-V.y);
+  float reach=24.*(1.-exp(-dist*.034));
   vec3 air=uEye.xyz-reach*V;
-  float drift=uTime*.058+t*8.;
-  vec2 p=vec2(air.x*.16+air.z*.14,air.y*.39+air.x*.026);
-  float fold=value(p*.46-.26*drift);
+  float drift=uTime*.047+t*7.;
+  vec2 p=vec2(air.x*.137+air.z*.147,air.y*.35-air.x*.064);
+  float fold=value(p*.43-.26*drift);
   float veil=value(p+fold*1.27-vec2(drift,.093*drift));
   float steam=value(p*2.91+.51*veil);
   float gust=smoothstep(.22,.79,veil*.51+steam*.23+fold*.26);
-  float slit=value(vec2(air.x*.62-air.y*.121+air.z*.16,air.z*.079+.15*fold));
-  float shaft=.75*sq(slit)+.34*smoothstep(.64,.74,slit);
-  float electrical=.174*soft(t-.612,.033)+.34*soft(t-.734,.022);
-  float bank=smoothstep(-.39,.49,-V.x);
-  vec3 mist=mix(vec3(.018,.026,.107),vec3(.073,.226,.359),sky);
-  mist+=mix(vec3(.037,.453,.691),vec3(.401,.127,.521),bank)*(.48*gust+.22);
-  float well=soft(V.x+.17*V.y-.09,.331)*soft(V.y+.37,.46);
-  vec3 blue=vec3(.247,.675,.819);
-  mist+=blue*well*(.24+.64*shaft+.31*gust+electrical);
-  mist+=mix(blue,vec3(.58,.26,.67),bank)*shaft*(.091+.49*sky);
-  mist+=hot*(.17+electrical)*soft(V.x,.38)*soft(V.y+.028,.29)*(.7+.3*power);
-  mist*=.56+.42*gust;
-  float fog=1.-exp(-(.023+.016*gust)*dist);
-  if(info.x==${MATERIAL.rock}.&&info.z==2.)fog*=.41;
-  if(info.x==${MATERIAL.wire}.)fog*=.46;
-  if(info.x>=${MATERIAL.armor}.)fog*=.47-.46*uFocus.w;
-  // The suspended leads and the distant pylons sink into the same
-  // deep-blue cloud at the floor of the chasm.
-  float pool=smoothstep(12.,34.,-y+5.*gust)*smoothstep(8.,24.,dist);
-  mist=mix(mist,vec3(.062,.084,.209)+vec3(.12,.156,.221)*gust,pool);
+  float cone=air.x-.32*air.y-3.71-2.3*sin(t*32.);
+  float shaft=.53*soft(cone,4.7)+.47*smoothstep(2.1,2.4,3.8-abs(cone)+fold);
+  float wave=.081*soft(t-.605,.023)+.12*soft(t-.725,.013);
+  float light=soft(V.x-.29*V.y-.21,.51);
+  vec3 mist=mix(vec3(.136,.116,.258),vec3(.262,.303,.507),sky);
+  mist+=frost*(.16+.27*gust+light*(.18+.36*shaft+wave))*(.63+.41*sky);
+  mist+=copper*.29*soft(V.x+.18*V.y+.49,.24)*soft(V.y-.08,.32);
+  mist*=.69+.28*gust;
+  float fog=1.-exp(-(.028+.019*gust)*dist);
+  if(info.x==${MATERIAL.rock}.&&info.z==2.)fog*=.42;
+  if(info.x==${MATERIAL.wire}.||info.x==${MATERIAL.gantry}.)fog*=.47;
+  bool device=info.x>=${MATERIAL.armor}.&&info.x<=${MATERIAL.spark}.;
+  if(device)fog*=.42-.39*uFocus.w;
+  // Keep foreground tenements in silhouette as the camera rises
+  // through the warmer fug hanging above the loading docks.
+  if(info.x==${MATERIAL.habitat}.||info.x==${MATERIAL.steel}.){
+    fog*=.46+.54*smoothstep(13.,48.,dist);
+    col+=copper*.13*soft(abs(x)-10.1,2.5)*soft(y+.13,2.5);
+  }
+  // Lamps stay legible in the fog beyond the suspension cables.
+  if(info.x==${MATERIAL.signal}.)fog*=.31;
+  float pool=smoothstep(9.,32.,-y+6.*gust)*smoothstep(7.,23.,dist);
+  mist=mix(mist,vec3(.1,.096,.193)+vec3(.18,.21,.31)*gust,pool);
   fog=mix(fog,.984,pool);
   return mix(col,mist,fog);
 }
@@ -395,7 +447,7 @@ void main(){
     if(p.y>10.)discard;
     col=lock(p,max(.002,fwidth(p.x)));
     if(reflectWater>.5 && length(vec2(p.x/4.98,(p.y-3.8)/4.03))<.99)col=coal;
-  }else if(info.x<=${MATERIAL.rib}.){
+  }else if(info.x<=${MATERIAL.rib}.||info.x==${MATERIAL.duct}.){
     col=tunnel(px);
   }else{
     col=chamber(V,N,px);
