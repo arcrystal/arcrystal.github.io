@@ -199,4 +199,3 @@ void main(){
   float alpha=vMark.w*mix(1.,mix(.55,1.,vMark.z),t)*(1.-smoothstep(.982,.999,P));
   color=vec4(col*alpha,alpha);
 }`;
-

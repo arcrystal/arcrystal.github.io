@@ -203,4 +203,3 @@ void main(){
   col+=vec3(1.,.501,.164)*nearSun*(.21+.79*haze);
   color=vec4(col,water);
 }`;
-
