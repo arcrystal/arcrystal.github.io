@@ -8,7 +8,7 @@ import { REDS } from '../../../static/site/scene/glsl/folio.js';
 import { spanOf } from '../../../static/site/scene/lens-plan.js';
 import { MATERIAL, STRIDE, monitors, screenRects, vaultMesh } from '../../../static/site/scene/afterimage-vault.js';
 import { MOUNTAIN, PHOTO_ROUTES } from '../../../static/site/mountain-print.js';
-import { MOUTH, EXIT, SCREEN, DOCK, dock, boreY, flightTime, IRIS, CONTACT, POWER, LIFT, SAMPLES,
+import { MOUTH, EXIT, SCREEN, DOCK, dock, boreY, flightTime, PLATE_END, IRIS, CONTACT, POWER, LIFT, SAMPLES,
   circuit, beacons, lightPaths, framing, filmTime, EXPOSE, releaseAt, printOpacity } from '../../../static/site/scene/afterimage-plan.js';
 
 const sizes=[[1440,900],[3440,1440],[768,1024],[390,844],[320,940],
@@ -40,9 +40,9 @@ test('both the flight and the release follow scroll distance in either direction
     for(const [start,end,clock] of [[-.13,arrival,filmTime],[...EXPOSE,releaseAt]]){
       const a=darkroomRaw(start,pin),b=darkroomRaw(end,pin);
       const phase=i=>transitP(darkroomEase(a+(b-a)*i/1000,pin));
-      const seek=i=>clock(phase(i));
-      assert.equal(clock(start-.01),0);
-      assert.equal(clock(end+.01),1);
+      const seek=i=>clock(phase(i),pin);
+      assert.equal(clock(start-.01,pin),0);
+      assert.equal(clock(end+.01,pin),1);
       const forward=Array.from({length:1001},(_,i)=>seek(i));
       for(let i=1000;i>=0;i--){
         assert.equal(forward[i],seek(i));
@@ -54,6 +54,18 @@ test('both the flight and the release follow scroll distance in either direction
         }
       }
     }
+  }
+});
+
+test('the window stays under the live tracks until the board is etched, before the lights lift',()=>{
+  assert.ok(POWER<PLATE_END && PLATE_END<LIFT);
+  for(const [pin,minimum] of [[HOLD.pin,3.8],[HOLD.pinTouch,1.95]]){
+    const start=darkroomRaw(-.13,pin);
+    const screens=HOLD.by.darkroom.pin*pin+HOLD.leadIn;
+    const at=sec=>flightTime(transitP(darkroomEase(start+.6*sec/screens,pin)));
+    assert.ok(at(minimum)<PLATE_END);
+    assert.ok(at(minimum+.15)>PLATE_END);
+    assert.ok(at(minimum/2)>POWER && at(minimum/2)<PLATE_END);
   }
 });
 

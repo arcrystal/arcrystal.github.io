@@ -1,15 +1,20 @@
 // Afterimage. The scroll clock has different slopes through the hold. Measure
 // the choreography in distance so a steady scroll gives one continuous dolly.
-import { darkroomRaw, PRINT_CLEAR } from '../lerp.js';
+import { darkroomRaw, lensRaw, PRINT_CLEAR } from '../lerp.js';
 import { GLASS, REDS } from './glsl/folio.js';
 import { HIKED, TERRAIN } from './terrain-plan.js';
 
 const clamp = x => Math.min(1, Math.max(0, x));
 const ramp = (a,b,t) => { const x=clamp((t-a)/(b-a)); return x*x*(3-2*x); };
-const begin = darkroomRaw(-.13), end = darkroomRaw(.92);
-const progress = P => (darkroomRaw(P)-begin)/(end-begin);
-export const filmTime = P => clamp(progress(P));
-export const PLATE_END = .093;
+// Physical distance includes the etching pass. Camera and lamp keyframes
+// stay on the original clock so there is no catch-up after the etch.
+const begin = lensRaw(-.13), end = lensRaw(.92);
+const progress = P => (lensRaw(P)-begin)/(end-begin);
+export function filmTime(P,pin){
+  const start=darkroomRaw(-.13,pin);
+  return clamp((darkroomRaw(P,pin)-start)/(darkroomRaw(.92,pin)-start));
+}
+export const PLATE_END = .15;
 // The camera finds the lamp on leaving the tunnel. Its shutter clears
 // the entire image array before either current reaches the contacts.
 export const IRIS = Object.freeze({wake:.561,open:.589,snap:.638,reveal:.648,clear:.724});

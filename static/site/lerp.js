@@ -72,7 +72,7 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 // scale on the pin; leadIn, leadOut). A negative leadOut finishes before the next band enters.
 export const HOLD = {
   pin: 1.75, pinTouch: 0.9, leadIn: 0.95, leadOut: 0.2,
-  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 5.2 } },
+  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 6.04 } },
 };
 // Racing's, Photography's and Chess's bands surface in place inside their transitions (home.js wraps
 // each with its hold): the hold ends, and the band scrolls on, at the transition's very end. HELD: the P
@@ -141,13 +141,14 @@ const LENS_PACE = lead => [[-0.2, lead], [-0.142, lead], [-0.124, 1.48], [0.054,
 // Reference distances for Chess's opening, through the camera's entry into the water.
 const INK_PACE = [[-.2,2.4],[-.05,1.3],[.08,1.7],[.20,2.1],[.42,2.4],[.55,1.8],[.67,2.4],[.80,2.3],[.91,1.4],[1.06,1.5],[1.2,1.4]];
 const GLASS_TABLE = paceTable(GLASS_PACE), FOLIO_TABLE = paceTable(FOLIO_PACE), INK_TABLE = paceTable(INK_PACE);
-// Photography's table for a pin: the lead-in stretched so the window rests 0.99 screens (of the hold's
-// darkroom pin x pin + leadIn), the rest in proportion. Made once a pin.
+// Preserve the original lens clock for the camera and light paths. The
+// glass rests for 0.99 screens before the first current leaves a summit.
+const lensSpan = pin => 5.2 * pin + HOLD.leadIn;
 const LENS_TABLES = new Map();
 function lensTable(pin) {
   let t = LENS_TABLES.get(pin);
   if (!t) {
-    const screens = HOLD.by.darkroom.pin * pin + HOLD.leadIn;
+    const screens = lensSpan(pin);
     let lo = 0.1, hi = 200;
     for (let i = 0; i < 36; i++) { const m = (lo + hi) / 2; if (paceTable(LENS_PACE(m)).inverse(-0.13) * screens < 0.99) lo = m; else hi = m; }
     LENS_TABLES.set(pin, t = paceTable(LENS_PACE((lo + hi) / 2)));
@@ -193,8 +194,17 @@ export function folioRaw(P, pin = HOLD.pin) {
 }
 export const folioEase = (raw, pin = HOLD.pin) => invertHold(raw, pin, folioRaw);
 const folioTouchEase = raw => folioEase(raw, HOLD.pinTouch);
-export const darkroomEase = (raw, pin = HOLD.pin) => lensTable(pin).ease(raw);
-export const darkroomRaw = (P, pin = HOLD.pin) => lensTable(pin).inverse(P);
+export const lensRaw = (P, pin = HOLD.pin) => lensTable(pin).inverse(P);
+// Spend the extra distance inside the conversion from glass to copper.
+// Ease in after the resting window and back out as the board tips up.
+const etchDistance = P => integratedRamp(P, -.13, -.095) - integratedRamp(P, -.005, .095);
+const etchSpan = etchDistance(.095);
+export function darkroomRaw(P, pin = HOLD.pin) {
+  const old = lensSpan(pin), total = HOLD.by.darkroom.pin * pin + HOLD.leadIn;
+  const etched = P >= .095 ? 1 : etchDistance(P) / etchSpan;
+  return (lensRaw(P, pin) * old + (total - old) * etched) / total;
+}
+export const darkroomEase = (raw, pin = HOLD.pin) => invertHold(raw, pin, darkroomRaw);
 // The integral of a smoothstep velocity ramp. Its slope stays at one past
 // the ramp, so a constant scroll carries through adjoining material stages.
 export function integratedRamp(P,start,end){

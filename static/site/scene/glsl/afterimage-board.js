@@ -2,6 +2,22 @@
 // stays put while the eye tips from plan view into the first city block.
 import { LATENT } from './afterimage-print.js';
 import { POWER, LIFT, PLATE_END } from '../afterimage-plan.js';
+
+// Both the native glass and the painted metal are fixed to this plane.
+// Follow the horizontal, vertical and bevelled directions of the lead.
+export const ETCH=/* glsl */`
+vec2 onBoard(vec3 ray){
+  return (uEye.xz+ray.xz*uEye.y/max(.001,-ray.y))/40.;
+}
+float runLength(vec2 v){
+  vec2 a=abs(v)*vec2(min(1.,1.5*uPixels.y/uPixels.x),1.);
+  return max(a.x,a.y)+.4142*min(a.x,a.y);
+}
+float etchAge(vec2 g,vec4 peaks){
+  float reach=min(runLength(g-peaks.xy),runLength(g-peaks.zw));
+  return t-.055*min(1.,reach/.72);
+}
+`;
 export const BOARD=/* glsl */`
 uniform vec3 uTracks[20]; // world XY, distance along the route as a fraction
 uniform vec4 uBeacons;
@@ -9,6 +25,7 @@ uniform sampler2D uPlateRoom;
 uniform sampler2D uCity;
 uniform sampler2D uPrints;
 ${LATENT}
+${ETCH}
 const vec3 nickel=vec3(.544,.575,.768);
 const vec3 brass=vec3(.898,.382,.221);
 float boxDist(vec2 p,vec2 extent){
@@ -19,7 +36,7 @@ float stroke(float sd,float px){return 1.-smoothstep(-px,px,sd);}
 
 // Satin-black packages sit over a metallised fan of pins. Vary the number
 // of pins with the size of the casing and rake highlights across opposite lips.
-vec3 processor(vec2 p,vec3 base,vec3 tint,float px,float power,float gloss,float seed){
+vec3 processor(vec2 p,vec3 base,vec3 tint,float px,float age,float gloss,float seed,inout float cover){
   vec2 u=abs(p);
   vec2 q=u.x>u.y?p.xy:p.yx;
   float side=abs(q.x);
@@ -30,11 +47,15 @@ vec3 processor(vec2 p,vec3 base,vec3 tint,float px,float power,float gloss,float
   float pin=stroke(legs,px)*stroke(abs(q.y)-.664,px);
   float plate=stroke(legs-.017,px)*stroke(abs(q.y)-.685,px);
   float bend=sharp(side-.812,.013)+.96*sharp(side-.938,.012);
+  float power=smoothstep(.006,.047,age);
   base*=1.-.88*plate;
   base+=pin*(mix(brass,nickel,.6)*(.22+.61*bend+.28*gloss)+tint*(.1+.34*power));
   float d=boxDist(p,vec2(.697))-.044;
   float rim=sat(dot(normalize(p+.0001),vec2(-.85,.66))*.5+.5);
   float s=stroke(d,px);
+  // The casing closes inwards from the pins, leaving the iris for last.
+  float seal=smoothstep(.004,.043,age+.029*min(0.,d));
+  cover=mix(cover,seal,max(s,plate));
   base*=1.-.8*sharp(d,.069);
   vec3 epoxy=vec3(.018,.022,.042)+nickel*(.033*gloss+.032*rim);
   epoxy+=nickel*(.088+.45*rim)*sharp(d+.028,.012)+tint*.23*sharp(d,.008);
@@ -73,7 +94,7 @@ vec3 processor(vec2 p,vec3 base,vec3 tint,float px,float power,float gloss,float
 
 // Six paired memory cells sit below the power rails. The same stored
 // silhouettes will wake again when the camera reaches the mainframe.
-vec3 memoryCell(vec2 g,vec3 base,float m,float px,float gloss){
+vec3 memoryCell(vec2 g,vec3 base,float m,float px,float gloss,inout float cover){
   vec2 grid=vec2(abs(g.x)/m,g.y);
   float col=step(.349,grid.x),row=clamp(floor(grid.y/.294+.5),-1.,1.);
   vec2 point=vec2(mix(.234,.454,col),row*.296+.015*col);
@@ -113,10 +134,24 @@ vec3 memoryCell(vec2 g,vec3 base,float m,float px,float gloss){
   vec3 etched=latentImage(id,clamp(coord,0.,1.));
   c=mix(c,etched*(.33+.52*wake)+tint*(.026+.08*scan+.06*gloss),slab);
   c+=tint*sharp(length(v-vec2(.059,-.057)),.0028)*wake;
-  return mix(base,c,1.-smoothstep(.0038,.008,dp));
+  float visible=1.-smoothstep(.0038,.008,dp);
+  if(t<${PLATE_END}){
+    // Each frame catches the wave at its own centre. Grow the negative
+    // from a single horizontal line, just as it wakes in the cavern.
+    float age=etchAge(point*vec2(sign(g.x)*m,1.),uBeacons);
+    float scanAge=age-.028-.38*u.y-.005*col;
+    float frame=smoothstep(.004,.035,age);
+    float sweep=smoothstep(-.009,.011,scanAge);
+    cover=mix(cover,mix(frame,sweep,slab),max(seat,pins)*visible);
+    // A last glint of brass on the lip of the new socket.
+    float glint=.59*sharp(wall+.009,.0023)*sharp(age-.026,.01);
+    vec3 light=vec3(1.,.67,.38)*glint+(tint+.38)*slab*.31*sharp(scanAge-.002,.0024)*frame;
+    c+=light*(1.-smoothstep(.065,.094,age));
+  }
+  return mix(base,c,visible);
 }
 
-vec3 motherboard(vec2 g,float px,vec3 tint,float lead,float power){
+vec4 motherboard(vec2 g,float px,vec3 tint,float age,float lead){
   float m=min(1.,uPixels.x/uPixels.y);
   float scale=mix(.54,1.,m);
   vec2 p=g/scale;
@@ -166,6 +201,20 @@ vec3 motherboard(vec2 g,float px,vec3 tint,float lead,float power){
   vec3 metal=mix(nickel,brass,step(.76,k)*.89)*(.057+.074*k+.33*gloss);
   vec3 col=enamel*stamp+fade*(trace*(metal+tint*(.051+.59*current))+solder*(brass*.35+nickel*.31*gloss));
   col+=tint*(.01+.1*pulse)*gloss;
+  // Plate thin conductors first. A bright bead travels down each lane
+  // and dies out as the enamel fills the space between the traces.
+  float cover=1.;
+  vec3 copper=vec3(1.,.66,.32);
+  if(t<${PLATE_END}){
+    float ink=age+.012*lead-.007*seed;
+    float plate=smoothstep(.013,.088,ink);
+    float deposit=smoothstep(.001,.028,ink-.008*k)*smoothstep(.0,.022,t);
+    float route=max(trace,solder)*fade*deposit;
+    cover=mix(plate,1.,route);
+    float rim=sharp(ink-.019-.008*k,.004)*deposit*(1.-plate);
+    vec3 foil=mix(copper,tint,smoothstep(.018,.069,age));
+    col+=foil*rim*fade*(.35*trace+.89*solder);
+  }
   // Tiny capacitors and pairs of polished end caps.
   vec2 r=vec2(q.y+.012,q.x);
   vec2 cell=floor(r/vec2(.038,.057)+.5);
@@ -186,20 +235,18 @@ vec3 motherboard(vec2 g,float px,vec3 tint,float lead,float power){
   col+=room*(nickel*.5*sharp(b-.015,.0013)+tint*.32*sharp(b-.021,.0011));
   float hero=.135*m;
   if(max(abs(g.x),abs(g.y))<hero*1.035){
-    col=processor(g/hero,col,tint,px/hero,power,gloss,2.);
+    col=processor(g/hero,col,tint,px/hero,age,gloss,2.,cover);
   }else if(seed>.19 && max(abs(q.x),abs(q.y))<.111 && dot(tile,tile)>.5){
     float size=min(.056+.045*seed,(clearPad-.021)/scale*.87);
-    if(size>.042)col=processor(q/size,col,tint,dp/size,power,gloss,seed);
+    if(size>.042)col=processor(q/size,col,tint,dp/size,age,gloss,seed,cover);
   }
-  col=memoryCell(g,col,m,px,gloss);
-  col+=tint*.148*lead;
-
+  col=memoryCell(g,col,m,px,gloss,cover);
   float progress=(t-${POWER})/(${LIFT}-${POWER});
   float pulseAge=progress-distance;
   float charged=smoothstep(-.015,.008,pulseAge);
   float drive=charged*(.31+.94*exp(-max(0.,pulseAge)*4.));
   float level=drive+.74*sharp(pulseAge,.042);
-  vec3 hot=g.x<0.?ice:rose;
+  vec3 hot=mix(copper,g.x<0.?ice:rose,smoothstep(.019,.076,t));
   float size=.82+.18*m;
   float side=best/size;
   float lane0=stroke(side-.0024,px);
@@ -212,35 +259,27 @@ vec3 motherboard(vec2 g,float px,vec3 tint,float lead,float power){
   col+=vec3(.74,.95,1.)*sq(drive)*lane0;
   col=mix(col,vec3(.015,.017,.042)+hot*drive*1.76,stroke(stud-.007,px));
   col+=ring*(brass*.64+hot*level)+hot*.73*drive*sharp(stud-.011,.0038);
-  return col;
+  if(t>=${PLATE_END})return vec4(col,1.);
+
+  // Let the two active rails run ahead of the passive traces.
+  float live=smoothstep(-.13,.02,pulseAge)*smoothstep(.012,.03,t);
+  float rail=max(max(lane0,rails),max(ring,stroke(stud-.008,px)));
+  cover=mix(cover,1.,sat(rail)*live);
+  vec3 spill=hot*live*level*exp(-side*103.)*(1.-cover)*.43;
+  return vec4(col*cover+spill,cover);
 }
 
-vec3 traces(vec3 ray,vec3 city,float mirror){
-  vec2 g=(uEye.xz+ray.xz*uEye.y/max(.001,-ray.y))/40.;
+vec4 traces(vec3 ray,vec3 city,float mirror){
+  vec2 g=onBoard(ray);
   float px=max(.00032,.58*max(length(dFdx(g)),length(dFdy(g))));
-  if(ray.y>=-.001||t>=.34)return city;
+  if(ray.y>=-.001)return vec4(city,1.);
   vec2 st=g*vec2(uPixels.y/uPixels.x,1.)+.5;
-  vec2 edge=min(st,1.-st);
-  vec4 pane=t<${PLATE_END}?texture(uPlateRoom,st):vec4(0.);
-  float guard=mix(1.,smoothstep(-.002,.063,min(edge.x,edge.y)),smoothstep(.035,.083,t));
-  // Retire the lead seams once the power front has crossed the board.
-  // The glass target can be skipped entirely for the rest of the shot.
-  guard*=1.-smoothstep(.068,${PLATE_END},t);
-  vec2 delta=vec2(length(g-uBeacons.xy),length(g-uBeacons.zw));
-  float d=min(delta.x,delta.y);
-  float charge=14.*t-d;
-  float power=smoothstep(0.,.03,t)*smoothstep(-.18,.23,charge);
-  float wave=sharp(charge-.03,.081);
+  float lead=t<${PLATE_END}?1.-smoothstep(.01,.78,texture(uPlateRoom,st).a):0.;
   vec3 tint=mix(ice,rose,smoothstep(-.16,.16,g.x));
-  float wire=guard*exp(-pane.a*15.);
-  vec3 base=mix(pane.rgb,coal,1.-guard);
-  vec3 board=motherboard(g,px,tint,wire,power);
-  vec3 col=mix(base,board,power);
-  col+=tint*(wire+.12*guard)*power*1.2*(1.-smoothstep(.02,.095,t));
-  col+=wave*(.63*tint+.19)*(.12+1.15*wire)*smoothstep(0.,.02,t);
+  vec4 metal=motherboard(g,px,tint,etchAge(g,uBeacons),lead);
   float takeover=smoothstep(.21,.269,t);
   float distanceFade=1.-smoothstep(.77,1.7,length(g-uEye.xz/40.));
   float keep=mix(1.,mirror*distanceFade*(1.-smoothstep(.24,.336,t)),takeover);
-  return mix(city,col,keep);
+  return mix(vec4(city,1.),metal,keep);
 }
 `;

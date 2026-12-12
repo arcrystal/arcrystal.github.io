@@ -1,6 +1,6 @@
 import { CITY_COMMON } from './afterimage-city.js';
-import { BOARD } from './afterimage-board.js';
-import { CONTACT, LIFT } from '../afterimage-plan.js';
+import { BOARD, ETCH } from './afterimage-board.js';
+import { CONTACT, LIFT, PLATE_END } from '../afterimage-plan.js';
 
 const optics = /* glsl */`
 const float meeting=${CONTACT};
@@ -98,9 +98,7 @@ void main(){
   vec4 layer=texture(uCity,uv);
   vec3 col=layer.rgb;
   if(ray.y<0.)col=canal(uv,q,ray,col,layer.a);
-  if(t<.34)col=traces(ray,col,layer.a);
-
-  o=vec4(col,1.);
+  o=t<.34?traces(ray,col,layer.a):vec4(col,1.);
 }
 `;
 
@@ -227,11 +225,35 @@ void main(){
 `;
 
 export const FINISH=CITY_COMMON+optics+/* glsl */`
+${ETCH}
 uniform sampler2D uFilm;
 uniform sampler2D uGlow;
 uniform sampler2D uWindow;
 uniform float uRelease;
 out vec4 o;
+// Keep the original stained glass at full resolution under the new
+// circuitry. Its alpha is the distance to the actual lead, in 12px units.
+vec3 windowLight(vec2 q){
+  vec2 g=onBoard(viewRay(q));
+  vec2 st=.5+g*vec2(uPixels.y/uPixels.x,1.);
+  vec4 pane=texture(uWindow,st);
+  float age=etchAge(g,sources(0.));
+  float warm=smoothstep(0.,.027,t);
+  float edge=exp(-8.*pane.a);
+  float shoulder=exp(-3.1*pane.a);
+  float crest=sharp(age-.009,.006);
+  float trail=smoothstep(-.006,.017,age)*(1.-smoothstep(.026,.071,age));
+  vec3 amber=vec3(1.,.69,.34);
+  vec3 platinum=mix(amber,ion(g),smoothstep(.006,.043,age));
+  float gleam=(.8*edge+.19*shoulder)*crest+.29*edge*trail;
+  // First the bronze catches the light, then a fine second reflection
+  // rolls off each bevel as its gold cools into the circuit colour.
+  float bevel=sharp(pane.a-.08-.49*smoothstep(.0,.044,age),.062);
+  gleam+=.19*bevel*trail;
+  vec3 body=mix(pane.rgb,pane.rgb*.68+platinum*.034,warm*trail*.68);
+  float shade=1.-.82*smoothstep(.345,.463,q.y);
+  return body+warm*shade*(platinum*gleam+amber*.042*crest);
+}
 vec3 bloom(vec2 uv){
   vec3 sum=vec3(0.);
   vec2 axis=vec2(uPixels.y/uPixels.x,1.);
@@ -267,7 +289,7 @@ void main(){
   vec2 uv=gl_FragCoord.xy/uPixels;
   vec2 q=(uv-.5)*uPixels/uPixels.y;
   float m=min(1.,uPixels.x/uPixels.y);
-  float w=smoothstep(.001,.063,t);
+  float w=smoothstep(.024,${PLATE_END},t);
   float lock=uFocus.w;
   // Watercolour creep at the edges of the paint. Small broken diagonal
   // strokes sit in a longer wash. They stay still while scrolling stops.
@@ -277,7 +299,8 @@ void main(){
   float rough=.66*drag+.56*dry;
   vec2 stepSize=1./vec2(textureSize(uFilm,0));
   vec2 st=uv+stepSize*w*(1.-.68*lock)*vec2(.99*rough,.64*dry);
-  vec3 center=texture(uFilm,st).rgb;
+  vec4 coating=texture(uFilm,st);
+  vec3 center=coating.rgb;
   vec3 l=texture(uFilm,st-vec2(1.13,.37)*stepSize).rgb;
   vec3 r=texture(uFilm,st+vec2(1.13,.37)*stepSize).rgb;
   vec3 high=texture(uFilm,st+vec2(-.24,1.31)*stepSize).rgb;
@@ -302,6 +325,10 @@ void main(){
   col=mix(col,gas,fog*(.57+.43*smoothstep(.025,.169,lightness(center))));
   col+=w*glow*(.36+.29*mist-.245*lock);
   col+=vec3(.553,.103,.033)*glow.r*max(0.,glow.r-glow.b)*w;
+  // Let a thin silver wash drift with the existing smoke. Leave the
+  // electric cores clear and let the contrast return as the lens docks.
+  float haze=w*(1.-lock)*(.041+.039*mist)*(.69+.31*inward);
+  col=mix(col,mix(vec3(lightness(col)),gas,.58),haze);
   float approach=smoothstep(.004,.034,t)*(1.-smoothstep(.731,.751,t));
   if(approach>0.){
     float radius=mix(.017,.026,smoothstep(.156,.49,t))*sqrt(m);
@@ -318,7 +345,7 @@ void main(){
   col=mix(col,vec3(.009,.005,.025),min(.92,soot));
   float tooth=hash(floor(q*770.));
   col+=w*(rough*.028+(tooth-.5)*.028);
-  if(t<.019)col=mix(texture(uWindow,uv).rgb,col,smoothstep(0.,.019,t));
+  if(t<${PLATE_END})col+=(1.-coating.a)*windowLight(q);
   float outflow=radius/max(.28,uEye.w)+.19*(value(q*7.)-.5);
   float front=1.87*uRelease-.54;
   float flood=smoothstep(-.4,.41,front-outflow);

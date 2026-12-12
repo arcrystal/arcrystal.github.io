@@ -15,7 +15,7 @@ import { fragment } from '../../../static/site/scene/glsl/index.js';
 import * as L from '../../../static/site/scene/lens-plan.js';
 import { GLASS, REDS, JEWELS, FOLIO, leadCell } from '../../../static/site/scene/glsl/folio.js';
 import { TERRAIN, FT, HIKED, toHalf } from '../../../static/site/scene/terrain-plan.js';
-import { HOLD, HELD, holdFor, holdAt, darkroomEase, darkroomRaw, easeFor, transitP } from '../../../static/site/lerp.js';
+import { HOLD, HELD, holdFor, holdAt, darkroomEase, darkroomRaw, lensRaw, easeFor, transitP } from '../../../static/site/lerp.js';
 
 const src = f => readFileSync(new URL(`../../../static/site/scene/${f}`, import.meta.url), 'utf8');
 const body = (code, head) => {
@@ -238,17 +238,17 @@ const CONE = (() => {
 })();
 const drAt = (x, y, W, H, k) => { const dx = (x - CONE.at[0] * W) / (CONE.by[0] * W), dy = (y - CONE.at[1] * H) / (CONE.by[1] * H); return Math.exp(-(dx * dx + dy * dy) * k); };
 
-test('the hold: every beat gets its share of the screens on both pins, and the lead-in shows only the rest', () => {
-  assert.equal(HOLD.by.darkroom.pin, 5.2, 'the hold includes the release into the gallery');
+test('the original lens clock keeps each beat and the hold starts on the resting window', () => {
+  assert.equal(HOLD.by.darkroom.pin, 6.04, 'the hold includes the glass etching and the release into the gallery');
   assert.deepEqual(HELD.darkroom, [L.LENS.surface[0], L.LENS.surface[1]-L.LENS.surface[0]]);
   // Screens a beat, desktop and touch: the lead-in gives way so the rest stays a screen.
   const want = { [HOLD.pin]: [0.99, 0.89, 1.52, 1.47, 1.29, 2.41, 0.47, 1.01], [HOLD.pinTouch]: [0.99, 0.46, 0.78, 0.75, 0.66, 1.24, 0.24, 0.51] };
   for (const pin of [HOLD.pin, HOLD.pinTouch]) {
-    const screens = HOLD.by.darkroom.pin * pin + HOLD.leadIn;
+    const screens = 5.2 * pin + HOLD.leadIn;
     BEATS.forEach((b, k) => {
       const [a, z] = L.LENS.beats[b];
       // The table is to two places; the plan's ±0.02 is met to ±0.01.
-      near((darkroomRaw(z, pin) - darkroomRaw(a, pin)) * screens, want[pin][k], 0.01, `pin ${pin} ${b}`);
+      near((lensRaw(z, pin) - lensRaw(a, pin)) * screens, want[pin][k], 0.01, `pin ${pin} ${b}`);
     });
     for (const P of [-0.19, -0.15, -0.1, 0.06, 0.3, 0.7, 0.99, 1.1, 1.19]) near(transitP(darkroomEase(darkroomRaw(P, pin), pin)), P, 2e-3, `pin ${pin} round trip`);
     for (let r = 0; r < 1; r += 0.01) assert.ok(darkroomEase(r + 0.01, pin) >= darkroomEase(r, pin), 'the ease never runs backward');
@@ -262,7 +262,7 @@ test('the hold: every beat gets its share of the screens on both pins, and the l
   // Each beat keeps one pace: the pace (screens a unit of P) is flat inside every beat and changes only in
   // a step of ±0.006 about its boundary; the lead-in's stretch gives way by -0.133, before the lens lets go.
   for (const pin of [HOLD.pin, HOLD.pinTouch]) {
-    const pace = P => (darkroomRaw(P + 1e-5, pin) - darkroomRaw(P - 1e-5, pin)) / 2e-5;
+    const pace = P => (lensRaw(P + 1e-5, pin) - lensRaw(P - 1e-5, pin)) / 2e-5;
     BEATS.forEach(b => {
       const [a, z] = L.LENS.beats[b], from = b === 'rest' ? a + 0.001 : a + 0.007, to = b === 'rest' ? -0.143 : z - 0.007, p0 = pace(from);
       for (let P = from; P <= to; P += 0.001) near(pace(P) / p0, 1, 1e-6, `pin ${pin}: ${b} keeps one pace at ${P}`);
@@ -275,6 +275,30 @@ test('the hold: every beat gets its share of the screens on both pins, and the l
   assert.equal(easeFor('darkroom'), darkroomEase);
   assert.equal(easeFor('darkroom', HOLD.pinTouch)(0.37), darkroomEase(0.37, HOLD.pinTouch));
   assert.equal(holdFor('darkroom').leadOut, 0, 'the band is held to the very end');
+});
+
+test('only the glass etching gains scroll distance and both holds retrace the opening', () => {
+  for (const [pin, extra] of [[HOLD.pin, 1.47], [HOLD.pinTouch, .756]]) {
+    const hold = holdFor('darkroom', pin);
+    const screens = hold.pin * pin + hold.leadIn;
+    const stretch = P => darkroomRaw(P, pin) * screens - lensRaw(P, pin) * (5.2 * pin + HOLD.leadIn);
+    near(darkroomRaw(-.13, pin) * screens, .99, 1e-8);
+    let previous = 0;
+    for (let i = 0; i <= 1400; i++) {
+      const P = (i - 200) / 1000;
+      const added = stretch(P);
+      if (P <= -.13) near(added, 0, 1e-9);
+      else if (P >= .095) near(added, extra, 1e-9);
+      else assert.ok(added > previous && added < extra);
+      previous = added;
+      near(transitP(darkroomEase(darkroomRaw(P, pin), pin)), P, 1e-8);
+    }
+    // Both ends of the stretch must rejoin the adjacent scroll rate.
+    const h = 1e-5;
+    for (const P of [-.13, -.095, -.005, .095]) {
+      near((stretch(P + h) - 2 * stretch(P) + stretch(P - h)) / h, 0, 1e-5);
+    }
+  }
 });
 
 test('the lens: f/8, f/1.41, f/32, f/2; focus leaves the glass for the room once; the exposure is held', () => {
