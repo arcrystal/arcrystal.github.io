@@ -20,8 +20,9 @@ import { createVortex, VORTEX_JOBS } from './vortex.js';
 import { createDewResources } from './dew-resources.js';
 import { createTerrainResources } from './terrain-resources.js';
 import { makeLead } from './lead-plan.js';
-import { FIRE, FIREC, makeIgnition, ignitionTexels } from './fire-plan.js';
 import { CAMERA } from './ink-tank.js';
+import { createLens } from './lens-resources.js';
+import { LENS } from './lens-plan.js';
 import { createLivingInk } from './living-ink.js';
 import { INK_TILE_VERTEX, INK_TILE_FRAGMENT } from './glsl/ink-tiles.js';
 import { INK_FINISH_FS } from './glsl/ink-pigment-resolve.js';
@@ -40,22 +41,23 @@ const KINDS = {
   '0-3': { id: 'cubes', units: ['cubes:back', 'flow', 'cubes:front'], plan: true, mips: true },   // About Me → Science: a vortex
   '3-2': { id: 'dew', units: ['fieldlines', 'drops', 'shards'], mips: true, mipsA: true },   // Science → Racing: remnants, gravity's spots, cold from the card, the vacuum
   '2-4': { id: 'peaks', units: [], live: true },                     // Racing → Outdoors: paint into the White Mountains into art glass
-  '4-5': { id: 'fire', units: ['embers', 'ribbons', 'grains'], live: true },   // Outdoors → Photography: fire becoming memory
+  '4-5': { id: 'lens', units: ['lensDiscs'], live: true },           // Outdoors → Photography: circles of confusion
   '5-1': { id: 'unmix', units: [], live: true },                     // Photography → Chess: ink, unmixed
 };
 // Cell sizes in CSS px (fine pointer, touch).
-const CELL = { cubes: [18, 22], streaks: [26, 36], flow: [30, 44], clickCubes: [13, 17], clickStreaks: [28, 38], glitter: [7, 11], embers: [16, 24], grains: [6, 10] };
-// Outdoors → Photography's ribbons: strands a family round the torus's tube, ribbons a strand round its ring (fine pointer, touch).
-const RIBBONS = [[30, 12], [20, 10]];
+const CELL = { cubes: [18, 22], streaks: [26, 36], flow: [30, 44], clickCubes: [13, 17], clickStreaks: [28, 38], glitter: [7, 11] };
 const FLY = 420;   // how far, CSS px, a unit can stray from its row
 // Outdoors' layers of sheets (glsl/flight.js layerGrid): [cols, rows] of layer k.
 const SHEET_LAYERS = 3;
+const SETTLE_MS = 4000;   // after a restored context, how long a seam waits for its programs before it latches plain
 function layerGrid(k, w, h) {
   const rows = Math.max(3, Math.floor(h / (112 + 26 * k) + 0.5));
   return [Math.max(3, Math.floor(w / ((h / rows) * 0.9) + 0.5)), rows];
 }
 
-export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) {
+export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, restored = false }) {
+  // When this transit replaces one lost with its context (scene.js), and from when: see prepare.
+  const born = performance.now();
   const dew = createDewResources(gl, coarse);
   const terrain = createTerrainResources(gl, coarse);
   // Where Racing's card sits during its hold (home.js measures it and says so): its fragments' field
@@ -352,49 +354,119 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     terrain.request(w, h);
   });
 
-  // Outdoors → Photography (glsl/fire.js): when the fire reaches each point of the window (fire-plan.js
-  // makeIgnition, from Outdoors' plate), once a screen size, worked out in fire-worker.js (here, should
-  // the worker be unavailable): half floats, filtered, on unit 5 while the seam draws. Null until it is in.
-  const fire = { key: null, t: null, asked: null, worker: undefined };
-  function fireUpload(key, w, h, half) {
-    if (gl.isContextLost()) return;
-    if (fire.t) gl.deleteTexture(fire.t);
-    const t = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE5);
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, w, h, 0, gl.RED, gl.HALF_FLOAT, half);
-    for (const q of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, q, gl.LINEAR);
-    for (const q of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.activeTexture(gl.TEXTURE0);
-    fire.key = key; fire.t = t;
-  }
-  function fireTexture(w, h) {
-    const W = Math.round(w), H = Math.round(h), key = `${W} ${H}`;
-    if (fire.key === key) return fire.t;
-    const plate = terrain.plateData();
-    if (!plate || fire.asked === key) return null;
-    fire.asked = key;
-    if (fire.worker === undefined) {
-      try {
-        fire.worker = new Worker(new URL('./fire-worker.js', import.meta.url), { type: 'module' });
-        fire.worker.onmessage = ({ data }) => {
-          if (data.error) { fire.failed = true; console.warn('The fire\'s plan failed', data.error); return; }
-          if (data.key === fire.asked) fireUpload(data.key, data.w, data.h, data.half);
-        };
-        fire.worker.onerror = () => { fire.worker = null; fire.asked = null; };
-      } catch (e) { fire.worker = null; }
-    }
-    if (fire.worker) { fire.worker.postMessage({ km: plate.km, n: plate.n, W, H, key }); return null; }
-    const plan = makeIgnition(plate.km, plate.n, W, H);
-    fireUpload(key, plan.w, plan.h, ignitionTexels(plan));
-    return fire.t;
-  }
-  // Asked for ahead, for this screen, once the plate has arrived.
+  // Outdoors → Photography (glsl/lens.js): the lens's plan (lens-plan.js, from Outdoors' plate, built in
+  // lens-worker.js) and the window's field, which the ground gathers through the aperture. Asked for
+  // ahead, for this screen, once the plate has arrived.
+  const lens = createLens(gl, { terrain, later, coarse });
   (function ahead(tries) {
-    later(() => { if (!gl.isContextLost() && !fire.asked && !fireTexture(document.documentElement.clientWidth, innerHeight) && !fire.asked && tries > 0) setTimeout(() => ahead(tries - 1), 500); });
+    // (At the canvas's size, which is the seam's: scene.js vpW × vpH.)
+    later(() => { if (!gl.isContextLost() && !lens.failed() && !lens.ready(gl.canvas.clientWidth, gl.canvas.clientHeight) && tries > 0) setTimeout(() => ahead(tries - 1), 500); });
   })(20);
+  // Its pipelines, built at rest like the snapshots' above: the field is the scene's whole shader drawn into
+  // a half float (tier A), a format nothing else draws it into, which a cold shader cache takes seconds to
+  // build; then its mipmaps, and the discs into the acc and onto the canvas in their three blends. Left to
+  // the hold, the first frame waits for them all (on a phone, 5 s at P −0.13).
+  (function warmLens() {
+    later(() => {
+      if (gl.isContextLost() || lens.failed() || programs.lensDiscs === null) return;
+      if (!programs.lensDiscs) { warmLens(); return; }
+      const t = texture(2, 2, lens.tier ? gl.RGBA16F : gl.RGBA8, gl.RGBA, lens.tier ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE), fb = target(t);
+      renderPane({ mode: 9, a: 4, b: 5, region: [0, 0, 1, 1], clip: null, h: 0, e: 0, vel: 0, lensTier: lens.tier + 1 }, fb, 2, 2);
+      gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D);
+      gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+      gl.useProgram(programs.lensDiscs.p);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.enable(gl.BLEND);
+      for (const [into, b] of [[fb, gl.ONE], [null, gl.ONE], [null, gl.ONE_MINUS_SRC_COLOR], [null, gl.ONE_MINUS_SRC_ALPHA]]) {
+        if (into && !lens.tier) continue;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, into);
+        gl.viewport(0, 0, 1, 1);
+        gl.blendFunc(gl.ONE, b);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, 1);
+      }
+      gl.disable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(fb);
+      gl.deleteTexture(t);
+    });
+  })();
+  // The seam: the window's field when it is due, then the ground over it. The field is drawn while the
+  // window shows (−0.13 < P < 0.86): every frame as the lens opens, every other frame after (or at once,
+  // if the scroll has run on), and once for the night photograph (0.556–0.74), where it barely changes.
+  const NIGHT = [LENS.close[1] - 0.006, LENS.reopen[0] + 0.005];
+  // The discs (glsl/lens.js LENS_UNITS): one instanced draw, a quad per source in the plan; into the acc
+  // (out 0, linear light), onto the canvas over the ground (out 1, as film, screened), or, once the window
+  // is gone, laid over the room as they land on its motes (out 2, premultiplied).
+  function drawDiscs(s, f, n, out) {
+    const { p, U } = programs.lensDiscs;
+    gl.useProgram(p);
+    gl.uniform4f(U.uRegion, ...s.region);
+    gl.uniform2f(U.uView, f.vpW, f.vpH);
+    gl.uniform1f(U.uTime, f.time);
+    gl.uniform2f(U.uPointer, f.ptr.x, f.ptr.y);
+    gl.uniform1f(U.uPtrOn, f.ptr.on);
+    gl.uniform1f(U.uH, s.p ?? 0);
+    gl.uniform1i(U.uReach, 5);
+    gl.uniform1f(U.uLnOut, out);
+    const k = s.keep;
+    gl.uniform4f(U.uKeep, k ? k[0] : 0, k ? k[1] : 0, k ? k[2] : 0, k ? k[3] : 0);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, lens.texture()); gl.activeTexture(gl.TEXTURE0);
+    gl.enable(gl.BLEND);
+    if (out === 2) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    else if (out) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); else gl.blendFunc(gl.ONE, gl.ONE);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
+    gl.disable(gl.BLEND);
+  }
+  function lensDraw(s, f, drawGround, restore) {
+    const P = transitP(s.p ?? 0), tier = lens.tier + 1;
+    let on = tier, fld = null;
+    if (P > LENS.open[0] && P < LENS.fieldOff) {
+      fld = lens.fieldTarget(gl.drawingBufferWidth, gl.drawingBufferHeight, f.now);
+      if (!fld) on = 0;
+      else {
+        const night = P > NIGHT[0] && P < NIGHT[1];
+        const due = !fld.ok || (night ? !(fld.P > NIGHT[0] && fld.P < NIGHT[1])
+          : P < LENS.open[1] || ++fld.frame % 2 === 0 || Math.abs(fld.P - P) > 0.02);
+        if (due) {
+          // (Unit 14 is the field's own: not bound while it is drawn into.)
+          gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+          renderPane({ ...s, mode: 9, h: s.p ?? 0, e: 0, vel: 0, clip: null, lensTier: tier }, fld.fb, fld.tw, fld.th);
+          lens.finishField(P);
+        }
+      }
+    }
+    // The discs while the window shows: tier A sums them into the acc, which the ground adds before its
+    // exposure; tier B (or an acc that will not build) screens them over the ground. Once the window is
+    // gone (LENS.fieldOff) both lay them over the room, where they land on its motes and go (LENS.settle).
+    const n = programs.lensDiscs ? lens.count() : 0;
+    const discs = on > 0 && n > 0 && P > LENS.dark[0] && P < LENS.settle[1];
+    const acc = discs && on === 2 && P < LENS.fieldOff ? lens.accTarget(gl.drawingBufferWidth, gl.drawingBufferHeight, f.now) : null;
+    if (acc) {
+      // (Unit 15 is the acc's own: not bound while it is drawn into.)
+      gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, acc.fb);
+      gl.viewport(0, 0, acc.tw, acc.th);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      drawDiscs(s, f, n, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+      gl.enable(gl.SCISSOR_TEST);
+      restore();
+    }
+    gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, on && fld ? fld.t : null);
+    gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, acc ? acc.t : null); gl.activeTexture(gl.TEXTURE0);
+    // The summits' pools, as they climb into the safelight (the room's, from LENS.rise).
+    const pool = on && P > LENS.rise[0] && P < LENS.surface[0] ? lens.pools(P, s.region, f.vpW, f.vpH) : null;
+    const drew = drawGround({ ...s, mode: 8, h: s.p ?? 0, iceReady: true, lensTier: on && acc ? 3 : on,
+      baked: pool ? pool.tex : null, lensPool: pool ? pool.head : null });
+    gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+    // (The units keep the ground's scissor: while the strip scrolls in or out, they stay in it.)
+    if (drew && discs && !acc) { drawDiscs(s, f, n, P >= LENS.fieldOff ? 2 : 1); restore(); }
+    return drew;
+  }
 
   const liquid = createLivingInk(gl,coarse,programs);
   const inkB = { box: null, W: 0, H: 0, mask: null, key: '' };
@@ -465,27 +537,6 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.SCISSOR_TEST);
   }
-  // A click into Photography (glsl/fire.js fireCover draws the ground): its embers, lifting from the fire
-  // on the cover's clock.
-  function drawFireClick(s, f) {
-    const w = f.vpW, h = f.vpH, { p, U } = programs.embers, def = UNIT_PROGRAMS.embers, g = grid('embers', w, h, f);
-    gl.disable(gl.SCISSOR_TEST);
-    gl.useProgram(p);
-    gl.uniform4f(U.uRegion, 0, 0, w, h);
-    gl.uniform2f(U.uView, w, h);
-    gl.uniform1f(U.uTime, f.time);
-    gl.uniform1f(U.uH, ((s.e ?? 0) * 1.04 * FIREC.by + 0.2) / 1.4);
-    gl.uniform4f(U.uGrid, ...g);
-    gl.uniform1i(U.uFirst, 0);
-    gl.uniform1f(U.uClick, 1);
-    gl.uniform2f(U.uO, ...(s.origin ?? [w / 2, h / 2]));
-    gl.uniform1i(U.uReach, 5);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, def.verts, g[0] * g[1]);
-    gl.disable(gl.BLEND);
-    gl.enable(gl.SCISSOR_TEST);
-  }
   return {
     loadingStatus(w, h, home) {
       const linked = jobs.filter(j => programs[j.name] !== undefined).length;
@@ -498,18 +549,23 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
       const failed = jobs.some(j => !programs[j.name] && !OPENING_JOBS.includes(j) && !VORTEX_JOBS.includes(j) && j.name !== 'mountainPrint' && j.name !== 'inkFinish' &&
         !(home && liquid.fallback() && inkWater.includes(j.name)));
       if (!home || failed) return { stage: 'ready', ready: !failed, failed };
-      if (liquid.failed() || terrain.failed() || fire.failed || dew.failed(w, h)) return { stage: 'ready', ready: false, failed: true };
+      if (liquid.failed() || terrain.failed() || dew.failed(w, h)) return { stage: 'ready', ready: false, failed: true };
       if (!dew.ready(w, h)) return { stage: 'motion', ready: false, percent: 14 + .79 * dew.percent(w, h) };
       terrain.request(w, h);
-      const finished = Number(terrain.ready(w, h)) + Number(!!fireTexture(w, h)) + Number(inkFits());
-      const ready = finished === 3;
-      return { stage: ready ? 'ready' : 'finish', ready, percent: 93 + 2 * finished + (inkFits() ? 0 : 2 * liquid.progress()) };
+      // (Not the lens's plan: until it is in, Outdoors → Photography plays plain. Asked for here, though,
+      // at this screen's size, so it is in by the time the seam is reached.)
+      if (terrain.ready(w, h)) lens.ready(w, h);
+      const finished = Number(terrain.ready(w, h)) + Number(inkFits());
+      const ready = finished === 2;
+      return { stage: ready ? 'ready' : 'finish', ready, percent: 93 + 3 * finished + (inkFits() ? 0 : 2 * liquid.progress()) };
     },
     // Racing's plan (names kept from the ice transition this replaced; scene.js and the tools use them).
     iceReady: (w, h) => dew.ready(w, h),
     iceClickReady: (w,h) => !!programs.shards && !!programs.drops && !!programs.fieldlines && dew.clickReady(w,h),
-    // Outdoors' plate (its world's heights), on unit 7 once it has arrived.
+    // Outdoors' plate (its world's heights), read on unit 7 once it has arrived; bound again before each
+    // draw that may read it, as the ink uses that unit too.
     plateReady: () => terrain.plateReady(),
+    bindPlate: () => terrain.bindPlate(),
     bindIce: (w, h) => dew.bind(w, h, undefined, true),
     iceStats: (w, h) => dew.stats(w, h),
     // The ink's fluid, baked a little every frame (bake: dt, the screen, whether a seam is playing and how
@@ -524,7 +580,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     // The board for a click into Chess: where it stands, and its ink (null until drawn).
     inkClick: (W, H) => (inkB.mask ? { box: inkB.at || inkBox(W, H), mask: inkB.mask } : null),
     inkBoard(box, W, H) { if (box) { inkB.box = box; inkB.W = W; inkB.H = H; } },
-    dispose() { opening.dispose(); vortex.dispose(); document.removeEventListener('dew:card', updateCard); liquid.dispose(); dew.dispose(); terrain.dispose(); fire.worker?.terminate(); if (fire.t) gl.deleteTexture(fire.t); fire.t = fire.key = fire.asked = null; fire.worker = undefined; snaps.forEach(dropSnap); snaps.clear(); plans.forEach(p=>gl.deleteTexture(p.t)); if (lead) gl.deleteTexture(lead.t); lead = null; },
+    dispose() { opening.dispose(); vortex.dispose(); document.removeEventListener('dew:card', updateCard); liquid.dispose(); dew.dispose(); terrain.dispose(); lens.dispose(); snaps.forEach(dropSnap); snaps.clear(); plans.forEach(p=>gl.deleteTexture(p.t)); if (lead) gl.deleteTexture(lead.t); lead = null; },
     // What a click's cover reads (opens.js), made once per click from its origin O and far corner:
     // the maze (house), the lead's run (Outdoors); null for processes computed on the fly.
     bakeEffect(style, O, far, w, h) {
@@ -540,16 +596,23 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
       const K = kindOf(s);
       if (!K) return false;
       const [, , w, h] = s.region;
-      // A seam plays as it began, whole or plain (the fire waits for its plan, Chess for its fluid), until it
+      // A seam plays as it began, whole or plain (the lens waits for its plan, Chess for its fluid), until it
       // is at an end of its hold or has been off the screen: what it needs coming in mid-way must not
       // change it in front of the visitor.
       const was = tiers.get(K.id), fresh = !was || f.now - was.seen > 400 || !(s.p > 0.02 && s.p < 0.98);
-      const can = usable(K) && (K.id !== 'fire' || !!fireTexture(w, h));
+      const can = usable(K) && (K.id !== 'lens' || lens.ready(w, h));
       // A resize or WebGL restoration can finish preparing mid-hold. Ink
       // already latches its explicit static fallback in the renderer. Once
       // the live cache is ready, sample this scroll position immediately.
       const whole = can && (K.id === 'unmix' || fresh || was.whole);
-      tiers.set(K.id, { whole, seen: f.now });
+      // (Under the opening screen, which is opaque until it starts to fade, the seam has not been seen: a
+      // page restored mid-hold plays whole if what it needs is in by the time the screen lifts.)
+      const root = document.documentElement, covered = root.classList.contains('site-loading') && !root.classList.contains('visuals-ready');
+      // (Nor while this transit, rebuilt after a lost context, re-links its programs and re-uploads what it
+      // kept: the restore has already broken the picture, so a seam in view then plays whole once they are
+      // in, as it did before the loss. For a few seconds at most; after that it latches as ever.)
+      const settling = restored && !whole && f.now - born < SETTLE_MS;
+      tiers.set(K.id, { whole, seen: covered || settling ? -Infinity : f.now });
       if (!whole) return false;
       if (K.id === 'unmix') return unmixPass(s, f);
       if (K.live) return true;
@@ -608,17 +671,18 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
       const snap = K.live ? null : snaps.get(K.id);
       if (!snap && !K.live) return false;
       const [, , w, h] = s.region;
+      if (K.id === 'lens') return lensDraw(s, f, drawGround, restore);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, snap?.tex[0] ?? null);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, snap?.tex[1] ?? null);
       // Keep the permutation fixed through a quality change. The storm
       // reduces its secondary lights and trails before touching the grid.
-      const ground = K.id === 'cubes' ? grid('cubes', w, h, { scale: 1 }) : K.id === 'fire' ? grid('embers', w, h, f) : null;
+      const ground = K.id === 'cubes' ? grid('cubes', w, h, { scale: 1 }) : null;
       // The seam's plan (Racing's binds its own below).
-      const reach = K.plan ? planTexture(K.id, w, h, ground) : K.id === 'fire' ? fireTexture(w, h) : null;
+      const reach = K.plan ? planTexture(K.id, w, h, ground) : null;
       gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, reach);
       gl.activeTexture(gl.TEXTURE0);
       // (Outdoors' mountains: their heightfield, on unit 4, in the same flag.)
-      const iceReady = K.id === 'dew' ? snap.planMode && dew.bind(w, h) : K.id === 'peaks' ? terrain.bind(w, h) : K.id === 'fire' ? !!reach : false;
+      const iceReady = K.id === 'dew' ? snap.planMode && dew.bind(w, h) : K.id === 'peaks' ? terrain.bind(w, h) : false;
       // The drops from the first until the last has split, the shards and their lines until the last has
       // fused (the drops' lenses read Science's snapshot, unit 0, and its gas, unit 3).
       const P = transitP(s.p ?? 0), st = K.id === 'dew' && iceReady && renderPane ? dew.stats(w, h) : null;
@@ -684,17 +748,12 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
         const [name, pass] = unit.split(':');
         const snow = name === 'drops' || name === 'shards' || name === 'fieldlines';
         if (snow && !(name === 'drops' ? nRecords : nShards)) continue;
-        // The fire's units, each only while it shows.
-        const fiery = K.id === 'fire';
-        if (fiery && !(name === 'embers' ? P > FIRE.ignite[0] + FIRE.release[0] && P < FIRE.out[1] + 0.05
-          : name === 'ribbons' ? P > FIRE.ribbon.on[0] && P < FIRE.ribbonOff[1] : P > FIRE.fronts[0][0] && P < FIRE.develop[1])) continue;
-        const rib = RIBBONS[coarse ? 1 : 0];
         const prog = programs[name], def = UNIT_PROGRAMS[name];
-        const g = name === 'sheets' || snow ? [1, 1, 1, 1] : name === 'cubes' || name === 'embers' ? ground : name === 'ribbons' ? [rib[0], rib[1], 0, 0] : grid(name, w, h, f);
+        const g = name === 'sheets' || snow ? [1, 1, 1, 1] : name === 'cubes' ? ground : grid(name, w, h, f);
         // The vortex carries its cubes the whole height of the screen, one a cell. The sheets draw a
         // layer at a time, the lowest first.
         const [first, count] = name === 'sheets' ? [0, 1] : snow ? [0, name === 'drops' ? nRecords : nShards + (name === 'shards' && st?.accretion && P>.62 && P<1.04 ? Math.ceil(nShards/8) : 0)] : name === 'flow' ? [0, g[0] * g[1]]
-          : name === 'ribbons' ? [0, 2 * g[0] * g[1]] : name === 'cubes' || fiery ? [0, g[0] * g[1]] : span(g, s, f);
+          : name === 'cubes' ? [0, g[0] * g[1]] : span(g, s, f);
         if (!count) continue;
         const { p, U } = prog;
         gl.useProgram(p);
@@ -705,7 +764,6 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
         gl.uniform1f(U.uH, s.p ?? 0);
         gl.uniform1f(U.uVel, s.vel ?? 0);
         gl.uniform4f(U.uGrid, ...g);
-        if (fiery && U.uGrid2) gl.uniform4f(U.uGrid2, ...ground);
         gl.uniform1i(U.uFirst, first);
         if (U.uClick) gl.uniform1f(U.uClick, 0);
         if (U.uPass) gl.uniform1i(U.uPass, pass === 'back' ? 0 : pass === 'front' ? 1 : 2);
@@ -737,7 +795,6 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     // the cover and the cubes share (s.grid). False until the programs are in.
     prepareEffect(s, f) {
       if (s.a === 2) return prepareDewClick(s, f);
-      if (s.a === 5) return !!programs.embers;
       if (!programs.cubes || !programs.streaks) return false;
       const w = f.vpW, h = f.vpH;
       const ts = (coarse || w > 1800 ? 0.5 : 0.6) * Math.max(0.5, f.scale);
@@ -753,7 +810,6 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
     // After the cover: the streamlines, then the cubes, on the whole screen.
     drawEffect(s, f) {
       if (s.a === 2) { drawDewClick(s, f); return; }
-      if (s.a === 5) { drawFireClick(s, f); return; }
       const snap = snaps.get('click');
       if (!snap || !s.grid) return;
       const w = f.vpW, h = f.vpH;
@@ -790,6 +846,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d }) 
       if (++frame % 120) return;
       opening.sweep(now);
       vortex.sweep(now);
+      lens.sweep(now);
       for (const [id, snap] of snaps) if (now - snap.used > 4000) { dropSnap(snap); snaps.delete(id); }
     },
   };

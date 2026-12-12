@@ -9,7 +9,7 @@ vec3 texA(vec2 q) { return texture(uTexA, tUV(q)).rgb; }
 vec3 texB(vec2 q) { return texture(uTexB, tUV(q)).rgb; }
 
 // Each seam is told apart by its process (flight.js, reach.js): a vortex for Science, crystal
-// condensation for Racing, the mountains rising for Outdoors, fire becoming memory for Photography, ink
+// condensation for Racing, the mountains rising for Outdoors, circles of confusion for Photography, ink
 // finding order for Chess. P = transitP(p); uH is p itself.
 
 // About Me → Science. A vortex stands on the foot of the screen and grows up it (flight.js
@@ -176,7 +176,7 @@ vec3 groundSheets(vec2 q, vec2 px, float P) {
   return underFold(sceneFolio(px), above, q);
 }
 
-// Outdoors → Photography: fire becoming memory (glsl/fire.js groundFire).
+// Outdoors → Photography: circles of confusion (glsl/lens.js groundLens).
 
 // Photography → Chess: ink, unmixed (glsl/unmix.js groundUnmix).
 
@@ -186,7 +186,7 @@ vec3 transitGround(int a, vec2 q, vec2 px) {
   if (a == 0) return groundCubes(q, px, P);
   if (a == 3) return groundDew(q, px, P);
   if (a == 2) return groundPeaks(q, px, P);
-  if (a == 4) return groundFire(q, px, P);
+  if (a == 4) return groundLens(q, px, P);
   return groundUnmix(q, px, P);
 }
 `;

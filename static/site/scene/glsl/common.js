@@ -18,6 +18,7 @@ uniform float uPtrOn;     // 1 while a fine pointer is over the page
 uniform vec4 uCard;       // the resting card (x, y, w, h) in CSS px; w = 0 for none
 uniform float uCardR;     // its corner radius
 uniform float uCardMix;   // how much of that card the glacier scene draws as glass
+uniform vec4 uKeep;       // the text over the darkroom (x, y, w, h) in CSS px, w = 0 for none (darkroom.js drKeep)
 uniform vec4 uRegion;     // the region being drawn (x, y, w, h) in CSS px
 uniform vec3 uCrystal;    // the homepage crystal (cx, cy, r) in CSS px
 uniform float uHover;     // the world filling the crystal, or -1

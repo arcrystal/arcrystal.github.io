@@ -331,7 +331,7 @@ vec2 swirl(vec2 p, float t) {
 `;
 
 // What a seam or a click has worked out ahead, read from unit 5 (transit.js: Science's plan, Racing's,
-// the fire's arrivals, the maze, the lead; each says how it is laid out). SEAM_TEX goes after FLIGHT in
+// the lens's lights, the maze, the lead; each says how it is laid out). SEAM_TEX goes after FLIGHT in
 // any shader that reads it.
 export const SEAM_TEX = /* glsl */ `
 uniform sampler2D uReach;

@@ -1,6 +1,6 @@
 // The share card for one page, drawn in that page's style: its name in the style's display face,
 // its line, and on the right the process its transition is built on, drawn here in SVG (the maze,
-// the vortex, the supernovae's gas gathered into drops and pulled as shards into Racing's card, the White Mountains leaded into art glass, fire becoming memory, ink gathering into the board). The
+// the vortex, the supernovae's gas gathered into drops and pulled as shards into Racing's card, the White Mountains leaded into art glass, the window's lights as circles of confusion, ink gathering into the board). The
 // homepage gets the crystal, one facet per destination. Everything is seeded, so a card only
 // changes when its words or this file do. Sets <html data-ready> once the fonts are in.
 import { carveMaze } from '/static/site/lerp.js';
@@ -28,7 +28,7 @@ const TYPE = {
 // What each style's transition is made of (the homepage's hold captions say the same).
 const PROCESS = {
   house: 'A maze carved depth-first', cosmos: 'A vortex', glass: 'Stardust, then frost',
-  folio: 'The mountains rise', darkroom: 'Fire becoming memory', ink: 'Ink finding order',
+  folio: 'The mountains rise', darkroom: 'Circles of confusion', ink: 'Ink finding order',
 };
 
 const PAGES = {
@@ -223,52 +223,44 @@ ART.folio = () => {
     <path d="${came}" fill="none" stroke="${C.accent}" stroke-opacity=".22" stroke-width=".7"/></g>`;
 };
 
-// Photography: fire becoming memory. The torus the embers' ribbons wind onto, two families crossing
-// as warp and weft, copper and gold, seen a little from above (the far side dimmer); embers and sparks
-// round it; fine silver grains settling below, under the safelight.
+// Photography: circles of confusion. Outdoors' window as the lens sees it with its focus slipped past
+// the glass, wide open (glsl/lens.js, the frame at P 0.2): each of the window's lights spread into a
+// soft disc, brightest in its middle and with no rim, on the window's own places (ART.folio's), red at
+// the summits, pale at the tarns, warm at the seed bubbles of the low glass; a little wider toward the
+// corners (Petzval) and cut there to a cat's eye by the barrel; the lantern's reflection the one
+// near-sharp point, the discs brightest round it. Over the darkroom's black.
 ART.darkroom = () => {
-  const r = rng(6), cx = 935, cy = 318, R = 218, a = 94, tilt = 1.02, TAU = Math.PI * 2;
-  const at = (th, ph) => {
-    const x = (R + a * Math.cos(th)) * Math.cos(ph), y = (R + a * Math.cos(th)) * Math.sin(ph), z = a * Math.sin(th);
-    return [cx + x, cy + y * Math.cos(tilt) - z * Math.sin(tilt), y * Math.sin(tilt) + z * Math.cos(tilt)];
-  };
-  let back = '', front = '';
-  for (let fam = 0; fam < 2; fam++) for (let k = 0; k < 17; k++) {
-    const al = (k / 17) * TAU + (r() - 0.5) * 0.16, dir = fam ? -1 : 1, d = ['', ''];
-    let prev = -1;
-    for (let i = 0; i <= 260; i++) {
-      const ph = (i / 260) * TAU, [x, y, z] = at(dir * 3 * ph + al, ph), side = z > 0 ? 1 : 0;
-      d[side] += `${prev === side ? 'L' : 'M'}${f(x)} ${f(y)}`;
-      prev = side;
-    }
-    const col = r() < 0.45 ? '#D1783D' : r() < 0.85 ? '#FFBD52' : '#FFEDC7', w = f(1 + r() * 1.3);
-    back += `<path d="${d[0]}" stroke="${col}" stroke-width="${w}" stroke-opacity="0.34"/>`;
-    front += `<path d="${d[1]}" stroke="${col}" stroke-width="${w}" stroke-opacity="0.95"/>`;
+  const r = rng(6), { bands } = GLASS, x0 = 12, z0 = 14, span = 50, sx = 700 / span, X = 520, Y = -50;
+  const px = (x, z) => [X + (x - x0) * sx, Y + (span - (z - z0)) * sx];
+  const world = (u, v) => [x0 + (u - X) / sx, z0 + span - (v - Y) / sx];
+  // The lantern (lens-plan.js lampAt at P 0.2, in the card's frame) and the glass's circle (radius, px).
+  const L = [0.65 * W, 0.7 * H], c0 = 25, cx = W / 2, cy = H / 2, diag = Math.hypot(cx, cy);
+  const lit = (u, v) => 0.3 + 0.7 * Math.exp(-((Math.hypot(u - L[0], v - L[1]) / 430) ** 2));
+  const on = ([u, v]) => u > 500 && u < W + 20 && v > -20 && v < H + 20;
+  const lights = [];
+  for (const q of REDS) { const at = px(q.c[0], q.c[1]); if (on(at)) lights.push({ at, col: '#E4553C', a: 0.95 * Math.min(1, 0.55 + q.h[0] * q.h[1] * 0.35) }); }
+  for (const t of JEWELS) { const at = px(t.p[0], t.p[1]); if (on(at)) lights.push({ at, col: '#CFE6E2', a: 0.7 }); }
+  // The seed bubbles of the low glass, thinned (dart throwing: none nearer than most of a circle)
+  // until the discs cover about half the frame.
+  const near = (u, v, d) => lights.some(({ at }) => Math.hypot(at[0] - u, at[1] - v) < d);
+  for (let tries = 0; tries < 4000 && lights.length < 84; tries++) {
+    const u = 540 + r() * 680, v = r() * H, [x, z] = world(u, v);
+    if (landform(x, z) >= bands[2] || near(u, v, 0.95 * c0)) continue;
+    lights.push({ at: [u, v], col: r() < 0.7 ? '#FFDB9E' : '#E8B872', a: 0.55 + r() * 0.3 });
   }
-  // Embers: fire under a dark crust; sparks.
-  let embers = '', sparks = '', grains = '';
-  for (let i = 0; i < 9; i++) {
-    const x = 610 + r() * 630, y = 40 + r() * 520, q = 7 + r() * 13;
-    if (Math.hypot((x - cx) / 1.25, (y - cy) / 0.7) < 250 && Math.hypot((x - cx) / 1.25, (y - cy) / 0.7) > 90) continue;
-    embers += `<g transform="translate(${f(x)} ${f(y)}) rotate(${f(r() * 360)})"><circle r="${f(q * 2.4)}" fill="url(#halo)"/>
-      <ellipse rx="${f(q)}" ry="${f(q * (0.72 + r() * 0.2))}" fill="url(#coal)"/>
-      <path d="M${f(-q * 0.7)} ${f(-q * 0.1)}q${f(q * 0.5)} ${f(-q * 0.6)} ${f(q * 0.9)} ${f(-q * 0.2)}t${f(q * 0.5)} ${f(q * 0.5)}q${f(-q * 0.5)} ${f(q * 0.5)} ${f(-q * 1.1)} ${f(q * 0.2)}z" fill="#120C0A" fill-opacity="0.82"/></g>`;
-  }
-  for (let i = 0; i < 70; i++) sparks += `<circle cx="${f(580 + r() * 680)}" cy="${f(r() * 560)}" r="${f(0.7 + r() * 1.5)}" fill="${r() < 0.5 ? '#FFBD52' : '#F25C1A'}" fill-opacity="${f(0.35 + r() * 0.6)}"/>`;
-  for (let i = 0; i < 520; i++) {
-    const y = 560 + Math.pow(r(), 0.7) * 150;
-    grains += `<circle cx="${f(540 + r() * 720)}" cy="${f(y)}" r="${f(0.5 + r() * 1.1)}" fill="#D6DBE6" fill-opacity="${f((0.15 + r() * 0.7) * Math.min(1, (y - 550) / 60))}"/>`;
-  }
-  return `<defs>${fade(500, 700)}
-    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3.2"/></filter>
-    <radialGradient id="safe" cx="0.72" cy="-0.05" r="0.75"><stop offset="0" stop-color="${C.accent}" stop-opacity="0.42"/><stop offset="1" stop-color="${C.accent2}" stop-opacity="0.02"/></radialGradient>
-    <radialGradient id="halo"><stop offset="0" stop-color="#F25C1A" stop-opacity="0.5"/><stop offset="1" stop-color="#F25C1A" stop-opacity="0"/></radialGradient>
-    <radialGradient id="coal" cx="0.4" cy="0.38"><stop offset="0" stop-color="#FFEDC7"/><stop offset="0.35" stop-color="#FFBD52"/><stop offset="0.75" stop-color="#F25C1A"/><stop offset="1" stop-color="#6B0D05"/></radialGradient></defs>
-  <g mask="url(#fade)"><rect width="${W}" height="${H}" fill="url(#safe)"/>
-    <g fill="none" stroke-linecap="round">${back}</g>
-    <g fill="none" stroke-linecap="round" filter="url(#glow)" opacity="0.8">${front}</g>
-    <g fill="none" stroke-linecap="round">${front}</g>
-    ${embers}${sparks}${grains}</g>`;
+  let clips = '', discs = '';
+  lights.forEach(({ at: [u, v], col, a }, i) => {
+    const r2 = ((u - cx) ** 2 + (v - cy) ** 2) / diag ** 2, rad = c0 * (1 + 0.18 * r2), n = Math.hypot(u - cx, v - cy) || 1;
+    // The barrel: a circle 1.6 of the disc's, its centre outward by 0.6–1.2 of the disc's radius.
+    const d = (0.6 + 0.6 * r2) * rad, bx = u + (u - cx) / n * d, by = v + (v - cy) / n * d;
+    clips += `<clipPath id="b${i}"><circle cx="${f(bx)}" cy="${f(by)}" r="${f(1.6 * rad)}"/></clipPath>`;
+    discs += `<circle cx="${f(u)}" cy="${f(v)}" r="${f(rad)}" fill="url(#d${col.slice(1)})" fill-opacity="${f(Math.min(1, a * lit(u, v)) * 100) / 100}" clip-path="url(#b${i})"/>`;
+  });
+  return `<defs>${fade(500, 720)}${clips}
+    ${[...new Set(lights.map(l => l.col))].map(c => `<radialGradient id="d${c.slice(1)}"><stop offset="0" stop-color="${c}"/><stop offset="0.6" stop-color="${c}" stop-opacity="0.74"/><stop offset="0.93" stop-color="${c}" stop-opacity="0.44"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`).join('')}
+    <radialGradient id="lamp"><stop offset="0" stop-color="#FFF6E6"/><stop offset="0.12" stop-color="#FFDB9E"/><stop offset="0.4" stop-color="#FFDB9E" stop-opacity="0.22"/><stop offset="1" stop-color="#FFDB9E" stop-opacity="0"/></radialGradient></defs>
+  <g mask="url(#fade)"><g style="mix-blend-mode:screen">${discs}</g>
+    <circle cx="${f(L[0])}" cy="${f(L[1])}" r="26" fill="url(#lamp)"/><circle cx="${f(L[0])}" cy="${f(L[1])}" r="3.2" fill="#FFF6E6"/></g>`;
 };
 
 // Chess: ink, unmixed. The tile's own tilted board (staunton.js: its camera, and the sprite's pieces turned

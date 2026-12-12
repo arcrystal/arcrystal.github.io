@@ -6,7 +6,7 @@
 //   2 Racing                     dew, then frost: condensation spreading from the click, frozen from it
 //   3 Science                    a vortex at the click whose cubes fly out and build the page
 //   4 Outdoors                   molten lead running out along the window's came, then the light
-//   5 Photography                a light's sweep remembered, the shutter; the page developing
+//   5 Photography                a light at the click, defocused, stopped down, reopened into the safelight
 // uH = 1: fog (fbm), for steps through history. A click's maze or lead is worked out once per click by
 // transit.js (uBaked, in uReach); without it the cover computes what it can.
 export const OPENS = /* glsl */ `
@@ -180,13 +180,14 @@ vec4 cover(int s, vec2 px, float e) {
   if (s == 2) return dewMaterial(px, px, R, -.2 + 1.04 * e, true, false);
   if (s == 3) return vortexCover(px, O, E);
   if (s == 4) return leadCover(px, O, far, E);
-  // 5: the fire spreads from the click and the page lets go as embers (glsl/fire.js).
-  return fireCover(px, O, far, E);
+  // 5: a light where the click was, through the lens: focus slips off it into a disc and the iris
+  // closes it to the accent's core and sunstar, the page's exposure falling with the stop (glsl/lens.js).
+  return lensCover(px, uPoint, E);
 }
 
 vec3 reveal(int s, vec2 px, float e) {
   if (s == 4 && uH < 0.5) return leadReveal(px, e);
-  if (s == 5 && uH < 0.5) return fireReveal(px, e);
+  if (s == 5 && uH < 0.5) return lensReveal(px, uPoint, e);
   vec3 scene = sceneOf(s, px);
   if (uH > 0.5) {
     float c = 1.0 - smoothstep(fogField(px) - 0.02, fogField(px) + 0.14, e * 1.3 - 0.15);
@@ -206,7 +207,7 @@ vec3 reveal(int s, vec2 px, float e) {
   if (s == 2) return scene; // Racing's reveal is a translucent front overlay (MAIN).
   // 3: the vortex has spent itself building the page; nothing is left to let go.
   if (s == 3) return scene;
-  // 5: the page develops out of the grain (fireReveal, above).
+  // 5: the iris reopens and the light rises into the safelight (lensReveal, above).
   return scene;
 }
 `;
@@ -243,13 +244,15 @@ void main() {
   else if (uMode == 6) o = vec4(seam(uA, uB, px), 1.0);
   else if (uMode == 7) o = vec4(heroScene(px), 1.0);
   else if (uMode == 8) o = vec4(transitGround(uA, px0 - uRegion.xy, px), 1.0);
-  else if (uMode == 9) o = dewGasPacked(px0 - uRegion.xy, transitP(uH));   // Racing's lit gas, for transit.js
+  // For transit.js: the window's field through the lens (Outdoors → Photography), Racing's lit gas.
+  else if (uMode == 9) o = uA == 4 ? lensField(px, transitP(uH)) : dewGasPacked(px0 - uRegion.xy, transitP(uH));
   else o = vec4(mix(sceneOf(uA, px), sceneOf(uB, px), smoothstep(0.3, 0.7, uH)), 1.0);
   if(uMode==8 && uInkWaterCache==1){outColor=vec4(o.rgb,umVisibleDye);return;}
   bool icePass = (uMode == 8 && uB == 2 && uH > -.2 && uH < 1.12)
               || ((uMode == 2 || uMode == 3) && uA == 2 && uH < .5 && (uMode == 2 || uE < .7777778));
   bool inkPass=uMode==8 && uB==1;
-  o.rgb += (hash(gl_FragCoord.xy + ((icePass || inkPass) ? 0.0 : fract(T) * 17.0)) - 0.5) / 255.0 * o.a;
+  // (Not over the lens's field in half floats: it is linear light, and 8-bit dither there would be grain.)
+  if (!(uMode == 9 && uA == 4 && uLensTier > 1.5)) o.rgb += (hash(gl_FragCoord.xy + ((icePass || inkPass) ? 0.0 : fract(T) * 17.0)) - 0.5) / 255.0 * o.a;
   outColor = o;
 }
 `;

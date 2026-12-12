@@ -11,7 +11,8 @@ import { ACCRETION_COMMON } from './accretion.js';
 import { TRACK_GLSL } from '../track-plan.js';
 import { DEW, FIELD, FREEZE, CLICK, SKY, SHARD_TEXELS } from '../dew-plan.js';
 import { PALETTE, rgb } from '../palette.js';
-import { FIRE_UNITS } from './fire.js';
+import { photoGLSL } from '../photo-palette.js';
+import { LENS_UNITS } from './lens.js';
 const pv3 = h => `vec3(${rgb(h).map(x => x.toFixed(4)).join(', ')})`;
 
 const HEAD = /* glsl */ `#version 300 es
@@ -58,7 +59,7 @@ vec2 tUV(vec2 q) { return vec2(q.x / uRegion.z, 1.0 - q.y / uRegion.w); }
 vec3 spectrum(float x) { return 0.5 + 0.5 * cos(TAU * (x + vec3(0.0, 0.33, 0.67))); }
 const vec3 EMBER = vec3(0.910, 0.706, 0.396);
 const vec3 BRASS = vec3(0.804, 0.647, 0.384);
-const vec3 DR_RED = vec3(0.78, 0.19, 0.16);
+${photoGLSL()}
 const vec3 INK_BLACK = vec3(0.110, 0.102, 0.090);
 const vec3 INK_INDIGO = vec3(0.184, 0.290, 0.420);
 `;
@@ -986,8 +987,8 @@ export const UNIT_PROGRAMS = {
   fieldlines: { vs: FIELDLINES_VS, fs: FIELDLINES_FS, verts: 3 * 6, blend: 'add' },   // instances: the lines the shards ride
   drops: { vs: DROPS_VS, fs: DROPS_FS, verts: 6, blend: 'over' },                         // instances: the clumps' drops, the stars' beads
   shards: { vs: SHARDS_VS, fs: SHARDS_FS, verts: 6, blend: 'over' },                      // instances: the frozen drops' shards
-  // Outdoors → Photography (glsl/fire.js): the embers, the ribbons their paths become, the silver grains.
-  ...Object.fromEntries(Object.entries(FIRE_UNITS).map(([name, u]) => [name, { vs: VHEAD + u.vs, fs: FHEAD + (u.noise ? NOISE : '') + u.fs, verts: u.verts, blend: u.blend }])),
+  // Outdoors → Photography, circles of confusion (glsl/lens.js): the discs.
+  ...Object.fromEntries(Object.entries(LENS_UNITS).map(([name, u]) => [name, { vs: VHEAD + u.vs, fs: FHEAD + u.fs, verts: u.verts, blend: u.blend }])),
 };
 
 // ---- The fluid: stable fluids on a coarse grid over the Science → Racing seam --------------------

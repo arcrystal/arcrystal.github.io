@@ -269,8 +269,9 @@ vec3 pkFinale(vec2 px, float P) {
   // The leading: the band edges (the map's own contours at the bands' heights) straighten onto the
   // module.
   float lead = smoothstep(1.0, 1.095, P);
-  float sdM[FG_NB], solder, sd[FG_NB];
-  fgLeading(xz, sdM, solder);
+  float sdM[FG_NB], solder = 1e3, sd[FG_NB];
+  for (int k = 0; k < FG_NB; k++) sdM[k] = 1.0;
+  if (uPlateOn > .5) fgLeading(xz, sdM, solder);
   float ft = tt.r / PK_KMFT, e = .2;
   float gft = length(vec2(pkT(xz + vec2(e, 0.0)).r - pkT(xz - vec2(e, 0.0)).r, pkT(xz + vec2(0.0, e)).r - pkT(xz - vec2(0.0, e)).r)) / (2.0 * e) / PK_KMFT;
   for (int k = 0; k < FG_NB; k++) sd[k] = mix((FG_T[k] - ft) / max(gft, 30.0) / FG_M, sdM[k], lead);

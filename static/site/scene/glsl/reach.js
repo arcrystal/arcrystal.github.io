@@ -1,7 +1,7 @@
 // What the transitions draw, shared by the click covers (opens.js) and the seams (transit.js). Each
 // destination is told apart by its process, not its colours (flight.js has the maths):
 //   Science      a vortex: cubes drawn in, spun and stretched along an axis (vortexCore, the light at its heart)
-//   (Photography's fire is glsl/fire.js; Chess's ink, glsl/plume.js.)
+//   (Photography's lens is glsl/lens.js; Chess's ink, glsl/plume.js.)
 export const REACH_LOOK = /* glsl */ `
 // ---- Science: the vortex's core --------------------------------------------------------------------
 // Light along the axis where the vortex is busy (amt 0..1, the caller's, by height): a narrow orange

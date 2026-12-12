@@ -22,6 +22,7 @@ import { scotchAt, scotchBuilt, startSlots, builtAt } from './scene/staunton.js'
 import { dryEdge } from './scene/ink-drain.js';
 import { trappistLayout } from './scene/trappist-layout.js';
 import { IGNITION, orbitPulse, stormRelease, waveDistance } from './scene/vortex-plan.js';
+import { bandCoC } from './scene/lens-plan.js';
 
 const TAU = Math.PI * 2;
 const CYCLE_MS = 5000;
@@ -108,6 +109,24 @@ export function mount(main, ctx) {
   // out doesn't move the page.
   const holds = new Map();   // band index → its hold, just above it
   let holdVh = 0, holdVw = 0;
+  // The text a darkroom's motes leave clear (glsl/darkroom.js drKeep): a band's heading, its contents'
+  // box (overflow and all), from the screen's left and the band's top.
+  const range = document.createRange();
+  const textBox = (el, r) => {
+    if (!el) return null;
+    range.selectNodeContents(el);
+    const t = range.getBoundingClientRect();
+    return t.width > 0 && t.height > 0 ? [t.left, t.top - r.top, t.width, t.height] : null;
+  };
+  // Where a band's top is on screen: a held band waits at the top (higher by its shift) through its
+  // hold, then scrolls on with the page.
+  const bandTop = s => {
+    const k = s.stick, up = k?.shift || 0;
+    return !k ? s.top - scrollY : scrollY < k.top + up ? k.top - scrollY : Math.min(-up, k.top + k.span - up - scrollY);
+  };
+  const keepAt = s => s?.keep ? [s.keep[0], s.keep[1] + bandTop(s), s.keep[2], s.keep[3]] : undefined;
+  // (A seam's darkroom is the Photography band's, above or below it: its heading's box.)
+  const darkKeep = (a, c) => keepAt(c.style === 'darkroom' ? c : a.style === 'darkroom' ? a : null);
   function measure() {
     // The bands and fixed canvas both fit the page's content box. On systems
     // with a reserved scrollbar gutter this can be narrower than clientWidth
@@ -126,6 +145,19 @@ export function mount(main, ctx) {
     const sy = scrollY;
     const hr = hero.getBoundingClientRect();
     heroTop = hr.top + sy; heroH = hr.height;
+    // Photography's band surfaces through the lens (lens-plan.js bandCoC): its heading and each print
+    // with the circle of confusion of its place in the frame, where the band is held at the top of the
+    // screen (r², the frame's corner 1; a print off the screen counts as the corner).
+    const focusOf = (b, r) => {
+      const R2 = (vw / 2) ** 2 + (vh / 2) ** 2;
+      const at = (el, by = el) => {
+        const e = by.getBoundingClientRect(), x = e.left + e.width / 2 - vw / 2, y = e.top - r.top + e.height / 2 - vh / 2;
+        return { el, r2: Math.min(1, (x * x + y * y) / R2), c: -1 };
+      };
+      const head = b.querySelector('.band-head'), body = b.querySelector('.band-body');
+      return { head: head && at(head, head.querySelector('.band-title a') || head), body: body && { el: body, c: -1 },
+        prints: [...b.querySelectorAll('.dr-print')].map(el => at(el)) };
+    };
     sections = bands.map((b, i) => {
       const r = b.getBoundingClientRect();
       if (b.dataset.style === 'cosmos') {
@@ -142,6 +174,7 @@ export function mount(main, ctx) {
       const bw = b.querySelector('.pv-board-wrap'), bwr = bw?.getBoundingClientRect();
       const boardBox = bwr ? [bwr.left, bwr.top - r.top, bwr.width, bwr.height] : null;
       const hold = holds.get(i), hr = hold?.getBoundingClientRect();
+      const keep = textBox(b.querySelector('.band-head'), r);
       const wrap = hold?.parentElement?.classList.contains('seam-wrap') ? hold.parentElement : null;
       if (wrap) {
         // Racing: the band sticks at the top of the screen through the hold, under the transition, and
@@ -161,12 +194,13 @@ export function mount(main, ctx) {
         if (b.style.getPropertyValue('--held-shift') !== `${shift}px`) b.style.setProperty('--held-shift', `${shift}px`);
         const span = hold.offsetHeight + shift;
         return { el: b, id: b.dataset.band, style: b.dataset.style, top: wt + span - shift, h: b.offsetHeight, seam: 0,
-          hold: { top: wt, h: span + vh }, stick: { top: wt, span, shift }, card: box, board: boardBox };
+          hold: { top: wt, h: span + vh }, stick: { top: wt, span, shift }, card: box, board: boardBox, keep,
+          focus: b.dataset.style === 'darkroom' ? focusOf(b, r) : null };
       }
       const race = b.querySelector('.r-band-race')?.getBoundingClientRect();
       const raceBox = race ? [race.left, race.top-r.top, race.width, race.height, 0, 0] : null;
       return { el: b, id: b.dataset.band, style: b.dataset.style, top: r.top + sy, h: r.height, seam: 0,
-        hold: hr ? { top: hr.top + sy, h: hr.height } : null, board: boardBox, card: raceBox };
+        hold: hr ? { top: hr.top + sy, h: hr.height } : null, board: boardBox, card: raceBox, keep };
     });
     disc = cover.measure(sections[0], hr, vh);
     // Chess's board during its hold, where its band waits (held higher by its shift): its transition's fluid
@@ -353,12 +387,26 @@ export function mount(main, ctx) {
       // The reel's own viewport only counts once the reel is on screen.
       // (And once its band has surfaced, where the band waits, hidden, under its transition.)
       const band = reel.closest('.band');
-      const start = () => { prints.forEach(p => io.observe(p)); outer.disconnect(); };
+      let started = false;
+      const start = held => {
+        if (started) return;
+        started = true; outer.disconnect();
+        // Surfacing from its transition, the prints on screen are developed already: the lens brings them
+        // into focus (--coc), and nothing fades by the clock inside the hold (site.css .is-focused).
+        if (held) {
+          const R = reel.getBoundingClientRect(), x0 = Math.max(0, R.left), x1 = Math.min(innerWidth, R.right);
+          prints.forEach(p => {
+            const e = p.getBoundingClientRect();
+            if (e.right > x0 && e.left < x1) p.classList.add('is-developed', 'is-focused');
+          });
+        }
+        prints.forEach(p => { if (!p.classList.contains('is-developed')) io.observe(p); });
+      };
       const outer = new IntersectionObserver(entries => {
-        if (entries.some(e => e.isIntersecting) && !band?.classList.contains('is-held')) start();
+        if (entries.some(e => e.isIntersecting) && !band?.classList.contains('is-held')) start(false);
       }, { threshold: 0.35 });
       outer.observe(reel);
-      scope.on(band, 'band:surface', start);
+      scope.on(band, 'band:surface', () => start(true));
       scope.add(() => { io.disconnect(); outer.disconnect(); });
     } else prints.forEach(p => p.classList.add('is-developed'));
     let dragX = null, startLeft = 0;
@@ -534,7 +582,7 @@ export function mount(main, ctx) {
         if (h <= 0 || y + h <= -ahead || y >= vh + ahead) return null;
         const at = arrived.get(b);
         const e = at && !motion.paused ? clamp((performance.now() - at) / ARRIVE_MS) : 0;
-        const st = { region: [0, y, vw, h], mode: 0, a: STYLE_ID[s.style] ?? 0, vel: clamp(vel, -3, 3), e: e < 1 ? e : 0 };
+        const st = { region: [0, y, vw, h], mode: 0, a: STYLE_ID[s.style] ?? 0, vel: clamp(vel, -3, 3), e: e < 1 ? e : 0, keep: keepAt(s) };
         // The track remains attached to its tile after the held finale has scrolled away.
         if (s.style === 'glass' && s.card && !motion.paused && !racingReduced.matches) {
           st.card = [s.card[0], s.card[1] + s.top - scrollY, s.card[2], s.card[3]];
@@ -597,6 +645,20 @@ export function mount(main, ctx) {
                 c.el.classList.toggle('is-surfacing', sf > 0 && sf < 1);
                 c.el.classList.toggle('is-held', sf <= 0);
               }
+              // (Its circles of confusion, in CSS px, while it surfaces: site.css blurs by a quarter of each,
+              // the disc's spread; none from 1.195, the band's last. The reel clips what it holds, so the
+              // prints share the sharpest one's blur, on the whole body, and each adds the rest of its own,
+              // in quadrature, as Gaussians add.)
+              if (c.focus) {
+                const F = c.focus, P = transitP(p), on = sf > 0 && sf < 1;
+                const set = (f, k) => { k = Math.round(k * 100) / 100; if (k !== f.c) { f.c = k; f.el.style.setProperty('--coc', k.toFixed(2)); } };
+                let lo = Infinity;
+                for (const f of F.prints) { f.k = on ? bandCoC(P, f.r2, vw, vh) : 0; lo = Math.min(lo, f.k); }
+                if (!(lo < Infinity)) lo = 0;
+                if (F.head) set(F.head, on ? bandCoC(P, F.head.r2, vw, vh) : 0);
+                if (F.body) set(F.body, lo);
+                for (const f of F.prints) set(f, Math.sqrt(Math.max(0, f.k * f.k - lo * lo)));
+              }
             }
             if (y + vh <= 0 || y >= vh) return null;
             // The live game draws the whole board after the transition.
@@ -629,7 +691,7 @@ export function mount(main, ctx) {
             const clipY = photo && raw > 0 ? 0 : science && raw < 1 ? Math.max(0, y) : y;
             // Drawn on the whole screen as if held; the strip's place on screen (clip) reveals it.
             return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, board, photo, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
-              revealInk: board ? revealInk : null, p, h: 1 - p, vel: clamp(vel, -3, 3) };
+              revealInk: board ? revealInk : null, p, h: 1 - p, vel: clamp(vel, -3, 3), keep: darkKeep(a, c) };
           }
           if (!c.seam) return null;
           const S = c.seam;
@@ -637,7 +699,7 @@ export function mount(main, ctx) {
           const y = by - S / 2;
           if (y + S <= 0 || y >= vh) return null;
           return { region: [0, y, vw, S], card: [0, y, vw, S], mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
-            h: clamp(by / vh), vel: clamp(vel, -3, 3) };
+            h: clamp(by / vh), vel: clamp(vel, -3, 3), keep: darkKeep(a, c) };
         },
       }));
     });
@@ -650,7 +712,7 @@ export function mount(main, ctx) {
   const wantHolds = () => !!scene && root.classList.contains('gl') && !root.classList.contains('motion-paused');
   // Each hold names its transition while it plays, at the foot of the screen, with a thin line
   // for how far it has come: the process (glsl/flight.js) and where it is going.
-  const PROCESS = { cosmos: 'A vortex', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Fire becoming memory', ink: 'Ink finding order' };
+  const PROCESS = { cosmos: 'A vortex', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Circles of confusion', ink: 'Ink finding order' };
   const captions = new Map();   // band index → { el, p }
   function setHolds(on) {
     const flight = on && !racingReduced.matches && scene.openingReady();
@@ -672,7 +734,7 @@ export function mount(main, ctx) {
     if (on) {
       bands.forEach((b, i) => {
         if(b.dataset.style==='ink' && root.classList.contains('ink-static'))return;
-        if (!i || bands[i - 1].dataset.style === b.dataset.style || (['cosmos','glass','folio','ink'].includes(b.dataset.style) && racingReduced.matches)) return;
+        if (!i || bands[i - 1].dataset.style === b.dataset.style || (['cosmos','glass','folio','ink','darkroom'].includes(b.dataset.style) && racingReduced.matches)) return;
         const el = document.createElement('div');
         el.className = 'seam-hold';
         el.dataset.to = b.dataset.style;
@@ -712,6 +774,7 @@ export function mount(main, ctx) {
           b.classList.remove('is-held', 'is-surfacing', 'is-draining');
           b.style.removeProperty('--dry-edge');
           b.style.removeProperty('--surface');
+          b.querySelectorAll('.band-head, .band-body, .dr-print').forEach(e => e.style.removeProperty('--coc'));
           wrap.before(b);
           wrap.remove();
         } else el.remove();
