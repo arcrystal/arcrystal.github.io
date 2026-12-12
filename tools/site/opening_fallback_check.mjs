@@ -1,0 +1,183 @@
+#!/usr/bin/env node
+// node tools/site/opening_fallback_check.mjs [--only nowebgl|reduced|shader|pause|anchor|navigation] [--size 390x844@2]
+// Independent sessions exercise entry at the top, deep links and a missing renderer.
+import assert from 'node:assert/strict';
+import { parseArgs } from 'node:util';
+import { setTimeout as wait } from 'node:timers/promises';
+import { launch, parseSize } from './cdp.mjs';
+
+const { values: { base, only, size } } = parseArgs({ options: {
+  base: { type: 'string', default: 'http://127.0.0.1:8100' },
+  size: { type: 'string' }, only: { type: 'string' },
+} });
+const cases = ['nowebgl', 'reduced', 'shader', 'pause', 'anchor', 'navigation'];
+if (only && !cases.includes(only)) throw Error('Use --only ' + cases.join(', '));
+
+function inject(mode) {
+  if (mode === 'nowebgl') {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (name, ...args) {
+      return name.includes('webgl') ? null : get.call(this, name, ...args);
+    };
+  }
+  if (mode === 'shader') {
+    window.rejectedOpening = 0;
+    const api = WebGL2RenderingContext.prototype, source = api.shaderSource;
+    api.shaderSource = function (shader, code) {
+      if (code.includes('// DIAL_OPENING')) {
+        window.rejectedOpening++;
+        code += '\n#error unavailable_opening\n';
+      }
+      source.call(this, shader, code);
+    };
+  }
+}
+
+function state() {
+  const hero = document.querySelector('[data-home-hero]'), about = document.querySelector('#band-about');
+  const link = about.querySelector('.band-title a');
+  const h = hero.getBoundingClientRect(), a = about.getBoundingClientRect(), r = link.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  const gl = document.querySelector('canvas.scene')?.getContext('webgl2');
+  return {
+    ink: Number(getComputedStyle(about.querySelector('.pm-strip')).opacity),
+    scrollY, gap: a.top - h.bottom, bandTop: a.top, height: innerHeight, overflow: document.documentElement.scrollWidth - innerWidth,
+    opening: document.querySelectorAll('[data-opening]').length, paused: document.documentElement.classList.contains('motion-paused'),
+    gl: document.documentElement.classList.contains('gl'), glError: gl?.getError(), rejected: window.rejectedOpening ?? 0,
+    holds: [...document.querySelectorAll('.seam-hold')].map(el => el.dataset.to),
+    reachable: link.pathname === '/about/' && !link.closest('[inert]') && !!hit && link.contains(hit) &&
+      getComputedStyle(link).visibility === 'visible' && Number(getComputedStyle(link.closest('.band-head')).opacity) > .9,
+  };
+}
+
+async function checkPlayAndPause(page) {
+  // Use the control in its natural position. CDP's click(selector) would
+  // centre the opener and change scrollY before the first frame.
+  await page.eval(() => document.querySelector('[data-autoscroll]').click());
+  await page.waitFor(() => scrollY >= innerHeight * .24, { timeout: 4000 });
+  const stopped = await page.eval(() => {
+    const control = document.querySelector('[data-autoscroll]');
+    const r = control.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    control.click();
+    return { hit: !!hit && control.contains(hit), scrollY };
+  });
+  assert.ok(stopped.hit, 'The Pause control is offscreen during playback');
+  await wait(180);
+  assert.ok(Math.abs(stopped.scrollY - (await page.eval(state)).scrollY) <= 1, 'Play the page did not stop');
+  const seek = () => {
+    const start = Math.max(0, document.querySelector('[data-home-hero]').offsetHeight - innerHeight);
+    const end = scrollY + document.querySelector('#band-about').getBoundingClientRect().top;
+    scrollTo({ top: start + (end - start) * .58, behavior: 'instant' });
+  };
+  const atPose = async () => {
+    const rendered = (await import('/static/site/scene/scene.js')).getScene()?.openingState();
+    return rendered?.active && Math.abs(rendered.p - .58) < .003;
+  };
+  await page.eval(seek);
+  await page.waitFor(atPose);
+  await page.eval(() => document.querySelector('[data-motion-toggle]').click());
+  await page.waitFor(() => !document.querySelector('[data-opening]'));
+  const paused = await page.eval(state);
+  assert.ok(paused.paused && !paused.holds.length && Math.abs(paused.gap) <= 1, 'Motion off left a hold or gap');
+  await page.eval(() => document.querySelector('[data-motion-toggle]').click());
+  await page.waitFor(() => document.querySelectorAll('[data-opening]').length === 1);
+  const resumed = await page.eval(state);
+  assert.ok(!resumed.paused && resumed.holds.length === 5, 'Motion on did not restore the holds');
+  await page.eval(seek);
+  await page.waitFor(atPose);
+}
+
+async function checkNavigation(page) {
+  // Aim midway through each sector. Its preview must select the matching
+  // phrase even though the sentence and menu have different orders.
+  const dial = await page.eval(() => {
+    if (!matchMedia('(hover:hover) and (pointer:fine)').matches) return null;
+    const r = document.querySelector('[data-crystal]').getBoundingClientRect();
+    return { x:r.x + r.width/2, y:r.y + r.height/2, radius:.32*r.width };
+  });
+  if (dial) {
+    const worlds = ['about','science','racing','outdoors','photography','chess'];
+    for (const [i,world] of worlds.entries()) {
+      const a = 2*Math.PI*(i+.5)/worlds.length;
+      await page.mouse(dial.x+dial.radius*Math.sin(a),dial.y-dial.radius*Math.cos(a));
+      await wait(240);
+      const preview = await page.eval(() => {
+        const ph = document.querySelector('.ph.is-on');
+        return ph && document.querySelector('[data-fact-t]').textContent === ph.dataset.fact && ph.dataset.world;
+      });
+      assert.equal(preview,world,'Dial preview for ' + world);
+      assert.equal((await page.eval(state)).glError,0);
+    }
+    await page.mouse(1,1);
+  }
+  const active = () => document.activeElement?.outerHTML.slice(0,160);
+  await page.eval(() => document.querySelector('[data-autoscroll]').focus({preventScroll:true}));
+  await page.press('Tab');
+  await wait(250);
+  assert.ok((await page.eval(state)).reachable, 'Tab left About offscreen at '+await page.eval(active));
+  await page.press('Shift+Tab');
+  await wait(250);
+  assert.ok((await page.eval(state)).scrollY <= 1, 'Shift+Tab missed the cover at '+await page.eval(active));
+  await page.eval(() => {
+    const link = document.querySelector('.ph[data-world="about"]');
+    link.focus({preventScroll:true});
+    link.click();
+  });
+  await page.waitFor(() => document.querySelector('main[data-page="about"]'));
+  await wait(1650);
+  await page.eval(() => history.back());
+  await page.waitFor(() => document.querySelector('main[data-page="home"] [data-opening]'));
+  await wait(1650);
+  const restored = await page.eval(state);
+  assert.ok(restored.scrollY <= 1 && restored.opening === 1 && !restored.glError, 'Back from About skipped the cover');
+}
+
+async function run(browser, mode) {
+  const animated = ['pause','anchor','navigation'].includes(mode);
+  const page = await browser.newPage({
+    ...parseSize(size || (animated ? '1280x800@1' : '390x844@2')),
+    isolate: true, reducedMotion: mode === 'reduced', init: ['(' + inject + ')(' + JSON.stringify(mode) + ')'],
+  });
+  console.log('Checking', mode);
+  try {
+    await page.goto(base + '/' + (mode === 'anchor' ? '#band-about' : ''), { waitUntil: 'load' });
+    await page.waitFor(() => document.documentElement.classList.contains('app-ready') &&
+      !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+    await page.eval(async () => { await document.fonts.ready; });
+    await wait(300);
+    const initial = await page.eval(state);
+    assert.equal(initial.opening, animated ? 1 : 0, 'Unexpected opening spacer count');
+    assert.ok(!initial.glError && initial.overflow <= 0, 'WebGL error or horizontal overflow');
+    if (mode !== 'anchor') assert.ok(initial.scrollY <= 1, 'The first view jumped ahead');
+    if (!animated) assert.ok(Math.abs(initial.gap) <= 1, 'The static fallback has empty scroll space');
+    if (mode === 'nowebgl') assert.ok(!initial.gl, 'Unexpected WebGL');
+    if (mode === 'shader') assert.ok(initial.rejected > 0, 'Opening shader failure was not injected');
+    if (animated || mode === 'shader') {
+      assert.ok(initial.gl, 'Global renderer lost');
+      assert.equal(initial.holds.join(), 'cosmos,glass,folio,darkroom,ink', 'Affected a later hold');
+    }
+    if (mode === 'pause') await checkPlayAndPause(page);
+    if (mode === 'navigation') await checkNavigation(page);
+    if (mode !== 'anchor') {
+      await page.eval(() => document.querySelector('#band-about').scrollIntoView({ behavior: 'instant', block: 'start' }));
+    }
+    await wait(1100);
+    const settled = await page.eval(state);
+    console.log(mode, settled);
+    assert.ok(settled.reachable && !settled.glError && settled.overflow <= 0, 'About Me unavailable');
+    assert.equal(settled.ink, 1, 'The direct link stopped before the dates landed');
+    if (mode === 'anchor') assert.ok(Math.abs(initial.bandTop) < .45 * initial.height, 'Direct link skipped About Me');
+    const problems = page.problems();
+    for (const key of ['exceptions', 'consoleErrors', 'logErrors', 'failedRequests', 'httpErrors'])
+      assert.deepEqual(problems[key], [], key + ': ' + JSON.stringify(problems[key]));
+  } finally { await page.close(); }
+}
+
+const browser = await launch({ preset: 'gpu' });
+try {
+  for (const mode of only ? [only] : cases) {
+    try { await run(browser, mode); } catch (error) { console.error(mode, error); process.exitCode = 1; }
+  }
+} finally { await browser.close(); }
+process.exit(process.exitCode ?? 0);

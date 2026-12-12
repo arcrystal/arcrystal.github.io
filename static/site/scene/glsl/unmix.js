@@ -1,3 +1,4 @@
+import { INK_FINE_LIGHT } from './ink-pigment-resolve.js';
 import { UNMIX, SLOTS } from '../unmix-plan.js';
 import { CAMERA, TANK_GLSL, DRAIN, PLUMES } from '../ink-tank.js';
 import { MARGIN, BOARD } from '../staunton.js';
@@ -13,8 +14,8 @@ export const UNMIX_GLSL = /* glsl */ `
 ${INK_MATERIAL_WATER_CLOCK}
 uniform sampler2D uBathRoom; // Darkroom wall used by reflected rays
 uniform float uPrecipitationP;
+uniform bool uPrintAir;
 uniform bool uInkPigmentOnly;
-uniform vec4 uInkOpticalSize,uInkFocus[2]; // Base/native dimensions and two pixel-aligned windows
 uniform sampler2D uInkAir;   // Separate free-falling paint above the reflective surface
 uniform sampler2D uB3;       // Chess's board in three dimensions (board3d.js): its box, a margin round it (unit 11)
 uniform sampler2D uB3Mask;   // its ink over the screen: pigment (R, G), which piece (B: slot + 1 over 64, the board 1), how high (A) (unit 12)
@@ -25,28 +26,29 @@ const float UM_SPAN = ${f(UNMIX.span)}, UM_MARGIN = ${f(MARGIN)};
 const float UM_ORDER[32] = float[32](${SLOTS.map(s => f(s.order)).join(', ')});
 const float UM_TALL[32] = float[32](${SLOTS.map(s => f(s.tall)).join(', ')});
 float umS(vec2 r, float x) { return smoothstep(r.x, r.y, x); }
-// When the wide shot adapts, its layers share an atlas with native-pitch
-// windows around the nearest charcoal and milk. Each window already
-// contains all overlapping pigment, so replacement preserves occlusion.
-vec2 umBaseUV(vec2 uv){
- return clamp(uv*uInkOpticalSize.xy,vec2(.5),uInkOpticalSize.xy-.5)/vec2(textureSize(uFlow,0));
-}
-void umPigment(vec2 uv,out vec4 rear,out vec4 front){
- vec2 base=umBaseUV(uv);
- rear=texture(uFlow,base);front=uInkPigmentOnly?vec4(0):texture(uGas,base);
- if(uInkFocus[0].w<=0.)return;
- vec2 px=uv*uInkOpticalSize.zw,atlas=vec2(textureSize(uFlow,0));
- for(int i=0;i<2;i++){
-  vec4 windowRect=uInkFocus[i];
-  vec2 local=px-windowRect.xy,edge=min(local,vec2(windowRect.w)-local);
-  float blend=smoothstep(1.,8.,min(edge.x,edge.y));
-  if(blend>0.){
-   vec2 sampleUV=(vec2(windowRect.z,uInkOpticalSize.y)+local)/atlas;
-   rear=mix(rear,texture(uFlow,sampleUV),blend);
-   if(!uInkPigmentOnly)front=mix(front,texture(uGas,sampleUV),blend);
+uniform bool uInkDetail;
+uniform int uInkWaterCache;
+float umVisibleDye=0.;
+void umPigment(vec2 uv,float through,out vec4 rear,out vec4 front){
+ rear=texture(uFlow,uv);
+ front=uInkPigmentOnly?vec4(0):texture(uGas,uv);
+ if(front.a>.001 && front.a<.999 && rear.a>.001){
+  // A translucent ribbon divides the same cloud between the front and
+  // rear images. Filter "front over rear" in optical texels. Filtering
+  // their alphas independently leaks water along the ribbon's depth edge.
+  ivec2 size=textureSize(uFlow,0);
+  vec2 p=uv*vec2(size)-.5,f=fract(p);
+  ivec2 base=ivec2(floor(p));
+  vec4 behind=vec4(0);
+  for(int y=0;y<2;y++)for(int x=0;x<2;x++){
+   ivec2 at=clamp(base+ivec2(x,y),ivec2(0),size-1);
+   float weight=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y);
+   behind+=weight*(1.-through*texelFetch(uGas,at,0).a)*texelFetch(uFlow,at,0);
   }
+  rear=behind/max(.0001,1.-through*front.a);
  }
 }
+${INK_FINE_LIGHT}
 // The board's picture at screen point px (premultiplied).
 vec4 umBoard(vec2 px) {
   vec2 t = ((px - uB3Box.xy) / uB3Box.zw + UM_MARGIN) / (1.0 + 2.0 * UM_MARGIN);
@@ -218,6 +220,18 @@ vec3 umSilverSurface(vec2 plane,float phase,float P,float aspect){
 // and the water can already meet its edges as soon as its outline is full.
 const float UM_OUTLINE[64]=float[64](${TILE_SCHEDULES.map(t=>t.outline.toFixed(8)).join(',')});
 const float UM_DOCK[64]=float[64](${TILE_SCHEDULES.map(t=>t.dock.toFixed(8)).join(',')});
+// A wet seam briefly lights its neighbours. The last crest catches
+// the key and sends a grazing reflection down the grain of the board.
+vec4 umWetCell(vec4 color,vec2 pos,float P,float dock){
+  vec2 local=fract(pos+4.)-.5;
+  float edge=.5-max(abs(local.x),abs(local.y));
+  float wave=exp(-abs(length(local)-(P-dock)*32.)*15.);
+  float lip=exp(-edge*30.)*(1.-smoothstep(0.,.036,P-dock));
+  float ray=pos.y+.34*pos.x+3.8-155.*(P-1.095);
+  float sweep=exp(-abs(ray)*3.6)*smoothstep(1.088,1.113,P);
+  color.rgb+=color.a*vec3(.78,.946,1.)*(.085*wave+.165*lip+.14*sweep);
+  return color;
+}
 float umRimArrival(ivec2 square,float rim,float P){
   ivec2 cell=clamp(square,ivec2(0),ivec2(7));
   float along=smoothstep(0.,1.25,rim);
@@ -227,15 +241,17 @@ float umRimArrival(ivec2 square,float rim,float P){
 vec4 umAssembledBoard(vec2 px,float P){
   if(P<${TILE_FIRST_OUTLINE.toFixed(8)})return vec4(0);
   vec4 color=umBoard(px);
-  if(P>=${(TILE_LAST_DOCK+.023).toFixed(8)}||color.a<.001)return color;
+  if(P>=1.168||color.a<.001)return color;
   vec3 ray=umRay(px);
   vec2 seen=umSeen(px,ray);
+  // A landed figure can project across a neighbouring square still in flight.
+  if(seen.x>.004)return color;
   float distance=(seen.y-uB3Eye.z)/min(-.00001,ray.z);
   vec2 b=(uB3Eye+distance*ray).xz;
   ivec2 square=clamp(ivec2(floor(b+4.)),ivec2(0),ivec2(7));
   float dock=UM_DOCK[8*square.y+square.x];
   float rim=max(abs(b.x),abs(b.y))-4.;
-  if(rim<=0.)return P<dock?vec4(0):color;
+  if(rim<=0.)return P<dock?vec4(0):umWetCell(color,b,P,dock);
   // Blend neighboring edge cells over the frame: their fronts meet as
   // curved wet seams, including where two sides round the same corner.
   vec2 coord=clamp(b+3.5,vec2(0.),vec2(7.));
@@ -372,7 +388,17 @@ vec3 umFill(vec2 uv,vec2 px,float P,bool returning,out vec3 surface,out float un
   vec3 deepWater=mix(vec3(.040,.236,.310),vec3(.232,.481,.532),overhead);
   deepWater+=vec3(.045,.083,.091)*shafts*exp(-3.7*depthUnder);
   deepWater*=.86+.14*cos(3.*(uv.x-.26));
-  bath=mix(bath,deepWater,chamber);
+  // The window moves over the emerging forms. Its soft focus travels
+  // from the leading knight across the pool to the kings. Let the same
+  // column of light open into daylight through the waterline reversal.
+  float sweep=smoothstep(.653,.790,P)*(1.-smoothstep(.961,1.104,P));
+  float beam=uv.x-.214+.29*(uv.y-.345)-.412*smoothstep(.794,1.045,P);
+  float caustic=sin(beam*46.+.52*sin(61.*beam+phase*.57)-1.2*depthUnder);
+  float fan=exp(-beam*beam*23.)*(.82+.16*caustic+.12*shafts);
+  deepWater*=1.-sweep*(.30-.24*fan);
+  deepWater+=vec3(.183,.285,.279)*sweep*fan*exp(-1.35*depthUnder);
+  float exposureUnder=mix(.80,1.,chamber)*(1.-smoothstep(.943,1.119,P));
+  bath=mix(bath,deepWater,exposureUnder);
   float ceilingGlow=exp(-4.7*max(.03,distanceUnder));
   bath+=(1.-chamber)*mix(vec3(.19,.049,.025),vec3(.19,.186,.18),highlights)*ceilingGlow;
   if(chamber>.001 && distanceUnder<.012){
@@ -385,10 +411,29 @@ vec3 umFill(vec2 uv,vec2 px,float P,bool returning,out vec3 surface,out float un
   lip*=mix(1.,.44+.20*umSurfaceChop(uv.x,phase),chamber);
   return bath;
 }
+vec3 umOverPigment(vec3 col,vec2 uv,float pigmentThrough,float pigmentGrey){
+  vec4 rear,front;umPigment(uv,pigmentThrough,rear,front);
+  rear*=pigmentThrough;front*=pigmentThrough;
+  vec4 piece=uInkPigmentOnly?vec4(0):texture(uTexA,uv);
+  // The incident current and its first wet film pass through the same bath
+  // color transform; separate grading cannot shift pixels at condensation.
+  rear.rgb=mix(rear.rgb,vec3(dot(rear.rgb,vec3(.2126,.7152,.0722))),pigmentGrey);
+  front.rgb=mix(front.rgb,vec3(dot(front.rgb,vec3(.2126,.7152,.0722))),pigmentGrey);
+  // Fine relief catches the side window on exposed carbon as well as
+  // ivory. Factor opacity back out for the light response, then restore
+  // it so a translucent edge cannot brighten the water behind it.
+  float luminance=dot(rear.rgb,vec3(.2126,.7152,.0722));
+  umVisibleDye=(1.-piece.a)*(1.-front.a)*sqrt(max(0.,luminance*rear.a));
+  col=rear.rgb+col*(1.-rear.a);
+  col=mix(piece.rgb,vec3(dot(piece.rgb,vec3(.2126,.7152,.0722))),pigmentGrey)+col*(1.-piece.a);
+  col=front.rgb+col*(1.-front.a);
+
+  return col;
+}
 vec3 groundUnmix(vec2 q, vec2 px, float P) {
   vec2 S = uRegion.zw;
   if (P <= 0.0 || uIceReady < .5) return P < .5 ? sceneDarkroom(px) : sceneInk(px);
-  vec2 uv = vec2(q.x / S.x, 1.0 - q.y / S.y);
+  vec2 uv = umLens(vec2(q.x / S.x, 1.0 - q.y / S.y));
   bool returning=P>=UM_CLEAR.x;
   vec3 surface;
   float underwater,pigmentThrough,lip;
@@ -419,18 +464,11 @@ vec3 groundUnmix(vec2 q, vec2 px, float P) {
     float grey=dot(board.rgb,vec3(.2126,.7152,.0722));
     col=mix(board.rgb,vec3(grey),pigmentGrey)+col*(1.-board.a);
   }
-  vec4 rear,front;umPigment(uv,rear,front);
-  rear*=pigmentThrough;front*=pigmentThrough;
-  vec4 piece=uInkPigmentOnly?vec4(0):texture(uTexA,uv);
-  // The incident current and its first wet film pass through the same bath
-  // color transform; separate grading cannot shift pixels at condensation.
-  rear.rgb=mix(rear.rgb,vec3(dot(rear.rgb,vec3(.2126,.7152,.0722))),pigmentGrey);
-  front.rgb=mix(front.rgb,vec3(dot(front.rgb,vec3(.2126,.7152,.0722))),pigmentGrey);
-  col=rear.rgb+col*(1.-rear.a);
-  col=mix(piece.rgb,vec3(dot(piece.rgb,vec3(.2126,.7152,.0722))),pigmentGrey)+col*(1.-piece.a);
-  col=front.rgb+col*(1.-front.a);
+  col=umOverPigment(col,uv,pigmentThrough,pigmentGrey);
+  if(uInkWaterCache==1)return col+lipColour*lip;
+  if(uInkDetail)col+=umVisibleDye*umFineLight(uv,uRegion.zw*max(1.,uDpr)*uInkLens.z);
 
-  if(uPrecipitationP>0. && uPrecipitationP<.68){
+  if(!uPrintAir && uPrecipitationP>0. && uPrecipitationP<.68){
     vec4 air=texture(uInkAir,uv);
     col=air.rgb+col*(1.-air.a);
   }

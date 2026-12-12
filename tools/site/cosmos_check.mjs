@@ -1,0 +1,225 @@
+#!/usr/bin/env node
+// node tools/site/cosmos_check.mjs --size 1280x800@1 --out /tmp/cosmos [--film] [--at .14,.35,.62,.86,1]
+// Points are the eased Science clock p (0–1), before transitP. The film scrolls at the
+// homepage's normal rate. Seek, reversal and handoff checks run outside the recording.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { parseArgs } from 'node:util';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { launch, parseSize } from './cdp.mjs';
+import { transitP, vortexPlan } from '../../static/site/lerp.js';
+import { GIANTS, giantCount } from '../../static/site/scene/giants.js';
+
+const { values: o } = parseArgs({ options: {
+  base: { type: 'string', default: 'http://127.0.0.1:8100' },
+  size: { type: 'string', default: '1280x800@1' },
+  out: { type: 'string', default: '/tmp/cosmos' },
+  film: { type: 'boolean' },
+  at: { type: 'string', default: '0,.08,.14,.21,.28,.35,.42,.51,.57,.62,.69,.75,.81,.86,.91,.955,.985,.999,1' },
+  wait: { type: 'string', default: '180' },
+} });
+const size = parseSize(o.size), points = o.at.split(',').map(Number);
+if (points.some(p => !(p >= 0 && p <= 1)) || !(Number(o.wait) >= 0)) throw Error('Use --at 0,.5,1 and a non-negative --wait in ms');
+fs.mkdirSync(o.out, { recursive: true });
+const output = name => path.join(o.out, name);
+
+async function prepare() {
+  const { HOLD, holdFor, easeFor, cosmosRaw, transitP } = await import('/static/site/lerp.js');
+  const { getScene } = await import('/static/site/scene/scene.js');
+  const hold = document.querySelector('.seam-hold[data-to="cosmos"]');
+  if (!hold || hold.closest('.seam-wrap')) throw Error('Expected the free-scrolling Science section after the cube storm');
+  const band = document.querySelector('.band--science'), figure = band.querySelector('.sx-band-sim');
+  const touch = matchMedia('(pointer:coarse)').matches || innerWidth < 700;
+  const pin = touch ? HOLD.pinTouch : HOLD.pin;
+  const { leadIn, leadOut } = holdFor('cosmos', pin), ease = easeFor('cosmos', pin);
+  const travel = hold.offsetHeight + (leadIn + leadOut - 1) * innerHeight;
+  const start = hold.getBoundingClientRect().top + scrollY - leadIn * innerHeight;
+  const glide = raw => {
+    const y = start + raw * travel;
+    scrollTo({ top: raw >= 1 ? Math.ceil(y) : y, behavior: 'instant' });
+  };
+  const seek = p => glide(cosmosRaw(transitP(p), pin));
+  const box = el => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return [r.x, r.y, r.width, r.height];
+  };
+  const gl = document.querySelector('canvas.scene')?.getContext('webgl2');
+  const titleLink = band.querySelector('.band-title a');
+  const read = () => ({
+    time: performance.now(), scrollY, p: ease((scrollY - start) / travel),
+    classes: document.documentElement.className, glError: gl?.getError(), lost: gl?.isContextLost(),
+    band: box(band), title: box(band.querySelector('.band-title')), figure: box(figure),
+    canvas: box(figure.querySelector('canvas')), live: figure.classList.contains('is-live'),
+    days: figure.trappistDays, pulse: figure.vortexPulse, shine: titleLink.style.getPropertyValue('--shine'),
+    projected: getScene()?.cosmosState?.(),
+  });
+  window.scienceCheck = { glide, seek, read };
+  glide(0);
+  return { start, travel, screens: travel / innerHeight, seconds: travel / (.6 * innerHeight),
+    touch, width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth };
+}
+
+// Compare the renderer's carriers with the actual star field and independently
+// look up the source cell in the original seeded flight plan. Index order in
+// the renderer doesn't matter. Each destination gets exactly one cube.
+function checkCarriers({ cols, rows, stars }, { width, height }) {
+  if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols <= 0 || rows <= 0) throw Error('Missing cube grid');
+  const plan = vortexPlan(cols, rows);
+  if (stars?.length !== giantCount(width)) throw Error('Incorrect number of star carriers');
+  const used = new Set();
+  for (const { x, y } of GIANTS.slice(0, giantCount(width))) {
+    const star = stars.find(s => Math.hypot(s.x - width * x, s.y - height * y) < .01);
+    if (!star || used.has(star.source)) throw Error('Missing or duplicate carrier at ' + [x, y]);
+    used.add(star.source);
+    const dest = Math.floor(y * rows) * cols + Math.floor(x * cols);
+    if (dest !== star.dest || plan.dest[star.source] !== dest ||
+        !(Math.abs(plan.leave[star.source] - star.leave) < 1e-6 && Math.abs(plan.land[dest] - star.land) < 1e-6)) {
+      throw Error('Incorrect cube or landing time at ' + [x, y]);
+    }
+  }
+}
+
+async function record(page, seconds) {
+  const dir = fs.mkdtempSync(output('frames-')), frames = [];
+  const off = page.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
+    const file = frames.length + '.jpg';
+    fs.writeFileSync(path.join(dir, file), Buffer.from(data, 'base64'));
+    frames.push({ file, time: metadata.timestamp });
+    page.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
+  });
+  try {
+    const scale = size.mobile ? Math.min(2, size.deviceScaleFactor) : 1;
+    await page.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: Math.round(size.width*scale), maxHeight: Math.round(size.height*scale), everyNthFrame: 1 });
+    await sleep(350);
+    await page.eval(seconds => new Promise(done => {
+      let first;
+      function tick(now) {
+        first ??= now;
+        const u = Math.min(1, (now - first) / (seconds * 1000));
+        window.scienceCheck.glide(u);
+        if (u < 1) requestAnimationFrame(tick); else done();
+      }
+      requestAnimationFrame(tick);
+    }), seconds);
+    await sleep(900);
+    await page.send('Page.stopScreencast');
+    off();
+    if (frames.length < 2) throw Error('No screencast delivered');
+    // Preserve compositor timing, including slow frames and any dropped by CDP.
+    const entry = frame => 'file ' + frame.file + '\noption framerate 1000\n';
+    const manifest = frames.map((frame, i) => {
+      const end = frames[i + 1]?.time ?? frame.time + 1 / 60;
+      return entry(frame) + 'duration ' + Math.max(0, end - frame.time).toFixed(6) + '\n';
+    }).join('') + entry(frames.at(-1));
+    const list = path.join(dir, 'frames.txt');
+    fs.writeFileSync(list, manifest);
+    const movie = output('cosmos.mp4');
+    const result = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list,
+      '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2,fps=60', '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p',
+      '-movflags', '+faststart', movie], { encoding: 'utf8' });
+    if (result.error) throw result.error;
+    if (result.status) throw Error(result.stderr || 'Failed to encode recording');
+    console.log(movie, frames.length, 'frames over', (frames.at(-1).time - frames[0].time).toFixed(2), 's');
+  } finally {
+    off();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const states = [], errors = [];
+const browser = await launch({ preset: 'gpu' });
+try {
+  const page = await browser.newPage(size);
+  const report = { size, states, errors };
+  try {
+    await page.goto(o.base + '/', { waitUntil: 'load' });
+    await page.waitFor(() => !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+    await page.eval(async () => { await document.fonts.ready; });
+    const hold = report.hold = await page.eval(prepare);
+    console.log('Science', o.size, hold.screens.toFixed(3), 'screens', hold.seconds.toFixed(2), 's');
+    if (Math.abs(hold.screens - (hold.touch ? 3.6 : 5.4)) > .005) errors.push('Unexpected hold length');
+    if (hold.scrollWidth > hold.width || hold.width !== size.width) errors.push('Horizontal overflow');
+    const grids = new Set();
+    await sleep(700);
+    if (o.film) await record(page, hold.seconds);
+
+    async function sample(label, p, capture = true) {
+      if (p != null) await page.eval(p => window.scienceCheck.seek(p), p);
+      await sleep(+o.wait);
+      const s = await page.eval(async () => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return window.scienceCheck.read();
+      });
+      states.push({ label, ...s });
+      if (capture) await page.screenshot(output(label + '.png'));
+      if (s.glError !== 0 || s.lost) errors.push(label + ' WebGL failure');
+      if (p != null && Math.abs(s.p - p) > .002) errors.push(label + ' seek mismatch');
+      const storm = s.projected;
+      if (p >= .12 && p <= .94) {
+        if (!storm?.active || !(Math.abs(storm.P - transitP(s.p)) < .002)) errors.push(label + ' missing or stale storm');
+        else {
+          const grid = storm.cols + 'x' + storm.rows;
+          if (!grids.has(grid)) {
+            checkCarriers(storm, hold);
+            console.log(grid, 'grid, verified', storm.stars.length, 'star landings');
+            grids.add(grid);
+          }
+          if (p === .85) {
+            const expected = 50 * (storm.P + .2) / (2 * Math.PI) + (hold.touch ? 1 : 2);
+            if (!(Math.abs(storm.turns - expected) < .05)) errors.push(label + ' wind rotation mismatch');
+          }
+        }
+      }
+      if (!(s.pulse >= 0 && s.pulse <= 1)) errors.push(label + ' missing orbit clock');
+      if ((s.p <= .79 || s.p >= .964) && s.shine) errors.push(label + ' lingering reflection');
+      // The title scrolls into view during the clearing, immediately below the hold.
+      if (p === 1 && !(s.title && s.title[1] > 0 && s.title[1] + s.title[3] < hold.height)) errors.push(label + ' missing Science heading');
+      console.log(label, 'p', s.p.toFixed(4), 'turns', storm?.turns?.toFixed(3), 'days', s.days?.toFixed(4));
+      return s;
+    }
+
+    const forward = new Map();
+    for (const p of [...new Set([...points, .22, .51, .85, .92, .999, 1])].sort((a, b) => a - b)) {
+      forward.set(p, await sample('p' + p, p, points.includes(p)));
+    }
+    const landed = forward.get(1), before = forward.get(.999);
+    const pageY = s => s.band[1] + s.scrollY;
+    if (Math.abs(pageY(before) - pageY(landed)) > 1) errors.push('Science band jumped at release');
+    // On very short screens the card can be below the fold after release.
+    await page.eval(() => document.querySelector('.sx-band-sim').scrollIntoView({ block: 'nearest', behavior: 'instant' }));
+    await page.waitFor(() => document.querySelector('.sx-band-sim.is-live canvas'), { timeout: 10000 });
+    const live = await sample('live1');
+    await sleep(250);
+    const later = await sample('live2');
+    if (!live.canvas || !live.live || !(later.days > live.days)) errors.push('TRAPPIST-1 did not run after release');
+    // Cross both ends rapidly, without waiting for each target to settle.
+    await page.eval(async () => {
+      for (const p of [.3, .94, .02, .66, 1, .46]) {
+        window.scienceCheck.seek(p);
+        await new Promise(requestAnimationFrame);
+      }
+    });
+    await sample('rapid', .51, false);
+    for (const p of [.92, .85, .51, .22]) {
+      const back = await sample('reverse' + p, p), first = forward.get(p);
+      if (Math.abs(first.scrollY - back.scrollY) > 1 ||
+          !(Math.abs(first.projected?.turns - back.projected?.turns) < .002) ||
+          JSON.stringify(first.projected?.stars) !== JSON.stringify(back.projected?.stars) ||
+          JSON.stringify(first.projected?.wave) !== JSON.stringify(back.projected?.wave) ||
+          Math.abs(first.pulse - back.pulse) > .004 || first.shine !== back.shine) {
+        errors.push('Storm or Science lighting changed on reversal at ' + p);
+      }
+    }
+    await sample('return', 1);
+  } finally {
+    report.problems = page.problems();
+    for (const kind of ['exceptions', 'consoleErrors', 'logErrors', 'failedRequests', 'httpErrors']) {
+      for (const entry of report.problems[kind]) errors.push(kind + ' ' + JSON.stringify(entry));
+    }
+    fs.writeFileSync(output('states.json'), JSON.stringify(report, null, 2));
+    if (errors.length) { console.error(errors.join('\n')); process.exitCode = 1; }
+  }
+} finally { await browser.close(); }
+process.exit(process.exitCode ?? 0);

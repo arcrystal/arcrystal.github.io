@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   parseHex, toOklab, oklabCss, mixOklab, approach, seamAt, smoothstep, easeInOutCubic,
-  transitP, flightAt, HOLD, holdAt, holdFor, holdEase,
+  transitP, flightAt, HOLD, holdAt, holdFor, holdEase, easeFor,
   layerArrival, filmArrival, filmU, filmNeg, carveMaze, VORTEX, vortexWindOn, vortexPace, coreEase, vortexTurn, vortexAt,
   vortexBand, vortexWide, vortexClearY, vortexSharp, vortexFunnel, vortexHug, vortexSweep, vortexSwarm, vortexSwerve, vortexRise, vortexOrbit,
   vortexPlan, vortexPlanTexels,
@@ -98,9 +98,10 @@ const edges = (style, phone = true) => {
   const out = [];
   for (const [vh, pin] of phone ? [[900, HOLD.pin], [844, HOLD.pinTouch]] : [[900, HOLD.pin]]) {
     const L = holdFor(style, pin), H = vh * (1 + pin * L.pin), T = 5000;
+    const ease = easeFor(style, pin);
     for (let sy = T - L.leadIn * vh; sy <= T + H; sy += 5) {
       const { y, p } = holdAt(sy, T, H, vh, L.leadIn, L.leadOut);
-      out.push({ P: transitP(holdEase(p)), top: y > 0 ? y / vh : null, foot: y < 0 ? 1 + y / vh : null });
+      out.push({ P: transitP(ease(p)), top: y > 0 ? y / vh : null, foot: y < 0 ? 1 + y / vh : null });
     }
   }
   return out;
@@ -288,11 +289,12 @@ test('processes: every cell of a vortex seam sends one cube and receives one, af
     for (let x = 0; x <= size[0]; x += size[0] / 20) {
       assert.equal(vortexSharp([x, 0], 0.7, transitP(1), size, 0), 1);
     }
-    const L = holdFor('cosmos'), H = size[1] * (1 + (size[0] < 700 ? HOLD.pinTouch : HOLD.pin) * L.pin);
+    const pin = size[0] < 700 ? HOLD.pinTouch : HOLD.pin;
+    const L = holdFor('cosmos', pin), H = size[1] * (1 + pin * L.pin);
     const end = H - size[1] + L.leadOut * size[1];
     assert.ok(H - end < size[1] * 0.5, 'Science has scrolled into the clearing background before the transition finishes');
     const entering = holdAt(H - size[1] * 0.75, 0, H, size[1], L.leadIn, L.leadOut);
-    const P = transitP(holdEase(entering.p));
+    const P = transitP(easeFor('cosmos', pin)(entering.p));
     assert.ok(P < transitP(1), 'The vortex is still leaving as Science enters');
     assert.equal(vortexSharp([size[0] * 0.1, size[1] * 0.88], 0.6, P, size), 1, 'Science enters over clear background');
   }

@@ -1,3 +1,4 @@
+import { CLOUD_GATHER_GLSL } from '../ink-material-config.js';
 import { TANK_GLSL } from '../ink-tank.js';
 import { INK_MATERIAL_OPTICS } from './ink-material-optics.js';
 import { INK_MATERIAL_VOLUME_SAMPLING } from './ink-material-volume-sampling.js';
@@ -5,6 +6,11 @@ import { INK_SMOKE_FLOW } from './ink-material-smoke.js';
 import { INK_MATERIAL_WATER_LIGHT } from './ink-material-water-light.js';
 import { MEMBRANE_PROFILE_GLSL } from '../ink-material-membrane.js';
 
+// Keep the splat's conservative raster bounds tied to the material's
+// actual optical gain. The dye channels are centered 8-bit samples.
+const mistGain={dense:3.9,ridge:.81,pocket:1.65,grain:.39};
+export const MIST_ALPHA_CUTOFF=.0006;
+export const MIST_MAX_GAIN=Math.ceil(1.01*2**(.5*mistGain.dense+mistGain.ridge+mistGain.pocket+.5*mistGain.grain));
 // A cell of the transported membrane owns a fixed share of one parcel.
 // Its material UV covers exactly [0,1]². Dividing by the *current* area
 // Jacobian keeps the optical column tied to that mass as the cell stretches,
@@ -15,13 +21,14 @@ precision highp int;
 uniform sampler2D uDepth,uFigures,uHeads;
 uniform int uHeadCells,uMistSamples;
 uniform bool uNoReceiver;
-uniform vec2 uSize,uOpticalOrigin;
+uniform vec2 uSize;
 uniform float uAspect;
 uniform vec4 uCam;
 in vec3 vTank,vNormal;
 in vec2 vPatch,vGlobalUV;
 flat in float vMass,vThickness,vWidth,vWhite,vHeadPhase;
 in float vPhase,vMistDepth;
+flat in float vMistRadius2;
 flat in float vProfileScale,vSheetSeed;
 flat in int vDrop;
 flat in vec3 vHeadCenter,vHeadHalf;
@@ -48,12 +55,22 @@ float coreTransmission(vec3 p,vec3 physicalDirection){
  float distance=far-near,tau=0.;
  // Three-point Gaussian quadrature over this source's occupied volume. The
  // same bounded integral handles core shadows and a skirt behind the core.
+ vec3 scale=.5*float(uHeadCells)/vHeadHalf;
+ vec3 first=(p-vHeadCenter+direction*near)*scale+vec3(.5*float(uHeadCells)-.5);
+ vec3 span=direction*distance*scale;
  for(int j=0;j<3;j++){
   float at=j==0?.112701665:j==1?.5:.887298335;
   float weight=j==1?.444444444:.277777778;
-  float rho=inkVolumeDensity(uHeads,uHeadCells,vDrop,p+direction*(near+at*distance),vHeadCenter,vHeadHalf);
-  tau+=rho*freeInkExtinction(vHeadPhase)*distance*weight;
+  vec3 sampleAt=first+at*span;
+  // A nearly parallel ray uses the guarded reciprocal above. Retain
+  // the exact outside test, even for its grazing half-texel samples.
+  if(any(lessThan(sampleAt,vec3(-.5)))||any(greaterThan(sampleAt,vec3(float(uHeadCells)-.5))))continue;
+  int z=int(floor(sampleAt.z));
+  float a=inkVolumeSlice(uHeads,uHeadCells,vDrop,sampleAt.xy,z);
+  float b=inkVolumeSlice(uHeads,uHeadCells,vDrop,sampleAt.xy,z+1);
+  tau+=weight*max(0.,mix(a,b,fract(sampleAt.z)));
  }
+ tau*=freeInkExtinction(vHeadPhase)*distance;
  return exp(-min(10.,tau));
 }
 void scatterMist(){
@@ -66,7 +83,7 @@ void scatterMist(){
  vec2 chart=vec2(.48+.66*(coord.x-.5)+.13*sin(4.6*coord.y+seed),.73*coord.y+.14*coord.x+.47*seed);
  chart+=.19*dye.xy+vMistDepth*vec2(.079,-.037);
  vec2 gx=dFdx(chart),gy=dFdy(chart);
- if(r2>=INK_MIST_RADIUS*INK_MIST_RADIUS||vMass<=0.)discard;
+ if(r2>=vMistRadius2||vMass<=0.)discard;
  vec4 measured=textureGrad(uInkFolds,chart,gx,gy);
  float layer=measured.g-.5;
  float other=textureGrad(uInkFolds,chart*vec2(1.46,1.12)+.13*dye.yz+vec2(.14,.67),gx*vec2(1.46,1.12),gy*vec2(1.46,1.12)).g-.5;
@@ -84,10 +101,10 @@ void scatterMist(){
  float split=(exp(-66.*(across+.14)*(across+.14))-exp(-66.*across*across))
              *smoothstep(.06,.28,coord.y)*(.55+.45*sin(seed+3.1*coord.x));
  float fineDye=measured.b-.5;
- float column=vMass*inkMistKernel(r2)*exp2(7.8*dense+2.2*ridge+1.65*split+.69*fineDye);
- float tau=column*freeInkExtinction(vPhase),alpha=1.-exp(-min(16.,tau));
- if(alpha<.0006)discard;
- vec2 uv=(gl_FragCoord.xy-uOpticalOrigin)/uSize;
+ float column=vMass*inkMistKernel(r2)*exp2(${mistGain.dense}*dense+${mistGain.ridge}*ridge+${mistGain.pocket}*split+${mistGain.grain}*fineDye);
+ float tau=${CLOUD_GATHER_GLSL}*column*freeInkExtinction(vPhase),alpha=1.-exp(-min(16.,tau));
+ if(alpha<${MIST_ALPHA_CUTOFF})discard;
+ vec2 uv=gl_FragCoord.xy/uSize;
  vec3 V=sheetView(uv),L=normalize(vec3(-.42,-.72,.55));
  alpha*=coreTransmission(vTank,V);
  float light=coreTransmission(vTank,L);
@@ -131,7 +148,7 @@ void main(){
  // It thins the chart's perimeter without discarding any transported mass.
  float column=vMass*inkMembraneProfile(vGlobalUV)*vProfileScale/max(jacobian,1e-10);
  float thickness=max(vThickness,1e-5);
- vec2 uv=(gl_FragCoord.xy-uOpticalOrigin)/uSize;
+ vec2 uv=gl_FragCoord.xy/uSize;
  vec3 V=sheetView(uv);
  vec3 N=length(vNormal)>1e-6?normalize(vNormal):normalize(cross(dx,dy));
  float facing=dot(N,V),facingPixel=max(.0001,length(vec2(dFdx(facing),dFdy(facing))));
@@ -142,13 +159,13 @@ void main(){
  // Convolve the finite sheet width with a pixel in tank units. Without
  // this term a nearly edge-on subpixel sheet becomes a dotted bright wire.
  float pixelWidth=tankW(vTank.z,uCam)/max(1.,uSize.y*uCam.z);
- vec4 params=plumeFlowParams(vDrop,uMaterialP);
+ vec4 params=plumeFlowParams(vDrop,uMaterialP,uAspect);
  float suspension=suspendedFolds(params.x,vPhase);
  float donor=1.-smoothstep(.69,.85,uMaterialP);
  float effectiveThickness=length(vec2(thickness,suspension*1.3*pixelWidth));
  float aspect=effectiveThickness/max(vWidth,thickness);
  float viewFactor=sqrt(nv*nv+aspect*aspect+.035*suspension*donor);
- float tau=column*freeInkExtinction(vPhase)/max(viewFactor,1e-4);
+ float tau=${CLOUD_GATHER_GLSL}*column*freeInkExtinction(vPhase)/max(viewFactor,1e-4);
  float folds=0.,edgeLight=0.,pocketShadow=0.,filaments=0.;
  if(suspension>.001){
   float roll=plumeRollClock(vDrop,uMaterialP,uJetDrift),seed=inkJetSource[vDrop].z;
@@ -170,13 +187,13 @@ void main(){
   float carried=mix(.76*study.g+.24*oblique,study.r,collecting);
   filaments=(1.-collecting)*smoothstep(.015,.26,max(study.g,oblique-.06));
   float d=coord.x-seam-.19*carried;
-  float exposed=(1.-collecting)*smoothstep(.04,.38,coord.y);
+  float exposed=(1.-.65*collecting)*smoothstep(.04,.38,coord.y);
   edgeLight=exp(-d*d/.011)*(1.+.56*carried)*exposed;
   pocketShadow=exp(-(d+.16)*(d+.16)/.016)*exposed;
   folds=mix(folds,carried,.82+.18*collecting);
   // Transmission varies across the folds of the same material membrane;
   // the thinnest veils show the water through several overlapping plies.
-  float sheetOptics=exp2(suspension*(6.5*folds+.80*filaments+.65*edgeLight-.32*pocketShadow));
+  float sheetOptics=exp2(suspension*(3.35*folds+.48*filaments+.83*edgeLight-.48*pocketShadow));
   tau*=mix(1.+1.45*folds*suspension,sheetOptics,donor);
  }
  float alpha=1.-exp(-min(16.,tau));
@@ -190,7 +207,11 @@ void main(){
  float grazing=smoothstep(.008+.045*(1.-filaments),.34,nv)
                *smoothstep(0.,fringeWidth,nv/facingPixel);
  float coverage=inversesqrt(1.+72.*dot(footprint,footprint))*mix(1.,grazing,suspension);
- alpha*=coreTransmission(vTank,V)*mix(1.,coverage,donor);
+ alpha*=mix(1.,coverage,donor);
+ // Transmission can only reduce this alpha. Avoid a shadow march for
+ // fragments whose final coverage is already below the discard threshold.
+ if(alpha<.0001)discard;
+ alpha*=coreTransmission(vTank,V);
  if(alpha<.0001)discard;
 
  vec3 L=normalize(vec3(-.42,-.72,.55));

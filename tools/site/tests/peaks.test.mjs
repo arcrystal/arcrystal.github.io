@@ -4,9 +4,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PEAKS48, PEMI, peak, TERRAIN, FT, makeTerrain, makeDetail, sample, toHalf, landform, erode, flood, TARNS, COVER, FAMILY, coverAt, HIKED, makePlate, mipChain } from '../../../static/site/scene/terrain-plan.js';
+import { PEAKS48, PEMI, peak, TERRAIN, FT, makeTerrain, makeDetail, sample, toHalf, erode, flood, TARNS, COVER, FAMILY, coverAt, HIKED, makePlate, mipChain } from '../../../static/site/scene/terrain-plan.js';
 import { PAINT, makeSplashes, makeMold, makePaint, paintClock, paintHoldP, paintWindow, fingerCount, spreadFactor } from '../../../static/site/scene/paint-plan.js';
-import { camera, EXAG, DIVE, FLY, RISE, PEAKS_GLSL } from '../../../static/site/scene/glsl/peaks.js';
+import { seasonAt } from '../../../static/site/scene/glsl/peaks-weather.js';
+import { DIVE, FLY, RISE, appendFlight, sampleFlight } from '../../../static/site/scene/peaks-flight.js';
+import { PEAKS_GLSL } from '../../../static/site/scene/glsl/peaks.js';
 import { GLASS, REDS, JEWELS, leadCell, FOLIO } from '../../../static/site/scene/glsl/folio.js';
 
 const near = (a, b, e, m = '') => assert.ok(Math.abs(a - b) <= e, `${m} ${a} != ${b}`);
@@ -175,18 +177,27 @@ test('the fronts: every cell reached once, from a front of its own kind where it
   assert.ok(bits / (C * C) < plan.splashes.length / 8, `a square lists ${(bits / (C * C)).toFixed(1)} drops on average`);
 });
 
-test('the camera: over the painting looking down, a dive once the paint is moulding, the flight above the ground, then straight down again', () => {
-  const H = (x, z) => landform(x, z) * FT * EXAG;
-  assert.ok(DIVE > PAINT.mold[0] && DIVE < PAINT.mold[1], 'the dive begins soon after the moulding');
-  for (const P of [-0.2, 0, DIVE - 0.001]) { const [pos, look] = camera(P); near(pos[0], TERRAIN.size / 2, 1e-6); assert.ok(pos[1] > 40 && look[1] < 1); }
-  for (const P of [0.96, 1.1, 1.2]) { const [pos, look] = camera(P); assert.ok(pos[1] > 40 && Math.abs(pos[0] - look[0]) < 0.01 && Math.abs(pos[2] - look[2]) < 0.01, 'straight down at the end'); }
-  for (let P = FLY; P <= RISE - 0.04; P += 0.01) {
-    const [pos, look] = camera(P);
-    assert.ok(pos[1] > H(pos[0], pos[2]) + 0.25, `above the ground at P=${P.toFixed(2)}`);
-    assert.ok(Math.hypot(look[0] - pos[0], look[2] - pos[2]) > 2, 'looking out, not down, while it flies');
+test('the flight is safe on the illustrated fallback and starts after the paint takes shape', () => {
+  const plan = appendFlight(makePaint(T, 1440, 900, false), T, 1440, 900, false);
+  assert.ok(DIVE > PAINT.mold[0] && DIVE < PAINT.mold[1]);
+  for (let P = FLY; P <= RISE; P += .002) {
+    const { ro: [x, y, z], fw } = sampleFlight(plan, P);
+    assert.ok(y >= Math.max(sample(T, x, z), sample(T, x, z, 1)) * 1.25 + .3);
+    assert.ok(fw[0] > 0 && Math.abs(fw[1]) < .3, 'looking along the ridge');
   }
-  // Its shots are all from the west of what they look at (the low sun behind the camera).
-  for (let P = FLY; P <= RISE - 0.04; P += 0.02) { const [pos, look] = camera(P); assert.ok(look[0] > pos[0], `the sun behind at P=${P.toFixed(2)}`); }
+});
+
+test('autumn, deep snow, spring leaf-out and mature summer are visible in flight and reversible', () => {
+  assert.deepEqual(seasonAt(FLY), { freeze: 0, thaw: 0, leaf: 0, summer: 0 });
+  assert.deepEqual(seasonAt(.55), { freeze: 1, thaw: 0, leaf: 0, summer: 0 });
+  const spring = seasonAt(.64);
+  assert.ok(spring.thaw > .8 && spring.leaf > .5 && !spring.summer);
+  assert.deepEqual(seasonAt(.70), { freeze: 1, thaw: 1, leaf: 1, summer: 1 });
+  assert.deepEqual(seasonAt(.70), seasonAt(1.02), 'summer persists into the map');
+  for (let i = 0; i < 500; i++) {
+    const P = FLY + i * (RISE - FLY) / 500, a = seasonAt(P), b = seasonAt(P + .001);
+    for (const k of Object.keys(a)) assert.ok(b[k] >= a[k] && b[k] - a[k] < .031);
+  }
 });
 
 test('the shader: the summits, the contours at true heights, the hold\'s pace', async () => {
@@ -197,9 +208,7 @@ test('the shader: the summits, the contours at true heights, the hold\'s pace', 
   assert.equal(easeFor('folio'), folioEase);
   let prev = -1;
   for (let r = 0; r <= 1; r += 0.01) { const p = folioEase(r); assert.ok(p >= prev); prev = p; near(folioRaw(-0.2 + 1.4 * p), r, 2e-3); }
-  // The leading and the light get the most scroll for their share of P; the flight a little less.
-  const per = (a, b) => (folioRaw(b) - folioRaw(a)) / (b - a);
-  assert.ok(per(0.94, 1.2) > per(0.44, 0.76) * 1.5);
+  assert.ok(PEAKS_GLSL.includes('PK_KMFT = ' + FT + ';'), 'contours use the unrounded elevation scale');
 });
 
 test('Outdoors\' plate: shipped, current, and the heights the land has', () => {

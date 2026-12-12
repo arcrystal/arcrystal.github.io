@@ -1,7 +1,7 @@
 // The water chamber and every occupied material surface share this camera /
 // medium clock. It changes the surrounding illumination, never pigment mass,
 // opacity, or the amount of anatomy present.
-const ENTER=[.47,.565],LEAVE=[.92,1.065];
+const ENTER=[.418,.549],LEAVE=[.92,1.065];
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 export const inkWaterImmersion=P=>smooth(...ENTER,P)*(1-smooth(...LEAVE,P));
 export const INK_MATERIAL_WATER_CLOCK=/*glsl*/`

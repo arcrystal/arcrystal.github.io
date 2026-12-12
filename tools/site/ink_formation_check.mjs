@@ -9,7 +9,7 @@ import {parseArgs} from 'node:util';
 import {launch,parseSize,REPO_ROOT} from './cdp.mjs';
 
 function sources(){
-  const files=['ink-material.js','ink-material-plan.js','ink-material-config.js','ink-material-layout.js','ink-material-support.js','ink-material-anatomy.js','ink-material-membrane.js','ink-material-transfer.js','ink-material-bounds.js','ink-material-clock.js','ink-material-worker.js','ink-material-worker-cache.js','scene.js','transit.js','living-ink.js','ink-tank.js','ink-tiles.js','ink-tiles-plan.js','glsl/ink-tiles.js','glsl/unmix.js','staunton.js','board3d.js','board-piece-state.js','glsl/ink-material.js','glsl/ink-material-head.js','glsl/ink-material-mask.js','glsl/ink-material-head-light.js','glsl/ink-material-light.js','glsl/ink-material-optics.js','glsl/ink-material-sheet-light.js','glsl/ink-material-volume-sampling.js','glsl/ink-material-water-light.js','glsl/board3d.js'];
+  const files=['ink-assembly.js','ink-material.js','ink-material-plan.js','ink-material-config.js','ink-material-layout.js','ink-material-support.js','ink-material-anatomy.js','ink-material-membrane.js','ink-material-transfer.js','ink-material-bounds.js','ink-material-clock.js','ink-material-worker.js','ink-material-worker-cache.js','scene.js','transit.js','living-ink.js','ink-tank.js','ink-tiles.js','ink-tiles-plan.js','glsl/ink-tiles.js','glsl/unmix.js','staunton.js','board3d.js','board-piece-state.js','glsl/ink-material.js','glsl/ink-material-head.js','glsl/ink-material-mask.js','glsl/ink-material-head-light.js','glsl/ink-material-light.js','glsl/ink-material-optics.js','glsl/ink-material-sheet-light.js','glsl/ink-material-volume-sampling.js','glsl/ink-material-water-light.js','glsl/board3d.js'];
   return Object.fromEntries(files.map(file=>[file,createHash('sha256').update(fs.readFileSync(path.join(REPO_ROOT,'static/site/scene',file))).digest('hex')]));
 }
 
@@ -34,6 +34,7 @@ try{
   await page.waitFor(async()=>(await import('/static/site/scene/scene.js')).getScene()?.inkReady(),{timeout:60000});
   const setup=await page.eval(async()=>{
     const L=await import('/static/site/lerp.js');
+    const {inkScreenPoint,inkLens}=await import('/static/site/scene/ink-assembly.js');
     const {materialPoses}=await import('/static/site/scene/ink-material-plan.js');
     const {TYPES}=await import('/static/site/scene/staunton.js');
     const scene=(await import('/static/site/scene/scene.js')).getScene();
@@ -55,9 +56,11 @@ try{
       const board=document.querySelector('.band[data-style="ink"] .pv-board-wrap').getBoundingClientRect();
       const box=[board.left,board.top,board.width,board.height],P=s.clock?.anchor;
       if(!Number.isFinite(P)||s.collectedFractions?.length!==32||!s.collectedFractions.every(Number.isFinite))throw Error('Material clock or mass ledger unavailable');
-      const poses=materialPoses({sites:s.sites},P,v.width,v.height,box).map((p,id)=>({
-        id,slot:p.slot,x:v.left+p.x,y:v.top+v.height-p.y,pixels:p.pixels,tall:p.tall,flight:p.flight,
-      }));
+      const zoom=inkLens(P)[2];
+      const poses=materialPoses({sites:s.sites},P,v.width,v.height,box).map((p,id)=>{
+        const [x,y]=inkScreenPoint(P,v.width,v.height,p.x,p.y);
+        return {id,slot:p.slot,x:v.left+x,y:v.top+v.height-y,pixels:p.pixels*zoom,tall:p.tall,flight:p.flight};
+      });
       if(!poses.every(p=>[p.x,p.y,p.pixels,p.flight].every(Number.isFinite)))throw Error('Non-finite formation pose');
       return {P,materialP:s.materialP,bodyTimes:Array.from(s.clock.bodyTimes),fractions:Array.from(s.collectedFractions),
         completed:s.completed,poses,view:[v.left,v.top,v.width,v.height],box,viewport:[innerWidth,innerHeight],

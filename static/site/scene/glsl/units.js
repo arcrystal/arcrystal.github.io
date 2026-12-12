@@ -34,7 +34,7 @@ uniform sampler2D uTexA;
 uniform sampler2D uTexB;
 `;
 
-const VHEAD = HEAD + NOISE + FLIGHT + SEAM_TEX + /* glsl */ `
+export const VHEAD = HEAD + NOISE + FLIGHT + SEAM_TEX + /* glsl */ `
 const float FOCAL = 1100.0;
 vec4 project(vec3 p) {
   vec2 v = uRegion.xy + p.xy;
@@ -52,7 +52,7 @@ ivec2 cellOf(int id, int cols) { return ivec2(id % cols, id / cols); }
 const vec2 QUAD[6] = vec2[6](vec2(0, 0), vec2(1, 0), vec2(1, 1), vec2(0, 0), vec2(1, 1), vec2(0, 1));
 `;
 
-const FHEAD = HEAD + /* glsl */ `
+export const FHEAD = HEAD + /* glsl */ `
 out vec4 o;
 vec2 tUV(vec2 q) { return vec2(q.x / uRegion.z, 1.0 - q.y / uRegion.w); }
 vec3 spectrum(float x) { return 0.5 + 0.5 * cos(TAU * (x + vec3(0.0, 0.33, 0.67))); }
@@ -69,7 +69,7 @@ const vec3 INK_INDIGO = vec3(0.184, 0.290, 0.420);
 // on, when it leaves, and, at that cell, when it lands). A click's: out of the axis between the click
 // and the cell it builds, on away from the click (vortexAt). Shared by the cubes and a click's
 // streamlines.
-const VORTEX_UNIT = /* glsl */ `
+export const VORTEX_UNIT = /* glsl */ `
 bool vortexUnit(inout ivec2 c, out vec2 home, out vec2 dest, out float drop, out float ax, out float u) {
   vec2 cell = uGrid.zw, S = uRegion.zw;
   if (uClick > 0.5) {
@@ -105,16 +105,7 @@ bool vortexUnit(inout ivec2 c, out vec2 home, out vec2 dest, out float drop, out
 // a little larger in the wind, their edges catching a warm light against the cool wind, drawn in two
 // passes round it (uPass): those behind the axis first, as a see-through shell of pale glass, and
 // those in front after it, solid.
-const CUBES_VS = VHEAD + VORTEX_UNIT + /* glsl */ `
-out vec2 vQ;
-flat out int vFace;
-out vec3 vN;
-out vec2 vL;
-out float vMid;
-out vec3 vHue;
-out float vBack;
-out float vAl;
-const vec3 NRM[6] = vec3[6](vec3(0, 0, 1), vec3(0, 0, -1), vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0));
+export const CUBE_FRAME = /* glsl */ `const vec3 NRM[6] = vec3[6](vec3(0, 0, 1), vec3(0, 0, -1), vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0));
 const vec3 TU[6] = vec3[6](vec3(1, 0, 0), vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 1, 0), vec3(1, 0, 0), vec3(1, 0, 0));
 const vec3 TV[6] = vec3[6](vec3(0, 1, 0), vec3(0, 1, 0), vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 0, 1), vec3(0, 0, 1));
 float gTh, gTilt, gWob, gTum;
@@ -128,7 +119,17 @@ vec3 orient(vec3 v) {
   float ct = cos(gTilt), st = sin(gTilt);
   return vec3(v.x, v.y * ct + v.z * st, v.z * ct - v.y * st);
 }
-void main() {
+`;
+const CUBES_VS = VHEAD + VORTEX_UNIT + /* glsl */ `
+out vec2 vQ;
+flat out int vFace;
+out vec3 vN;
+out vec2 vL;
+out float vMid;
+out vec3 vHue;
+out float vBack;
+out float vAl;
+${CUBE_FRAME}void main() {
   ivec2 c = cellOf(gl_InstanceID + uFirst, int(uGrid.x));
   vec2 home, dest; float drop, ax, u;
   if (!vortexUnit(c, home, dest, drop, ax, u)) { gl_Position = GONE; return; }
@@ -472,13 +473,7 @@ void main() {
 // vortexBand), where they spray out. They run on the clock, so the vortex keeps turning while the page
 // is still, and reach as high as the seam has grown it: one vortex from base to top, never in pieces.
 // uGrid.x * uGrid.y lines.
-const FLOW_VS = VHEAD + /* glsl */ `
-const int NSEG = 22;
-const float TRAIL = 0.2;
-out vec3 vCol;
-out float vAl;
-out float vSide;
-float gSpin, gBuf;
+export const WIND_PATH = /* glsl */ `float gSpin, gBuf;
 // A line of wind at s along its loop: in from wide at the base, closing in fast like a trumpet (the
 // shape the cubes ride: flight.js vortexFunnel), up the core, quickening, and out at the top into the
 // whirling rim the vortex climbs by. All of it turns with the vortex's spin (gSpin: the clock and the
@@ -503,7 +498,14 @@ vec3 onScreen(vec3 p) {
   float w = (FOCAL - min(p.z, 700.0)) / FOCAL;
   return vec3(ctr + (v - ctr) / w, w);
 }
-void main() {
+`;
+const FLOW_VS = VHEAD + /* glsl */ `
+const int NSEG = 22;
+const float TRAIL = 0.2;
+out vec3 vCol;
+out float vAl;
+out float vSide;
+${WIND_PATH}void main() {
   float id = float(gl_InstanceID);
   float r1 = hash(vec2(id, 1.3)), r2 = hash(vec2(id, 2.9)), r3 = hash(vec2(id, 4.1)), r4 = hash(vec2(id, 6.7));
   vec2 S = uRegion.zw;

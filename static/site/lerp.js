@@ -72,7 +72,7 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 // scale on the pin; leadIn, leadOut). A negative leadOut finishes before the next band enters.
 export const HOLD = {
   pin: 1.75, pinTouch: 0.9, leadIn: 0.95, leadOut: 0.2,
-  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 4.4 }, ink: { pin: 14.90 } },
+  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 4.4 } },
 };
 // Racing's, Photography's and Chess's bands surface in place inside their transitions (home.js wraps
 // each with its hold): the hold ends, and the band scrolls on, at the transition's very end. HELD: the P
@@ -83,6 +83,9 @@ export const INK_CLEAR = Object.freeze([1.04, 1.196]);
 export const HELD = Object.freeze({ glass: [1.08, 0.10], darkroom: [1.08, 0.115], ink: [INK_CLEAR[0], INK_CLEAR[1] - INK_CLEAR[0]] });
 export const holdFor = (style, pin = HOLD.pin) => {
   const h = { pin: 1, leadIn: HOLD.leadIn, leadOut: HOLD.leadOut, ...HOLD.by[style] };
+  if (style === 'cosmos' && pin !== HOLD.pin) h.pin = cosmosPacing(pin).pin;
+  if (style === 'folio' && pin !== HOLD.pin) h.pin = folioPacing(pin).pin;
+  if (style === 'ink' && pin !== HOLD.pin) h.pin = (inkPacing(pin).total - h.leadIn) / pin;
   if (HELD[style]) h.leadOut = 0;
   return h;
 };
@@ -99,9 +102,8 @@ export const holdEase = p => clamp01(p) ** 1.35;
 // glassEase maps the hold's raw progress to p as holdEase does for the others; glassRaw inverts it (for
 // the tools that seek a P).
 const GLASS_PACE = [[-0.2, 3.2], [-0.1, 1.15], [0.28, 1.15], [0.34, 1.6], [0.5, 1.6], [0.56, 1.45], [0.84, 1.45], [0.92, 1.3], [0.98, 2.0], [1.12, 2.0], [1.2, 1.7]];
-// Outdoors' hold, likewise: the strip coming in unhurried, the paint landing and moulding the land at
-// an even pace, the dive and the flight a little quicker, and the leading and the light coming through
-// the glass slowest of all. folioEase and folioRaw as glassEase and glassRaw.
+// Outdoors' original pace gives the paint and glass their scroll distances. Only the dive,
+// flight and climb gain distance for the four seasons (makeFolioPacing).
 const FOLIO_PACE = [[-0.2, 6.0], [-0.08, 1.2], [0.15, 1.2], [0.3, 1.0], [0.44, 0.85], [0.76, 0.95], [0.94, 1.5], [1.1, 1.9], [1.2, 1.7]];
 // A pace table: P sampled finely, the raw progress at each the running sum of the stretch.
 function paceTable(PACE) {
@@ -134,7 +136,7 @@ function paceTable(PACE) {
 // longest, on through it into the veil, the waves and their silver a little slower, and the picture
 // developing slowest of all.
 const DARKROOM_PACE = [[-0.2, 3.6], [-0.1, 3.6], [-0.06, 1.3], [0.2, 1.25], [0.3, 1.2], [0.42, 1.3], [0.54, 1.7], [0.63, 1.25], [0.8, 1.3], [0.96, 1.4], [1.02, 1.6], [1.17, 1.7], [1.2, 1.5]];
-// Linger over the falling heads, folding plumes and the reverse fluid flow.
+// Reference distances for Chess's opening, through the camera's entry into the water.
 const INK_PACE = [[-.2,2.4],[-.05,1.3],[.08,1.7],[.20,2.1],[.42,2.4],[.55,1.8],[.67,2.4],[.80,2.3],[.91,1.4],[1.06,1.5],[1.2,1.4]];
 const GLASS_TABLE = paceTable(GLASS_PACE), FOLIO_TABLE = paceTable(FOLIO_PACE), DARKROOM_TABLE = paceTable(DARKROOM_PACE), INK_TABLE = paceTable(INK_PACE);
 // Add scroll only after condensation. Before .5 the absolute scroll distance is unchanged,
@@ -155,27 +157,96 @@ function invertHold(raw, pin, distanceAt) {
   return clamp01(((low+high)/2+.2)/1.4);
 }
 export const glassEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,glassRaw);
-export const folioEase = FOLIO_TABLE.ease, folioRaw = FOLIO_TABLE.inverse;
+const FOLIO_BASE = HOLD.by.folio.pin;
+function makeFolioPacing(pin) {
+  const leads = HOLD.leadIn + HOLD.by.folio.leadOut, original = FOLIO_BASE * pin + leads;
+  const fly = 0.42, rise = 0.76, screens = pin === HOLD.pinTouch ? 2.5 : 4;
+  const base = P => FOLIO_TABLE.inverse(P) * original;
+  // Add a constant stretch through the flight, easing into and out of it on the approach
+  // and ascent. The start of the painting and the time left for glass stay put.
+  const stretch = (screens - (base(rise) - base(fly))) / (rise - fly);
+  const distance = P => base(P) + stretch * (integratedRamp(P, 0.32, fly) - integratedRamp(P, rise, 0.90));
+  const total = distance(1.2);
+  return { distance, total, pin: (total - leads) / pin };
+}
+const folioDesktop = makeFolioPacing(HOLD.pin), folioTouch = makeFolioPacing(HOLD.pinTouch);
+HOLD.by.folio.pin = folioDesktop.pin;
+const folioPacing = pin => pin === HOLD.pin ? folioDesktop : pin === HOLD.pinTouch ? folioTouch : makeFolioPacing(pin);
+export function folioRaw(P, pin = HOLD.pin) {
+  const pace = folioPacing(pin);
+  return pace.distance(Math.min(P, 1.2)) / pace.total;
+}
+export const folioEase = (raw, pin = HOLD.pin) => invertHold(raw, pin, folioRaw);
+const folioTouchEase = raw => folioEase(raw, HOLD.pinTouch);
 export const darkroomEase = DARKROOM_TABLE.ease, darkroomRaw = DARKROOM_TABLE.inverse;
 // The integral of a smoothstep velocity ramp. Its slope stays at one past
 // the ramp, so a constant scroll carries through adjoining material stages.
-function integratedRamp(P,start,end){
+export function integratedRamp(P,start,end){
   if(P<=start)return 0;
   if(P>=end)return P-(start+end)/2;
   const t=(P-start)/(end-start);
   return (end-start)*t*t*t*(1-t/2);
 }
-const INK_BASE=3.75;
-function underwaterDistance(P){
-  // Ramp into the stationary underwater shot once. Keep a shared tempo
-  // through collection, then ease into a steady drain through page release.
-  return integratedRamp(P,.53,.60)-.65*integratedRamp(P,.995,1.085);
+// Keep the original distances through the paper lift and the clearing edge.
+// The extra scroll (and extra turns of the wind) goes into the full swarm.
+export function cosmosStorm(P) {
+  if (P <= .09) return 0;
+  if (P >= .69) return 1;
+  return (integratedRamp(P, .09, .22) - integratedRamp(P, .56, .69)) / .47;
 }
-const underwaterSpan=underwaterDistance(1.2);
-export function inkRaw(P,pin=HOLD.pin) {
-  const original=INK_BASE*pin+HOLD.leadIn;
-  const extra=(HOLD.by.ink.pin-INK_BASE)*pin;
-  return (INK_TABLE.inverse(P)*original+extra*underwaterDistance(Math.min(P,1.2))/underwaterSpan)/(original+extra);
+const COSMOS_BASE = HOLD.by.cosmos.pin;
+function makeCosmosPacing(pin) {
+  const leads = HOLD.leadIn + HOLD.by.cosmos.leadOut;
+  const old = leads + COSMOS_BASE * pin;
+  const extra = pin === HOLD.pinTouch ? .46 : .90;
+  return { old, extra, total: old + extra, pin: COSMOS_BASE + extra / pin };
+}
+const cosmosDesktop = makeCosmosPacing(HOLD.pin), cosmosTouch = makeCosmosPacing(HOLD.pinTouch);
+HOLD.by.cosmos.pin = cosmosDesktop.pin;
+const cosmosPacing = pin => pin === HOLD.pin ? cosmosDesktop : pin === HOLD.pinTouch ? cosmosTouch : makeCosmosPacing(pin);
+export function cosmosRaw(P, pin = HOLD.pin) {
+  if (P <= -.2) return 0;
+  if (P >= 1.2) return 1;
+  const { old, extra, total } = cosmosPacing(pin);
+  const original = ((P + .2) / 1.4) ** (1 / 1.35); // inverse of holdEase
+  return (old * original + extra * cosmosStorm(P)) / total;
+}
+export const cosmosEase = (raw, pin = HOLD.pin) => invertHold(raw, pin, cosmosRaw);
+const cosmosTouchEase = raw => cosmosEase(raw, HOLD.pinTouch);
+const inkOpeningSpan=pin=>3.75*pin+HOLD.leadIn;
+function makeInkPacing(pin,total,drain,board){
+  // Budget in screens, including the lead-in. Keep both the absolute distance
+  // to the water and the time allotted to the receding waterline.
+  const enter=.53,clear=INK_CLEAR[0],coast=1.085;
+  const opening=P=>INK_TABLE.inverse(P)*inkOpeningSpan(pin);
+  const start=opening(enter),entryRate=(start-opening(enter-.00001))/.00001;
+  // Keep a single speed all the way from the folds through assembly. Each
+  // smooth ramp spends half its distance at either rate, so we can solve
+  // for its end exactly without introducing a brake as the board forms.
+  const cruise=board/(clear-.90);
+  const settle=enter+2*(cruise*(clear-enter)-(total-drain-start))/(cruise-entryRate);
+  const exitRate=(drain-cruise*(coast-clear)/2)/(1.2-(clear+coast)/2);
+  const distance=P=>{
+    if(P<=enter)return opening(P);
+    if(P>=1.2)return total;
+    return start+entryRate*(P-enter)+(cruise-entryRate)*integratedRamp(P,enter,settle)
+      +(exitRate-cruise)*integratedRamp(P,clear,coast);
+  };
+  return {distance,total};
+}
+const inkDesktop=makeInkPacing(HOLD.pin,12,2.919787,1.44);
+const inkTouch=makeInkPacing(HOLD.pinTouch,6.6,1.54217,.81);
+HOLD.by.ink={pin:(inkDesktop.total-HOLD.leadIn)/HOLD.pin};
+function inkPacing(pin){
+  if(pin===HOLD.pin)return inkDesktop;
+  if(pin===HOLD.pinTouch)return inkTouch;
+  // A custom pin scales the entire desktop curve with its opening.
+  const scale=inkOpeningSpan(pin)/inkOpeningSpan(HOLD.pin);
+  return {distance:P=>inkDesktop.distance(P)*scale,total:inkDesktop.total*scale};
+}
+export function inkRaw(P,pin=HOLD.pin){
+  const pace=inkPacing(pin);
+  return pace.distance(P)/pace.total;
 }
 export const inkEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,inkRaw);
 // A wheel notch can move the pinned scene several pixels in a single frame.
@@ -189,7 +260,10 @@ export function inkScrollFollower(){
     if(previous===null || !blend || Math.abs(target-previous)>.025 || dt>.25){
       position=target;velocity=0;
     }else{
-      const omega=35,error=position-target,c=velocity+omega*error,decay=Math.exp(-omega*dt);
+      // Discard momentum away from the new target on a quick reversal.
+      // A wheel step settles to 95% within 90 ms.
+      if(velocity*(position-target)>0)velocity=0;
+      const omega=54,error=position-target,c=velocity+omega*error,decay=Math.exp(-omega*dt);
       position=target+(error+c*dt)*decay;
       velocity=(velocity-omega*c*dt)*decay;
     }
@@ -199,8 +273,10 @@ export function inkScrollFollower(){
 }
 const inkTouchEase=raw=>inkEase(raw,HOLD.pinTouch);
 export function easeFor(style,pin=HOLD.pin) {
+  if (style === 'cosmos') return pin === HOLD.pin ? cosmosEase : pin === HOLD.pinTouch ? cosmosTouchEase : raw => cosmosEase(raw, pin);
   if(style==='ink')return pin===HOLD.pinTouch?inkTouchEase:pin===HOLD.pin?inkEase:raw=>inkEase(raw,pin);
-  return style==='glass'?raw=>glassEase(raw,pin):style==='folio'?folioEase:style==='darkroom'?darkroomEase:holdEase;
+  if (style === 'folio') return pin === HOLD.pin ? folioEase : pin === HOLD.pinTouch ? folioTouchEase : raw => folioEase(raw, pin);
+  return style==='glass'?raw=>glassEase(raw,pin):style==='darkroom'?darkroomEase:holdEase;
 }
 
 // Mirrors scene/glsl/flight.js. A seam's progress p → P, past both ends so p = 0 and p = 1 are at rest.

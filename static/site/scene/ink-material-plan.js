@@ -1,17 +1,20 @@
+import { turnInkWake } from './ink-wake.js';
+import { cloudContacts } from './ink-cloud-contact.js';
 // A finite, reversible material history. Only this worker preparation evolves;
 // display frames sample the same parcels in either direction.
+import { INK_ASSEMBLY, assemblyTravel } from './ink-assembly.js';
 import * as chess from './staunton.js';
 import { TILE_RESERVE, TILE_SCHEDULES, TILE_FLOW_SPAN, tileTransfer } from './ink-tiles-plan.js';
-import { INK_MATERIAL_APPROACH, INK_ROLL_RADIAL_REACH, INK_ROLL_AXIAL_REACH } from './ink-material-config.js';
+import { INK_MATERIAL_APPROACH, INK_FREE_PLUNGE, INK_MIN_APPROACH, materialApproachStart, INK_ROLL_RADIAL_REACH, INK_ROLL_AXIAL_REACH } from './ink-material-config.js';
 import { rollParcelPoint, rollMaterialMark, INK_FOLD_REACH } from './ink-roll-flow.js';
 import { repairMaterialSupport,headKernelSampling,HEAD_FRAME_EDGE,HEAD_KERNEL_AXES,HEAD_KERNEL_SUPPORT } from './ink-material-support.js';
 import { membraneCellIntegral,MEMBRANE_TOTAL_INTEGRAL } from './ink-material-membrane.js';
 import { materialAnatomyTable, sampleMaterialAnatomy, prepareAnatomyStream, sampleAnatomyStream, MATERIAL_ANATOMY_BYTES } from './ink-material-anatomy.js';
 import { birthSites } from './living-ink-plan.js';
-import { PRECIPITATION, PLUMES, PLUME_CAP_GAIN, CAMERA, projectTank, tankRayPoint, plumeLength, plumeWidth, plumeBend, plumeRingDepth, plumeRollClock, seeded, smooth } from './ink-tank.js';
+import { PRECIPITATION, PLUMES, PLUME_CAP_GAIN, plumeCapRadius, CAMERA, projectTank, tankRayPoint, plumeLength, plumeWidth, plumeBend, plumeRingDepth, plumeRollClock, seeded, smooth } from './ink-tank.js';
 
 export const MATERIAL = Object.freeze({keys:96,end:1.196,desktop:8192,mobile:4096,stride:8,nodeStride:16,sheetWaterDepth:6,sheetPigmentFraction:.072,approach:INK_MATERIAL_APPROACH,
-  boundsMin:Object.freeze([-.25,-.12,-.3]),boundsMax:Object.freeze([1.25,1.35,1.3]),tangentScale:64});
+  boundsMin:Object.freeze([-.31,-.12,-.33]),boundsMax:Object.freeze([1.31,1.35,1.33]),tangentScale:64});
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,TAU=2*Math.PI;
 export const materialEase=x=>{x=clamp(x);return x*x*x*(10+x*(-15+6*x));};
 const ease=(a,b,x)=>materialEase((x-a)/(b-a));
@@ -48,42 +51,81 @@ export function tankToFigure(site,aspect,p){
 const shapeTable=materialAnatomyTable,sampleVolume=sampleMaterialAnatomy;
 
 function pieceLanding(site){
-  site.depart=site.formEnd+.005;
-  // Compress the range of arrivals slightly as the ranks settle, preserving
-  // the order and spacing all the way through the last few squares.
-  site.land=1.066+.78*(site.depart-.955);
+  // Both renderers use the same authored clock, even when the last
+  // samples of an individual crest have finished a little early.
+  const schedule=INK_ASSEMBLY.pieces[site.slot];
+  site.depart=schedule.depart;
+  site.land=schedule.land;
 }
 
 export function materialSites(aspect){
   const sites=birthSites(aspect),rng=seeded(56483);
   for(let i=0;i<sites.length;i++){
-    const s=sites[i],rank=i===0?0:i===1?1:(i*13)%32;
+    const s=sites[i],schedule=INK_ASSEMBLY.pieces[s.slot];
     const plume=PLUMES.find(d=>d.file===s.piece.x+3.5&&d.white===Number(!s.piece.black));
     s.plume=plume.id;
-    s.formStart=.741+.074*rank/31+.003*rng();
-    s.formEnd=s.formStart+.209+.005*rng();
+    s.formStart=schedule.start;
+    s.formEnd=schedule.depart-.005;
     s.formPeak=s.formEnd-.026;s.birth=s.formEnd;s.duration=.012;
     pieceLanding(s);
     s.seed=TAU*rng();s.axis=norm([.24+.5*rng(),.3+.3*rng(),.65+.3*rng()]);
-    // The two receivers of a column grow in separate eddies at staggered
-    // depths, keeping their intake curves short even on a narrow screen.
-    const pawn=chess.TYPES[s.piece.type]==='P',sign=pawn?1:-1;
-    s.size=Math.min(s.size,i===0?.216:.181);
+    // Spread the plumes into a shallow fan. The leading pair reads in
+    // open water beneath the smaller answering crests. Keep the pawn
+    // streams above their own side of the fan, clear of the footings.
+    const pawn=chess.TYPES[s.piece.type]==='P', file=s.piece.file;
+    const portrait=1-smooth(.57,1.35,aspect);
+    const near=s.piece.black===(file<4), side=file<4?-1:1;
     const height=plume.plunge*(pawn?.48:.79);
     const center=projectTank(plume.x,height,plume.z,CAMERA.below,aspect);
-    s.x=clamp(center[0]+sign*(.045+.035*rng())/Math.max(1,aspect),.085,.915);
-    s.y=clamp(center[1]+.04*(rng()-.5),.14,.85);s.z=center[2];
+    const lane=(file+.5)/8, fan=Math.abs(lane-.5);
+    s.size=Math.min(s.size,pawn?.110:.163);
+    if(!pawn&&near)s.size=[.188,.178,.172,.194][schedule.wave];
+    if(i===0)s.size=.238;
+    // Offset the pairs on both sides of the leading knight's channel.
+    // The lighter files approach low and the darker files take the high
+    // side, parting the streams as they meet over the board.
+    const step=(file%2===0?1:-1)*side;
+    const outer=fan>.35;
+    const y=pawn?(s.piece.black?.783:.625):(near?.242:.454);
+    const crest=(pawn?-.014:.084)*fan+step*mix(.013, pawn?.039:.048,portrait);
+    s.y=y+crest+.055*(center[1]-y);
+    s.x=clamp(mix(lane,center[0],.065)+side*(s.piece.black?-.023:.018)/Math.max(1,aspect),.095,.905);
+    // Keep both mane silhouettes in open water. The second knights
+    // follow a little higher, one plume to either side of the leaders.
+    if(schedule.wave===0){
+      if(!pawn){
+        s.x=.5+side*(near?.254:.332);
+        s.y=near?.258:.486;
+      }else{
+        s.x=.5+side*(s.piece.black?.24:.251);
+        s.y=s.piece.black?.758:.608;
+      }
+    }else if(outer){
+      s.y+=near?.006:.034;
+    }
+    s.z=mix(center[2],near?.584:.37,.52);
+    s.turn=(near?-.17:.20)*side;
+    if(i===0)s.turn=-.18;
+    s.arc=side*(pawn?.036:.064);
   }
   // Collectors in adjacent columns must remain legible where the projected
   // volumes overlap. The destination file is independent of the screen order.
   const sx=Math.max(1,aspect),sy=Math.min(1,aspect);
   for(let pass=0;pass<12;pass++)for(let i=0;i<sites.length;i++)for(let j=0;j<i;j++){
     const s=sites[i],t=sites[j],dx=(s.x-t.x)*sx,dy=(s.y-t.y)/sy;
-    const distance=Math.max(1e-4,Math.hypot(dx,dy)),gap=.48*(s.size+t.size)-distance;
+    const distance=Math.max(1e-4,Math.hypot(dx,dy)),gap=.515*(s.size+t.size)-distance;
     if(gap<=0)continue;
     const x=.34*gap*dx/(sx*distance),y=.34*gap*dy*sy/distance;
     s.x=clamp(s.x+x,.055+s.size*.3/sx,.945-s.size*.3/sx);s.y=clamp(s.y+y,.105,.865);
     t.x=clamp(t.x-x,.055+t.size*.3/sx,.945-t.size*.3/sx);t.y=clamp(t.y-y,.105,.865);
+  }
+  // The tangent plane under an outer rook is wider than its stem.
+  // Reserve the full tilted square, including the lens excursion, after
+  // collision resolution so it cannot be pushed out of the portrait.
+  for(const s of sites){
+    const width=s.size/chess.TALL[chess.TYPES[s.piece.type]]/sx;
+    const pad=.036+.55*width;
+    s.x=clamp(s.x,pad,1-pad);
   }
   return sites;
 }
@@ -121,6 +163,40 @@ function arrangeMaterialPatches(groups){
     }
     const remainder=group.filter(n=>!n.sheet);pool.sort((a,b)=>a.id-b.id);
     remainder.forEach((n,j)=>{n.target=pool[j].p;});
+  }
+}
+
+// A rising fold winds around the turned pieces and follows the neck out to
+// the muzzle of the horse. Schedule by pigment as well as distance. A broad
+// foot gets enough time to pool, and a sparse finial still gets a last turn.
+function feedSculpture(group,site){
+  const type=site.piece.type,tall=chess.TALL[chess.TYPES[type]];
+  const span=site.formEnd-site.formStart;
+  const folds=group.map(n=>{
+    const drop=PRECIPITATION[n.drop],hand=drop.round%3===1?-1:1;
+    const along=n.head?n.headAlong:n.v;
+    const [x,y,z]=n.target,h=y/tall+.5;
+    const branch=type===3?ease(.23,.51,h)*ease(-.12,.36,x):0;
+    const rise=h+branch*(1-h)*.96;
+    const azimuth=site.seed+5.6*rise;
+    const helix=x*Math.cos(azimuth)+z*Math.sin(azimuth);
+    const station=.76*rise+.19*drop.round/7+.05*along+.17*helix;
+    n.stream=prepareAnatomyStream(type,n.target,.32+.63*((drop.round*3)%8)/7,hand);
+    n.intakeAngle=site.seed+2.40*(drop.round%3)+.52*along;
+    return {n,station};
+  }).sort((a,b)=>a.station-b.station);
+  const first=folds[0],last=folds.at(-1);
+  const total=group.reduce((sum,n)=>sum+n.mass,0);
+  let mass=0;
+  for(const {n,station} of folds){
+    const quantile=(mass+.5*(n.mass-first.n.mass))/(total-.5*(first.n.mass+last.n.mass));
+    const rank=clamp(mix((station-first.station)/(last.station-first.station),quantile,.58));
+    // Let the last splash finish its own dive before drawing it in. All
+    // intakes close on the scheduled beat, even in the very first wave.
+    n.capture=Math.max(site.formStart+span*.60*rank,n.hit+INK_FREE_PLUNGE+INK_MIN_APPROACH);
+    n.arrive=Math.max(n.capture+.04,site.formEnd-span*.56*(1-rank));
+    if(n.arrive>site.formEnd)throw Error('Ink intake overlaps its departure');
+    mass+=n.mass;
   }
 }
 
@@ -221,7 +297,7 @@ function makeNodes(aspect,mobile,sites){
       for(const n of neck.slice(0,promotedCount)){stems.splice(stems.indexOf(n),1);cores.push(n);}
     }
     cores.sort((a,b)=>(index.get(a)*.618033988749895)%1-(index.get(b)*.618033988749895)%1);
-    const strands=clamp(Math.floor(stems.length/8),2,6),width=plumeWidth(PLUMES[drop.plume]);
+    const strands=clamp(Math.floor(stems.length/8),2,6),width=plumeWidth(PLUMES[drop.plume],aspect);
     // Kernel width is set by the dense leading billow. The samples continue
     // up its supply column and overlap with pulses from the following drops.
     const volume=Math.PI*(.88*width)**2*(.20*drop.plunge);
@@ -231,7 +307,7 @@ function makeNodes(aspect,mobile,sites){
     // Integrate the ply in both azimuth and thickness. Stepping only every
     // eighth low-discrepancy scatter would sample nearly the same angle in
     // each successive cell and leave an empty sector behind the returning lip.
-    const trunkCount=Math.max(4,Math.min(cores.length-5,Math.round(cores.length*.60)));
+    const trunkCount=Math.max(2,Math.min(cores.length-5,Math.round(cores.length*.18)));
     let innerIndex=0;
     cores.forEach((n,j)=>{
       n.u=(j*.618033988749895+phase)%1;n.v=(j*.754877666246693+.37*phase)%1;
@@ -313,7 +389,7 @@ function makeNodes(aspect,mobile,sites){
       if(mass+removed<=0)throw Error(`No axial ink left for drop ${dropId}, receiver ${owner}`);
       // The extended return occupies the older tip parcels. A little more
       // of each donor's incoming supply stays in the long middle feed.
-      const weights=receivers.map(n=>n.mass*(n.inRoll||n.feedTip?1:1.19));
+      const weights=receivers.map(n=>n.mass*(n.inRoll?1.24:n.feedTip?.66:.24));
       const sum=weights.reduce((a,b)=>a+b,0);
       receivers.forEach((n,i)=>{
         const share=i===receivers.length-1?mass+removed-assigned:(mass+removed)*(sum>0?weights[i]/sum:1/receivers.length);
@@ -341,41 +417,7 @@ function makeNodes(aspect,mobile,sites){
     for(const n of group){
       n.center=center;n.targetTank=figureToTank(site,aspect,n.target);
     }
-    // One source-owner parcel family travels together. The small material
-    // sweep keeps its sheets and core coherent; broad attachment supplies
-    // actual visible growth instead of a long but mostly empty authored clock.
-    const families=new Map();for(const n of group){if(!families.has(n.drop))families.set(n.drop,[]);families.get(n.drop).push(n);}
-    for(const family of families.values()){
-      const total=family.reduce((sum,n)=>sum+n.mass,0),coordinate=n=>n.head?n.headAlong:n.v;
-      const drop=PRECIPITATION[family[0].drop],order=drop.round/7;
-      const type=site.piece.type,tall=chess.TALL[chess.TYPES[type]],hand=drop.round%3===1?-1:1;
-      const offsets=family.map(n=>{
-        const h=n.target[1]/tall+.5;
-        // The muzzle branches downstream of the neck. In the turned pieces
-        // the crown is fed after the broad foot and barrel, around each tier.
-        const downstream=type===3?.68*h+.32*ease(-.05,.35,n.target[0]):h;
-        const travel=.20+.77*((drop.round*3)%8)/7;
-        n.stream=prepareAnatomyStream(type,n.target,travel,hand);
-        n.intakeAngle=site.seed+2.40*(drop.round%3)+.52*coordinate(n);
-        return .014*coordinate(n)+.036*downstream;
-      });
-      const mean=family.reduce((sum,n,j)=>sum+n.mass*offsets[j],0)/total;
-      for(let j=0;j<offsets.length;j++)offsets[j]-=mean;
-      const lo=Math.min(...offsets),hi=Math.max(...offsets);
-      // Earlier pulses settle first. A receiver's own completion time
-      // determines its departure, leaving a continuous succession of
-      // sculpted shapes feeding the board while later ones are forming.
-      // Leave the later folds rolling in their source while the first fold
-      // is already climbing through the piece. Withdrawal advances down a
-      // plume in successive pulses, with each tail continuously connected.
-      const capture=Math.max(site.formStart+.092*order,family[0].hit+.285)-lo;
-      const arrive=Math.max(capture+.036,site.formEnd-.025*(1-order)-hi);
-      if(arrive-capture<.035)throw Error('Ink receiver has no continuous attachment interval');
-      family.forEach((n,j)=>{n.capture=capture+offsets[j];n.arrive=arrive+offsets[j];});
-    }
-    site.formStart=Math.min(...group.map(n=>n.capture));site.formEnd=Math.max(...group.map(n=>n.arrive));
-    site.birth=site.formEnd;site.formPeak=site.formEnd-.026;
-    pieceLanding(site);
+    feedSculpture(group,site);
   });
   // Each chart is packed contiguously in row-major order. The renderer can
   // reconstruct a bounded 4x4 neighbourhood directly from u/v spacing, so
@@ -451,7 +493,7 @@ function flowGuide(aspect,mobile){
   return {update,sample,cells:[nx,ny,nz],diagnostics};
 }
 
-function pointAt(n,site,P,aspect,drift,collected,sourceOnly=false){
+function pointAt(n,site,P,aspect,drift,collected,contacts){
   const drop=PRECIPITATION[n.drop],age=Math.max(0,P-n.hit),born=ease(0,.075,age);
   const plume=PLUMES[drop.plume],plumeAge=Math.max(0,P-plume.hit);
   // The lead entrains clear water as its head settles. Later drops enter at
@@ -460,7 +502,9 @@ function pointAt(n,site,P,aspect,drift,collected,sourceOnly=false){
   const join=drop.lead?1:ease(0,.245+.014*(drop.round%3),age);
   const pulse=drop.lead?1:born*(.20*(-Math.expm1(-age/.04))+.80*join);
   const leadLength=plumeLength(plume,P),length=leadLength*pulse,top=.006*born;
-  const width=plumeWidth(plume)*born*(drop.lead?1:.25+.75*join),capWidth=PLUME_CAP_GAIN*width;
+  const width=plumeWidth(plume,aspect)*born*(drop.lead?1:.25+.75*join);
+  const leadCap=plumeCapRadius(plume,P,aspect);
+  const capWidth=leadCap*born*(drop.lead?1:.25+.75*join)/Math.max(1e-8,ease(0,.075,plumeAge));
   // Stratify the entire axial feed. Crowding the last third of the samples
   // toward the nose makes its bulb heavy while the inlet stays supplied.
   const lipWake=n.sheet&&n.sheet.ordinal===0&&(drop.round===1||drop.round===5);
@@ -472,45 +516,31 @@ function pointAt(n,site,P,aspect,drift,collected,sourceOnly=false){
   const roll=TAU*n.u+twist;
   let dx,dy,dz;
   if(n.sheet){
-    // Material v goes from the embedded root to the rolled, suspended
-    // margin. Material u runs along the tall attachment to the shaft. As
-    // in steam, a narrow waist opens into a curved two-dimensional fan.
-    const {phase}=n.sheet,u=n.u-.5,v=n.v;
-    const front=(drop.round+n.sheet.ordinal)%2===0,side=(drop.plume+Math.floor(drop.round/2)+n.sheet.ordinal)%2?1:-1;
-    // The sheet opens obliquely. One end takes the current before the
-    // other, then the lip turns back across the thinning pocket.
-    const peel=plumeAge*12.1+phase+.87*drop.round;
-    const openingBeat=.5+.5*Math.sin(peel+.71*Math.sin(.54*peel)-1.4*u);
-    const fold=v*(3.62+1.25*openingBeat+.70*u)+.46*v*Math.sin(2.8*v+phase+2*u);
-    const az=(front?.50:-1.02)+.41*Math.sin(phase)+.73*u
-      +(front?.43:2.32)*v+.27*Math.sin(fold)+.30*v*Math.sin(6.4*v+3*u+phase);
-    // A pocket remains near its shedding depth while dense ink travels
-    // down past it on the same bent shaft. Bound the local root-to-margin
-    // slip in shaft radii: an old edge cannot stretch into a long sail.
-    const shelf=along*plume.plunge*(.63+.08*Math.cos(phase)),feedDepth=along*length;
-    const freeEdge=v*v*(3-2*v);
-    const rootDepth=lipWake?feedDepth:
-      (.36-.19*freeEdge)*feedDepth+(.64+.19*freeEdge)*shelf*Math.tanh(feedDepth/shelf);
-    const wetWidth=width*rootDepth/Math.max(.00001,Math.hypot(rootDepth,2.5*width));
-    const open=ease(.95,5.75,length/Math.max(.00001,width));
-    // The loose centre of the lip bulges past the two ends still drawing
-    // on the column. Equal radii along u would make a ruled, blade-like
-    // silhouette when the sheet turns edge-on to the viewing direction.
-    const bow=.61+.59*(1-4*u*u)+.22*u*Math.sin(phase);
-    const spread=wetWidth*open*(.71+.40*openingBeat)*(lipWake?.64:drop.lead?1.12:.93)*bow;
-    const radial=.27*wetWidth+spread*(.86*(1-Math.cos(fold))+.24*v);
-    dx=side*radial*Math.cos(az);dz=radial*Math.sin(az);
-    // Two corners of a peeling veil let go at different depths. The
-    // billowing middle spreads into a tall pocket, while its outer tongue
-    // curls out of plane and catches less light as it turns edge-on.
-    const opening=wetWidth*(.62+(1.10+.68*openingBeat)*Math.sin(Math.PI*v));
-    const slip=(lipWake?.88:.38)*wetWidth*freeEdge;
-    const cant=.25+.44*Math.sin(phase+.68*drop.plume);
-    dy=rootDepth+u*opening-slip+spread*(.74*Math.sin(fold)+(cant-.12)*(1-Math.cos(fold)));
+    // u runs around the lip. Across v the sheet turns up, thins and
+    // drifts outward as surrounding water entrains its free margin.
+    const {phase,ordinal}=n.sheet,u=n.u-.5,v=n.v;
+    const shedding=ease(.045,.235,age)*join;
+    const ring=plumeRingDepth(length,capWidth);
+    const az=phase+drop.round*2.4+1.28*u+.34*v;
+    const curl=3.85*v+.65*Math.sin(1.7*u+phase)+.65*Math.sin(plumeAge*7+phase);
+    const fringe=v*(.68+.32*Math.sin(Math.PI*n.u));
+    const outward=1-Math.exp(-Math.max(0,age-.095)/.23);
+    const radial=mix(width*(.22+.32*v),capWidth*(.41+.40*(1-Math.cos(curl))
+      +fringe*outward*(.60+.23*Math.sin(phase+ordinal))),shedding);
+    dx=radial*Math.cos(az);dz=radial*Math.sin(az);
+    dy=mix(along*length,ring+capWidth*(.35*Math.sin(curl)-fringe*outward*.53
+      +.28*u+.09*Math.cos(3*az)),shedding);
+    if(capWidth>.001){
+      // A fresh sheet first rides down the shaft. Couple its angular
+      // velocity to the wake as it reaches the shoulder, so an arriving
+      // fold cannot take the whole turn in one history interval.
+      const q=turnInkWake([dx/capWidth,(dy-ring)/capWidth,dz/capWidth],plume.id,P,ease(.20,.32,age));
+      dx=q[0]*capWidth;dy=ring+q[1]*capWidth;dz=q[2]*capWidth;
+    }
   }else if(n.head){
     const a=TAU*n.u,h=n.trunkFraction,turn=plumeRollClock(plume,P);
     const wave=turn-5.6*h+.42*Math.sin(3*h+plume.seed);
-    const radius=capWidth*n.radial*(.23+.10*Math.sin(wave)+.05*Math.sin(3*a+wave));
+    const radius=width*n.radial*(.25+.10*Math.sin(wave)+.05*Math.sin(3*a+wave));
     dx=radius*Math.cos(a);dz=radius*Math.sin(a);
     const ring=plumeRingDepth(length,capWidth);
     dy=h*(1+.36*(1-h))*ring+.20*capWidth*h*Math.sin(wave);
@@ -559,7 +589,6 @@ function pointAt(n,site,P,aspect,drift,collected,sourceOnly=false){
     }
   }
   const [bendX,bendZ]=plumeBend(plume,dy);
-  const leadCap=PLUME_CAP_GAIN*plumeWidth(plume)*ease(0,.075,plumeAge);
   const leadRing=plumeRingDepth(leadLength,leadCap),height=dy-leadRing;
   // A younger feed starts at its own splash. Let it catch the lead before
   // it shares the oblique cap. The turn blends over the lower shaft.
@@ -581,10 +610,16 @@ function pointAt(n,site,P,aspect,drift,collected,sourceOnly=false){
   const centerX=mix(drop.x,plume.x,centerJoin),centerZ=mix(drop.z,plume.z,centerJoin);
   const core=[centerX+(dx+bendX)/Math.max(1,aspect)+drift[0]*driftMix,
     top+dy+drift[1]*driftMix,centerZ+dz+bendZ+drift[2]*driftMix];
-  if(sourceOnly)return core;
+  // Transport the centre of each incoming ply through the contact field.
+  // Its smaller turning parcels keep rolling about that moving centre.
+  if(n.sheet||n.inRoll){
+    const az=n.sheet?n.sheet.phase+drop.round*2.4+1.28*(n.u-.5)+.34*n.v:TAU*n.u;
+    contacts.carry(core,plume.id,P,ease(.09,.28,age)*join*(n.sheet?.65:.30),az,
+      n.sheet?.72+.49*n.v:.80,n.sheet?.12-.46*n.v:.06);
+  }
   if(age<=0)return [drop.x,0,drop.z,0,0];
-  const approach=Math.min(MATERIAL.approach,n.capture-n.hit+.125);
-  const sweep=clamp((P-n.capture+approach)/approach),gather=materialGather(sweep),joined=ease(n.capture,n.arrive,P);
+  const approach=materialApproachStart(n.hit,n.capture,n.inRoll,aspect);
+  const sweep=clamp((P-approach)/(n.capture-approach)),gather=materialGather(sweep),joined=ease(n.capture,n.arrive,P);
   // Steer incoming ribbons into a loose, twisted version of their own
   // anatomical cross-section. The foot, waist and crown receive pigment
   // concurrently. Attached neighbours straighten together as the ink packs.
@@ -668,7 +703,7 @@ function prepareHeadEnvelopes(meta,nodes,headsByDrop,coreIndex,coreRecords,headF
         // Current-node deposition adds a live, asymmetric surge to this
         // baked trajectory. Bound every roll phase before solving for
         // the sampling kernel, whose size also depends on this envelope.
-        const width=Math.max(.012,PLUME_CAP_GAIN*plumeWidth(drop)*ease(0,.075,right-drop.hit));
+        const width=Math.max(.012,plumeCapRadius(drop,right,meta.aspect));
         const surge=width*smooth(.012,.075,plumeLength(drop,right))*(1-smooth(.66,.78,left));
         for(let c=0;c<3;c++){
           const reach=surge*(n.inRoll?INK_FOLD_REACH:c===1?INK_ROLL_AXIAL_REACH:INK_ROLL_RADIAL_REACH)/metric[c];
@@ -720,7 +755,9 @@ function tileDonors(meta,nodes,samples){
   return Uint16Array.from(TILE_SCHEDULES,({release},square)=>{
     const plume=meta.tilePlume[square];
     const owners=meta.sites.flatMap((s,i)=>s.plume===plume?[i]:[]);
-    const candidates=cores[owners[(square>>4)%2]];
+    const preferred=owners[(square>>4)%2],other=owners.find(id=>id!==preferred);
+    const stillFeeding=id=>nodes[id].arrive>release+TILE_FLOW_SPAN;
+    const candidates=cores[preferred].some(stillFeeding)?cores[preferred]:cores[other];
     const time=release+.5*TILE_FLOW_SPAN;
     const key=Math.round(time/meta.end*(meta.keys-1)),positions=samples[key];
     const masses=candidates.map(id=>nodes[id].mass*(1-ease(nodes[id].capture,nodes[id].arrive,meta.times[key])));
@@ -749,7 +786,8 @@ export function prepareInkMaterial(aspect,mobile=false,emit=()=>{},audit={},opti
   const headCells=options.headCells??(mobile?28:40);
   if(!Number.isInteger(headCells)||headCells<8||headCells>(mobile?28:40))throw Error('Invalid ink volume resolution');
   const headSampling=headKernelSampling(mobile,headCells);
-  aspect=clamp(aspect,.3,3);const sites=materialSites(aspect),{nodes,data,targetMass,sourceMass,colorMass,sourceCounts,headCounts,headFractions,sheetCounts,sheetFractions,capGains,support}=makeNodes(aspect,mobile,sites),count=nodes.length;
+  aspect=clamp(aspect,.3,3);const contacts=cloudContacts(aspect);
+  const sites=materialSites(aspect),{nodes,data,targetMass,sourceMass,colorMass,sourceCounts,headCounts,headFractions,sheetCounts,sheetFractions,capGains,support}=makeNodes(aspect,mobile,sites),count=nodes.length;
   // The portrait bath keeps its long authored plumes while the receiving
   // artwork scales in three dimensions. Normalize pigment units by a^-2,
   // then assign the same dense material density: V=M/rho stays unchanged.
@@ -798,10 +836,10 @@ export function prepareInkMaterial(aspect,mobile=false,emit=()=>{},audit={},opti
     for(let i=0;i<count;i++){
       const n=nodes[i],site=sites[n.owner],k=i*3,d=[drift[k],drift[k+1],drift[k+2]];
       if(P>n.hit&&P<n.capture){
-        const p=pointAt(n,site,P,aspect,d,collected[n.owner]),flow=guide.sample(p);
+        const p=pointAt(n,site,P,aspect,d,collected[n.owner],contacts),flow=guide.sample(p);
         for(let c=0;c<3;c++)drift[k+c]=clamp((drift[k+c]+flow[c]*dt)*Math.exp(-dt*.24),-.075,.075);
       }
-      const v=pointAt(n,site,P,aspect,[drift[k],drift[k+1],drift[k+2]],collected[n.owner]);if(v.some(x=>!Number.isFinite(x)))throw Error(`Non-finite ink trajectory at key ${key}, parcel ${i}`);values.set(v,5*i);
+      const v=pointAt(n,site,P,aspect,[drift[k],drift[k+1],drift[k+2]],collected[n.owner],contacts);if(v.some(x=>!Number.isFinite(x)))throw Error(`Non-finite ink trajectory at key ${key}, parcel ${i}`);values.set(v,5*i);
       const captured=ease(n.capture,n.arrive,P),landed=P>=n.hit?1:0;
       const kBook=key*6+n.white*3;massBook[kBook]+=n.mass*(1-landed);massBook[kBook+1]+=n.mass*landed*(1-captured);massBook[kBook+2]+=n.mass*captured;
     }
@@ -838,7 +876,7 @@ export function prepareInkMaterial(aspect,mobile=false,emit=()=>{},audit={},opti
     for(let i=0;i<count;i++){
       const n=nodes[i],beforeDrift=key?driftAt(key,1-(times[key]-minus)/(times[key]-times[key-1]),i):Array.from(drifts[0].slice(3*i,3*i+3));
       const afterDrift=key<MATERIAL.keys-1?driftAt(key+1,(plus-times[key])/(times[key+1]-times[key]),i):Array.from(drifts[key].slice(3*i,3*i+3));
-      const earlier=pointAt(n,sites[n.owner],minus,aspect,beforeDrift,beforeMass[n.owner]),later=pointAt(n,sites[n.owner],plus,aspect,afterDrift,afterMass[n.owner]);
+      const earlier=pointAt(n,sites[n.owner],minus,aspect,beforeDrift,beforeMass[n.owner],contacts),later=pointAt(n,sites[n.owner],plus,aspect,afterDrift,afterMass[n.owner],contacts);
       for(let c=0;c<3;c++){
         const unit=(samples[key][5*i+c]-meta.boundsMin[c])/(meta.boundsMax[c]-meta.boundsMin[c]);
         if(unit<0||unit>1)diagnostics.positionClips++;
@@ -861,7 +899,7 @@ export function prepareInkMaterial(aspect,mobile=false,emit=()=>{},audit={},opti
         for(const n of nodes)collected[n.owner]+=n.volumeMass*ease(n.capture,n.arrive,t)/sites[n.owner].materialVolume;
         for(const i of probes){
           const n=nodes[i],d=driftAt(key,fraction,i);
-          const exact=pointAt(n,sites[n.owner],t,aspect,d,collected[n.owner]);
+          const exact=pointAt(n,sites[n.owner],t,aspect,d,collected[n.owner],contacts);
           const fit=sampleInkMaterial({meta,records:packed},t,i);
           const a=projectTank(...exact.slice(0,3),CAMERA.below,aspect),b=projectTank(...fit.slice(0,3),CAMERA.below,aspect);
           const error=Math.hypot((a[0]-b[0])*aspect,a[1]-b[1]);histogram[Math.min(histogram.length-1,Math.floor(error/errorSpan*histogram.length))]++;probeCount++;
@@ -912,27 +950,30 @@ export function materialGrowth(meta,P,id){
   const x=clamp(P/meta.end)*(meta.keys-1),i=Math.min(meta.keys-2,Math.floor(x));
   return clamp(mix(ledger[i*32+id],ledger[(i+1)*32+id],x-i));
 }
-// Integrate a smooth acceleration and deceleration around a steady glide.
-// A longer near-uniform middle keeps the fleet from rushing past halfway.
-function pieceTravel(progress){
-  const t=clamp(progress),ramp=.26;
-  const end=t>.5,edge=end?1-t:t,u=Math.min(1,edge/ramp);
-  const traveled=edge<ramp?ramp*u**3*(1-.5*u):edge-.5*ramp;
-  const fraction=traveled/(1-ramp);
-  return end?1-fraction:fraction;
-}
 export function materialPoses(meta,P,W,H,box,camera=chess.frameCamera(box[2]/box[3])){
   return meta.sites.map((s,id)=>{
     const piece=s.piece,tall=chess.TALL[chess.TYPES[piece.type]],[u,v,depth]=chess.project(camera,[piece.x,tall*.5,piece.z]);
-    const flight=pieceTravel((P-s.depart)/(s.land-s.depart)),focal=box[3]/(2*camera.tanY);
+    // Share the horizontal and depth trajectory with the footing, then
+    // settle the last film of water vertically as the sheet spreads.
+    const {square}=INK_ASSEMBLY.pieces[s.slot], {contact}=TILE_SCHEDULES[square];
+    const flight=assemblyTravel((P-s.depart)/(s.land-s.depart));
+    const glide=assemblyTravel((P-s.depart)/(contact-s.depart));
+    const focal=box[3]/(2*camera.tanY);
+    const settle=glide*(1-ease(contact,s.land,P))*focal/depth*.052;
     const targetX=box[0]+(u+1)*box[2]*.5,targetY=H-box[1]-(1-v)*box[3]*.5;
     const lift=Math.min(Math.min(W,H),Math.hypot(targetX-s.x*W,targetY-s.y*H));
-    const bow=4*flight*(1-flight)*lift;
-    return {x:mix(s.x*W,targetX,flight)+s.arc*bow,
-      y:mix(s.y*H,targetY,flight)+.05*bow,
-      pixels:mix(s.size*Math.min(W,H)/tall,focal/depth,flight),tall,slot:s.slot,type:piece.type,black:piece.black,
-      fill:0,set:ease(s.formEnd-.02,s.formEnd,P),spin:piece.spin+s.turn*(1-flight),roll:s.turn*.45*(1-flight),
-      growth:materialGrowth(meta,P,id),flight,nuclei:s.nuclei,z:mix(s.z,.095,flight),elev:mix(.28,camera.elev,flight),
-      slopeX:mix((s.x-.5)*.19,u*camera.tanY*camera.aspect,flight),slopeY:mix((s.y-.5)*.12,v*camera.tanY,flight),distance:mix(5,depth,flight)};
+    // Part the ranks around the diagonal to the board. Both ends of
+    // these arcs inherit the zero velocity and acceleration of the clock.
+    const bow=4*glide*(1-glide)*lift;
+    const arcY=piece.black?.087:-.052;
+    // As the current recedes the pair turns away from the viewer. Move
+    // through depth before the lateral crossing to keep the lanes clear.
+    const retreat=glide+.235*Math.sin(Math.PI*glide);
+    return {x:mix(s.x*W,targetX,glide)+s.arc*bow,
+      y:mix(s.y*H,targetY,glide)+arcY*bow+settle,
+      pixels:mix(s.size*Math.min(W,H)/tall,focal/depth,retreat),tall,slot:s.slot,type:piece.type,black:piece.black,
+      fill:0,set:ease(s.formEnd-.02,s.formEnd,P),spin:piece.spin+s.turn*(1-glide),roll:s.turn*.45*(1-glide),
+      growth:materialGrowth(meta,P,id),flight,nuclei:s.nuclei,z:mix(s.z,.095,glide),elev:mix(.28,camera.elev,glide),
+      slopeX:mix((s.x-.5)*.19,u*camera.tanY*camera.aspect,glide),slopeY:mix((s.y-.5)*.12,v*camera.tanY,glide),distance:mix(5,depth,glide)};
   });
 }

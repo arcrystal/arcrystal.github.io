@@ -33,5 +33,35 @@ try{
   assert.equal(stage.ready,true);assert.equal(stage.status.ready,true);assert.equal(stage.glError,0);if(stage.where==='chess')assert.equal(stage.visible,true);
  }
  assert.equal(problems.consoleErrors.length,0);assert.equal(problems.exceptions.length,0);
+ // Leave the real reel and the Scotch Game accessible in both the
+ // CSS-only scene and the reduced-motion version of the homepage.
+ for(const mode of ['no-webgl','reduce']){
+  const view=await browser.newPage({width:390,height:844,mobile:true,deviceScaleFactor:2});
+  if(mode==='no-webgl'){
+   await view.send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    const original=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(name,...args){
+     return name.includes('webgl')?null:original.call(this,name,...args);
+    };`});
+  }else{
+   await view.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  }
+  await view.goto(o.base+'/',{waitUntil:'load'});
+  await view.waitFor(()=>!document.documentElement.classList.contains('site-loading'),{timeout:125000});
+  const result=await view.eval(async()=>{
+   const count=document.querySelectorAll('.seam-hold[data-to="ink"]').length;
+   const reel=document.querySelector('[data-reel]');
+   const board=document.querySelector('.band--chess .pv-board-wrap');
+   board.scrollIntoView({behavior:'instant',block:'center'});
+   await new Promise(resolve=>setTimeout(resolve,400));
+   const box=board.getBoundingClientRect();
+   return {count,photos:reel.querySelectorAll('img').length,opacity:getComputedStyle(reel).opacity,
+    visible:box.height>0&&box.bottom>0&&box.top<innerHeight,
+    link:!!document.querySelector('.band--chess a[href*="chess"]')};
+  });
+  console.log(mode,result);
+  assert.deepEqual(result,{count:0,photos:12,opacity:'1',visible:true,link:true});
+  assert.deepEqual(view.problems().exceptions,[]);
+ }
 }finally{await browser.close();}
 process.exit(process.exitCode??0);

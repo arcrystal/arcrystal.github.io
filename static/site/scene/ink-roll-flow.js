@@ -9,8 +9,8 @@ export const INK_FOLD_REACH=2.85;
 
 export function rollSection(x,z,seed){
   const lobe=1.48*x*z+.28*x+.19*z*Math.sin(seed);
-  const camber=.48+.069*lobe+.018*Math.cos(seed);
-  return [camber,camber-.086-.019*z,-.16+.14*lobe,1.025+.12*lobe+.041*Math.sin(seed)];
+  const camber=.64+.10*lobe+.05*Math.cos(seed+3*Math.atan2(z,x));
+  return [camber,camber-.15-.04*z,-.07+.12*lobe,.39+.085*lobe+.045*Math.sin(seed)];
 }
 export function rollDelay(x,z,seed){
   return .87*x+.54*z+.64*x*z+.22*(x*x-z*z)*Math.sin(seed);
@@ -42,8 +42,8 @@ export function rollMaterialMark(index,scatter){
 export const ROLL_FLOW_GLSL=/*glsl*/`
 vec4 inkRollSection(vec2 dir,float seed){
  float lobe=1.48*dir.x*dir.y+.28*dir.x+.19*dir.y*sin(seed);
- float camber=.48+.069*lobe+.018*cos(seed);
- return vec4(camber,camber-.086-.019*dir.y,-.16+.14*lobe,1.025+.12*lobe+.041*sin(seed));
+ float camber=.64+.10*lobe+.05*cos(seed+3.*atan(dir.y,dir.x+.000001));
+ return vec4(camber,camber-.15-.04*dir.y,-.07+.12*lobe,.39+.085*lobe+.045*sin(seed));
 }
 float inkRollDelay(vec2 dir,float seed){
  return .87*dir.x+.54*dir.y+.64*dir.x*dir.y+.22*(dir.x*dir.x-dir.y*dir.y)*sin(seed);

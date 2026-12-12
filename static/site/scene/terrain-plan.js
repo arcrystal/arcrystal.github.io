@@ -1,6 +1,6 @@
-// The White Mountains (Racing → Outdoors): a heightfield of New Hampshire's 48 four-thousand footers
-// at their true places and heights, with their ponds and tarns, built once in terrain-worker.js and read
-// by glsl/peaks.js and glsl/folio.js. Deterministic: the same field every time.
+// The illustrated White Mountains. makePlate supplies the glass, and makeTerrain the fallback if
+// the flight's measured field (white-mountains.js) is unavailable. Both use the same map projection,
+// paint families, sampling and texture formats.
 //
 // What it is made of (the tests check each):
 //   The 48 summits at their latitudes and longitudes (projected to km, equirectangular about the
@@ -47,7 +47,7 @@ export const PEAKS48 = Object.freeze([
   ['Carter Dome', 44.2672, -71.1789, 4832], ['South Carter', 44.2898, -71.1774, 4430], ['Middle Carter', 44.3027, -71.1689, 4610],
   ['Moriah', 44.3407, -71.1314, 4049], ['Cabot', 44.5054, -71.4093, 4170], ['Waumbek', 44.4338, -71.4120, 4006],
 ].map(([name, lat, lon, ft]) => Object.freeze({ name, lat, lon, ft, p: toMap(lat, lon) })));
-// The Pemi Loop, as the camera flies it: round the Pemigewasset Wilderness from Flume to Bondcliff.
+// The Pemi Loop marked on the map, round the Pemigewasset Wilderness from Flume to Bondcliff.
 export const PEMI = Object.freeze(['Flume', 'Liberty', 'Lincoln', 'Lafayette', 'Garfield', 'Galehead', 'South Twin', 'Bond', 'Bondcliff']);
 export const peak = name => PEAKS48.find(p => p.name === name);
 // Ponds and tarns at their real places (approximately), each drawn with radius r km (larger than life).

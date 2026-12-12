@@ -1,9 +1,9 @@
-# A sentence for a front door, six destinations
+# The Palace of Hours and six destinations
 
-The homepage is one sentence in Alex's voice. Its phrases are the menu, and the crystal beside it
-is a gem with one facet per destination. Below come six bands, one per destination, each in its
+The cover pairs Alex's name with an interactive brass dial. The phrases beneath the name and six
+sectors of the dial are the menu. Below come six bands, one per destination, each in its
 own style and each with one piece that shows something true. One WebGL canvas draws every style's
-world, the crystal, the seams where two bands meet and the click-to-expand effects, all from code:
+world, the dial, the seams where two bands meet and the click-to-expand effects, all from code:
 there are no renders, no video and no 3D models. Photographs are real photographs. Without WebGL
 (or on a software renderer), the CSS and SVG art stands in.
 
@@ -18,17 +18,31 @@ there are no renders, no video and no 3D models. Photographs are real photograph
 
 ## The hero
 
-> I'm Alex Crystal, a **generative AI engineer at MITRE**. I **race on skis and on foot**, have stood
+> I'm a **generative AI engineer at MITRE**. I **race on skis and on foot**, have stood
 > on **all 48 of New Hampshire's 4,000-footers**, **photograph the places I go**, **chase the strange
 > corners of science**, and **play the Scotch**.
 
-- **Pointing at a phrase** (hover, focus, or a facet of the crystal) floods the gem with that world from its facet, behind a prismatic front, and swaps the line beneath the sentence for a fact.
-- **Clicking a phrase** expands into the page from the crystal.
-- **On touch screens:**
-  - the first tap shows the world, and the second opens the page;
-  - until someone taps, the crystal tours the worlds every 5 s.
+- **Pointing at a phrase** or a sector of the dial shows a preview inside the ring and changes the fact beneath the sentence. Keyboard focus works too.
+- **Clicking a phrase** expands into the page from the dial.
+- **On touch screens** the first tap previews the world and a second tap opens the page. Until someone taps, the dial tours the worlds every five seconds.
 
-## Transitions: one process per destination
+## Palace of Hours
+
+Scroll or choose **Play the page**. The pointer sweeps around a pierced brass instrument.
+The moving apertures fill the screen with a kaleidoscope of plum, saffron and pomegranate.
+Its centre opens onto a sunset. The camera descends over a pool and flies beneath a row of
+scalloped arches. Rose petals tumble past the lens. The dial returns around the sun and
+unrolls into the 224 dated marks of the live AI Power Map. Clicking directly into About Me
+still takes the shorter maze route.
+
+`cover.js` measures the real SVG marks. `scene/opening-plan.js` maps six screens of travel
+(3.9 on touch or narrow screens) to the ten-second flight (6.5 seconds on phones).
+`scene/palace-mesh.js` builds a single bay of the arcade and the courtyard.
+`scene/opening.js` draws each bay and its reflection using the same geometry.
+Only the water receives the ripple displacement. The real SVG takes over when the last
+date lands. A still dial stands in with motion paused or reduced or WebGL unavailable.
+
+## Transitions between destinations
 
 Every transition plays across the whole screen, the old page showing through until the new world
 covers it, and each destination is told apart by its **process**, not its colours: in grayscale at
@@ -38,11 +52,11 @@ click through to the page (`flight.js` and each process's plan hold the maths, `
 | Destination | Process |
 | --- | --- |
 | About Me, Résumé, Contact | **A maze carved by depth-first backtracking** from the click (a random spanning tree, carved on the CPU by `carveMaze` in `lerp.js`): corridors open down long winding passages and back out of dead ends, inked at their walls, and last the walls fill with paper; the ink fades in reverse order. |
-| Science | **A vortex** (after the Burgers vortex, an exact solution of the Navier–Stokes equations) standing on the foot of the screen right beneath About Me and growing taller: a wide base, a trumpet closing into an orange core, a rim whirling at the top. The page is gathered into cubes up the screen behind its top, each height over a long window so some cubes lag (the foot is still giving up cubes as the upper middle starts). Each cube goes round the vortex one and a half to four and a half times, rising with the wind, in one of five swarms (a density wave turning with the wind), solid in front of the axis and pale glass behind it; then it is thrown down and out, swerving along a stretch of the Lorenz attractor, onto its new cell. A greedy schedule (lerp.js vortexPlan) builds the bottom corners first, then upward and inward, the middle top last; the wind's base leaves the foot once the gathering is done and climbs the screen, sharpening it. Where a cube has gone the paper shows an empty socket; the cubes bring Science in heavily blurred, and a narrow clearing front follows immediately beneath the vortex's lifting base. Each cell stays blurred a while after it is built and throughout the vortex itself, then sharpens just after the base passes. Science scrolls into the cleared foot while the vortex is still leaving, with its heading aligned to the top of the section. On a click the funnel runs from the link across the page, building it as it goes. |
+| Science | **The storm that builds the stars.** A ring of wind rises from the foot of About Me. Cubes lift out of the paper and tumble in five swarms around a narrow copper core. A golden current lights their edges as they turn. The wind throws the cubes outward to build the night sky, lighting the stars as they land. The funnel spins down into a disk. A blue star ignites at the centre, sending a wave of light across Science and into the seven orbits. On a click, the funnel grows from the link and its cubes build the new page. |
 | Racing | **Stardust, then frost**: one story, out and in and out and in. Seven of Science's giants end (four on a phone), spread so each remnant has room of its own and only the outer fringes of neighbours cross, red supergiants as well as blue (red ones are type II-P progenitors). Each breaks out in a flash that swells rather than pops (the ⁵⁶Ni → ⁵⁶Co light curve, a light echo, the gas flaring in [O III] then glowing in Hα) and leaves a spherical remnant, free then Sedov–Taylor: a shell seen through, limb-brightened by integrating along the line of sight, its gas in wisps of three-dimensional turbulence front and back, Rayleigh–Taylor fingers on its inner edge, teal ejecta knots within, a thin rim at the forward shock, a dark cavity where it swept the gas up. Gold and teal throughout (Science's palette). Then gravity's spots: the cooled gas breaks into clumps about a Jeans length apart (closer where dense), each cell of gas visibly falling in on itself (uniform free fall), the lanes between going dark, each snapping into a glowing lens drop of its gas's colour; Science's stars condense into beads (the plan repeats the sky's hash). A held moment: the windshield of jewels. Five nearby droplets fracture and collapse into a dark centre. The rest fall along worker-integrated gravitational trajectories into a deeply inclined accretion disc, with faster inner orbits and a shared Schwarzschild lens table. A measured collection event releases one wave that writes eight white-lined lanes; a second emerald wave unfolds the infield. The camera lifts and the same circular lane family grows straightaways, cooling into terracotta and settling into the measured artwork tile. Three quiet traveling glints remain. The longer hold preserves early supernova/dew scroll distances. Equations, explicit approximations and reproducible numerical/visual checks are in [accretion.md](accretion.md). A click plays the same story about the click in two and a half seconds: a star dies at the click and its light races out as a ring, lighting the remnants' gas over the old page; the gas falls into drops, the cold spreads from the click, and the click draws every shard in (a point sink: r = r₀√(1 − t/T)); Racing's night is left and the light gathers at the click, a new star, which once the page has changed goes out as the ring of dawn the new page opens behind. |
-| Outdoors | **The mountains rise**: Racing's white ice settles into a primed canvas, seen from straight above, and thick paint lands on it a drop at a time: green, white-ish, yellow, orange and red splashes with fingers, satellite drops and spray, random at first, though each is the colour of the land where it falls. Soon the paint creeps out along its own kind of land (the forest's green up the slopes, the hardwoods' colours down the valleys, white along the high ridges), each blotch drawing back along the contours, until the canvas is the painted map of the White Mountains; the lakes are struck in last, in blue. The painting rises into relief and becomes the land as the camera dives past Franconia Ridge, along the Garfield Ridge to the Twins, over the Pemigewasset Wilderness to the Bonds, then turns to the Presidential Range: single crowns of spruce, fir, maple and birch, granite slabs, the first snow high up, level lakes mirroring the mountains, in a low October sun. It rises to look straight down: the map draws its contour lines in, low to high, marks the 48 and dashes in the Pemi Loop; then the land settles flat into its map, dusk falls, the contours straighten onto a square module and thicken into came, and the light comes through the glass band by band, the summits glowing red in the order they were climbed. A click leads the window from the click instead: molten lead runs out along its came, glowing at its tip, while the page dims into the dark glass; then the last light passes outward through it. |
+| Outdoors | **The mountains rise** as Racing’s white ice becomes a primed canvas. Wet pigment splashes and spreads along the valleys and ridgelines until the brushstrokes resolve into forest and granite. A single flight climbs out of Franconia Notch, banks around Lafayette as the snow arrives, crosses the Pemi in the spring thaw and looks past the Twins toward Mount Washington in summer. As the view lifts to the north-up map, water catches the light, gold contours climb the slopes and the Pemi Loop and the 48 appear. The lines straighten into the window’s came. The last sunlight crosses the glass and the summits glow red in the order climbed. A click sends molten lead out from the point of contact along the same came. |
 | Photography | **Fire becoming memory**: the last low sunlight rakes Outdoors' art-glass window from its foot and its right, bringing up its amber, gold and ruby, and the window burns from within: ignition fronts start in the summits' red glass and race along the came, through the ridge and forest glass and slowly in across the lowland panes; each pane's colour heats to molten light, then darkens to char crossed by glowing cracks, the landscape still drawn in its came for a moment. It lets go as embers (charcoal with fire under its crust) and sparks. We close on one ember as the others lift round it; a swirling flow with no sources or sinks draws their paths out into long copper-and-gold ribbons, ever more slowly, and the one we followed goes out. The ribbons wind onto a vast turning torus, two families crossing as warp and weft, each strand slipping against its place until the coupling holds it, the gaps between them never repeating. The torus turns face on, we pass through it, and it unrolls into a rippling veil: folds of light, interference bands of ember orange, rose and violet, a little blue, on black. Three broad waves gather the veil into brilliant seams and leave darkness; the sparks they shed cool to fine silver grains, hanging. The grains settle, one ripple crosses the dark liquid, and Photography's own background develops out of them across the whole tile, already in place; the tile's words and reel come up over it. On a click the same fire spreads from the click, the page lets go as embers, and the new page develops out of the grain. |
-| Chess | **Living ink** gathers on the darkroom’s upper edge. Sixteen lead drops and 112 smaller drops hit the perspective pool. Groups of eight supply sixteen depth-separated plumes with trailing stems and rolling heads. The rising surface reveals the same material underwater. Rolling clouds coexist with wet, cohesive folds. Thirty-two irregular bodies gather matching pigment along curved approaches; their volume and anatomy develop with collected mass. At a fixed underwater scroll position, the jets descend and their tips continue rolling after they reach full length. Each plume supplies two pieces and four individual squares. The wet squares take shape and dock on the same board that receives the pieces. The water leaves as it arrived, then continues below the board to reveal the tile. |
+| Chess | **Living ink** spills from all twelve photographs in two sweeping rows, three on portrait screens. Sixteen submerged plumes supply the entire chess set. The camera follows the first dark fold into the b8 knight. Knights, rooks, bishops and royalty travel home in overlapping waves, accompanied by their pawns. Each piece rides its own square as a second sheet opens into the interior of the same file. The last sunlight travels across the wet seams and the water recedes to reveal the live Scotch Game. |
 
 **Clicks** (a menu item, a band, a phrase, a next-page card) cover in 1.3 s and reveal in 1.2 s.
 Escape or a click skips to the end. **History steps** roll fog in and out in the destination's
@@ -56,22 +70,17 @@ Science lists every algorithm on the site, by field (`#algorithms`). Both come f
 ## Seams
 
 With motion on, each seam has a stretch of page of its own, its **hold** (`home.js`, `HOLD` in
-`lerp.js`): the seam scrolls in with the page, fills the screen and stays put for 1.75 screens of
-scroll while its transit plays, then scrolls away as the next band arrives. The transit is drawn on
-the whole screen as if already held; the strip's place on screen only reveals it. So it begins as
-soon as the strip's top comes on screen (0.95 of a screen before the hold), from the foot of the
-screen, right beneath the band above, and ends a fifth of a screen after (less for Outdoors, whose
-heading follows straight after; Racing's, Photography's and Chess's bands wait in place under their
-transitions and surface as they end, `HELD` in `lerp.js`). Each starts slowly (`holdEase`); Racing,
-Outdoors, Photography and Chess pace theirs by a stretch table instead (`glassEase`, `folioEase`,
-`darkroomEase`, `inkEase`), slowest at their endings.
-Chess's hold uses a 14.9 multiplier, Photography's 4.4, Racing's 5.4, Outdoors' 3.2, Science's 1.6
-(`HOLD.by` in `lerp.js`).
+`lerp.js`). The renderer draws a full screen from the start. Scrolling reveals it from the
+foot of the screen over the first 0.95 screens of travel. Science starts to scroll in
+with 0.75 screens left, while Outdoors enters with 0.06 screens left. Racing, Photography
+and Chess wait in place under their transitions and surface as the holds end (`HELD`).
+Each transition has its own pacing curve (`cosmosEase`, `glassEase`, `folioEase`,
+`darkroomEase` and `inkEase`).
 
 - **One process each.** Each seam runs its destination's process (above); the upper world comes
   apart into its own units, which fly, flow and settle into the lower world.
 - **Pure function of scroll.** Progress `p` (0..1 through the hold) maps to `P = transitP(p)`, and
-  each point flies while `P` passes its arrival (`flightAt`, `vortexU`, `layerA`, `filmU`).
+  each point flies while `P` passes its arrival (`flightAt`, `vortexOrbit`, `layerA`, `filmU`).
   Everything is computed from that and
   the seed alone, so scrolling back un-builds the world exactly; stopping mid-seam leaves the units
   hanging, still gently moving.
@@ -86,11 +95,11 @@ Chess's hold uses a 14.9 multiplier, Photography's 4.4, Racing's 5.4, Outdoors' 
 
 | From → to | Process | Units | Transit |
 | --- | --- | --- | --- |
-| About Me → Science | a vortex | one cube a cell (~4,000 at 18 px; about a third in the air at once), ~1,400 flow lines | The vortex stands on the foot of the screen and grows taller; the page is gathered up the screen behind its top, some cubes lagging; the cubes swirl round it in five swarms and are thrown down and out, building Science from the bottom corners upward and inward, blurred; the vortex's base then lifts and climbs, sharpening it. |
+| About Me → Science | a rising vortex | One cube per cell. At full detail, 4,000 on a 1440 × 900 desktop and 684 on a 390 × 844 phone. | The seeded landing order builds the bottom corners first, then works upward and inward. Each cube carries paper on one face and a tile of the blurred cosmos on the opposite face. The wave from the centre of the disk reveals the live sky. |
 | Science → Racing | spherical remnants, gravity’s spots gathering gas into drops, freezing and cleavage, dense eight-lane circulation, the track settling into Racing’s tile | worker-prepared drops and shards; six texels per shard (material, entry controls, lane, phase and clocks), instanced shards and short ribbons, analytic stadium geometry shared with the resting surface and generated SVG; reduced-resolution gas and incremental uploads retained | Supernovae and remnants, Jeans instability, free fall, freezing and cleavage; artistic cubic capture and arc-length circulation. Deterministic from scroll progress, including reversal. |
-| Racing → Outdoors | paint into the White Mountains into art glass | none (a 2D painting, then a raymarched heightfield of the 48; the land, its water and the paint's plan built once in a worker) | Racing's ice becomes a canvas; drops of paint splash onto it and creep out along the land until it is the painted map; it rises into the White Mountains, flown in an October afternoon; from straight above, the map draws its contours, which are leaded into Outdoors' window as the light comes through it. |
+| Racing → Outdoors | paint into four seasons in the White Mountains, then art glass | none. A worker decodes the local USGS elevation and water grids and plans the splashes and camera together | Each ray meets the same surface in every season. Snow and foliage follow elevation and exposure. The low flight lasts four screens on desktop and 2.5 on touch. The ascent ends directly above the original stained glass. |
 | Outdoors → Photography | fire, embers, ribbons, a torus, a veil, silver | one ember a cell (~4,000, most of them sparks), ~700 ribbons of 20 segments, ~20,000 grains, each drawn instanced; the fire's plan (when it reaches each point of the window: Dijkstra over a 6 px grid of the leaded window, made once a screen size from Outdoors' plate) | The window burning along its own came; an ABC flow carrying the embers and drawing out their paths; Adler's phase locking onto quasi-periodic windings of a torus; a folded sheet's caustics and two-wave interference; three waves sweeping the veil into seams; grains settling; development by the H&D curve into Photography's live world. All a function of scroll progress, so it un-burns in reverse. Photography's band waits in place under it, as Racing's does, and surfaces as it ends. |
-| Photography → Chess | Living ink | All 128 finite drops feed sixteen medium columns at three distinct depths. A worker prepares 8,192 desktop / 4,096 phone fixed-mass parcels at 96 times. Instanced surfaces and bounded volumes render the history through all 32 pieces. A separate pigment ledger drives their 64 squares. | Rolled heads and trailing curtains enter the rising perspective pool. Matching pigment follows spiral approaches into independently growing bodies; mass controls volume and anatomical guidance. The camera settles as short plumes begin their descent. Ink keeps falling while the camera holds, and scrolling onward brings the plumes into collection. The same water plane falls back past the board, uncovering the actual tile. |
+| Photography → Chess | Living ink | All 128 finite drops feed sixteen spreading ink blooms at three depths. A worker prepares 8,192 desktop / 4,096 phone fixed-mass parcels at 96 times. Instanced surfaces and bounded volumes render the history through all 32 pieces. A separate pigment ledger drives their 64 squares. | Rolled heads and trailing curtains enter the rising perspective pool. Matching pigment follows spiral approaches into independently growing bodies; mass controls volume and anatomical guidance. The camera settles as short plumes begin their descent. Ink keeps falling while the camera holds, and scrolling onward brings the plumes into collection. The same water plane falls back past the board, uncovering the actual tile. |
 
 Each band's world also sweeps a prismatic sheen across itself once, the first time it scrolls in.
 
@@ -98,7 +107,7 @@ Each band's world also sweeps a prismatic sheen across itself once, the first ti
 
 - **Homepage.**
   - `static/site/home.js` registers scene hosts:
-    - the hero, with the crystal (mode 7);
+    - the hero and the opening flight, with mode 7 for fallback and previews inside the dial;
     - one per band (its world, mode 0);
     - one per seam (mode 6), full screen and held while in its hold.
   - It also runs:
@@ -111,11 +120,13 @@ Each band's world also sweeps a prismatic sheen across itself once, the first ti
 
   | File | What it holds |
   | --- | --- |
-  | `house.js` | The crystal and the paper |
+  | `astrolabe.js`, `palace-light.js`, `palace.js`, `rose.js`, `calendar.js`, `opening.js` | Brass openwork, the arcade and its reflection, airborne petals and the unfolding scale |
+  | `house.js` | Paper and the dial’s destination previews |
   | `ink.js`, `glacier.js`, `cosmos.js`, `folio.js`, `darkroom.js` | The worlds |
   | `seams.js` | The plain seams (reduced motion, and while the transits compile) |
   | `flight.js` | The processes' maths, shared by every transition: the vortex, the panes' sweep and curl, each point's flight, the swirl, and the plan texture |
-  | `reach.js` | Drawing shared by seams and clicks: the vortex's core |
+  | `reach.js` | The core of the original vortex used for clicks and fallback |
+  | `vortex.js` | The golden current, the spinning cubes and the stars they light. The renderer and the landing lookup are in `scene/vortex.js` and `scene/vortex-plan.js`. |
   | `fire.js` | Outdoors → Photography and the click into Photography: the burning window, the one ember, the veil, the seams, development; its embers, ribbons and grains (`fire-plan.js` holds its clock, palette and maths) |
   | `ink-material.js`, `ink-material-light.js`, `ink-impact.js`, `unmix.js`, `plume.js` | Mass-based ink reconstruction, shared piece anatomy, finite drops, overlapping waves, the perspective pool and abbreviated click bloom |
   | `board3d.js` | Chess's board and pieces, sphere-traced (`board3d.js` and `staunton.js` beside the shader: the pieces' profiles, the camera, the Scotch as a function of time); the tile's and the transition's. The pieces share the study-derived profiles in `staunton-ink.js` and a smooth carved knight volume. `board3d-worker.js` builds their fields without loading the obsolete relief map. Each carries its study under the lacquer, drawn at the device's resolution up to a 4K screen's |
@@ -131,13 +142,13 @@ Each band's world also sweeps a prismatic sheen across itself once, the first ti
   - What a seam or a click can work out ahead (Science's landing plan, Racing's drops, the fire's
     arrivals, a click's maze or lead) is made once and read from a texture by the ground and the
     units; Chess's pieces' distance fields and its card's picture are made once a size, ahead of time.
-  - It draws the ground, then the units, with one or two instanced draw calls per seam.
+  - It draws the ground, then the moving units in instanced passes.
   - Only seams on screen do any work, and only rows of units that can be in flight are drawn.
   - The grids coarsen on touch screens and when the resolution governor has stepped down.
   - The programs compile in parallel (`KHR_parallel_shader_compile`) or one per idle moment. Each
     draws a single pixel once it is ready, so the GPU builds its pipeline before the seam appears.
   - The pure maths (`holdAt`, `holdEase`, `transitP`, `flightAt`, `layerArrival`,
-    `filmArrival`, `vortexSeamA`, `vortexTurn`, `vortexAt`, `carveMaze` in `lerp.js`) is tested in
+    `filmArrival`, `vortexPlan`, `vortexOrbit`, `vortexTurn`, `vortexAt`, `carveMaze` in `lerp.js`) is tested in
     `tools/site/tests/lerp.test.mjs`; Chess's active material history, pigment accounting, independent formation, geometry and idle breathing are tested in `ink-material*.test.mjs` and `ink-anatomy.test.mjs`, its drain and its click cure in `plume.test.mjs` (with `drain_look.mjs` comparing the falling water to the rising at equal levels), and its board (`staunton.js`: the pieces' profiles, the camera, the
     Scotch) in `board3d.test.mjs`.
   - **Performance.** Measured in headless Chrome on an M1 Max at DPR 2.
@@ -187,20 +198,74 @@ Each band's world also sweeps a prismatic sheen across itself once, the first ti
   - Without JavaScript every page is complete and static.
 
 
+### The storm that builds the stars
+
+`cosmosRaw` starts from the inverse of the original `holdEase`. A smooth ramp between
+`P = 0.09` and `0.69` adds 0.9 screens on desktop and 0.46 on touch. The storm gains
+two turns on desktop and one on touch while the opening and exit keep their scroll
+distances. The resulting 5.4 and 3.6 screens take 9 and 6 seconds during playback.
+
+`vortexPlan` schedules one departure and one landing per cell. The cube takes two to
+four and a half turns around the axis. Its final throw swerves along a section of the
+Lorenz attractor pinned to zero at both ends. Foreground cubes use a private depth
+buffer. The translucent rear swarm sits behind the wind. If the enhanced drawing pass
+fails, the original cubes and wind follow the same schedule.
+
+`stormCurrents` follows the crown, the rotating cube swarm and the lower skirt.
+The angle of each filament doubles as a clock for the sparks. Each grain leaves
+along a tangent and follows a short arc under gravity and drag. The larger ones
+split, passing their position and velocity to both fragments. The renderer samples
+each path twice to draw a tapered streak. The cube depth buffer hides sparks on
+the far side. If the spark shader fails, the polished cubes and wind still draw.
+
+`stormPlan` inverts the destination map to find the source cube for each of the fourteen
+supergiants in `giants.js` (eight below 700 CSS pixels). The same landing time controls
+the final glint on the cube and the light at the star’s position. These cubes have
+priority when the renderer reduces the number of wakes.
+
+In `glsl/vortex-release.js`, the wind, hot wire and sparks curl into a disk
+around the fourth star. The disk contracts, the core turns blue and a spray
+of embers overtakes the spiral. `stormRelease` measures a growing ellipse in
+CSS pixels. Its rim bends the unfinished sky, lights each star and casts a
+reflection across the Science heading. The wave clears the farthest corner
+before the scene hands the whole screen back to the band.
+
+The TRAPPIST-1 experiment scrolls in with Science and runs on its own clock.
+As its red star enters the viewport, a second pulse travels out along the
+orbits to the planets at their current positions. Dragging
+changes that clock’s speed or direction. Motion off and reduced motion bypass the
+transition and freeze the compact plot. A missing experiment leaves the still in
+place. The checks in `tools/site/cosmos_check.mjs` and `cosmos_fallback_check.mjs`
+cover the storm, the release and the fallback paths.
+
 ### Ink under the darkroom surface
 
-The filter, 128 finite drops, perspective pool and water camera
+The outgoing reel lends its image rectangles and their current development to
+`mountain-print.js`. The visitor’s position and focus stay on the reel. Each
+image contributes to one of sixteen surface tributaries, with four exposures
+each contributing a second stream. The snow seam in p33 stays in a separate
+crop as its dark fold enters the first plume. The images share the airborne
+texture until submersion. If the collection is incomplete, that visit uses
+the original airborne ink. The surface currents meet the inlet positions on
+the impact clock. The fallback overhead filter, 128 impact events, perspective pool and water camera
 live in `ink-tank.js`, `glsl/ink-impact.js` and `ink-drain.js`. Four foreground,
 six middle-distance and six distant inlets each have a lead drop with 15% more
 radius and seven smaller impacts. Each impact deposits its pigment in the water
-and produces a ripple. Its first submerged parcels plunge locally, then join
-the shared column of their own pigment. Overlapping volumes carry the dense pigment down the shaft and into its rolled
-tip. Each inlet has its own three-dimensional course through the tank. Two
-overlapping groups of marked parcels travel down the throat, out across the
-nose and upward along the returning rim. Their material coordinates remain
-attached through the turn and during a stationary hold. The outer folds
-entrain water and peel away, some from halfway down the shaft and others
-from the shoulder of the receding lobe.
+and produces a ripple. The leading pigment plunges, slows, then spreads into an inverted mushroom.
+A mild current drifts the head sideways. The near charcoal reaches deeper
+than the ivory. Smaller inlets at the rear leave channels of clear water between the foreground heads.
+Portrait framing narrows the jets while retaining their plunge depth. Their second roll overlaps the first intake at the knight’s foot.
+Two groups of marked parcels turn under the nose and rise around its rim.
+The free cloud is raymarched in tank space in `glsl/ink-mushroom.js`.
+The shoulders orbit the stem as they turn under the nose and back over the lip.
+Side light catches a fold on the near face before the turn carries it into shadow.
+Meeting fronts compress, shear sideways and roll in tangent planes defined in
+`ink-cloud-contact.js`. The incoming material paths share this contact field.
+A rotating cross-section advects the dye through the lip. Texture samples of folded dye shape its density, and a lightward density probe
+reveals overlapping folds. The free pigment at each inlet sets its optical
+weight. During collection, the stem and nose bank toward their two receiving pieces on
+separate clocks. The stem shortens while the cap keeps its proportions. Light catches the
+contracting fold as the receiving stream fills.
 The chamber places a silvered, rippling ceiling and soft light shafts above
 the darker water. Both projections use the same tank camera. On the way out, the visible waterline sets the pace. It gathers speed while the pieces land, carries that speed across the Chess heading and slows once the last crest is below the page. The type emerges along that same edge.
 
@@ -208,6 +273,13 @@ Adjacent parcels share a fold as they descend. When their destinations differ,
 both ends of the fold contract toward their own parcels as gathering begins.
 The pigment then travels with the two receivers.
 
+In `ink-assembly.js` the b and g files lead, a and h establish the edges,
+c and f follow, and d and e close the position. A gentle push into the
+lead column ends before the first contact. The moving tangent plane of a
+piece’s base carries two folded sheets. The interior sheet peels off
+first. The supporting sheet shares the piece’s glide all the way to
+contact, then the piece settles vertically as its square absorbs the
+last drops. The same projection drives the film and formation checks.
 Each plume belongs to one file and pigment. Its two receivers are the back-rank
 piece and pawn of that color. Its four square receivers are the four squares of
 the same pigment in that file. Square pigment is reserved when the sources
@@ -292,12 +364,11 @@ Free clouds and folds use κ(φ) = 240 − 204 smoothstep(.14, .88, φ).
 Both start with the optical depth of fresh suspended pigment. As the core gathers,
 the body grows denser and the wake transmits more of the surrounding water.
 At the tip the descending core spreads across the nose and turns upward around
-a lobed vortex ring. The nose steers through the water, and the shaft follows
-the bend the nose made at that depth. The bell tilts into the turn. Each
+a lobed vortex ring. The short inlet carries pigment into the bell. The advancing nose slows
+while its lip expands sideways and the outer folds roll back. Each
 lobe reaches its near lip at a different phase.
-The rolling density and its lit crease share a coordinate frame. Farther up,
-each drop supplies pigment to a thin membrane. Its root follows the shaft
-while a curved pocket lingers near the depth where it peeled away. In open
+The rolling density and its lit crease share a coordinate frame. Each drop also supplies pigment to a thin membrane around the shoulder.
+Its free margin lifts and drifts outward in the surrounding water. In open
 water, samples of this surface distribute their pigment through overlapping
 ellipsoids. Their shallow depth and diffuse margins give an open sheet a
 smoky cross section. Its pigment returns to the receiving surface before
@@ -380,13 +451,11 @@ float rendering show the finished Chess scene without its long hold.
 uploads, the bounded reconstruction targets and shader preparation. The loader
 includes this preparation and its warm-up fence. The material and water caches,
 including air, ripples and reflection, use up to 32 MiB on desktop and 16 MiB
-on phones. On higher-capacity desktops the two RGBA8 smoke colour layers
-follow the actual drawing buffer up to 3840 × 2160. Their additional display
-storage is reported separately within the GPU total. During the plunge an
-adaptive wide view shares these two textures with native-resolution regions
-around the nearest charcoal and ivory heads. Each region contains the whole
-optical scene behind and in front of its head. Pixel-aligned sampling and a
-short feather join it to the wide image. The overhead window casts a soft
+on phones. Higher-capacity desktops resolve the visible dye through 3840 × 2160.
+At large output sizes a separate layer stores the material coordinates at the
+first substantial optical crossing. The full-resolution display pass uses that
+chart for the fine photographic texture and its extinction. The chart variance
+attenuates this detail where different plumes overlap. The overhead window casts a soft
 shadow through the water. A small filtered texture integrates the widening
 shadow from the current pigment, with a shorter reach for newborn plumes.
 Changing render scale resizes the display
@@ -403,10 +472,12 @@ The two smoke color targets
 can use more pixels for fine curls. Both optical studies and the 3D dye field
 include their complete mip chains in the same budget. If a study fails to
 load the volume still renders with a neutral sample.
-The Chess hold releases at P 1.2. At the homepage's automatic scroll rate,
-the fluid middle from .84 to .985 takes about 12 seconds on desktop and six
-seconds on a touch viewport. Other transitions and abbreviated
-click navigation retain their existing choreography.
+The Chess hold releases at P 1.2. The opening, dive and drain together use
+12 screens on desktop and 6.6 on touch, including the lead-in. At the
+homepage’s automatic scroll rate this takes 20 and 11 seconds respectively.
+A single cruise through collection and flight gives P .90 to 1.04 about
+2.4 seconds on desktop and 1.35 on touch. The waterline eases into the
+final release. Click navigation keeps its own choreography.
 The worker receives the page's versioned planner and cache-helper URLs. Its fresh
 module map revalidates the bounded static dependency graph before importing the
 planner, preventing an old cached anatomy module from breaking a new preparation.

@@ -11,7 +11,7 @@ export function mountSims(root, { scope, motion }) {
     try {
       const mod = await import(fig.dataset.src);
       if (scope.disposed) return;
-      const api = mod.mount(fig, { reducedMotion: motion.paused, compact: fig.hasAttribute('data-sim-compact') });
+      const api = mod.mount(fig, { reducedMotion: motion.paused, compact: fig.hasAttribute('data-sim-compact'), motion });
       live.set(fig, api);
       fig.classList.add('is-live');
     } catch (err) { console.error(`${fig.dataset.sim} did not start:`, err); }

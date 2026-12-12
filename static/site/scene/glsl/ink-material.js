@@ -1,17 +1,17 @@
+import {MIST_ALPHA_CUTOFF,MIST_MAX_GAIN} from './ink-material-sheet-light.js';
 import { TANK_GLSL, INK_PLUME_VORTEX_GLSL } from '../ink-tank.js';
 import { INK_PLUME_ROLL } from './ink-plume-roll.js';
 import { INK_FOLD_REACH } from '../ink-roll-flow.js';
 import { SCULPTURE_PERIOD } from '../ink-material-clock.js';
 import { PIECE_SHAPES, PIECE_MATERIAL, PIECE_VISIBILITY, PIECE_BOARD_LIGHT } from './board3d.js';
 import { INK_MATERIAL_OPTICS } from './ink-material-optics.js';
-import { INK_CAP_FRAME } from './ink-cap-volume.js';
 import { INK_HEAD_FRAME, INK_HEAD_WARP } from './ink-material-head.js';
 import { INK_MATERIAL_MASK_MAIN, INK_MATERIAL_MASK_FS } from './ink-material-mask.js';
 import { BODY_KERNEL_EXTENT_SCALE } from '../ink-material-support.js';
 import { INK_MATERIAL_WATER_LIGHT } from './ink-material-water-light.js';
 import { MEMBRANE_PROFILE_GLSL } from '../ink-material-membrane.js';
 import { BODY_BOUNDS_GLSL } from '../ink-material-bounds.js';
-import { INK_MATERIAL_APPROACH, INK_HEAD_MOMENT_BINS, INK_PLUME_COUNT, INK_ROLL_RADIAL_REACH, INK_ROLL_AXIAL_REACH } from '../ink-material-config.js';
+import { CLOUD_GATHER_GLSL, INK_MATERIAL_APPROACH, INK_FREE_PLUNGE, MATERIAL_APPROACH_GLSL, INK_HEAD_MOMENT_BINS, INK_PLUME_COUNT, INK_ROLL_RADIAL_REACH, INK_ROLL_AXIAL_REACH } from '../ink-material-config.js';
 
 // Every pass reads the same Hermite material coordinates. The density caches
 // contain current material only; neither cache carries animation history.
@@ -36,7 +36,7 @@ float receiverCoreShare(vec4 event,float q){
 }
 vec4 meta(int id,int row){int i=id*4+row;return texelFetch(uNodes,ivec2(i%256,i/256),0);}
 vec4 site(int id,int row){return texelFetch(uSites,ivec2(id,row),0);}
-uvec4 record(int id,int k,int row){int i=id*2+row;return texelFetch(uKeys,ivec3(i%256,i/256,clamp(k-uBaseKey,0,3)),0);}
+uvec4 record(int id,int k,int row){int i=id*2+row;return texelFetch(uKeys,ivec3(i%256,i/256,(clamp(k,uBaseKey,uBaseKey+3)&3)),0);}
 vec3 position(uvec4 a){return mix(uBoundsMin,uBoundsMax,vec3(a.xyz)/65535.);}
 float signed16(uint a){return float(a>32767u?int(a)-65536:int(a));}
 vec3 tangent(uvec4 a,uvec4 b){return vec3(signed16(a.w),signed16(b.x),signed16(b.y))*uTangentScale/32767.;}
@@ -134,8 +134,8 @@ void main(){
  // As either endpoint enters its curved approach, recover the bounded reach
  // that keeps differently owned material from spanning the whole viewport.
  vec4 previousEvent=meta(int(links.z),2),nextEvent=meta(int(links.w),2);
- float gathering=materialEase(max(event.x+.125,event.y-${INK_MATERIAL_APPROACH}),event.y,q);
- vec2 neighborGather=vec2(materialEase(max(previousEvent.x+.125,previousEvent.y-${INK_MATERIAL_APPROACH}),previousEvent.y,qa),materialEase(max(nextEvent.x+.125,nextEvent.y-${INK_MATERIAL_APPROACH}),nextEvent.y,qb));
+ float gathering=materialEase(max(event.x+${INK_FREE_PLUNGE},event.y-${INK_MATERIAL_APPROACH}),event.y,q);
+ vec2 neighborGather=vec2(materialEase(max(previousEvent.x+${INK_FREE_PLUNGE},previousEvent.y-${INK_MATERIAL_APPROACH}),previousEvent.y,qa),materialEase(max(nextEvent.x+${INK_FREE_PLUNGE},nextEvent.y-${INK_MATERIAL_APPROACH}),nextEvent.y,qb));
  float va=meta(int(links.z),3).y,vb=meta(int(links.w),3).y;
  vec2 sourceReach=.04+.60*abs(vec2(va,vb)-links.y);
  vec2 capture=max(vec2(gathering),neighborGather);
@@ -173,7 +173,7 @@ void main(){
   gl_Position=vec4((at.xy+vPoint/vec2(uAspect,1))*2.-1.,0,1);
   vConnected=vec2(-1);vRibbon=vec4(sigma,0,6.283185*sx*sy*.9801589,event.w);
  }
- vMass=vec2(1.-m.y,m.y)*m.x*uFreeScale[plumeOf(m.w)]*born*(1.-attached)*(1.-atlasShare)*(head?1.-receiverCoreShare(event,q):1.);
+ vMass=${CLOUD_GATHER_GLSL}*vec2(1.-m.y,m.y)*m.x*uFreeScale[plumeOf(m.w)]*born*(1.-attached)*(1.-atlasShare)*(head?1.-receiverCoreShare(event,q):1.);
 
 }`;
 export const INK_MATERIAL_SPLAT_FS=/*glsl*/`#version 300 es
@@ -262,21 +262,21 @@ uniform vec2 uSize;
 out vec3 vTank,vNormal;
 out vec2 vPatch,vGlobalUV;
 out float vPhase,vMistDepth;
+flat out float vMistRadius2;
 flat out float vMass,vThickness,vWidth,vWhite,vProfileScale,vHeadPhase,vSheetSeed;
 flat out int vDrop;
 flat out vec3 vHeadCenter,vHeadHalf;
-int sheetU(int id){return -int(meta(id,3).z)-1;}
-float sheetSpan(int id,int next,bool u){
- vec4 a=meta(id,3),b=meta(next,3);
- float own=u?a.x:a.y,other=u?b.x:b.y;
- int after=u?sheetU(next):int(b.w);
- return other<own||after==id?.5:1.;
-}
 vec3 metric(vec3 p){return p*vec3(uAspect,1,1);}
 vec4 currentNode(int id){return texelFetch(uCurrent,ivec2(id%256,id/256),0);}
-vec3 cubic(vec3 a,vec3 b,vec3 c,vec3 d,float t){return .5*(2.*b+(-a+c)*t+(2.*a-5.*b+4.*c-d)*t*t+(-a+3.*b-3.*c+d)*t*t*t);}
-float cubic(float a,float b,float c,float d,float t){return .5*(2.*b+(-a+c)*t+(2.*a-5.*b+4.*c-d)*t*t+(-a+3.*b-3.*c+d)*t*t*t);}
-vec3 cubicSlope(vec3 a,vec3 b,vec3 c,vec3 d,float t){return .5*((-a+c)+2.*(2.*a-5.*b+4.*c-d)*t+3.*(-a+3.*b-3.*c+d)*t*t);}
+// Catmull-Rom interpolation and its first derivative. At a chart border
+// the clamped controls coincide. Add their weights before fetching them.
+void sheetWeights(float t,int start,int count,out vec4 w,out vec4 slope){
+ float t2=t*t,t3=t2*t;
+ w=.5*vec4(-t+2.*t2-t3,2.-5.*t2+3.*t3,t+4.*t2-3.*t3,-t2+t3);
+ slope=.5*vec4(-1.+4.*t-3.*t2,-10.*t+9.*t2,1.+8.*t-9.*t2,-2.*t+3.*t2);
+ if(start==0){w.y+=w.x;slope.y+=slope.x;w.x=0.;slope.x=0.;}
+ if(start==count-2){w.z+=w.w;slope.z+=slope.w;w.w=0.;slope.w=0.;}
+}
 void main(){
  int cell=gl_InstanceID/max(1,uMistSamples*uMistSamples);
  int texel=uSheetOffset+cell,id=int(texelFetch(uNodes,ivec2(texel%256,texel/256),0).r);
@@ -285,11 +285,11 @@ void main(){
  float born=smoothstep(event.x,event.x+.006,uProgress);
  float mist=inkMistShare(q);
  if(born<=0.||attached>=1.||(uMistSamples>0?mist<=0.:mist>=1.)){gl_Position=vec4(3,3,3,1);return;}
- int uid=sheetU(id),vid=int(links.w);
+ int uid=-int(links.z)-1,vid=int(links.w);
  vec2 step=vec2(meta(uid,3).x-links.x,meta(vid,3).y-links.y);
  ivec2 dims=ivec2(round(1./abs(step)))+1,own=ivec2(round(links.xy*vec2(dims-1)));
  int base=id-own.y*dims.x-own.x;
- vec2 span=vec2(sheetSpan(id,uid,true),sheetSpan(id,vid,false));
+ vec2 span=mix(vec2(1.),vec2(.5),greaterThanEqual(own,dims-2));
  int stride=uSheetDivisions+1;
  if(uMistSamples>0){
   int sampleId=gl_InstanceID%(uMistSamples*uMistSamples);
@@ -297,30 +297,34 @@ void main(){
  }else{
   vPatch=vec2(gl_VertexID%stride,gl_VertexID/stride)/float(uSheetDivisions);
  }
- vec2 coordinate=vec2(own)+sign(step)*vPatch*span,f=fract(coordinate);ivec2 lower=ivec2(floor(coordinate));
+ vec2 coordinate=vec2(own)+sign(step)*vPatch*span;
+ ivec2 lower=min(ivec2(floor(coordinate)),dims-2);vec2 f=coordinate-vec2(lower);
  vGlobalUV=coordinate/vec2(dims-1);
  vec2 bounds0=links.xy,bounds1=links.xy+sign(step)*span/vec2(dims-1),delta=bounds1-bounds0;
  float ownedArea=abs(delta.x*delta.y),profileIntegral=inkMembraneCellIntegral(min(bounds0,bounds1),max(bounds0,bounds1));
  vProfileScale=ownedArea/max(profileIntegral,1e-12);
- vec3 rows[4],slopes[4];float phaseRows[4];
+ vec4 wx,sx,wy,sy;
+ sheetWeights(f.x,lower.x,dims.x,wx,sx);
+ sheetWeights(f.y,lower.y,dims.y,wy,sy);
+ vec4 samplePoint=vec4(0);vec3 du=vec3(0),dv=vec3(0);
  for(int y=0;y<4;y++){
-  vec3 points[4];float phases[4];
+  if(wy[y]==0.&&sy[y]==0.)continue;
+  int row=base+(lower.y+y-1)*dims.x+lower.x-1;
+  vec4 rowPoint=vec4(0);vec3 rowTangent=vec3(0);
   for(int x=0;x<4;x++){
-   ivec2 at=clamp(lower+ivec2(x-1,y-1),ivec2(0),dims-1);vec4 n=currentNode(base+at.y*dims.x+at.x);
-   points[x]=n.xyz;phases[x]=n.w;
+   if(wx[x]==0.&&(sx[x]==0.||wy[y]==0.))continue;
+   vec4 n=currentNode(row+x);
+   rowPoint+=wx[x]*n;rowTangent+=sx[x]*n.xyz;
   }
-  rows[y]=cubic(points[0],points[1],points[2],points[3],f.x);slopes[y]=cubicSlope(points[0],points[1],points[2],points[3],f.x);
-  phaseRows[y]=cubic(phases[0],phases[1],phases[2],phases[3],f.x);
+  samplePoint+=wy[y]*rowPoint;du+=wy[y]*rowTangent;dv+=sy[y]*rowPoint.xyz;
  }
- vPhase=clamp(cubic(phaseRows[0],phaseRows[1],phaseRows[2],phaseRows[3],f.y),0.,1.);
- vMistDepth=0.;
- vec3 surface=cubic(rows[0],rows[1],rows[2],rows[3],f.y);
- vec3 du=cubic(slopes[0],slopes[1],slopes[2],slopes[3],f.y),dv=cubicSlope(rows[0],rows[1],rows[2],rows[3],f.y);
+ vec3 surface=samplePoint.xyz;
+ vPhase=clamp(samplePoint.w,0.,1.);vMistDepth=0.;vMistRadius2=0.;
  // A chart with just two controls across its throat still carries a bowed
  // free lip between them. Reconstruct that missing cross-sectional arc
  // from its live roots. Both boundary trajectories remain exact. The same
  // moving arc supplies the normal, so the light turns around its edge.
- if(dims.x==2){
+ if(dims.x==2&&mist>0.){
   float u=vGlobalUV.x,free=mist;
   vec3 root0=currentNode(base).xyz,root1=currentNode(base+1).xyz;
   vec3 lateral=vec3(1.,.18,1.),fromRoot=(surface-mix(root0,root1,u))*lateral;
@@ -335,7 +339,7 @@ void main(){
  vTank=surface;
  vec3 U=metric(du*span.x),V=metric(dv*span.y);
  vNormal=normalize(cross(U,V)+vec3(1e-12));
- float accepted=0.;for(int packet=0;packet<4;packet++){int i=cell*4+packet;accepted+=texelFetch(uPackets,ivec2(i%256,i/256),0).w;}
+ float accepted=0.;if(attached>0.)for(int packet=0;packet<4;packet++){int i=cell*4+packet;accepted+=texelFetch(uPackets,ivec2(i%256,i/256),0).w;}
  vMass=m.x*born*((1.-attached)*uFreeScale[plumeOf(m.w)]+attached*(1.-clamp(accepted,0.,1.)));vThickness=max(.00012,target.w);vWhite=m.y;vSheetSeed=event.w;
  // This finite-thickness bound is uniform for the whole parcel cell. Using
  // a per-vertex width with a flat varying would change optical depth at
@@ -364,9 +368,18 @@ void main(){
   vec2 pixel=.45/uSize;
   float xx=dot(x,x)+pixel.x*pixel.x,xy=dot(x,y),yy=dot(y,y)+pixel.y*pixel.y;
   float det=max(1e-24,xx*yy-xy*xy);
-  // Enclose the projected ellipse in its sheared coordinate frame. Even
-  // a narrow oblique curl rasterizes only a few clear pixels at its edge.
-  vPatch=INK_MIST_RADIUS*(2.*vec2(gl_VertexID&1,gl_VertexID>>1)-1.);
+  // Convert the projected column to area normal to the camera ray.
+  // Every varying on this footprint is affine in vPatch. Tightening
+  // the footprint therefore preserves the dye, depth and its gradients.
+  vMass*=mist*share*length(cross(jx,jy))*inversesqrt(det);
+  // A diminishing packet often cannot reach the fragment's optical
+  // threshold, even at the maximum possible concentration of its dyes.
+  // Invert the same finite Gaussian to exclude exactly these empty tails.
+  float peak=inkMistKernel(0.)*vMass*240.*${MIST_MAX_GAIN}.*${CLOUD_GATHER_GLSL};
+  if(peak<${MIST_ALPHA_CUTOFF}){gl_Position=vec4(3,3,3,1);return;}
+  float tail=exp(-.5*INK_MIST_RADIUS*INK_MIST_RADIUS);
+  float radius=sqrt(max(0.,-2.*log(tail+(1.-tail)*${MIST_ALPHA_CUTOFF}/peak)));
+  vMistRadius2=radius*radius;vPatch=radius*(2.*vec2(gl_VertexID&1,gl_VertexID>>1)-1.);
   float sigmaX=sqrt(xx);
   vec2 offset=vec2(sigmaX*vPatch.x,(xy*vPatch.x+sqrt(det)*vPatch.y)/sigmaX);
   vec2 inverse=vec2(yy*offset.x-xy*offset.y,xx*offset.y-xy*offset.x)/det;
@@ -374,9 +387,6 @@ void main(){
   vMistDepth=conditional.z;
   vTank+=(A*conditional.x+B*conditional.y+C*conditional.z)/vec3(uAspect,1,1);
   vGlobalUV+=delta*(.62/count)*conditional.xy;
-  // The projected Gaussian integrates to 2pi sqrt(det). Convert the
-  // normalized screen area back to area normal to the viewing ray.
-  vMass*=mist*share*length(cross(jx,jy))*inversesqrt(det);
   screen+=offset;
  }else vMass*=1.-mist;
  gl_Position=vec4((screen*2.-1.)*projectionW,0,projectionW);
@@ -387,6 +397,7 @@ void main(){
 // four-key Hermite decoder for every control and tessellation vertex.
 export const INK_MATERIAL_CURRENT_VS=/*glsl*/`#version 300 es
 ${MATERIAL_NODE}
+${MATERIAL_APPROACH_GLSL}
 ${INK_PLUME_VORTEX_GLSL}
 ${INK_PLUME_ROLL}
 uniform float uJetDrift;
@@ -398,7 +409,7 @@ void main(){
  // Displace the actual parcels before density deposition. The volume, mask,
  // membrane vertices and transfer kernels then see the same moving skin.
  int drop=plumeOf(meta(id,0).w);
- vec4 params=plumeFlowParams(drop,q);
+ vec4 params=plumeFlowParams(drop,q,uAspect);
  float activeFlow=inkFreeLip(params,q);
  if(activeFlow>0.){
   vec4 frame=plumeFlowFrame(p.y,drop,params,uAspect);
@@ -430,8 +441,7 @@ void main(){
    float born=jetRelease(age/.075);
    float widthRatio=born*(round==0?1.:.25+.75*join)/max(.0001,jetRelease(params.x/.075));
    float engagement=round==0?jetRelease((age-.020)/.132):jetRelease((age-.081)/(.164+.014*float(round%3)));
-   float approach=min(.16,event.y-event.x+.125);
-   engagement*=1.-jetRelease((q-event.y+approach)/approach);
+   engagement*=1.-materialEase(materialRollApproach(event),event.y,q);
    vec2 portrait=inkLipProjection(live.y,uAspect);
    live.xy*=portrait;
    motion=(live-before)*(engagement*widthRatio);
@@ -542,148 +552,88 @@ uniform sampler2D uMoments;out vec4 o;
 void main(){vec2 sum=vec2(0);for(int i=0;i<${INK_HEAD_MOMENT_BINS};i++)sum+=texelFetch(uMoments,ivec2(int(gl_FragCoord.x),i),0).rg;o=vec4(sum,0,0);}
 `;
 
-export const INK_MATERIAL_HEAD_DEPOSIT_VS=/*glsl*/`#version 300 es
+// Cache each live kernel in GPU memory. Every depth slice consumes the same
+// pose, basis, optical moments and support; only its sample plane differs.
+export const HEAD_KERNEL_FIELDS=['bounds','origin','stepAndDrop','kernel','axisX','axisY','axisZ'];
+export const INK_MATERIAL_HEAD_KERNEL_VS=/*glsl*/`#version 300 es
 ${MATERIAL_NODE}
 ${MATERIAL_CACHED_NODE}
 ${INK_HEAD_FRAME}
-${INK_PLUME_VORTEX_GLSL}
-${INK_CAP_FRAME}
-${INK_PLUME_ROLL}
-uniform float uJetDrift;
-uniform int uAtlasWidth,uAtlasHeight,uCapCells,uCapDeposit;
-out vec3 vAt;
-flat out vec3 vCenter;
-flat out vec4 vKernel;
-flat out mat3 vBasis;
-flat out float vDensity,vSeed,vShaftShare,vDye;
-flat out vec2 vJet;
+${HEAD_KERNEL_FIELDS.map(name=>'out vec4 '+name+';').join('\n')}
 void main(){
- int stride=uCapDeposit==1?uCapCells:uHeadCells;
- int list=gl_InstanceID/stride,layer=gl_InstanceID%stride;
- int listOffset=uCount*4+list,id=int(texelFetch(uNodes,ivec2(listOffset%256,listOffset/256),0).r);
+ gl_Position=vec4(0);gl_PointSize=1.;
+ axisX=vec4(0);
+ int list=uCount*4+gl_VertexID,id=int(texelFetch(uNodes,ivec2(list%256,list/256),0).r);
  vec4 m=meta(id,0),target=meta(id,1),event=meta(id,2),links=meta(id,3);
  float q=materialTime(id),born=smoothstep(event.x,event.x+.006,uProgress),attached=materialEase(event.y,event.z,q);
- if(born<=0.||attached>=1.){gl_Position=vec4(3,3,3,1);return;}
+ if(born<=0.||attached>=1.)return;
  vec3 p;float phase,strain;drawNode(id,p,phase,strain,q);
- vec4 center,extent;headFrame(plumeOf(m.w),center,extent);
+ int drop=plumeOf(m.w);vec4 center,extent;headFrame(drop,center,extent);
  mat3 basis=headBasis(links.xy,event.w,max(0.,q-event.x));
- float sigma=headSigma(plumeOf(m.w),target.w,q,event.x,attached,born,extent.xyz,basis);
- vec3 support=headSupport(sigma,basis);float share=headShare(p,center.xyz,extent.xyz,support);
- vDye=-1.;
- int drop=plumeOf(m.w),fine=capCellsFor(plumeOf(m.w),uCapCells);
- int cells=uCapDeposit==1?fine:uHeadCells;
- if(layer>=cells){gl_Position=vec4(3,3,3,1);return;}
+ float sigma=headSigma(drop,target.w,q,event.x,attached,born,extent.xyz,basis);
+ vec3 support=headSupport(sigma,basis);
+ float share=headShare(p,center.xyz,extent.xyz,support);
+ if(share<=0.)return;
+ float cells=float(uHeadCells);
+ bounds=vec4(max(vec2(0),floor(((p.xy-support.xy-center.xy)/(2.*extent.xy)+.5)*cells)),
+             min(vec2(cells),ceil(((p.xy+support.xy-center.xy)/(2.*extent.xy)+.5)*cells)));
+ vec3 stepSize=2.*extent.xyz/cells;
+ origin=vec4(center.xyz-extent.xyz-p+vec3(0,0,.5*stepSize.z),support.z);
+ stepAndDrop=vec4(stepSize,float(drop));
  vec2 jet=jetProfile(p,center.xyz,extent.xyz,q);
- float metricX=max(1.,uAspect),localShare=0.,volumeRatio=1.;
- vec3 physicalAxes=inkHeadAxes;
- vec4 params=plumeFlowParams(drop,uMaterialP);
- float activity=capReach(params,uMaterialP);
- if(activity>0.){
-  float width=max(.012,params.y);
-  vec4 pose=capPose(drop,params,uAspect);
-  vec3 at=width*capPosition(p,pose,params,uAspect),halfSize=width*capHalf;
-  mat3 localBasis=mat3(plumeTurnVector(basis[0],-pose.zw),plumeTurnVector(basis[1],-pose.zw),plumeTurnVector(basis[2],-pose.zw));
-  if(links.y>=1.){
-   // A local parcel is a section of the curved, azimuthally continuous
-   // fold. Its longest axis goes around the head, its second follows the
-   // orbit, and its thin axis lies across the plies of the turning lip.
-   float az=6.2831853*links.x;
-   if(uCapDeposit==1){
-    float seed=inkJetSource[drop].z,mark=6.2831853*fract(links.y);
-    float azMain=(drop%2==0?.78:2.16)+.17*sin(seed);
-    float azNext=(drop%2==0?1.93:1.04)+.20*cos(seed);
-    float nearFold=exp(5.4*(cos(az-azMain)-1.)+5.2*(cos(mark)-1.));
-    float otherFold=exp(5.8*(cos(az-azNext)-1.)+4.9*(cos(mark+2.22)-1.));
-    vDye=max(nearFold,.93*otherFold);
-   }
-   vec2 dir=vec2(cos(az),sin(az));vec3 radial=vec3(dir.x,0,dir.y);
-   vec4 section=inkRollSection(dir,inkJetSource[drop].z);
-   float phase=plumeRollClock(drop,q,uJetDrift)+6.2831853*fract(links.y)+inkRollDelay(dir,inkJetSource[drop].z);
-   vec3 along=normalize(radial*(section.y*sin(phase))+vec3(0,section.w*cos(phase),0));
-   vec3 around=normalize(vec3(-dir.y,0,dir.x)+.24*sin(az+phase)*along);
-   vec3 face=normalize(cross(around,along));
-   localBasis=mat3(face,around,normalize(cross(face,around)));
-   physicalAxes=vec3(.64,2.33,1.40);
-   if(links.y>=2.){
-    // The thin inner web spans the distance from the inlet to this piece
-    // of turning skin. Stretch its own Gaussian along that tensile axis.
-    vec3 outer=inkRollFoldPoint(az,6.2831853*fract(links.y),inkJetSource[drop].z,plumeRollClock(drop,q,uJetDrift));
-    vec3 pull=normalize(outer-vec3(0,-.28,0));
-    vec3 crosswise=vec3(-dir.y,0,dir.x);
-    localBasis=mat3(normalize(cross(pull,crosswise)),pull,crosswise);
-    physicalAxes=vec3(.76,3.2,1.55);
-   }
-  }else if(links.y<0.){
-   localBasis=mat3(vec3(1,0,0),vec3(0,1,0),vec3(0,0,1));
-   physicalAxes=vec3(.72,2.55,.83);
-  }
-  vec3 ratios=physicalAxes/inkHeadAxes;
-  vec3 axes=headAxisScale(mat3(localBasis[0]*ratios.x,localBasis[1]*ratios.y,localBasis[2]*ratios.z));
-  float nominal=target.w*(.18+.82*materialEase(event.x,event.x+.075,q))*mix(1.,.55,attached);
-  vec3 floorSigma=uHeadSampling*2.*halfSize/(float(fine)*axes);
-  float massLimit=texelFetch(uHeadFrames,ivec2(drop*2,uKeyCount),0).g;
-  float peakSafe=pow(max(0.,massLimit*born)/(20000.*15.74961*physicalAxes.x*physicalAxes.y*physicalAxes.z*min(1.,uAspect)),1./3.);
-  float sampling=max(floorSigma.x,max(floorSigma.y,floorSigma.z));
-  float denseRadius=links.y>=1.&&links.y<2.?nominal*.76:nominal;
-  // The same mass compresses into a thinner roll under pressure at the
-  // nozzle's leading end. A broad whole-column kernel must not push a
-  // physically central tracer back onto the coarse grid.
-  vec3 margin=.96*halfSize-abs(at-width*capCenter);
-  vec3 room=margin/(inkHeadSupport*axes);
-  float fits=min(room.x,min(room.y,room.z));
-  float localSigma=max(peakSafe,max(sampling,min(denseRadius,max(0.,fits))));
-  vec3 localSupport=inkHeadSupport*localSigma*axes;
-  localShare=activity*headShare(at,width*capCenter,halfSize,localSupport);
-  // Keep the upper neck on the shaft grid. An overlapping inlet transports
-  // pigment into the separate moving atlas as the same kernel goes round.
-  localShare*=smoothstep(-2.4,-1.45,at.y/width);
-  if(uCapDeposit==1){
-   p=at;center.xyz=width*capCenter;extent.xyz=halfSize;
-   sigma=localSigma;basis=mat3(localBasis[0]/ratios.x,localBasis[1]/ratios.y,localBasis[2]/ratios.z);support=localSupport;metricX=1.;
-   volumeRatio=ratios.x*ratios.y*ratios.z;
-  }
- }
- if(uCapDeposit==1)share*=localShare;
- float z=center.z+((float(layer)+.5)/float(cells)*2.-1.)*extent.z;
- if(share<=0.||abs(z-p.z)>support.z){gl_Position=vec4(3,3,3,1);return;}
- vec2 lo=max(vec2(0),floor(((p.xy-support.xy-center.xy)/(2.*extent.xy)+.5)*float(cells)));
- vec2 hi=min(vec2(cells),ceil(((p.xy+support.xy-center.xy)/(2.*extent.xy)+.5)*float(cells)));
- vec2 corner=vec2(gl_VertexID & 1,gl_VertexID >> 1);
- vec2 grid=mix(lo,hi,corner);int pitch=cells+2;
- vec2 origin=uCapDeposit==1?vec2(capOrigin(drop,layer,uCapCells)):vec2(drop*pitch,layer*pitch);
- gl_Position=vec4((origin+grid+1.)/vec2(uAtlasWidth,uAtlasHeight)*2.-1.,0,1);
- vAt=vec3(center.xy+(grid/float(cells)*2.-1.)*extent.xy,z);vCenter=p;
- vKernel=vec4(sigma,metricX,materialEase(event.x,event.x+.075,q)*(1.-attached),0.);vBasis=basis;
- vShaftShare=uCapDeposit==1?0.:1.-localShare;
- if(cells<=28){
-  // Mean squared voxel step in this kernel's oriented material coordinates.
-  vec3 voxel=2.*extent.xyz*vec3(metricX,1.,1.)/float(cells);
+ kernel=vec4(sigma,jet.y,materialEase(event.x,event.x+.075,q)*(1.-attached),0.);
+ if(uHeadCells<=28){
+  vec3 voxel=stepSize*vec3(max(1.,uAspect),1,1);
   for(int axis=0;axis<3;axis++){
-   vec3 stepInKernel=voxel*basis[axis]/(sigma*inkHeadAxes[axis]);
-   vKernel.w+=dot(stepInKernel,stepInKernel)/3.;
+   vec3 delta=voxel*basis[axis]/(sigma*inkHeadAxes[axis]);
+   kernel.w+=dot(delta,delta)/3.;
   }
  }
- float volume=volumeRatio*15.74961*sigma*sigma*sigma*inkHeadAxes.x*inkHeadAxes.y*inkHeadAxes.z*min(1.,uAspect)*.9707091;
- vDensity=m.x*uFreeScale[plumeOf(m.w)]*born*(1.-attached)*(1.-receiverCoreShare(event,q))*share/volume;vSeed=event.w;
- vJet=jet;
+ float volume=15.74961*sigma*sigma*sigma*inkHeadAxes.x*inkHeadAxes.y*inkHeadAxes.z*min(1.,uAspect)*.9707091;
+ axisX=vec4(basis[0],m.x*uFreeScale[drop]*born*(1.-attached)*(1.-receiverCoreShare(event,q))*share/volume);
+ axisY=vec4(basis[1],event.w);axisZ=vec4(basis[2],jet.x);
+}`;
+export const INK_MATERIAL_HEAD_KERNEL_FS=/*glsl*/`#version 300 es
+precision highp float;out vec4 o;void main(){o=vec4(0);}
+`;
+export const INK_MATERIAL_HEAD_DEPOSIT_VS=/*glsl*/`#version 300 es
+precision highp float;precision highp int;
+${HEAD_KERNEL_FIELDS.map((name,i)=>'layout(location='+i+') in vec4 '+name+';').join('\n')}
+layout(location=7)in float aCorner;
+uniform int uHeadCells;
+uniform float uAspect;
+uniform vec2 uAtlasSize;
+out vec3 vDelta;
+flat out vec4 vKernel;
+flat out mat3 vBasis;
+flat out float vDensity,vSeed;
+flat out vec2 vJet;
+void main(){
+ int layer=gl_InstanceID%uHeadCells;
+ float z=origin.z+float(layer)*stepAndDrop.z;
+ if(axisX.w<=0.||abs(z)>origin.w){gl_Position=vec4(3,3,3,1);return;}
+ int id=int(aCorner);
+ vec2 grid=mix(bounds.xy,bounds.zw,vec2(id&1,id>>1));
+ vec2 tile=vec2(stepAndDrop.w,float(layer))*float(uHeadCells+2);
+ gl_Position=vec4((tile+grid+1.)/uAtlasSize*2.-1.,0,1);
+ vDelta=vec3(origin.xy+grid*stepAndDrop.xy,z)*vec3(max(1.,uAspect),1,1);
+ vBasis=mat3(axisX.xyz,axisY.xyz,axisZ.xyz);
+ vKernel=kernel;vDensity=axisX.w;vSeed=axisY.w;vJet=vec2(axisZ.w,kernel.y);
 }`;
 export const INK_MATERIAL_HEAD_DEPOSIT_FS=/*glsl*/`#version 300 es
 precision highp float;
-in vec3 vAt;
-flat in vec3 vCenter;
+in vec3 vDelta;
 flat in vec4 vKernel;
 flat in mat3 vBasis;
-flat in float vDensity,vSeed,vShaftShare,vDye;
+flat in float vDensity,vSeed;
 flat in vec2 vJet;
 out vec4 o;
 ${INK_HEAD_WARP}
 void main(){
- vec3 p=(vAt-vCenter)*vec3(max(1.,vKernel.y),1,1);
- vec3 q=transpose(vBasis)*p/(vKernel.x*inkHeadAxes);
+ vec3 q=transpose(vBasis)*vDelta/(vKernel.x*inkHeadAxes);
  q=inkHeadWarp(q,vSeed);
  float distanceSquared=dot(q,q);
  if(distanceSquared>9.)discard;
-
  // Roll two opposing pigment walls around the local material axis. In a
  // circular slice the wall is (1 + a*cos(2*theta - turn))^2. Its angular
  // mean is exactly 1+a^2/2 for every radius, depth and attachment fraction.
@@ -708,16 +658,7 @@ void main(){
  float normalizedWall=mix(1.,wall*wall/(1.+.5*amplitude*amplitude),.66);
  float profile=mix(exp(-.5*distanceSquared),15.74961*.9707091*jetVolume(distanceSquared,vJet.x),vJet.y);
  float mass=vDensity*profile*normalizedWall;
- float share=vShaftShare;
- if(vDye>=0.){
-  // A finite streak of milkier dye lies in this rolling parcel. Its
-  // highlight and adjoining dark ply retain their positions in the
-  // kernel's material coordinates through the nose and over the rim.
-  float wall=q.x-.15*q.y+.16*sin(q.z+.63*q.y+vSeed);
-  float band=exp(-.28*q.y*q.y-.17*q.z*q.z);
-  share=vDye*band*(exp(-3.4*(wall-.28)*(wall-.28))-.79*exp(-2.8*(wall+.48)*(wall+.48)));
- }
- o=vec4(mass,mass*share,0,0);
+ o=vec4(mass,0,0,0);
 }`;
 
 export const INK_MATERIAL_BODY_BOUNDS_VS=/*glsl*/`#version 300 es
@@ -917,6 +858,17 @@ vec3 sculptureCoordinates(vec3 q){
  y=(q.y-smoke*.065*(radial.x*sin(7.*h)+radial.y))/(1.+.13*smoke);
  return vec3(radial.x,y+.5*uModel.z,radial.y);
 }
+// Travel along the same winding that ordered the worker's intakes. A young
+// fold can still flow over an older one at the same height. The transported
+// phase shifts the meniscus on each side of that interface.
+float settingFront(vec3 section,float phase){
+ float rise=clamp(section.y/uModel.z,0.,1.);
+ if(int(uModel.x)==3)rise+=.96*(1.-rise)*smoothstep(.23,.51,rise)*smoothstep(-.12,.36,section.x);
+ float azimuth=uSculptSeed+5.6*rise;
+ float helix=dot(section.xz,vec2(cos(azimuth),sin(azimuth)));
+ float elapsed=clamp((uMaterialP-uDepositionTimes.x)/(uDepositionTimes.y-uDepositionTimes.x),0.,1.);
+ return mix(elapsed,uMassFraction,.42)-(.265+.51*rise+.15*helix)+.16*(phase-.55);
+}
 float bodyField(vec3 p,out float target,bool seeking){
  vec3 q=rotateBody(p);
  target=uMassFraction>${INK_FIGURE_MARCH.guidanceStart}?shape(int(uModel.x),q+vec3(0,uModel.z*.5,0)):1.;
@@ -925,12 +877,19 @@ float bodyField(vec3 p,out float target,bool seeking){
  // Before terminal normalization the carving can only raise this field.
  // A miss keeps its original stride and needs no silhouette lookups.
  if(seeking && uMassFraction<=.75 && implicit>=${INK_FIGURE_MARCH.hitLevel})return implicit;
- if(uMassFraction<=${INK_FIGURE_MARCH.guidanceStart})target=shape(int(uModel.x),sculptureCoordinates(q));
- // A thin frayed skirt of occupied material extends beyond the turning.
- // As the foot and crests fill, its thickness contracts into the exact cut.
- float skirt=.082*(1.-smoothstep(.10,.98,uMassFraction));
- float guided=max(implicit,target-skirt);
- float cloud=mix(implicit,guided,smoothstep(.015,.31,uMassFraction));
+ float cloud=implicit;
+ if(uMassFraction<=${INK_FIGURE_MARCH.guidanceStart}){
+  vec3 section=sculptureCoordinates(q);
+  float pressure=settingFront(section,bodyPhase(d));
+  // Above the rolling lip only the parcel density defines a surface.
+  // The shoulder pinches in as the meniscus passes. Its last few wet
+  // millimetres settle against the same cut used on the board.
+  if(pressure<=-.12 && uMassFraction<=.75)return implicit;
+  target=shape(int(uModel.x),section);
+  float skin=smoothstep(-.12,.15,pressure);
+  float skirt=.115*(1.-skin);
+  cloud=mix(implicit,max(implicit,target-skirt),skin);
+ }
  float support=smoothstep(.00002,.002,d.x)*smoothstep(.00001,.001,d.y);
  float front=(.68-d.x/max(.00001,d.y))*.11;
  return mix(cloud,max(target,front),smoothstep(.75,.995,uMassFraction)*support);
@@ -1046,12 +1005,13 @@ void main(){
  }
  if(!found)discard;
  for(int j=0;j<${INK_FIGURE_MARCH.bisections};j++){float mid=.5*(before+t);if(bodyField(ro+mid*rd)<hit)t=mid;else before=mid;}p=ro+t*rd;
- vec3 n=vec3(0,0,1);
+ vec3 n=-rd;
  // A whole cloud with no wet surface uses only its integrated scatter.
- // Branch uniformly so a wet edge keeps all its derivative helper lanes.
- if(uMassFraction>.60 || uTurn.w>0. || uMaterialP>mix(uDepositionTimes.x,uDepositionTimes.y,.96)){
+ // Degenerate gradients at very thin crests must keep a finite normal.
+ if(uMassFraction>.03){
   vec2 e=vec2(mix(.026,.004,smoothstep(.85,.999,uMassFraction)),0);
-  n=normalize(vec3(bodyField(p+e.xyy)-bodyField(p-e.xyy),bodyField(p+e.yxy)-bodyField(p-e.yxy),bodyField(p+e.yyx)-bodyField(p-e.yyx)));
+  vec3 gradient=vec3(bodyField(p+e.xyy)-bodyField(p-e.xyy),bodyField(p+e.yxy)-bodyField(p-e.yxy),bodyField(p+e.yyx)-bodyField(p-e.yyx));
+  if(dot(gradient,gradient)>1e-12)n=normalize(gradient);
  }
  vec3 q=rotateBody(p)+vec3(0,uModel.z*.5,0);
  int type=int(uModel.x);bool black=uModel.y>.5;
@@ -1060,14 +1020,13 @@ void main(){
  // These clocks run from this piece's first intake through its local
  // residence time. A wet pocket can hold its shape before the piece departs.
  float start=uDepositionTimes.x,full=uDepositionTimes.y,land=uDepositionTimes.z;
- float soaked=smoothstep(mix(start,full,.82),mix(full,land,.34),uMaterialP);
- float cured=smoothstep(mix(start,full,.96),mix(full,land,.82),uMaterialP);
- float stage=.47*uMassFraction+.19*soaked+.34*cured;
+ float cured=smoothstep(mix(start,full,.97),mix(full,land,.85),uMaterialP);
  float correction=smoothstep(.75,.995,uMassFraction);
- float fringe=.095*(1.-smoothstep(.28,.98,uMassFraction))+.012*(1.-cured);
  float stepSize=mix(.035,.020,correction),worldScale=uPose.z/uSize.y;
  float lod=max(0.,log2(420./max(1.,uPose.z*uModel.z)));
- float optical=0.,inkChord=0.,weight=0.,phaseSum=0.,dryWeight=0.,wetWeight=0.,depthSum=0.;
+ float optical=0.,weight=0.,phaseSum=0.,dryWeight=0.,wetWeight=0.,lipWeight=0.;
+ vec2 folds=vec2(0.);
+ float interior=0.;
  vec3 smokeLight=vec3(0);
  // These two sections are attached to the sculpture. Together with the 3D
  // wall they have depth and parallax, also when the camera turns at landing.
@@ -1076,7 +1035,7 @@ void main(){
  if(sealing<1. && uStudies>.5){
   vec3 surface=sculptureCoordinates(rotateBody(p));
   vec3 behind=sculptureCoordinates(rotateBody(p+rd*.23*uModel.z));
-  float settling=smoothstep(.34,.87,stage);
+  float settling=smoothstep(.25,.92,uMassFraction);
   float drift=.125*uModel.z*(1.-settling);
   surface+=drift*(circulatingInk(type,surface,theta,settling)-circulatingInk(type,surface,uSculptSeed,settling));
   behind+=drift*(circulatingInk(type,behind,theta,settling)-circulatingInk(type,behind,uSculptSeed,settling));
@@ -1090,63 +1049,58 @@ void main(){
   if(represented.x<.00002)continue;
   float rho=represented.x,phase=bodyPhase(represented);
   vec3 section=sculptureCoordinates(local);
-  float boundary=shape(type,section);
-  // A loose cell outside the carved veil has no film, liquid or solid
-  // extinction. Skip its three optical texture samples and light evaluation.
-  if(cured==0. && sealing==0. && boundary>=fringe+.006)continue;
+  float pressure=settingFront(section,phase);
+  float skin=smoothstep(-.12,.15,pressure);
+  float boundary=skin>0.||correction>0.?shape(type,section):0.;
+  interior=max(interior,-boundary);
+  float fringe=.127*(1.-skin)+.012*(1.-cured);
+  if(skin==1. && cured==0. && sealing==0. && boundary>=fringe+.006)continue;
   float support=smoothstep(.00002,.002,represented.x)*smoothstep(.00001,.001,represented.y);
   if(correction>0. && represented.y>.00001){
    float inside=1.-smoothstep(0.,.015,boundary);
    rho=mix(rho,represented.x/represented.y,correction*inside*support);
   }
   float solidTau=rho*uDenseDensity*inkExtinction(phase)*worldScale*stepSize;
-  float dry=1.,wet=0.,tau=solidTau;
-  vec3 scatter=vec3(0);
+  float dry=1.,wet=0.,lip=0.,tau=solidTau;
+  vec3 scatter=vec3(0),wall=vec3(0);
   if(sealing<1.){
-   float h=section.y/uModel.z;
-   float basePool=1.-smoothstep(.14,.81,h);
-   if(type==3)basePool=1.-smoothstep(.31,.87,h+.64*section.x/uModel.z);
    float abundance=1.-exp(-2.5*represented.x);
    vec2 study=mix(frontStudy,backStudy,smoothstep(0.,.26*uModel.z,at-t));
    float printDensity=1.-smoothstep(.025,.96,study.x);
-   float localAge=stage+.12*(phase-.52)+.18*(abundance-.52)+.31*(basePool-.52)+.37*(printDensity-.59);
-   wet=smoothstep(.38,.91,localAge);
+   float localAge=pressure+.072*(abundance-.52);
+   wet=smoothstep(-.095,.12,localAge);
    vec3 flow=circulatingInk(type,section,theta,wet);
-   vec3 wall=inkWall(flow,uSculptSeed,wet,lod);
-   // A heavily supplied fold sets first. Nearby rolled edges can still be
-   // translucent when its centre carries the reflection of a liquid skin.
-   localAge+=.19*(wall.x-.46);
-   wet=smoothstep(.39,.92,localAge);
-   dry=mix(smoothstep(.81,1.06,localAge)*cured,1.,sealing);
-   float carve=1.-smoothstep(-.009,fringe+.006,boundary);
-   float core=.012+.58*wet*wet*wet;
-   float printInk=.13+1.39*printDensity*printDensity;
-   float fill=core+(.78*wall.x+.42*printDensity)*printInk;
-   float stained=abundance*carve*fill;
-   // A film carried on the volume-facing curls retains the fine optical
-   // registration of these pieces even across their thin muzzle or tines.
-   // Integrate its finite column front to back; a hole or empty cell adds none.
-   float occupied=stepSize/uModel.z*represented.x*carve*22.;
-   float coverage=exp(-inkChord)*(1.-exp(-occupied));inkChord+=occupied;
-   float portrait=-log(max(.009,study.x));
-   float film=coverage*portrait*(1.50+.72*wall.x);
-   float fluidTau=film+stepSize/uModel.z*stained*mix(14.,29.,wet);
-   wet*=smoothstep(.60,.99,uMassFraction)*(.19+.81*soaked);
+   wall=inkWall(flow,uSculptSeed,wet,lod);
+   // Folds thicken from within. A glancing highlight runs around the lip
+   // while the layer behind it takes the polish of the final material.
+   localAge+=.092*(wall.x-.46);
+   wet=smoothstep(-.105,.12,localAge)*smoothstep(.03,.13,uMassFraction);
+   lip=1.-smoothstep(.014,.11,abs(localAge-.043));
+   dry=mix(.15*smoothstep(.21,.68,localAge),1.,max(cured,sealing));
+   float carve=1.-skin*smoothstep(-.009,fringe+.006,boundary);
+   // Only occupied three-dimensional curls set the optical depth. The
+   // photographed study contributes fine variations to the wet grain.
+   float fill=.085+.88*wall.x+wet*(.19+.14*printDensity+.14*lip);
+   float fluidTau=stepSize/uModel.z*abundance*carve*fill*mix(18.,23.,wet);
    tau=mix(fluidTau,solidTau,dry);
-   float light=wall.y,lip=abs(study.y-study.x)*1.8;
-   vec3 carbon=vec3(.002,.004,.007)+vec3(.092,.115,.13)*light*light+vec3(.12,.16,.185)*lip;
-   carbon+=vec3(.12,.17,.19)*wall.x*(1.-printDensity)*light;
-   vec3 ivory=vec3(.097,.159,.18)+vec3(1.06,.96,.83)*light+vec3(.33,.38,.38)*lip;
+   float light=wall.y,crease=abs(study.y-study.x)*wet;
+   float edge=light*(1.-abundance)*wall.x;
+   vec3 carbon=vec3(.003,.006,.009)+vec3(.085,.112,.126)*light*light;
+   carbon+=vec3(.18,.25,.29)*(edge+crease);
+   vec3 ivory=vec3(.097,.159,.18)+vec3(1.06,.96,.83)*light+vec3(.33,.38,.38)*(edge+crease);
    scatter=black?carbon:ivory;
   }
   float absorb=exp(-optical)*(1.-exp(-tau));
   float hard=absorb*dry,liquid=(absorb-hard)*wet;
-  dryWeight+=hard;wetWeight+=liquid;smokeLight+=scatter*(absorb-hard-liquid);
-  depthSum+=at*absorb;phaseSum+=phase*absorb;weight+=absorb;optical+=tau;
+  dryWeight+=hard;wetWeight+=liquid;lipWeight+=lip*liquid;smokeLight+=scatter*(absorb-hard-liquid);
+  folds+=wall.xy*liquid;phaseSum+=phase*absorb;weight+=absorb;optical+=tau;
  }
  float alpha=1.-exp(-optical);
+ // A grazing ray can cross fewer than one pixel of polished surface.
+ // Weight only its actual interior chord. Never extend into a missed ray.
+ alpha*=mix(1.,smoothstep(-.12,.89,interior*uPose.z),correction*(1.-uLandingBlend));
  if(alpha<.002)discard;
- if(uMassFraction<=.60 && cured==0. && sealing==0.){
+ if(uMassFraction<=.03){
   o=vec4(inkDisplay(smokeLight/max(weight,.00001))*alpha,alpha);
   gl_FragDepth=1.-clamp(uModel.w+.021*dot(p,-fwd),.01,.98);return;
  }
@@ -1165,22 +1119,45 @@ void main(){
   c=mix(c,pieceColour(slot,worldPoint,-normalize(worldView),false),uLandingBlend);
  }
  if(wetWeight>0. || dryWeight<weight){
-  vec3 opticalPoint=ro+(depthSum/max(weight,.00001))*rd;
-  vec3 grad=cross(dFdx(opticalPoint),dFdy(opticalPoint));
-  vec3 wallNormal=grad*inversesqrt(max(dot(grad,grad),1e-12));
-  wallNormal*=sign(dot(wallNormal,-rd));
-  // The liquid's moving optical ridge straightens into the very same
-  // surface normal used by the polished landing piece.
+  // Use the moving 3-D dye field for relief. Screen derivatives of the
+  // optical depth are undefined on discarded lanes at the silhouette.
   float polish=dryWeight/max(weight,.00001);
-  vec3 wetNormal=normalize(n+(.37-.29*polish)*wallNormal);
+  vec3 skinPoint=sculptureCoordinates(rotateBody(p));
+  vec3 curl=circulatingInk(type,skinPoint,theta,.50+.45*polish);
+  vec4 ripple=textureLod(uRollVolume,curl*vec3(1.24,1.06,1.30)+uSculptSeed*vec3(.23,.53,.38),max(0.,lod-1.8));
+  vec2 ridge=folds/max(wetWeight,.00001);
+  // Keep the fine dye bands from the free plume. Wrap them around each
+  // turned barrel, and bend the knight's leading fold along its jaw.
+  float h=skinPoint.y/uModel.z;
+  float winding=5.6*h-theta+.42*sin(8.*h+uSculptSeed-theta);
+  vec2 turn=wheel(winding)*skinPoint.xz/uModel.z;
+  vec2 chart=vec2(1.25*turn.x+.34*curl.z,.74*h+.19*curl.y);
+  if(type==3)chart=mix(chart,curl.xy+.18*turn,smoothstep(.20,.56,h));
+  vec2 uv=chart+.103*ripple.gb+uSculptSeed*vec2(.13,.67);
+  vec3 filament=textureLod(uWallStudy,uv,max(0.,lod-.62)).rgb-.5;
+  float eddy=turn.x+.17*curl.y+.067*ripple.a+.065*filament.y;
+  float seam=1.-smoothstep(.004,.042,abs(eddy-.102));
+  float sheen=smoothstep(-.18,.25,filament.x+.44*filament.y);
+  vec3 relief=(ripple.rgb-.5)*(.36+.31*ridge.x)+vec3(filament.zy,0.)*.29;
+  vec3 wetNormal=normalize(n+(1.-polish)*(relief-dot(n,relief)*n));
   vec3 waterNormal=vec3(dot(wetNormal,right),dot(wetNormal,up),dot(wetNormal,-fwd));
   vec3 waterView=vec3(dot(-rd,right),dot(-rd,up),dot(-rd,-fwd));
   vec3 pearl=inkWaterLight(1.-uModel.y,waterNormal,waterView,normalize(vec3(-.42,.72,.55)),meanPhase,optical,1.);
   float nv=clamp(dot(wetNormal,-rd),0.,1.);
   vec3 window=env(reflect(rd,wetNormal))*fres(vec3(.048),nv);
-  vec3 wet=mix(pearl,c,.32+.15*polish)+window*(.54-.25*polish);
-  wet+=lamp(wetNormal,-rd,LKEY,KEY,vec3(.041),mix(.31,.20,polish))*.62;
-  c=(c*dryWeight+wet*wetWeight+smokeLight)/max(weight,.00001);
+  float curlLight=.47*ridge.y+.28*ripple.a+.25*sheen;
+  vec3 wet=mix(pearl,c,.14+.30*polish)*(.24+1.20*curlLight)+window*(.82-.38*polish);
+  float thread=(.032+.088*seam)*sheen*(.32+.68*ridge.x);
+  wet+=black?vec3(.54,.83,.95)*thread:-vec3(.67,.31,.18)*thread;
+  wet+=lamp(wetNormal,-rd,LKEY,KEY,vec3(.052),mix(.21,.28,polish))*.80;
+  float stripe=waterNormal.x+.24*waterNormal.z;
+  float silver=exp(-66.*stripe*stripe)*smoothstep(-.42,.55,waterNormal.y);
+  wet+=vec3(.65,.89,.95)*(.03+.18*ridge.x)*silver;
+  // The free surface catches a moving thread of skylight, brightest
+  // where the folded edge turns towards the window.
+  float catchLight=max(0.,dot(waterNormal,normalize(vec3(-.53,.71,.46))));
+  vec3 glint=vec3(.54,.76,.84)*(.13+.87*catchLight)*(1.-.76*nv);
+  c=(c*dryWeight+wet*wetWeight+glint*lipWeight+smokeLight)/max(weight,.00001);
  }
  c=inkDisplay(c);
  o=vec4(c*alpha,alpha);gl_FragDepth=1.-clamp(uModel.w+.021*dot(p,-fwd),.01,.98);

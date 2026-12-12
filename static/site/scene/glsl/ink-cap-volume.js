@@ -76,7 +76,7 @@ void main(){
  vec2 parcel=texelFetch(uRawCap,pixel,0).rg;float raw=parcel.r;
  if(drop>=16||raw<=.00001||any(lessThan(xy,ivec2(0)))||any(greaterThanEqual(xy,ivec2(cells)))){pigment=vec4(0);return;}
  vec3 q=capCenter+capHalf*(2.*(vec3(xy,layer)+.5)/float(cells)-1.);
- vec4 params=plumeFlowParams(drop,uMaterialP);
+ vec4 params=plumeFlowParams(drop,uMaterialP,uAspect);
  float seed=inkJetSource[drop].z,turn=plumeRollClock(drop,uMaterialP,uJetDrift);
  float r=length(q.xz);
  vec2 dir=q.xz/max(r,.025);
@@ -141,7 +141,7 @@ void main(){
  vec2 parcel=texelFetch(uRawCap,pixel,0).rg;float raw=parcel.r;
  if(drop>=16||raw<=.00001||any(lessThan(xy,ivec2(0)))||any(greaterThanEqual(xy,ivec2(cells)))){luminous=vec4(0);return;}
  vec3 q=capCenter+capHalf*(2.*(vec3(xy,layer)+.5)/float(cells)-1.);
- vec4 params=plumeFlowParams(drop,uMaterialP),pose=capPose(drop,params,uAspect);
+ vec4 params=plumeFlowParams(drop,uMaterialP,uAspect),pose=capPose(drop,params,uAspect);
  vec3 pitchSize=2.*capHalf/float(cells);
  float rhoXp=capSample(uRawCap,uCapCells,drop,q+vec3(pitchSize.x,0,0)).r;
  float rhoXm=capSample(uRawCap,uCapCells,drop,q-vec3(pitchSize.x,0,0)).r;

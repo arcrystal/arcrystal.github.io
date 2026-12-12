@@ -1,0 +1,195 @@
+#!/usr/bin/env node
+// node tools/site/peaks_check.mjs [--only desktop|touch|missing|paused|reduced|nowebgl]
+// Exercise the homepage's live Outdoors renderer and its fallbacks in disposable browser contexts.
+import assert from 'node:assert/strict';
+import { parseArgs } from 'node:util';
+import { parseSize, withBrowser } from './cdp.mjs';
+import { createServer } from './serve.mjs';
+
+const { values: { only } } = parseArgs({ options: { only: { type: 'string' } } });
+const cases = ['desktop', 'touch', 'missing', 'paused', 'reduced', 'nowebgl'];
+if (only && !cases.includes(only)) throw Error('Choose --only ' + cases.join(', '));
+const dataFile = /\/static\/site\/scene\/data\/whites-v1-(1024|1536)\.bin(?:\?|$)/;
+
+// The grid size delivered by the worker distinguishes a decoded DEM from the illustrated fallback.
+function observeTerrain() {
+  window.terrainSizes = [];
+  window.Worker = class extends Worker {
+    constructor(url, options) {
+      super(url, options);
+      if (new URL(url, location.href).pathname.endsWith('/terrain-worker.js')) {
+        this.addEventListener('message', ({ data }) => { if (data.N) window.terrainSizes.push(data.N); });
+      }
+    }
+  };
+}
+
+async function playback() {
+  const { HOLD, holdFor, folioRaw, darkroomRaw, transitP } = await import('/static/site/lerp.js');
+  const canvas = document.querySelector('canvas.scene'), gl = canvas.getContext('webgl2');
+  const frame = () => new Promise(requestAnimationFrame);
+  function seek(P, style = 'folio') {
+    const el = document.querySelector(`.seam-hold[data-to="${style}"]`);
+    const wrap = el.closest('.seam-wrap');
+    const pin = matchMedia('(pointer: coarse)').matches || innerWidth < 700 ? HOLD.pinTouch : HOLD.pin;
+    const { leadIn, leadOut } = holdFor(style, pin);
+    const start = (wrap || el).getBoundingClientRect().top + scrollY - leadIn * innerHeight;
+    const span = el.offsetHeight + (leadIn + leadOut - (wrap ? 0 : 1)) * innerHeight;
+    const raw = style === 'folio' ? folioRaw(P, pin) : darkroomRaw(P);
+    const top = start + raw * span;
+    scrollTo({ top: P === 1.2 ? Math.ceil(top) + 1 : top, behavior: 'instant' });
+  }
+
+  // Read the uniforms from a rendered frame. Sample only the scene canvas, excluding page text.
+  // The glass is visible across y=.84–.92 both at the end of Outdoors and just before ignition.
+  const tile = document.createElement('canvas');
+  tile.width = 64; tile.height = 40;
+  const ctx = tile.getContext('2d', { willReadFrequently: true });
+  ctx.globalCompositeOperation = 'copy';
+  ctx.imageSmoothingQuality = 'high';
+  async function sample(P, style = 'folio') {
+    const glass = P >= 1.19 || style === 'darkroom';
+    let state;
+    const deadline = performance.now() + 15000;
+    do {
+      await frame();
+      const program = gl.getParameter(gl.CURRENT_PROGRAM);
+      const get = name => gl.getUniform(program, gl.getUniformLocation(program, name));
+      state = {
+        mode: get('uMode'), from: get('uA'), to: get('uB'), P: transitP(get('uH')),
+        ready: get('uIceReady'), plate: get('uPlateOn'), speed: get('uVel'),
+      };
+      const route = style === 'folio' ? state.from === 2 && state.to === 4 : state.from === 4 && state.to === 5;
+      if (state.mode !== 8 || !route || !state.ready || !state.plate || Math.abs(state.P - P) > .001 ||
+          (glass && Math.abs(state.speed) > .005)) continue;
+      const w = canvas.width, h = canvas.height;
+      ctx.drawImage(canvas, 0, glass ? h * .84 : 0, w, glass ? h * .08 : h, 0, 0, tile.width, tile.height);
+      const bytes = ctx.getImageData(0, 0, tile.width, tile.height).data;
+      const error = gl.getError();
+      if (error) throw Error('WebGL error ' + error + ' at ' + P);
+      if (bytes.some((b, i) => i % 4 === 3 && b !== 255)) throw Error('Transparent frame at ' + P);
+      const ink = document.querySelector('#site-header').style.getPropertyValue('--l-ink');
+      return { bytes: Array.from(bytes), ink, y: scrollY, P: state.P };
+    } while (performance.now() < deadline);
+    throw Error(`Missing ${style} frame at P=${P}, last draw ${JSON.stringify(state)}`);
+  }
+
+  window.peaks = {
+    async at(P, style) { seek(P, style); return sample(P, style); },
+    async glide(a, b) {
+      for (let i = 1; i <= 18; i++) { seek(a + (b - a) * i / 18); await frame(); }
+      return sample(b);
+    },
+    async hold(P) { for (let i = 0; i < 12; i++) await frame(); return sample(P); },
+  };
+}
+
+function compare(a, b) {
+  let total = 0;
+  for (let i = 0; i < a.bytes.length; i++) total += Math.abs(a.bytes[i] - b.bytes[i]);
+  return total / (a.bytes.length * .75);
+}
+
+async function exercise(page, mode) {
+  await page.eval(playback);
+  const at = (P, style) => page.eval((p, s) => peaks.at(p, s), P, style || 'folio');
+  const autumn = await at(.46);
+  assert.equal(autumn.ink, '#0A1E2C');
+  const winter = await page.eval(() => peaks.glide(.46, .55));
+  const held = await page.eval(() => peaks.hold(.55));
+  assert.equal(held.y, winter.y);
+  assert.equal(held.P, winter.P);
+  assert.ok(compare(autumn, winter) > 10, 'autumn and winter should look distinct');
+  assert.ok(compare(winter, held) < 5, 'the view should hold on the same ridge');
+  if (mode === 'missing') return;
+  const spring = await at(.636), summer = await at(.73);
+  assert.ok(compare(spring, summer) > 10, 'spring and summer should look distinct');
+  const reverse = await page.eval(() => peaks.glide(.73, .55));
+  const retraced = compare(winter, reverse);
+  assert.equal(reverse.P, winter.P);
+  assert.ok(retraced < 5, `reversing to winter changed the view by ${retraced}`);
+  assert.equal((await at(.88)).ink, '#ECE2CC');
+  const map = compare(await at(.999), await at(1.001));
+  assert.ok(map < 5, `overhead projection shifted at the map boundary by ${map}`);
+  const lit = await at(1.195), end = await at(1.2), start = await at(-.185, 'darkroom');
+  const release = compare(lit, end), handoff = compare(end, start);
+  assert.ok(release < 8 && handoff < 8, `glass changed by ${release} at release, ${handoff} at handoff`);
+
+  await at(.64);
+  const size = parseSize(mode === 'touch' ? '844x390@2' : '990x720');
+  await page.setViewport(size);
+  await page.waitFor(async () => {
+    const { HOLD, holdFor } = await import('/static/site/lerp.js');
+    const pin = matchMedia('(pointer: coarse)').matches ? HOLD.pinTouch : HOLD.pin;
+    return document.querySelector('.seam-hold[data-to="folio"]').offsetHeight ===
+      Math.round(innerHeight * (1 + pin * holdFor('folio', pin).pin));
+  });
+  await at(.64);
+  console.log('  mean RGB differences', { retraced, map, release, handoff });
+}
+
+async function run(browser, mode) {
+  const missing = mode === 'missing', moving = ['desktop', 'touch', 'missing'].includes(mode);
+  const faults = missing ? [{ match: dataFile.source, status: 404 }] : [];
+  const init = [`(${observeTerrain})()`];
+  if (mode === 'paused') init.push("localStorage.setItem('ac-motion', 'paused')");
+  const page = await browser.newPage({ ...parseSize(mode === 'touch' ? '390x844@2' : '1280x800'),
+    isolate: true, reducedMotion: mode === 'reduced', init });
+  const server = await createServer({ port: 0, faults });
+  const started = performance.now();
+  try {
+    console.log('Outdoors', mode);
+    await page.goto(server.url, { waitUntil: 'load' });
+    await page.waitFor(() => {
+      const classes = document.documentElement.classList;
+      return classes.contains('app-ready') && !classes.contains('site-loading') &&
+        (classes.contains('gl') || classes.contains('no-gl'));
+    }, { timeout: 125000 });
+    const loaded = await page.eval(async () => {
+      const { getScene } = await import('/static/site/scene/scene.js');
+      return {
+        active: !document.querySelector('main').inert,
+        hold: !!document.querySelector('.seam-hold[data-to="folio"]'),
+        paused: document.documentElement.classList.contains('motion-paused'),
+        noGL: document.documentElement.classList.contains('no-gl'),
+        grid: window.terrainSizes.at(-1), readiness: getScene()?.loadingStatus(),
+      };
+    });
+    console.log('  loaded in', Math.round(performance.now() - started), 'ms', loaded);
+    assert.ok(loaded.active);
+    assert.equal(loaded.hold, moving);
+    assert.equal(loaded.paused, mode === 'paused');
+    assert.equal(loaded.noGL, mode === 'nowebgl');
+    if (moving) {
+      assert.ok(loaded.readiness.ready && !loaded.readiness.failed);
+      assert.equal(loaded.grid, missing ? 512 : mode === 'touch' ? 1024 : 1536);
+      if (missing) assert.equal(server.stats.faults, 1);
+      await exercise(page, mode);
+    } else {
+      await page.eval(() => document.querySelector('#band-outdoors').scrollIntoView({ behavior: 'instant' }));
+      await page.waitFor(() => {
+        const link = document.querySelector('#band-outdoors .band-title a'), r = link.getBoundingClientRect();
+        return link.pathname === '/outdoors/' && r.width > 0 && r.top >= 0 && r.top < innerHeight;
+      });
+      assert.equal(await page.eval(() => !!document.querySelector('.seam-hold[data-to="folio"]')), false);
+    }
+    const { consoleErrors, exceptions, logErrors, failedRequests, httpErrors } = page.problems();
+    const expected = e => missing && dataFile.test(e.url) && (e.status === 404 || /404/.test(e.text));
+    assert.deepEqual([...consoleErrors, ...exceptions, ...failedRequests, ...logErrors.filter(e => !expected(e)),
+      ...httpErrors.filter(e => !expected(e))], []);
+  } catch (error) {
+    console.error(page.problems(), page.console.filter(c => c.type === 'warning').slice(-5));
+    throw error;
+  } finally {
+    await page.close();
+    await server.close();
+  }
+}
+
+for (const preset of ['gpu', 'nowebgl']) {
+  const modes = cases.filter(mode => (!only || only === mode) && (mode === 'nowebgl') === (preset === 'nowebgl'));
+  if (modes.length) await withBrowser({ preset }, async browser => {
+    for (const mode of modes) await run(browser, mode);
+  });
+}
+console.log('Outdoors checks passed');

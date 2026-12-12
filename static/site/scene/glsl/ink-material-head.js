@@ -1,10 +1,22 @@
-import {TANK_GLSL} from '../ink-tank.js';
+import { CLOUD_GATHER_START, CLOUD_GATHER_END } from '../ink-material-config.js';
+import {TANK_GLSL,INK_PLUME_VORTEX_GLSL,PLUME_MIN_ASPECT} from '../ink-tank.js';
 import {HEAD_SHARE_EDGE,HEAD_KERNEL_AXES,HEAD_KERNEL_SHEARS,HEAD_KERNEL_SUPPORT} from '../ink-material-support.js';
 
 const HEAD_SHAPE=/*glsl*/`
 const vec3 inkHeadAxes=vec3(${HEAD_KERNEL_AXES.map(x=>x.toFixed(8)).join(',')});
 const float inkHeadSupport=${HEAD_KERNEL_SUPPORT.toFixed(8)};
 const float inkHeadProjectedSupport=${(2.8+Math.hypot(...HEAD_KERNEL_SHEARS.slice(0,2))+.02).toFixed(8)};
+`;
+
+// A turning cross section can put its original long X axis into Z. Include
+// the bowed centreline too, in both the screen quad and ray intersection.
+export const INK_INTAKE_BOUNDS=/*glsl*/`
+vec2 intakeReach(vec2 pull){
+ float early=min(pull.x,pull.y),late=max(pull.x,pull.y);
+ vec2 extent=min(vec2(3.),vec2(2.4,1.8)+min(1.,2.85*late)*vec2(1.8,2.4));
+ float bend=.22*min(1.,3.14159*min(late,1.-early));
+ return extent*(1.-.79*early)+bend;
+}
 `;
 
 // Two RGBA records per source and shared key: center/colour, half extents/phase.
@@ -92,12 +104,20 @@ precision highp float;
 precision highp int;
 uniform float uMaterialP,uProgress,uEnd,uAspect;
 uniform float uBodyTimes[32];
+uniform vec4 uCloudIntakes[32];
+uniform float uBloomP;
 uniform int uKeyCount;
 uniform vec4 uCam;
 ${TANK_GLSL}
 float materialEase(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*t*(10.+t*(-15.+6.*t));}
 ${INK_HEAD_FRAME}
+${INK_PLUME_VORTEX_GLSL}
+${INK_INTAKE_BOUNDS}
 flat out int vDrop;
+flat out vec4 vCloud;
+flat out vec4 vCloudPull;
+flat out vec2 vCloudSpan;
+flat out float vCloudMass,vCloudMetric;
 flat out vec3 vHeadCenter,vHeadHalf;
 flat out vec4 vHeadScreen;
 flat out float vHeadWhite,vHeadPhase;
@@ -106,6 +126,32 @@ void main(){
  vec4 center,halfExtent;headFrame(drop,center,halfExtent);
  vDrop=drop;vHeadCenter=center.xyz;vHeadHalf=halfExtent.xyz;vHeadWhite=center.w;vHeadPhase=headCurrentPhase(drop);
  vec2 lo,hi;headScreenBounds(center.xyz,halfExtent.xyz,lo,hi);vHeadScreen=vec4(lo,hi);
+ vec4 params=plumeFlowParams(drop,uMaterialP,uAspect),pose=plumeLipPose(drop,params,uAspect);
+ // A narrow entering sheet broadens under its own supply. Its tip and
+ // the photo ribbon share the same radius through the camera crossing.
+ if(drop==0)params.y*=ridgeBloom(uBloomP);
+ vec3 origin=vec3(pose.x,params.w,pose.y);
+ vec4 upper=uCloudIntakes[drop*2],lower=uCloudIntakes[drop*2+1];
+ vec2 first=max(vec2(${CLOUD_GATHER_START}),vec2(upper.w,lower.w)-.058);
+ vec2 pull=smoothstep(first,vec2(upper.w,lower.w)+.061,vec2(uMaterialP));
+ vCloudMetric=mix(max(${PLUME_MIN_ASPECT},uAspect),max(1.,uAspect),.5*(pull.x+pull.y));
+ vec3 shoulder=mix(vec3(origin.x,0.,origin.z),upper.xyz,pull.x);
+ vec3 cap=mix(origin,lower.xyz,pull.y);
+ float inlet=origin.y/params.y,axial=max(.05*params.y,(cap.y-shoulder.y)/max(.00001,inlet));
+ vCloud=vec4(cap.xz,params.y,cap.y);
+ vCloudPull=vec4((shoulder.xz-cap.xz)*vec2(vCloudMetric,1.)/params.y,pull);
+ vCloudSpan=vec2(inlet,axial/params.y);
+ float supply=texelFetch(uHeadPhase,ivec2(drop,0),0).r;
+ float reserve=texelFetch(uHeadFrames,ivec2(drop*2,uKeyCount),0).g;
+ vCloudMass=clamp(supply/max(.000001,4096.*reserve),0.,1.);
+ if(uMaterialP<${CLOUD_GATHER_END}){
+  vec2 reach=intakeReach(pull)*params.y/vec2(vCloudMetric,1.);
+  vec3 lowerBound=min(shoulder,cap)-vec3(reach.x,0.,reach.y);
+  float noseScale=1.-.79*pull.y;
+  vec3 upperBound=max(shoulder,cap)+vec3(reach.x,1.10*params.y*noseScale,reach.y);
+  vec2 cloudLo,cloudHi;headScreenBounds(.5*(lowerBound+upperBound),.5*(upperBound-lowerBound),cloudLo,cloudHi);
+  lo=min(lo,cloudLo);hi=max(hi,cloudHi);
+ }
  vec2 corner=vec2(gl_VertexID & 1,gl_VertexID >> 1);
  gl_Position=vec4(mix(lo,hi,corner)*2.-1.,0,1);
  if(uProgress<texelFetch(uHeadFrames,ivec2(drop*2,uKeyCount),0).b||texelFetch(uHeadPhase,ivec2(drop,0),0).r<=0.)gl_Position=vec4(3,3,3,1);

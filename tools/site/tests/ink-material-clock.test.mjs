@@ -136,7 +136,9 @@ test('the camera settles before the plunge, and the wet clock can finish it at f
   // Scrolling into collection rejoins its original perspective and clock.
   near(c.sample(.751,17.02).precipitation,.751);
   c.sample(.40,17.04);
-  near(c.sample(.568,17.06).precipitation,entry.precipitation,.00001);
+  let replay;
+  for(let frame=0;frame<=120;frame++)replay=c.sample(.416+.152*frame/120,17.06+frame/60);
+  near(replay.precipitation,entry.precipitation,1e-10);
 });
 
 test('stopping just beyond the waterline advances the ink before camera travel resumes',()=>{
@@ -172,7 +174,38 @@ test('two full turns travel through clear water on a parked foreground plume',()
   assert.ok(tracks.every(t=>t.turns===2));
 });
 
-test('homepage playback gives each foreground plume two turns before collection',()=>{
+test('rolling folds retrace the submerged scrub through the first deposits at any playback speed',()=>{
+  const clock=createInkMaterialClock(),frames=[];
+  for(let i=0;i<=300;i++){
+    const P=.5+.001*i,s=clock.sample(P,i/90);
+    if(i>0)assert.ok(s.precipitation>frames[i-1].precipitation);
+    if(P>=.69)near(s.precipitation,P);
+    if(i>0 && P<=.745)assert.ok(s.flowSeconds>frames[i-1].flowSeconds);
+    if(P>.745)near(s.flowSeconds,frames[i-1].flowSeconds);
+    frames.push(s);
+  }
+  for(let i=299;i>=0;i--){
+    const reverse=clock.sample(frames[i].anchor,300/90+(300-i)/30);
+    near(reverse.flowSeconds,frames[i].flowSeconds);
+    near(reverse.material,frames[i].material);
+    near(reverse.sculptureSeconds,frames[i].sculptureSeconds);
+  }
+});
+
+test('a held roll continues into the first deposits and resumes scrolling without a phase reset',()=>{
+  for(const P of [.58,.65,.69,.71,.735]){
+    for(const direction of [-1,1]){
+      const clock=createInkMaterialClock(),held=run(clock,P,0,8,1/60);
+      const moving=clock.sample(P+direction*.0001,8+1/60);
+      assert.ok(direction*(moving.flowSeconds-held.flowSeconds)>0);
+      assert.ok(Math.abs(moving.flowSeconds-held.flowSeconds)<.006);
+      assert.ok(direction*(moving.precipitation-held.precipitation)>0);
+      near(moving.precipitation,held.precipitation,.0002);
+    }
+  }
+});
+
+test('homepage playback gives each foreground plume two turns during the plunge and first deposits',()=>{
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
     const hold=holdFor('ink',pin),span=hold.pin*pin+hold.leadIn;
     const clock=createInkMaterialClock(),plumes=PLUMES.filter(p=>p.depthBand==='front');

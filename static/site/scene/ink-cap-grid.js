@@ -2,7 +2,9 @@
 // separate square tile: the distant ranks can then use their own pitch
 // without leaving rows of unused high-resolution voxels.
 const NEAR=4,COLUMNS=12;
-export const INK_CAP_END=.77;
+// The analytic mushroom supplies the local rolled lip up to collection.
+// From that point the whole-plume density grid carries the incoming core.
+export { CLOUD_GATHER_START as INK_CAP_END } from './ink-material-config.js';
 export function capGridLayout(mobile,plumes){
  const close=mobile?30:56,far=mobile?17:24;
  const width=COLUMNS*(close+2);

@@ -2,7 +2,8 @@
 // The input q is the parcel clock used to sample the production history.
 import {sampleInkMaterial,materialEase} from '../../static/site/scene/ink-material-plan.js';
 import {rollParcelPoint} from '../../static/site/scene/ink-roll-flow.js';
-import {PLUMES,PRECIPITATION,PLUME_CAP_GAIN,plumeLength,plumeWidth,plumeRingDepth,plumeBend,plumeRollClock,smooth} from '../../static/site/scene/ink-tank.js';
+import {materialApproachStart} from '../../static/site/scene/ink-material-config.js';
+import {PLUMES,PRECIPITATION,plumeCapRadius,plumeLength,plumeRingDepth,plumeBend,plumeRollClock,smooth} from '../../static/site/scene/ink-tank.js';
 
 const quintic=(a,b,v)=>materialEase((v-a)/(b-a));
 export function turningParcel(meta,id){
@@ -15,8 +16,8 @@ export function sampleTurningParcel(plan,q,id,flowSeconds){
  const drop=PRECIPITATION[n[k+3]],plume=PLUMES[drop.plume],seed=plume.seed;
  const p=sampleInkMaterial(plan,q,id),age=Math.max(0,q-n[k+8]),headAge=Math.max(0,q-plume.hit);
  const scaleX=Math.max(1,meta.aspect),growth=materialEase(headAge/.075);
- const length=plumeLength(plume,q),width=Math.max(.012,.0001,PLUME_CAP_GAIN*plumeWidth(plume)*growth);
- const ring=plumeRingDepth(length,Math.max(.0001,PLUME_CAP_GAIN*plumeWidth(plume)*growth));
+ const length=plumeLength(plume,q),width=Math.max(.012,plumeCapRadius(plume,q,meta.aspect));
+ const ring=plumeRingDepth(length,Math.max(.0001,plumeCapRadius(plume,q,meta.aspect)));
  const [bx,bz,sx,sz]=plumeBend(plume,ring,true);
  const origin=[plume.x+bx/scaleX,ring+.006*growth,plume.z+bz];
  const tilt=quintic(.55,.87,(p[1]-.006*growth)/Math.max(.001,length))*materialEase(headAge/.23)*growth;
@@ -25,9 +26,9 @@ export function sampleTurningParcel(plan,q,id,flowSeconds){
  const tracked=rollParcelPoint(az,mark,seed,plumeRollClock(plume,q,flowSeconds),inner);
  const born=materialEase(age/.075),join=drop.lead?1:materialEase(age/(.245+.014*(drop.round%3)));
  const ratio=born*(drop.lead?1:.25+.75*join)/Math.max(.0001,growth);
- const approach=Math.min(.16,n[k+9]-n[k+8]+.125);
+ const approach=materialApproachStart(n[k+8],n[k+9],true,meta.aspect);
  const engaged=(drop.lead?quintic(.020,.152,age):quintic(.081,.245+.014*(drop.round%3),age))
-    *(1-materialEase((q-n[k+9]+approach)/approach));
+    *(1-quintic(approach,n[k+9],q));
  const portrait=(1-smooth(.42,1,meta.aspect))*smooth(-1.85,-.72,tracked[1])*(1-smooth(1.55,2.65,tracked[1]));
  const actual=[tracked[0]*(1+.60*portrait),tracked[1]*(1-.25*portrait),tracked[2]];
  const d=actual.map((v,i)=>(v-scrub[i])*engaged*ratio);

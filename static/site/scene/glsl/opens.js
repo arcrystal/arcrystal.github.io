@@ -245,9 +245,11 @@ void main() {
   else if (uMode == 8) o = vec4(transitGround(uA, px0 - uRegion.xy, px), 1.0);
   else if (uMode == 9) o = dewGasPacked(px0 - uRegion.xy, transitP(uH));   // Racing's lit gas, for transit.js
   else o = vec4(mix(sceneOf(uA, px), sceneOf(uB, px), smoothstep(0.3, 0.7, uH)), 1.0);
+  if(uMode==8 && uInkWaterCache==1){outColor=vec4(o.rgb,umVisibleDye);return;}
   bool icePass = (uMode == 8 && uB == 2 && uH > -.2 && uH < 1.12)
               || ((uMode == 2 || uMode == 3) && uA == 2 && uH < .5 && (uMode == 2 || uE < .7777778));
-  o.rgb += (hash(gl_FragCoord.xy + (icePass ? 0.0 : fract(T) * 17.0)) - 0.5) / 255.0 * o.a;
+  bool inkPass=uMode==8 && uB==1;
+  o.rgb += (hash(gl_FragCoord.xy + ((icePass || inkPass) ? 0.0 : fract(T) * 17.0)) - 0.5) / 255.0 * o.a;
   outColor = o;
 }
 `;

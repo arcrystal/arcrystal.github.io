@@ -1,13 +1,15 @@
-import {inkHeadCells,INK_HEAD_MOMENT_BINS} from './ink-material-config.js';
+import { cloudContacts } from './ink-cloud-contact.js';
+import { SCULPTURE_PERIOD } from './ink-material-clock.js';
+import {CLOUD_GATHER_START,CLOUD_GATHER_END,inkHeadCells,INK_HEAD_MOMENT_BINS} from './ink-material-config.js';
 import { VERTEX } from './glsl/index.js';
-import { INK_MATERIAL_SPLAT_VS, INK_MATERIAL_SPLAT_FS, INK_MATERIAL_BODY_VS, INK_MATERIAL_BODY_FS, INK_MATERIAL_FIGURE_VS, INK_MATERIAL_FIGURE_FS, INK_MATERIAL_COMPOSITE_FS, INK_MATERIAL_HEAD_DEPOSIT_VS, INK_MATERIAL_HEAD_DEPOSIT_FS, INK_MATERIAL_SHEET_VS, INK_MATERIAL_CURRENT_VS, INK_MATERIAL_CURRENT_FS, INK_MATERIAL_HEAD_PHASE_VS, INK_MATERIAL_HEAD_PHASE_FS, INK_MATERIAL_HEAD_PHASE_SUM_FS, INK_MATERIAL_PACKET_VS, INK_MATERIAL_PACKET_FS, INK_MATERIAL_HEAD_MASK_VS, INK_MATERIAL_HEAD_MASK_FS, INK_MATERIAL_BODY_BOUNDS_VS, INK_MATERIAL_BODY_BOUNDS_FS } from './glsl/ink-material.js';
-import { tankCamera, projectTank, plumeBend, plumeLength, plumeWidth, plumeRingDepth, PLUME_CAP_GAIN, PLUMES, PRECIPITATION } from './ink-tank.js';
+import { INK_MATERIAL_SPLAT_VS, INK_MATERIAL_SPLAT_FS, INK_MATERIAL_BODY_VS, INK_MATERIAL_BODY_FS, INK_MATERIAL_FIGURE_VS, INK_MATERIAL_FIGURE_FS, INK_MATERIAL_COMPOSITE_FS, HEAD_KERNEL_FIELDS, INK_MATERIAL_HEAD_KERNEL_VS, INK_MATERIAL_HEAD_KERNEL_FS, INK_MATERIAL_HEAD_DEPOSIT_VS, INK_MATERIAL_HEAD_DEPOSIT_FS, INK_MATERIAL_SHEET_VS, INK_MATERIAL_CURRENT_VS, INK_MATERIAL_CURRENT_FS, INK_MATERIAL_HEAD_PHASE_VS, INK_MATERIAL_HEAD_PHASE_FS, INK_MATERIAL_HEAD_PHASE_SUM_FS, INK_MATERIAL_PACKET_VS, INK_MATERIAL_PACKET_FS, INK_MATERIAL_HEAD_MASK_VS, INK_MATERIAL_HEAD_MASK_FS, INK_MATERIAL_BODY_BOUNDS_VS, INK_MATERIAL_BODY_BOUNDS_FS } from './glsl/ink-material.js';
+import { tankCamera, PLUMES, PRECIPITATION } from './ink-tank.js';
 import { TILE_RESERVE, plumeTileFraction } from './ink-tiles-plan.js';
-import { materialPoses } from './ink-material-plan.js';
+import { carrierToTank, materialPoses } from './ink-material-plan.js';
 import { TALL,TYPES } from './staunton.js';
 import { INK_MATERIAL_HEAD_VS } from './glsl/ink-material-head.js';
-import { INK_CAP_LIGHT_FS, INK_CAP_PIGMENT_FS } from './glsl/ink-cap-volume.js';
-import { INK_CAP_END } from './ink-cap-grid.js';
+import { INK_CLOUD_VOLUME_FS } from './glsl/ink-mushroom.js';
+import { INK_TENDRIL_VS, INK_TENDRIL_FS, TENDRIL_VERTICES, TENDRIL_COUNT } from './glsl/ink-tendrils.js';
 import { INK_MATERIAL_HEAD_FS } from './glsl/ink-material-head-light.js';
 import { INK_WATER_SHADOW_FS } from './glsl/ink-material-light.js';
 import { INK_MATERIAL_SHEET_FS } from './glsl/ink-material-sheet-light.js';
@@ -23,15 +25,15 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function createInkMaterial(gl,coarse=false){
  let failed=!gl.getExtension('EXT_color_buffer_float'),disposed=false,worker=null,meta=null,ledger=null,massBook=null,tileBook=null;
  let externalBudget=0,aspect=0,mobile=false,configuredHeadCells=0,records=[],received=0,done=false,warmed=false,targets=null,referenceReady=false,bodySettled=false,bodyHadMaterial=false,currentFrameReady=false,poses=[];
- let headFrameTexture=null,quadratureTexture=null,quadratureBytes=0,headFrames=null,headCount=0,sheetCount=0,sheetOffset=0,nodeBytes=0,headFrameBytes=0,headStart=1,headsEmpty=true;
+ let headFrameTexture=null,quadratureTexture=null,quadratureBytes=0,headFrames=null,headCount=0,sheetCount=0,sheetOffset=0,nodeBytes=0,headFrameBytes=0,headStart=1,headsEmpty=true,headVolumeActive=false;
  let nodeTexture=null,siteTexture=null,keyTexture=null,keyBase=-99,bytes=0,lastSample=0,version=0,massCurves=[],diagnostics=null,keyPadding=null,prepProgress=0;
- let view=tankCamera(0);
+ let view=tankCamera(0),contactAspect=0,contactField=null;
  const freeScale=new Float32Array(PLUMES.length).fill(1),piecePigmentLeft=new Float64Array(PLUMES.length);
+ const cloudIntakes=new Float32Array(PLUMES.length*8);
  const bodyTimes=new Float32Array(32),programs={},zero=new Float32Array(4),boundsEmpty=new Float32Array(4).fill(65504);
  const vao=gl.createVertexArray(),textureLimit=gl.getParameter(gl.MAX_TEXTURE_SIZE);
- let compactDisplay=false,opticalScale=1,pigmentOnly=false;
- const opticalSize=new Float32Array(4),focusRects=new Float32Array(8);
- let eddies=null,folds=null,cap=null,foldImage=null,capImage=null;
+ let compactDisplay=false,pigmentOnly=false,layersOccupied=false;
+ let eddies=null,folds=null,foldImage=null;
  const headCellsFor=phone=>inkHeadCells(phone,textureLimit);
  // Compiling the volume and its optical passes can outlast a loading frame.
  // Keep at most two links in flight, and reflect one completed program per
@@ -44,9 +46,10 @@ export function createInkMaterial(gl,coarse=false){
   ['composite',VERTEX,INK_MATERIAL_COMPOSITE_FS],
   ['waterShadow',VERTEX,INK_WATER_SHADOW_FS],
   ['headDeposit',INK_MATERIAL_HEAD_DEPOSIT_VS,INK_MATERIAL_HEAD_DEPOSIT_FS],
-  ['capPigment',VERTEX,INK_CAP_PIGMENT_FS],
-  ['capLight',VERTEX,INK_CAP_LIGHT_FS],
+  ['headKernel',INK_MATERIAL_HEAD_KERNEL_VS,INK_MATERIAL_HEAD_KERNEL_FS,HEAD_KERNEL_FIELDS],
+  ['cloudVolume',VERTEX,INK_CLOUD_VOLUME_FS],
   ['headLight',INK_MATERIAL_HEAD_VS,INK_MATERIAL_HEAD_FS],
+  ['tendril',INK_TENDRIL_VS,INK_TENDRIL_FS],
   ['sheet',INK_MATERIAL_SHEET_VS,INK_MATERIAL_SHEET_FS],
   ['current',INK_MATERIAL_CURRENT_VS,INK_MATERIAL_CURRENT_FS],
   ['headPhase',INK_MATERIAL_HEAD_PHASE_VS,INK_MATERIAL_HEAD_PHASE_FS],
@@ -60,7 +63,7 @@ export function createInkMaterial(gl,coarse=false){
   for(const shader of link.shaders)gl.deleteShader(shader);
   if(link.p)gl.deleteProgram(link.p);
  }
- function startLink([name,vs,fs]){
+ function startLink([name,vs,fs,feedback]){
   const link={name,p:gl.createProgram(),shaders:[]};
   pending.push(link);
   if(!link.p)return false;
@@ -70,6 +73,7 @@ export function createInkMaterial(gl,coarse=false){
    link.shaders.push(shader);
    gl.shaderSource(shader,source);gl.compileShader(shader);gl.attachShader(link.p,shader);
   }
+  if(feedback)gl.transformFeedbackVaryings(link.p,feedback,gl.INTERLEAVED_ATTRIBS);
   gl.linkProgram(link.p);
   return true;
  }
@@ -100,9 +104,9 @@ export function createInkMaterial(gl,coarse=false){
  }
  function params(type,filter=gl.NEAREST){for(const [k,v]of [[gl.TEXTURE_MIN_FILTER,filter],[gl.TEXTURE_MAG_FILTER,filter],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(type,k,v);}
  function tex2(w,h,format,data=null,type=gl.FLOAT,channels=gl.RGBA){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,format,w,h);params(gl.TEXTURE_2D);if(data)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w,h,channels,type,data);return t;}
- function target(w,h,format=gl.RGBA8,count=1,depth=false,optional=false){
+ function target(w,h,format=gl.RGBA8,count=1,depth=false,optional=false,chart=false){
   const fb=gl.createFramebuffer(),textures=[];gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
-  for(let i=0;i<count;i++){const t=tex2(w,h,format);gl.bindTexture(gl.TEXTURE_2D,t);params(gl.TEXTURE_2D,format===gl.RGBA32F?gl.NEAREST:gl.LINEAR);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,t,0);textures.push(t);}
+  for(let i=0;i<count;i++){const t=tex2(w,h,chart&&i===2?gl.RGBA16F:format);gl.bindTexture(gl.TEXTURE_2D,t);params(gl.TEXTURE_2D,format===gl.RGBA32F?gl.NEAREST:gl.LINEAR);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,t,0);textures.push(t);}
   gl.drawBuffers(textures.map((_,i)=>gl.COLOR_ATTACHMENT0+i));let depthTexture=null;
   if(depth){depthTexture=tex2(w,h,gl.DEPTH_COMPONENT24);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depthTexture,0);}
   const result={w,h,fb,textures,depthTexture};
@@ -114,7 +118,7 @@ export function createInkMaterial(gl,coarse=false){
  }
  function release(t){if(!t)return;gl.deleteFramebuffer(t.fb);for(const x of t.textures??[])gl.deleteTexture(x);if(t.depthTexture)gl.deleteTexture(t.depthTexture);}
  function clear(t){gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb);gl.viewport(0,0,t.w,t.h);for(let i=0;i<t.textures.length;i++)gl.clearBufferfv(gl.COLOR,i,zero);if(t.depthTexture){gl.clearDepth(1);gl.clear(gl.DEPTH_BUFFER_BIT);}}
- function releaseTargets(){if(!targets)return;for(const name of ['body','bodyBounds','reference','heads','capRaw','capLit','headMask','headPhase','headPhaseParts','current','packets','figures','waterShadow','composite'])release(targets[name]);gl.deleteBuffer(targets.sheetIndices);gl.deleteTexture(targets.density);targets.layerFB.forEach(f=>gl.deleteFramebuffer(f));targets=null;referenceReady=false;bodySettled=false;bodyHadMaterial=false;currentFrameReady=false;}
+ function releaseTargets(){if(!targets)return;for(const name of ['body','bodyBounds','reference','heads','capLit','headMask','headPhase','headPhaseParts','current','packets','figures','waterShadow','composite'])release(targets[name]);gl.deleteVertexArray(targets.kernelVao);gl.deleteBuffer(targets.kernels);gl.deleteBuffer(targets.corners);gl.deleteBuffer(targets.sheetIndices);gl.deleteTexture(targets.density);targets.layerFB.forEach(f=>gl.deleteFramebuffer(f));targets=null;referenceReady=false;bodySettled=false;bodyHadMaterial=false;currentFrameReady=false;}
  function cancel(){bytes=0;poses=[];headFrames=null;configuredHeadCells=0;headCount=sheetCount=sheetOffset=nodeBytes=headFrameBytes=quadratureBytes=0;worker?.terminate();worker=null;records=[];prepProgress=0;meta=ledger=massBook=tileBook=null;massCurves=[];diagnostics=null;keyPadding=null;done=warmed=false;received=0;keyBase=-99;referenceReady=false;for(const t of [nodeTexture,siteTexture,keyTexture,headFrameTexture,quadratureTexture])if(t)gl.deleteTexture(t);nodeTexture=siteTexture=keyTexture=headFrameTexture=quadratureTexture=null;releaseTargets();}
  function metadata(next){
   meta=next;version++;const n=next.count,heads=[],sheets=[];
@@ -129,6 +133,12 @@ export function createInkMaterial(gl,coarse=false){
   });
   sheets.forEach((id,i)=>nodes[(sheetOffset+i)*4]=id);nodeBytes=nodes.byteLength;nodeTexture=tex2(256,rows,gl.RGBA32F,nodes);
   const info=new Float32Array(32*2*4);next.sites.forEach((s,i)=>{info.set([s.x,s.y,s.z,s.size],i*4);info.set([TALL[TYPES[s.piece.type]],s.piece.spin+s.turn,.45*s.turn,s.formStart],128+i*4);});siteTexture=tex2(32,2,gl.RGBA32F,info);
+  // The upper feed rolls into the higher piece. The nose keeps its
+  // momentum into the deeper one. Use the actual prepared receiving sites.
+  for(const plume of PLUMES){
+   const sites=next.sites.filter(site=>site.plume===plume.id).sort((a,b)=>b.y-a.y);
+   sites.forEach((s,i)=>cloudIntakes.set([...carrierToTank(s.x,s.y,s.z,aspect),s.formStart],8*plume.id+4*i));
+  }
   const quadrature=createMembraneQuadrature(next.nodeData);quadratureBytes=quadrature.data.byteLength;quadratureTexture=tex2(quadrature.width,2,gl.RGBA32F,quadrature.data);
   keyPadding=new Uint16Array(256*Math.ceil(n*2/256)*4);keyTexture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,keyTexture);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.RGBA16UI,256,Math.ceil(n*2/256),4);params(gl.TEXTURE_2D_ARRAY);
  }
@@ -154,39 +164,53 @@ export function createInkMaterial(gl,coarse=false){
   gl.bindVertexArray(null);
   return buffer;
  }
+ // Seven vec4s per moving parcel, shared by every XY quad in its Z stack.
+ // WebGL requires an active, undivided vertex stream for instanced draws.
+ function kernelGeometry(slices){
+  const kernelVao=gl.createVertexArray(),kernels=gl.createBuffer(),corners=gl.createBuffer();
+  const stride=HEAD_KERNEL_FIELDS.length*16;
+  gl.bindVertexArray(kernelVao);gl.bindBuffer(gl.ARRAY_BUFFER,kernels);
+  gl.bufferData(gl.ARRAY_BUFFER,Math.max(1,headCount)*stride,gl.DYNAMIC_COPY);
+  for(let i=0;i<HEAD_KERNEL_FIELDS.length;i++){
+   gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,stride,i*16);gl.vertexAttribDivisor(i,slices);
+  }
+  const at=HEAD_KERNEL_FIELDS.length;
+  gl.bindBuffer(gl.ARRAY_BUFFER,corners);gl.bufferData(gl.ARRAY_BUFFER,Uint8Array.of(0,1,2,3),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,1,gl.UNSIGNED_BYTE,false,0,0);
+  gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,null);
+  return {kernelVao,kernels,corners};
+ }
  function resize(w,h,localCaps=targets?.layout.localCaps??true){
   const displayDpr=!compactDisplay&&inkFineDisplay(mobile,textureLimit,globalThis.navigator?.deviceMemory)
    ?Math.min(gl.drawingBufferWidth/w,gl.drawingBufferHeight/h):0;
   let layout;
-  try{layout=inkMaterialLayout({w,h,dpr:globalThis.devicePixelRatio||1,displayDpr,opticalScale,mobile,localCaps,textureLimit,count:meta.count,headCount,sheetCount,headCells:meta.headCells??configuredHeadCells,keys:meta.keys,plumeCount:meta.plumeCount,quadratureBytes,externalBytes:externalBudget});}
+  try{layout=inkMaterialLayout({w,h,dpr:globalThis.devicePixelRatio||1,displayDpr,mobile,localCaps,textureLimit,count:meta.count,headCount,sheetCount,headCells:meta.headCells??configuredHeadCells,keys:meta.keys,plumeCount:meta.plumeCount,quadratureBytes,externalBytes:externalBudget});}
   catch(error){console.warn('Ink material allocation:',error.message);failed=true;cancel();return false;}
   const {dw,dh,fw,fh,cw,ch,layers,n,aw,ah,headN,headW,headH,maskN}=layout;
-  opticalSize.set([cw,ch,layout.nativeWidth,layout.nativeHeight]);
   const sameFields=targets&&targets.dw===dw&&targets.dh===dh&&targets.waterShadow.w===layout.shadowW&&targets.waterShadow.h===layout.shadowH;
   const sameFigures=targets?.figures?.w===fw&&targets.figures.h===fh;
-  const sameOutput=targets?.composite?.w===cw&&targets.composite.h===layout.atlasHeight;
-  if(sameFields&&sameFigures&&sameOutput&&Boolean(targets.capRaw)===localCaps){targets.layout=layout;return true;}
-  // Trade the two extinct lip grids for the receiver's color and depth.
+  const sameOutput=targets?.composite?.w===cw&&targets.composite.h===layout.ch&&targets.composite.textures.length===(layout.chart?3:2);
+  if(sameFields&&sameFigures&&sameOutput&&Boolean(targets.capLit)===localCaps){targets.layout=layout;return true;}
+  // Trade the finished cloud atlas for the receiver's color and depth.
   // Release first in either direction; keep the baked fields and history.
   if(sameFields){
    if(!sameOutput){release(targets.composite);targets.composite=null;}
    if(!sameFigures){release(targets.figures);targets.figures=null;}
-   if(!localCaps){release(targets.capRaw);release(targets.capLit);targets.capRaw=targets.capLit=null;}
+   if(!localCaps){release(targets.capLit);targets.capLit=null;}
   }else{
-   releaseTargets();headsEmpty=true;
+   releaseTargets();headsEmpty=true;layersOccupied=false;
    const density=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D_ARRAY,density);gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.RGBA16F,dw,dh,layers);params(gl.TEXTURE_2D_ARRAY,gl.LINEAR);
    const layerFB=[];for(let i=0;i<layers;i++){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,density,0,i);layerFB.push(f);}
-   targets={layout,sheetIndices:sheetIndexBuffer(layout.sheetDivisions),dw,dh,layers,n,aw,ah,headN,headW,headH,maskN,density,layerFB,waterShadow:target(layout.shadowW,layout.shadowH,gl.R8),heads:target(headW,headH,gl.RG16F),headMask:target(meta.plumeCount*maskN,maskN,gl.R8),headPhase:target(meta.plumeCount,1,gl.RG16F),headPhaseParts:target(meta.plumeCount,INK_HEAD_MOMENT_BINS,gl.RG16F),current:target(256,layout.currentRows,gl.RGBA32F),packets:target(256,layout.packetRows,gl.RGBA32F),body:target(aw,ah,gl.RG16F),bodyBounds:target(32,1,gl.RGBA16F,2),reference:target(aw,ah,gl.R16F),figures:null,composite:null,capRaw:null,capLit:null};
+   targets={layout,sheetIndices:sheetIndexBuffer(layout.sheetDivisions),dw,dh,layers,n,aw,ah,headN,headW,headH,maskN,density,layerFB,waterShadow:target(layout.shadowW,layout.shadowH,gl.R8),heads:target(headW,headH,gl.R16F),headMask:target(meta.plumeCount*maskN,maskN,gl.R8),headPhase:target(meta.plumeCount,1,gl.RG16F),headPhaseParts:target(meta.plumeCount,INK_HEAD_MOMENT_BINS,gl.RG16F),current:target(256,layout.currentRows,gl.RGBA32F),packets:target(256,layout.packetRows,gl.RGBA32F),body:target(aw,ah,gl.RG16F),bodyBounds:target(32,1,gl.RGBA16F,2),reference:target(aw,ah,gl.R16F),figures:null,composite:null,capLit:null,...kernelGeometry(headN)};
    for(const name of ['body','bodyBounds','reference','heads','headMask','headPhase','headPhaseParts','current','packets','waterShadow'])clear(targets[name]);
   }
-  if(localCaps&&!targets.capRaw){
-   targets.capRaw=target(layout.capW,layout.capH,gl.RG16F);
-   targets.capLit=target(layout.capW,layout.capH,gl.RG16F);
-   clear(targets.capRaw);clear(targets.capLit);
+  if(localCaps&&!targets.capLit){
+   targets.capLit=target(layout.capW,Math.floor(layout.capH/2),gl.RGBA16F);
+   clear(targets.capLit);
   }
   if(!targets.figures){targets.figures=target(fw,fh,gl.RGBA8,1,true);clear(targets.figures);}
   if(!targets.composite){
-   targets.composite=target(cw,layout.atlasHeight,gl.RGBA8,2,false,layout.displayBytes>0);
+   targets.composite=target(cw,layout.ch,gl.RGBA8,layout.chart?3:2,false,layout.chart||layout.displayBytes>0,layout.chart);
    if(!targets.composite){
     if(gl.isContextLost())return false;
     compactDisplay=true;
@@ -197,8 +221,7 @@ export function createInkMaterial(gl,coarse=false){
   targets.layout=layout;
   bytes=layout.materialBytes-layout.frameBytes+headFrameBytes;return !failed;
  }
- function prepare(w,h,board,externalBytes=0,displayScale=1){
-  opticalScale=displayScale;
+ function prepare(w,h,board,externalBytes=0){
   externalBudget=Math.max(0,externalBytes);
   if(disposed||failed||gl.isContextLost())return false;
   if(!programsReady)preparePrograms();
@@ -210,11 +233,8 @@ export function createInkMaterial(gl,coarse=false){
    eddies=makeInkEddies(gl);
    foldImage=new Image();
    foldImage.src=sibling('./data/ink-folds.webp');
-   capImage=new Image();
-   capImage.src=sibling('./data/ink-cap.webp');
   }
-  if(foldImage?.complete){folds=makeInkStudy(gl,foldImage,false);foldImage=null;}
-  if(capImage?.complete){cap=makeInkStudy(gl,capImage,true);capImage=null;}
+  if(foldImage?.complete){folds=makeInkStudy(gl,foldImage);foldImage=null;}
   if(!meta&&!worker||phone!==mobile||Math.abs(a-aspect)>1e-6||configuredHeadCells!==headCells){
    cancel();aspect=a;mobile=phone;configuredHeadCells=headCells;let job;try{job=new Worker(sibling('./ink-material-worker.js'),{type:'module'});}catch(error){failed=true;return false;}worker=job;
    job.onmessage=({data})=>{if(worker!==job||disposed||gl.isContextLost())return;if(data.failed){console.warn(data.error);failed=true;job.terminate();worker=null;return;}if(Number.isFinite(data.preparing))prepProgress=clamp(data.preparing,0,1);if(data.meta)metadata(data.meta);if(data.records){records[data.key]=data.records;received++;}if(data.done){uploadHeadFrames(data.headFrames);ledger=data.ledger;meta.ledger=ledger;meta.tileDonors=data.tileDonors;massBook=data.massBook;tileBook=data.tileBook;diagnostics=data.diagnostics??null;meta.diagnostics=diagnostics;massCurves=Array.from({length:32},(_,i)=>({times:meta.times,values:Float32Array.from({length:meta.keys},(_,k)=>ledger[k*32+i])}));version++;done=true;job.terminate();worker=null;}};
@@ -222,7 +242,7 @@ export function createInkMaterial(gl,coarse=false){
   }
   if(!programsReady)return false;
   if(meta&&!resize(w,h))return false;
-  if(done&&received===meta.keys&&board?.ready()&&folds&&cap&&!warmed){bodyTimes.fill(meta.end);uploadKeys(meta.keys-2);drawBodies(meta.end,true);warmed=true;}
+  if(done&&received===meta.keys&&board?.ready()&&folds&&!warmed){bodyTimes.fill(meta.end);uploadKeys(meta.keys-2);drawBodies(meta.end,true);warmed=true;}
   return ready();
  }
  function bind(unit,type,texture,U,name){gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(type,texture);gl.uniform1i(U[name],unit);}
@@ -234,7 +254,14 @@ export function createInkMaterial(gl,coarse=false){
  function uploadKeys(key){
   const base=clamp(key-1,0,meta.keys-4);if(base===keyBase)return;
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,keyTexture);const rows=Math.ceil(meta.count*2/256),size=256*rows*4;
-  for(let k=0;k<4;k++){const source=records[base+k];if(!source)return;let data=source;if(data.length!==size){data=keyPadding;data.fill(0);data.set(source);}gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,k,256,rows,1,gl.RGBA_INTEGER,gl.UNSIGNED_SHORT,data);}
+  // Retain overlapping history layers on forward and backward seeks.
+  for(let k=base;k<base+4;k++){
+   if(k>=keyBase&&k<keyBase+4)continue;
+   const source=records[k];if(!source)return;
+   let data=source;
+   if(data.length!==size){keyPadding.set(source);data=keyPadding;}
+   gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,k&3,256,rows,1,gl.RGBA_INTEGER,gl.UNSIGNED_SHORT,data);
+  }
   keyBase=base;
  }
  function nodeUniforms(p,P){
@@ -283,28 +310,19 @@ export function createInkMaterial(gl,coarse=false){
   gl.uniform1i(p.U.uMaskCells,targets.maskN);gl.enable(gl.BLEND);gl.blendEquation(gl.MAX);gl.blendFunc(gl.ONE,gl.ONE);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,headCount);gl.disable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);
  }
- function drawHeadVolume(P,state){
-  const p=programs.headDeposit,local=lastSample<INK_CAP_END;
+ function drawHeadVolume(P){
+  const t=targets.heads,p=programs.headDeposit;
   gl.disable(gl.SCISSOR_TEST);gl.disable(gl.DEPTH_TEST);
-  for(let pass=0;pass<(local?2:1);pass++){
-   const t=pass?targets.capRaw:targets.heads;
-   clear(t);nodeUniforms(p,P);
-   gl.uniform1f(p.U.uJetDrift,state.heldSeconds??0);gl.uniform1i(p.U.uCapDeposit,pass);gl.uniform1i(p.U.uCapCells,targets.layout.capN);
-   gl.uniform1i(p.U.uAtlasWidth,t.w);gl.uniform1i(p.U.uAtlasHeight,t.h);
-   gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE);
-   gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,headCount*(pass?targets.layout.capN:targets.headN));gl.disable(gl.BLEND);
-  }
-  if(local){
-   // Geometry, structured extinction, then illuminated extinction. The
-   // geometry target is reused after its last read without another allocation.
-   for(const [program,input,out] of [[programs.capPigment,targets.capRaw,targets.capLit],[programs.capLight,targets.capLit,targets.capRaw]]){
-    const U=program.U;
-    gl.bindFramebuffer(gl.FRAMEBUFFER,out.fb);gl.viewport(0,0,out.w,out.h);gl.useProgram(program.p);
-    bind(0,gl.TEXTURE_2D,input.textures[0],U,'uRawCap');gl.uniform1i(U.uCapCells,targets.layout.capN);
-    gl.uniform1f(U.uAspect,aspect);gl.uniform1f(U.uJetDrift,state.heldSeconds??0);gl.uniform1f(U.uMaterialP,lastSample);
-    gl.drawArrays(gl.TRIANGLES,0,3);
-   }
-  }
+  clear(t);nodeUniforms(programs.headKernel,P);
+  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,targets.kernels);
+  gl.enable(gl.RASTERIZER_DISCARD);gl.beginTransformFeedback(gl.POINTS);
+  gl.drawArrays(gl.POINTS,0,headCount);gl.endTransformFeedback();gl.disable(gl.RASTERIZER_DISCARD);
+  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,null);
+  gl.bindVertexArray(targets.kernelVao);gl.useProgram(p.p);
+  gl.uniform1i(p.U.uHeadCells,targets.headN);gl.uniform1f(p.U.uAspect,aspect);gl.uniform2f(p.U.uAtlasSize,t.w,t.h);
+  gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,headCount*targets.headN);
+  gl.disable(gl.BLEND);gl.bindVertexArray(vao);
  }
  function massAt(id,q){if(!ledger)return 0;const k=clamp(q/meta.end*(meta.keys-1),0,meta.keys-1),a=Math.floor(k),b=Math.min(meta.keys-1,a+1);return ledger[a*32+id]+(ledger[b*32+id]-ledger[a*32+id])*(k-a);}
  function draw(P,w,h,box,time,board,state={}){
@@ -313,7 +331,7 @@ export function createInkMaterial(gl,coarse=false){
   lastSample=state.materialP??P;
   // Parked circulation can oscillate across the last lip frame. Keep its
   // resources warm until the scroll anchor has cleared that whole interval.
-  const localCaps=lastSample<INK_CAP_END||(targets.layout.localCaps&&P<INK_CAP_END+.02);
+  const localCaps=lastSample<CLOUD_GATHER_END||(targets.layout.localCaps&&P<CLOUD_GATHER_END+.02);
   if(!resize(w,h,localCaps))return false;
   currentFrameReady=false;bodyTimes.set(state.bodyTimes??Array(32).fill(lastSample));
   // Each group's square supply shares the free ink until a branch withdraws
@@ -328,9 +346,12 @@ export function createInkMaterial(gl,coarse=false){
   const key=Math.floor(lastSample/meta.end*(meta.keys-1));uploadKeys(key);gl.bindVertexArray(vao);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.DEPTH_TEST);
   if(!referenceReady){const saved=bodyTimes.slice();bodyTimes.fill(meta.end);drawBodies(meta.end,true);bodyTimes.set(saved);}
   let allCollected=true,anyCollected=false;for(let i=0;i<32;i++){const mass=massAt(i,bodyTimes[i]);if(mass<1)allCollected=false;if(mass>0)anyCollected=true;}
-  pigmentOnly=!anyCollected&&!(state.tilesActive??state.drawTiles);
+  const ridge=state.drawRidge && lastSample<cloudIntakes[7]+.061;
   const needsHeads=P>headStart&&!allCollected;
-  if(needsHeads&&sheetCount){clear(targets.current);nodeUniforms(programs.current,P);gl.uniform1f(programs.current.U.uJetDrift,state.heldSeconds??0);gl.drawArrays(gl.POINTS,0,meta.count);currentFrameReady=true;
+  const tendrils=needsHeads && lastSample>.18 && lastSample<CLOUD_GATHER_END;
+  pigmentOnly=!ridge&&!tendrils&&!anyCollected&&!(state.tilesActive??state.drawTiles);
+  const gathering=lastSample>CLOUD_GATHER_START;
+  if(needsHeads&&sheetCount&&(gathering||anyCollected)){clear(targets.current);nodeUniforms(programs.current,P);gl.uniform1f(programs.current.U.uJetDrift,state.heldSeconds??0);gl.drawArrays(gl.POINTS,0,meta.count);currentFrameReady=true;
    // Quadrature is only read by the attached share of a membrane.
    if(anyCollected)drawPackets(P);}
   // Once all represented material reaches its exact targets, this density
@@ -338,12 +359,57 @@ export function createInkMaterial(gl,coarse=false){
   // into collection immediately reconstructs the earlier cache again.
   if(!anyCollected){if(bodyHadMaterial){clear(targets.body);clearBodyBounds();}bodyHadMaterial=false;bodySettled=false;}
   else if(!allCollected||!bodySettled){drawBodies(P,false,needsHeads&&sheetCount>0,allCollected);drawBodyBounds(P,needsHeads&&sheetCount>0,allCollected);bodySettled=allCollected;bodyHadMaterial=true;}
-  if(needsHeads){drawHeadPhase(P);drawHeadMask(P);drawHeadVolume(P,state);headsEmpty=false;}else if(!headsEmpty){clear(targets.heads);clear(targets.headPhase);headsEmpty=true;}
-  const splat=programs.splat;nodeUniforms(splat,P);gl.uniform1i(splat.U.uLayerCount,targets.layers);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.blendEquation(gl.FUNC_ADD);
-  for(let z=0;z<targets.layers;z++){gl.bindFramebuffer(gl.FRAMEBUFFER,targets.layerFB[z]);gl.viewport(0,0,targets.dw,targets.dh);gl.clearBufferfv(gl.COLOR,0,zero);gl.uniform1i(splat.U.uLayer,z);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,meta.count);}
-  gl.disable(gl.BLEND);clear(targets.figures);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.depthMask(true);
-  if(state.drawTiles){state.drawTiles({P,w,h,box,materialP:lastSample,bodyTimes,meta,foldTexture:folds,sculptureSeconds:state.sculptureSeconds,fw:targets.figures.w,fh:targets.figures.h});gl.bindVertexArray(vao);}
-  poses=state.poses??materialPoses(meta,P,w,h,box);const f=programs.figure;gl.useProgram(f.p);board.bindPieceProfiles(f.U);bind(0,gl.TEXTURE_2D,targets.body.textures[0],f.U,'uBody');bind(1,gl.TEXTURE_2D,targets.reference.textures[0],f.U,'uReference');bind(2,gl.TEXTURE_2D,targets.bodyBounds.textures[0],f.U,'uBodyMin');bind(3,gl.TEXTURE_2D,targets.bodyBounds.textures[1],f.U,'uBodyNegMax');
+  if(needsHeads){
+   drawHeadPhase(P);
+   if(gathering){drawHeadMask(P);drawHeadVolume(P);}
+   if(lastSample<CLOUD_GATHER_END){
+    const t=targets.capLit,p=programs.cloudVolume,U=p.U;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb);gl.viewport(0,0,t.w,t.h);
+    gl.disable(gl.BLEND);gl.useProgram(p.p);bindSmoke(U,state);
+    if(contactAspect!==aspect){contactField=cloudContacts(aspect,1);contactAspect=aspect;}
+    const contact=contactField.at(lastSample);
+    gl.uniform4fv(U.uContactFace,contact.face);gl.uniform4fv(U.uContactFlow,contact.flow);
+    gl.uniform1f(U.uBloomP,state.bloomP??1);
+    gl.uniform4fv(U.uCloudIntakes,cloudIntakes);
+    gl.uniform2i(U.uAtlasSize,t.w,t.h);
+    gl.uniform1f(U.uAspect,aspect);
+    gl.uniform1f(U.uMaterialP,lastSample);gl.uniform1i(U.uCapCells,targets.layout.capN);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+   }
+  }else if(!headsEmpty)clear(targets.headPhase);
+  if(!gathering||!needsHeads){
+   if(headVolumeActive)clear(targets.heads);
+  }
+  headVolumeActive=needsHeads&&gathering;
+  headsEmpty=!needsHeads;
+  if(gathering&&!allCollected){
+   const splat=programs.splat;nodeUniforms(splat,P);gl.uniform1i(splat.U.uLayerCount,targets.layers);
+   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.blendEquation(gl.FUNC_ADD);
+   for(let z=0;z<targets.layers;z++){
+    gl.bindFramebuffer(gl.FRAMEBUFFER,targets.layerFB[z]);gl.viewport(0,0,targets.dw,targets.dh);
+    gl.clearBufferfv(gl.COLOR,0,zero);gl.uniform1i(splat.U.uLayer,z);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,meta.count);
+   }
+   gl.disable(gl.BLEND);
+  }else if(layersOccupied){
+   for(const fb of targets.layerFB){gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.clearBufferfv(gl.COLOR,0,zero);}
+  }
+  layersOccupied=gathering&&!allCollected;
+  clear(targets.figures);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.depthMask(true);
+  if(tendrils){
+   const {p,U}=programs.tendril;
+   gl.useProgram(p);gl.uniform1f(U.uAspect,aspect);gl.uniform4fv(U.uCam,view);
+   gl.uniform1f(U.uMaterialP,lastSample);gl.uniform1f(U.uJetDrift,state.heldSeconds??0);
+   gl.uniform1f(U.uBloomP,state.bloomP??1);gl.uniform4fv(U.uCloudIntakes,cloudIntakes);
+   bind(8,gl.TEXTURE_2D,folds,U,'uInkFolds');
+   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+   gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,TENDRIL_VERTICES,TENDRIL_COUNT);gl.disable(gl.BLEND);
+  }
+  // Write the moving fold's material depth. The cloud march divides its
+  // pigment at this sheet, so the far lip can actually pass behind the nose.
+  if(ridge){state.drawRidge(cloudIntakes.subarray(4,8));gl.bindVertexArray(vao);}
+  poses=state.poses??materialPoses(meta,P,w,h,box);
+  if(state.drawTiles){state.drawTiles({P,w,h,box,poses,materialP:lastSample,bodyTimes,meta,foldTexture:folds,sculptureSeconds:state.sculptureSeconds,fw:targets.figures.w,fh:targets.figures.h});gl.bindVertexArray(vao);}
+  const f=programs.figure;gl.useProgram(f.p);board.bindPieceProfiles(f.U);bind(0,gl.TEXTURE_2D,targets.body.textures[0],f.U,'uBody');bind(1,gl.TEXTURE_2D,targets.reference.textures[0],f.U,'uReference');bind(2,gl.TEXTURE_2D,targets.bodyBounds.textures[0],f.U,'uBodyMin');bind(3,gl.TEXTURE_2D,targets.bodyBounds.textures[1],f.U,'uBodyNegMax');
   board.preparePieceLighting?.(state.boardPosition,poses,meta.sites);
   gl.uniform1i(f.U.uCells,targets.n);gl.uniform1i(f.U.uAtlasWidth,targets.aw);gl.uniform1f(f.U.uDenseDensity,meta.denseDensity??1);bind(11,gl.TEXTURE_3D,eddies,f.U,'uRollVolume');bind(8,gl.TEXTURE_2D,folds,f.U,'uWallStudy');gl.uniform1f(f.U.uFoldTime,state.sculptureSeconds??state.heldSeconds??0);gl.uniform1f(f.U.uStudies,0);board.bindPieceMaterial?.(f.U);gl.uniform2f(f.U.uSize,targets.figures.w,targets.figures.h);const ratio=targets.figures.w/w;gl.enable(gl.SCISSOR_TEST);
   // Open curls transmit the squares and the farther figures behind them.
@@ -365,67 +431,55 @@ export function createInkMaterial(gl,coarse=false){
   }
   gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.disable(gl.SCISSOR_TEST);
   const layout=targets.layout;
-  function drawOptics(pixelWidth,pixelHeight,originX,originY){
-   gl.viewport(originX,originY,pixelWidth,pixelHeight);
-   const c=programs.composite;gl.useProgram(c.p);gl.uniform1f(c.U.uMaterialP,lastSample);gl.uniform1i(c.U.uNoReceiver,pigmentOnly);bind(0,gl.TEXTURE_2D_ARRAY,targets.density,c.U,'uDensity');bind(1,gl.TEXTURE_2D,targets.figures.textures[0],c.U,'uFigures');bind(2,gl.TEXTURE_2D,targets.figures.depthTexture,c.U,'uDepth');gl.uniform2f(c.U.uSize,pixelWidth,pixelHeight);gl.uniform2f(c.U.uOpticalOrigin,originX,originY);gl.uniform1i(c.U.uLayerCount,targets.layers);gl.drawArrays(gl.TRIANGLES,0,3);
-   if(needsHeads){const hLight=programs.headLight;gl.useProgram(hLight.p);const HU=hLight.U;
-   bindSmoke(HU,state);gl.uniform1i(HU.uNoReceiver,pigmentOnly);
-   bind(13,gl.TEXTURE_2D,cap,HU,'uInkCap');
-   bind(14,gl.TEXTURE_2D,(targets.capRaw??targets.heads).textures[0],HU,'uCapVolume');gl.uniform1i(HU.uCapCells,targets.layout.capN);
-   bind(0,gl.TEXTURE_2D,targets.heads.textures[0],HU,'uHeads');bind(1,gl.TEXTURE_2D,targets.figures.depthTexture,HU,'uDepth');bind(2,gl.TEXTURE_2D,targets.figures.textures[0],HU,'uFigures');bind(3,gl.TEXTURE_2D,headFrameTexture,HU,'uHeadFrames');bind(4,gl.TEXTURE_2D,targets.headPhase.textures[0],HU,'uHeadPhase');bind(5,gl.TEXTURE_2D,targets.headMask.textures[0],HU,'uHeadMask');gl.uniform1i(HU.uMaskCells,targets.maskN);
-   gl.uniform2f(HU.uSize,pixelWidth,pixelHeight);gl.uniform2f(HU.uOpticalOrigin,originX,originY);gl.uniform1i(HU.uHeadCells,targets.headN);gl.uniform1i(HU.uKeyCount,meta.keys);gl.uniform1f(HU.uEnd,meta.end);gl.uniform1f(HU.uMaterialP,lastSample);gl.uniform1f(HU.uProgress,P);gl.uniform1fv(HU.uBodyTimes,bodyTimes);gl.uniform1f(HU.uAspect,aspect);gl.uniform4fv(HU.uCam,view);
-   gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,meta.plumeCount);gl.disable(gl.BLEND);}
-   if(needsHeads&&sheetCount){const sheet=programs.sheet;nodeUniforms(sheet,P);const U=sheet.U;
-    bindSmoke(U,state);gl.uniform1i(U.uNoReceiver,pigmentOnly);
-    bind(4,gl.TEXTURE_2D,targets.figures.depthTexture,U,'uDepth');bind(5,gl.TEXTURE_2D,targets.figures.textures[0],U,'uFigures');
-    bind(6,gl.TEXTURE_2D,targets.heads.textures[0],U,'uHeads');
-    bind(7,gl.TEXTURE_2D,targets.current.textures[0],U,'uCurrent');
-    bind(10,gl.TEXTURE_2D,targets.packets.textures[0],U,'uPackets');
-    gl.uniform2f(U.uSize,pixelWidth,pixelHeight);gl.uniform2f(U.uOpticalOrigin,originX,originY);gl.uniform1i(U.uSheetOffset,sheetOffset);const divisions=targets.layout.sheetDivisions;gl.uniform1i(U.uSheetDivisions,divisions);
-    gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    // Each parcel clock lies between the impact clock and its owner's
-    // clock. Draw both representations only during their actual overlap.
-    if(Math.max(P,...bodyTimes)>MIST_GATHER_START){
-     gl.uniform1i(U.uMistSamples,0);
-     gl.drawElementsInstanced(gl.TRIANGLES,6*divisions*divisions,gl.UNSIGNED_BYTE,0,sheetCount);
-    }
-    if(Math.min(P,...bodyTimes)<MIST_GATHER_END){
-     const samples=mobile?2:3;
-     gl.uniform1i(U.uMistSamples,samples);
-     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,sheetCount*samples*samples);
-    }
-    gl.disable(gl.BLEND);
-   }
-  }
   clear(targets.composite);
-  if(pigmentOnly)gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
-  gl.enable(gl.SCISSOR_TEST);
-  gl.scissor(0,0,layout.cw,layout.ch);
-  drawOptics(layout.cw,layout.ch,0,0);
-  focusRects.fill(0);
-  if(layout.patchSize&&needsHeads&&lastSample<.80){
-   // Each inset contains the full optical composite at its native pixel
-   // pitch, including any overlapping shaft, wake or distant cap. Patches
-   // replace the corresponding base sample once at presentation.
-   const size=layout.patchSize,W=layout.nativeWidth,H=layout.nativeHeight;
-   for(let i=0;i<2;i++){
-    const plume=PLUMES[i],depth=plumeRingDepth(plumeLength(plume,lastSample),PLUME_CAP_GAIN*plumeWidth(plume));
-    const bend=plumeBend(plume,depth);
-    const uv=projectTank(plume.x+bend[0]/Math.max(1,aspect),depth+.006,plume.z+bend[1],view,aspect);
-    const x=clamp(Math.round(W*uv[0]-size/2),0,W-size),y=clamp(Math.round(H*uv[1]-size/2),0,H-size);
-    const slot=i*size;
-    focusRects.set([x,y,slot,size],i*4);
-    gl.scissor(slot,layout.ch,size,size);
-    drawOptics(W,H,slot-x,layout.ch-y);
-   }
+  if(layout.chart||pigmentOnly)gl.drawBuffers(pigmentOnly?[gl.COLOR_ATTACHMENT0]:[gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+  const pixelWidth=layout.cw,pixelHeight=layout.ch;
+  gl.viewport(0,0,pixelWidth,pixelHeight);
+  if(layersOccupied){
+   const c=programs.composite;gl.useProgram(c.p);gl.uniform1f(c.U.uMaterialP,lastSample);gl.uniform1i(c.U.uNoReceiver,pigmentOnly);bind(0,gl.TEXTURE_2D_ARRAY,targets.density,c.U,'uDensity');bind(1,gl.TEXTURE_2D,targets.figures.textures[0],c.U,'uFigures');bind(2,gl.TEXTURE_2D,targets.figures.depthTexture,c.U,'uDepth');gl.uniform2f(c.U.uSize,pixelWidth,pixelHeight);gl.uniform1i(c.U.uLayerCount,targets.layers);gl.drawArrays(gl.TRIANGLES,0,3);
   }
-  gl.disable(gl.SCISSOR_TEST);
-  if(pigmentOnly)gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+  if(needsHeads){
+  if(layout.chart)gl.drawBuffers([gl.COLOR_ATTACHMENT0,pigmentOnly?gl.NONE:gl.COLOR_ATTACHMENT1,gl.COLOR_ATTACHMENT2]);
+  const hLight=programs.headLight;gl.useProgram(hLight.p);const HU=hLight.U;
+  gl.uniform4fv(HU.uCloudIntakes,cloudIntakes);
+  gl.uniform1f(HU.uBloomP,state.bloomP??1);
+  gl.uniform1f(HU.uIntakeTurn,(state.sculptureSeconds??0)*2*Math.PI/SCULPTURE_PERIOD);
+  bindSmoke(HU,state);gl.uniform1i(HU.uNoReceiver,pigmentOnly);
+  bind(15,gl.TEXTURE_2D,(targets.capLit??targets.heads).textures[0],HU,'uCloudVolume');
+  gl.uniform1i(HU.uCapCells,targets.layout.capN);
+  bind(0,gl.TEXTURE_2D,targets.heads.textures[0],HU,'uHeads');bind(1,gl.TEXTURE_2D,targets.figures.depthTexture,HU,'uDepth');bind(2,gl.TEXTURE_2D,targets.figures.textures[0],HU,'uFigures');bind(3,gl.TEXTURE_2D,headFrameTexture,HU,'uHeadFrames');bind(4,gl.TEXTURE_2D,targets.headPhase.textures[0],HU,'uHeadPhase');bind(5,gl.TEXTURE_2D,targets.headMask.textures[0],HU,'uHeadMask');gl.uniform1i(HU.uMaskCells,targets.maskN);
+  gl.uniform2f(HU.uSize,pixelWidth,pixelHeight);gl.uniform1i(HU.uHeadCells,targets.headN);gl.uniform1i(HU.uKeyCount,meta.keys);gl.uniform1f(HU.uEnd,meta.end);gl.uniform1f(HU.uMaterialP,lastSample);gl.uniform1f(HU.uProgress,P);gl.uniform1fv(HU.uBodyTimes,bodyTimes);gl.uniform1f(HU.uAspect,aspect);gl.uniform4fv(HU.uCam,view);
+  gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,meta.plumeCount);gl.disable(gl.BLEND);
+  if(layout.chart)gl.drawBuffers(pigmentOnly?[gl.COLOR_ATTACHMENT0]:[gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
+  }
+  if(needsHeads&&sheetCount&&gathering){const sheet=programs.sheet;nodeUniforms(sheet,P);const U=sheet.U;
+   bindSmoke(U,state);gl.uniform1i(U.uNoReceiver,pigmentOnly);
+   bind(4,gl.TEXTURE_2D,targets.figures.depthTexture,U,'uDepth');bind(5,gl.TEXTURE_2D,targets.figures.textures[0],U,'uFigures');
+   bind(6,gl.TEXTURE_2D,targets.heads.textures[0],U,'uHeads');
+   bind(7,gl.TEXTURE_2D,targets.current.textures[0],U,'uCurrent');
+   bind(10,gl.TEXTURE_2D,targets.packets.textures[0],U,'uPackets');
+   gl.uniform2f(U.uSize,pixelWidth,pixelHeight);gl.uniform1i(U.uSheetOffset,sheetOffset);const divisions=targets.layout.sheetDivisions;gl.uniform1i(U.uSheetDivisions,divisions);
+   gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+   // Each parcel clock lies between the impact clock and its owner's
+   // clock. Draw both representations only during their actual overlap.
+   if(Math.max(P,...bodyTimes)>MIST_GATHER_START){
+    gl.uniform1i(U.uMistSamples,0);
+    gl.drawElementsInstanced(gl.TRIANGLES,6*divisions*divisions,gl.UNSIGNED_BYTE,0,sheetCount);
+   }
+   if(Math.min(P,...bodyTimes)<MIST_GATHER_END){
+    const samples=mobile?2:3;
+    gl.uniform1i(U.uMistSamples,samples);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,sheetCount*samples*samples);
+   }
+   gl.disable(gl.BLEND);
+  }
+  if(layout.chart)gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1,gl.COLOR_ATTACHMENT2]);
+  else if(pigmentOnly)gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
   if((state.cameraP??P)>.52&&(state.cameraP??P)<.95){
    const t=targets.waterShadow,s=programs.waterShadow;
    gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb);gl.viewport(0,0,t.w,t.h);gl.useProgram(s.p);
    bind(0,gl.TEXTURE_2D,targets.composite.textures[0],s.U,'uPigment');
-   gl.uniform2f(s.U.uShadowSize,t.w,t.h);gl.uniform2f(s.U.uBaseScale,1,layout.ch/layout.atlasHeight);
+   gl.uniform2f(s.U.uShadowSize,t.w,t.h);
    gl.uniform1f(s.U.uAspect,aspect);
    const growth=clamp((lastSample-.22)/.42,0,1);
    gl.uniform1f(s.U.uReach,.065+.14*growth*growth*(3-2*growth));
@@ -442,10 +496,10 @@ export function createInkMaterial(gl,coarse=false){
    let referenceMatch=null;if(t===targets.body)bodyValues=d;else if(t===targets.reference&&bodyValues){let changed=0;for(let i=0;i<d.length;i+=4)if(d[i]!==bodyValues[i])changed++;referenceMatch={valuesCompared:d.length/4,changed,identical:changed===0};}
    return{sum,max,error:gl.getError(),...(referenceMatch?{referenceMatch}:{}),...(sources?{sources}:{})};
   };gl.bindFramebuffer(gl.FRAMEBUFFER,targets.headPhase.fb);const phaseData=new Float32Array(meta.plumeCount*4);gl.readPixels(0,0,meta.plumeCount,1,gl.RGBA,gl.FLOAT,phaseData);const coreMoments=Array.from({length:meta.plumeCount},(_,i)=>({mass:phaseData[i*4]/4096,phase:phaseData[i*4]>0?phaseData[i*4+1]/phaseData[i*4]:0}));const out={coreMoments,freeScale:Array.from(freeScale),headMomentBins:targets.headPhaseParts.h,heads:summary(targets.heads,true),body:summary(targets.body),reference:summary(targets.reference),layer:summary({fb:targets.layerFB[targets.layers-1],w:targets.dw,h:targets.dh}),node:Array.from(meta.nodeData.slice(0,16)),sample:Array.from(records[Math.floor(lastSample/meta.end*(meta.keys-1))].slice(0,8)),uniformTime:gl.getUniform(programs.splat.p,programs.splat.U.uBodyTimes),base:keyBase};gl.bindFramebuffer(gl.FRAMEBUFFER,null);return out;}
- function ready(){return !disposed&&!failed&&warmed&&done&&!!targets&&!!folds&&!!cap;}
- return {prepare,draw,ready,inspect,opticalSize,focusRects,failed:()=>failed,progress:()=>failed||ready()?1:Math.min(.99,prepProgress*.7+(received/(meta?.keys||96))*.2+.09*(nextProgram-pending.length)/sources.length),
-  get version(){return version;},get pigmentOnly(){return pigmentOnly;},get massCurves(){return massCurves;},get meta(){return meta;},get tilePlan(){return {meta,records};},get ledger(){return ledger;},get poses(){return poses;},get textures(){return targets?{rear:targets.composite.textures[0],front:targets.composite.textures[1],waterShadow:targets.waterShadow.textures[0],figures:targets.figures.textures[0],figureDepth:targets.figures.depthTexture}:null;},
+ function ready(){return !disposed&&!failed&&warmed&&done&&!!targets&&!!folds;}
+ return {prepare,draw,ready,inspect,failed:()=>failed,progress:()=>failed||ready()?1:Math.min(.99,prepProgress*.7+(received/(meta?.keys||96))*.2+.09*(nextProgram-pending.length)/sources.length),
+  get version(){return version;},get pigmentOnly(){return pigmentOnly;},get massCurves(){return massCurves;},get meta(){return meta;},get tilePlan(){return {meta,records};},get ledger(){return ledger;},get poses(){return poses;},get textures(){return targets?{rear:targets.composite.textures[0],front:targets.composite.textures[1],chart:targets.composite.textures[2],folds,waterShadow:targets.waterShadow.textures[0],figures:targets.figures.textures[0],figureDepth:targets.figures.depthTexture}:null;},
   stats:(detailed=false)=>{const fractions=Array.from({length:32},(_,i)=>massAt(i,bodyTimes[i])),completed=fractions.map(x=>x>.999);return {ready:ready(),settledCache:bodySettled,sites:meta?.sites,headNodes:headCount,headCells:targets?.headN??configuredHeadCells,sheetNodes:sheetCount,nodes:meta?.count||0,keys:received,materialP:lastSample,gpuBytes:bytes,allocation:targets?.layout??null,simulationBytes:bytes,cpuBytes:records.reduce((s,r)=>s+(r?.byteLength||0),0)+(meta?.nodeData.byteLength||0)+(ledger?.byteLength||0)+(massBook?.byteLength||0)+(tileBook?.byteLength||0)+(meta?.tileDonors?.byteLength||0)+(headFrames?.byteLength||0)+(keyPadding?.byteLength||0)+massCurves.reduce((s,c)=>s+c.values.byteLength,0),diagnostics,...(detailed?{reconstruction:inspect(),tileBook}:{}),collectedFractions:fractions,completed:completed.filter(Boolean).length,occupancy:{completed,minimum:Math.min(...fractions),readiness:fractions,filled:fractions},fluid:{layers:targets?.layers||0,steps:0,age:0},massTotals:meta?.colorMass?Array.from(meta.colorMass):[]};},
-  dispose(){if(disposed)return;disposed=true;cancel();for(const t of [eddies,folds,cap])if(t)gl.deleteTexture(t);eddies=folds=cap=foldImage=capImage=null;pending.splice(0).forEach(releaseLink);for(const p of Object.values(programs))gl.deleteProgram(p.p);gl.deleteVertexArray(vao);}
+  dispose(){if(disposed)return;disposed=true;cancel();for(const t of [eddies,folds])if(t)gl.deleteTexture(t);eddies=folds=foldImage=null;pending.splice(0).forEach(releaseLink);for(const p of Object.values(programs))gl.deleteProgram(p.p);gl.deleteVertexArray(vao);}
  };
 }

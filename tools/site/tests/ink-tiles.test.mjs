@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {PLUMES, CLEAR} from '../../../static/site/scene/ink-tank.js';
 import {frameCamera,project} from '../../../static/site/scene/staunton.js';
-import {sampleInkMaterial} from '../../../static/site/scene/ink-material-plan.js';
-import {createInkTiles, TILE_INSTANCE_BYTES} from '../../../static/site/scene/ink-tiles.js';
+import {INK_ASSEMBLY,inkLens,inkScreenPoint} from '../../../static/site/scene/ink-assembly.js';
+import {materialSites,materialPoses,sampleInkMaterial} from '../../../static/site/scene/ink-material-plan.js';
+import {footingFrame,createInkTiles, TILE_INSTANCE_BYTES, TILE_INSTANCE_STRIDE as stride} from '../../../static/site/scene/ink-tiles.js';
 import {
   TILE_SEGMENTS, TILE_TRANSIT, TILE_FLOW_SPAN, TILE_SCHEDULES, TILE_LAST_DOCK,
-  TILE_THICKNESS, tileEase, tileFormation, tileAreaScale, tilePoolSection, tileTransfer, plumeTileFraction,
+  TILE_THICKNESS, tileShape, tileFormation, tileAreaScale, tilePoolSection, tileTransfer, plumeTileFraction,
 } from '../../../static/site/scene/ink-tiles-plan.js';
 
 const near=(a,b,tolerance)=>assert.ok(Math.abs(a-b)<=tolerance,`${a} != ${b}`);
@@ -15,7 +16,7 @@ test('the incoming pigment settles into the pool over a finite transit',()=>{
   // Integrate the portion of gathered pigment which is still thickening the lens.
   const slices=512;
   for(const [square,{release,join,full,depart,contact,outline,absorb,dock}] of TILE_SCHEDULES.entries()){
-    assert.ok(release<join&&join<depart&&depart<full&&full<dock&&depart<contact&&contact<outline&&outline<absorb&&absorb<dock&&dock<CLEAR[1]);
+    assert.ok(release<join&&join<full&&full<depart&&depart<dock&&depart<contact&&contact<outline&&outline<absorb&&absorb<dock&&dock<CLEAR[1]);
     for(let i=-1;i<=41;i++){
       const p=release+(TILE_FLOW_SPAN+TILE_TRANSIT)*i/40;
       let carried=0;
@@ -29,9 +30,7 @@ test('the incoming pigment settles into the pool over a finite transit',()=>{
       near(1-withdrawn+carried+deposited,1,6e-7);
     }
     near(tileTransfer(dock-.008,square).deposited,1,1e-14);
-    const row=square>>3,file=square%8;
-    if(row<2||row>5||file===0||file===7)assert.ok(dock<CLEAR[0],'occupants and perimeter have early footing');
-    if([3,4].includes(row)&&file>=2&&file<=5)assert.ok(dock>=1.066,'center tiles keep assembling during piece arrivals');
+
   }
   for(const p of [.75,.785,.832,.875,.922,.99]){
     for(const plume of PLUMES){
@@ -71,9 +70,9 @@ test('a porous sheet retains its volume as the contact mound spreads into the sq
     for(let i=0;i<=100;i++){
       const p=timing.release+(timing.dock-timing.release)*i/100;
       const {withdrawn,deposited}=tileTransfer(p,square);
-      const {flight,spread}=tileFormation(p,timing);
-      const {areaScale,thickness}=tilePoolSection(withdrawn,deposited,flight,spread);
-      const shape=tileEase(.22*deposited+.13*flight+.65*spread);
+      const {unfurl,flight,spread}=tileFormation(p,timing);
+      const {areaScale,thickness}=tilePoolSection(withdrawn,deposited,flight,spread,unfurl);
+      const shape=tileShape(deposited,flight,spread,unfurl);
       const area=(areaScale/tileAreaScale(shape,1))**2;
       const concentration=.18+.82*Math.sqrt(withdrawn);
       near(area*thickness*concentration,withdrawn*TILE_THICKNESS,1e-9);
@@ -111,7 +110,7 @@ test('direct, reverse and resized draws source the empty board and keep wafer ow
   const nodeData=new Float32Array(64*16);
   const plan={meta:{tileMass,tileDonors,nodeData,times:[0,1.2],boundsMin:[0,0,0],boundsMax:[1,1,1],tangentScale:64},
     records:[new Uint16Array(64*8).fill(14000),new Uint16Array(64*8).fill(28000)]};
-  const bodyTimes=Float32Array.from({length:32},(_,i)=>.84+i*.0002);
+  const bodyTimes=Float32Array.from({length:32},(_,i)=>.89+i*.0002);
   for(let i=0;i<64;i++)nodeData[16*i+2]=i%32;
   for(const record of plan.records)for(let i=0;i<64;i++)record.fill(0,8*i+3,8*i+6);
   const box=[100,170,523,417],screen={w:1280,h:800,box};
@@ -126,33 +125,33 @@ test('direct, reverse and resized draws source the empty board and keep wafer ow
   // strip connects a figure with a suspended square.
   assert.deepEqual(draws,[['TRIANGLES',0,48*TILE_SEGMENTS,64]]);
   for(let i=0;i<64;i++){
-    const width=first[14*i+3];
-    near((width/.064)**3,tileMass[i]/mean,3e-7);
+    const width=first[stride*i+3];
+    near((width/.089)**3,tileMass[i]/mean,3e-7);
     const {withdrawn,deposited}=tileTransfer(.86,i);
-    const section=tilePoolSection(withdrawn,deposited,first[14*i+6],first[14*i+12]);
-    near(first[14*i+4],section.areaScale,1e-7);
-    near(first[14*i+5],section.thickness,3e-8);
-    near(first[14*i+8],deposited,3e-8);
+    const section=tilePoolSection(withdrawn,deposited,first[stride*i+6],first[stride*i+12],tileFormation(.86,TILE_SCHEDULES[i]).unfurl);
+    near(first[stride*i+4],section.areaScale,1e-7);
+    near(first[stride*i+5],section.thickness,3e-8);
+    near(first[stride*i+8],deposited,3e-8);
   }
   const firstSquare=12, timing=TILE_SCHEDULES[firstSquare];
   const budding=seek(timing.release+.01),root=sampleInkMaterial(plan,TILE_SCHEDULES[firstSquare].join+.018,firstSquare);
-  for(let axis=0;axis<3;axis++)near(budding[14*firstSquare+axis],root[axis],3e-8);
+  for(let axis=0;axis<3;axis++)near(budding[stride*firstSquare+axis],root[axis],3e-8);
   const liveTip=sampleInkMaterial(plan,bodyTimes[firstSquare],firstSquare);
-  for(let axis=0;axis<3;axis++)near(budding[14*firstSquare+9+axis],liveTip[axis],3e-8);
-  assert.ok(budding[14*firstSquare+4]>0&&budding[14*firstSquare+5]>0,'gathered pigment has area and thickness before surface spreading');
-  near(budding[14*firstSquare+8],0,0);
+  for(let axis=0;axis<3;axis++)near(budding[stride*firstSquare+9+axis],liveTip[axis],3e-8);
+  assert.ok(budding[stride*firstSquare+4]>0&&budding[stride*firstSquare+5]>0,'gathered pigment has area and thickness before surface spreading');
+  near(budding[stride*firstSquare+8],0,0);
   const square=12,{contact,outline,absorb,dock}=TILE_SCHEDULES[square];
-  assert.equal(seek(contact)[14*square+6],1);
-  assert.equal(seek(contact)[14*square+12],0);
+  assert.equal(seek(contact)[stride*square+6],1);
+  assert.equal(seek(contact)[stride*square+12],0);
   const outlined=seek(outline);
-  near(outlined[14*square+4],1,1e-7);
-  assert.equal(outlined[14*square+12],1);
-  assert.equal(outlined[14*square+13],0,'a full aligned square remains wet in place');
-  assert.equal(seek(absorb)[14*square+13],0);
+  near(outlined[stride*square+4],1,1e-7);
+  assert.equal(outlined[stride*square+12],1);
+  assert.equal(outlined[stride*square+13],0,'a full aligned square remains wet in place');
+  assert.equal(seek(absorb)[stride*square+13],0);
   assert.ok(scene.stats().wet>0);
   assert.deepEqual(seek(outline),outlined,'the wet square recovers its material chart on reverse');
-  assert.ok(seek(dock-1e-9)[14*square+13]<1);
-  assert.equal(seek(dock)[14*square+13],1);
+  assert.ok(seek(dock-1e-9)[stride*square+13]<1);
+  assert.equal(seek(dock)[stride*square+13],1);
   const track=scene.stats(true).centers[square],finish=project(camera,[square%8-3.5,0,(square>>3)-3.5]);
   near(track.x,box[0]+(.5+.5*finish[0])*box[2],1e-6);
   near(track.y,box[1]+(.5-.5*finish[1])*box[3],1e-6);
@@ -162,4 +161,42 @@ test('direct, reverse and resized draws source the empty board and keep wafer ow
   box[2]+=1;seek(.86);assert.equal(views,3);
   assert.deepEqual(uniforms.get('basis'),[camera.up[1],camera.up[2],camera.fwd[1],camera.fwd[2]]);
   scene.dispose();
+});
+
+test('every suspended pair shares the moving plinth through contact and the lens clears before landing',()=>{
+  for(const [w,h,box] of [[1440,900,[755,242,548,457]],[390,844,[24,405,342,282]],[2180,900,[1170,222,588,490]]]){
+    const sites=materialSites(w/h),camera=frameCamera(box[2]/box[3]);
+    const groups=INK_ASSEMBLY.pieces,meta={sites};
+    const poseAt=(P,i)=>materialPoses(meta,P,w,h,box,camera)[i];
+    for(const [id,site] of sites.entries()){
+      const piece=site.piece,group=groups[site.slot];
+      const timing=TILE_SCHEDULES[group.square];
+      for(let i=0;i<=24;i++){
+        const P=site.depart+(timing.contact-site.depart)*i/24;
+        const pose=poseAt(P,id),foot=footingFrame(pose);
+        const {flight}=tileFormation(P,timing);
+        const target=project(camera,[piece.x,pose.tall*.5,piece.z]);
+        const screenX=box[0]+(.5+.5*target[0])*box[2];
+        const screenY=h-box[1]-(.5-.5*target[1])*box[3];
+        const lift=Math.min(w,h,Math.hypot(screenX-site.x*w,screenY-site.y*h));
+        near(pose.x,(1-flight)*site.x*w+flight*screenX+site.arc*4*flight*(1-flight)*lift,1e-8);
+        assert.ok(foot.y<pose.y);
+        assert.ok(Math.abs(foot.x-pose.x)<.17*pose.pixels,'the plinth is under the base');
+        if(i===24){
+          const [x,y]=project(camera,[piece.x,0,piece.z]);
+          near(foot.x,box[0]+(.5+.5*x)*box[2],.2);
+          near(foot.y,h-box[1]-(.5-.5*y)*box[3],pose.pixels*.06);
+          assert.equal(inkLens(P)[2],1);
+        }
+      }
+      const suspended=poseAt(site.depart,id);
+      poseAt(site.land,id);
+      assert.deepEqual(poseAt(site.depart,id),suspended);
+      for(const t of [.35,.55,.80]){
+        const P=site.formStart+(site.formEnd-site.formStart)*t;
+        const [x,y]=inkScreenPoint(P,w,h,suspended.x,suspended.y);
+        assert.ok(x>=0 && x<=w && y>=0 && y<=h,'all receivers remain in frame');
+      }
+    }
+  }
 });

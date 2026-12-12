@@ -128,6 +128,7 @@ flat in float below;
 uniform vec2 uSize;
 uniform float uCameraP;
 uniform sampler2D uBathRoom;
+uniform bool uRibbonEntry;
 out vec4 o;
 ${filter}
 const vec3 blackPaint=vec3(.023,.014,.021),ivoryPaint=vec3(.85,.827,.759);
@@ -235,7 +236,7 @@ void main(){
    // approaching belly. After crossing, a raised wet collar falls back.
    float pre=smoothstep(.59,.98,f)*(1.-smoothstep(-.004,.007,past));
    vec2 echo=(p+vec2(.25*(1.-f),.22+2.48*(1.-f)))/vec2(.93,.42);
-   float mirror=(1.-smoothstep(.36,1.52,dot(echo,echo)))*pre*.37;
+   float mirror=uRibbonEntry?0.:(1.-smoothstep(.36,1.52,dot(echo,echo)))*pre*.37;
    float t=clamp(past/.032,0.,1.),slip=smoothstep(-.002,.003,past);
    float crownR=.50+2.5*t;
    vec2 rim=vec2(p.x,p.y/.42);

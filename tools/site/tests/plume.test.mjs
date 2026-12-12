@@ -87,23 +87,25 @@ test('the water leaves by height: crowns first, back to front, tallest first, th
   assert.ok(LANDED.by < DRAIN.last[0], 'landed before the water leaves the page');
 });
 
-test('Chess gives smoke and anatomical filling time while retaining water landmarks', () => {
+test('Chess shortens assembly while retaining both water landmarks and a reversible hold', () => {
   assert.ok(U.clear[1]<1.2);
   near(HELD.ink[0],U.clear[0],1e-12,'the type can appear from the first dry row');
   near(HELD.ink[0]+HELD.ink[1],U.clear[1],1e-12,'the game starts when the sheen has dried');
-  near(HOLD.by.ink.pin,14.90,1e-12,'the plunge and the wet sculptures have their own scroll distance');
   const old=[[.416,.4475095854],[.53,.5404670178]];
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
     const hold=holdFor('ink',pin),before=3.75*pin+hold.leadIn,after=hold.pin*pin+hold.leadIn;
     assert.equal(hold.leadOut,0);
     const extra=old.map(([P,raw])=>inkRaw(P,pin)*after - raw*before);
     const seconds=(a,b)=>(inkRaw(b,pin)-inkRaw(a,pin))*after/.6;
-    assert.ok(seconds(.565,.74)>(pin===HOLD.pin?11:5.9),'the rolling columns keep their time at the homepage playback speed');
-    assert.ok(seconds(.84,.985)>(pin===HOLD.pin?9.5:5),'the recognizable fluid bodies have time to fill and acquire a surface');
+    const desktop=pin===HOLD.pin;
+    near(seconds(-.2,1.2),desktop?20:11,1e-8,'entire hold, including the lead');
+    near(seconds(.90,1.04),desktop?2.4:1.35,.001,'board travel before drain');
+    near(seconds(1.04,1.2),desktop?4.86631:2.57028,.001,'drain and release');
     near(extra[0],0,1e-5,'opening waterline');
     near(extra[1],0,1e-5,'camera starts going under');
     const playback=easeFor('ink',pin);
-    for(const P of [1.2,.93,.55,-.1,.2,.74,1.01,.69,1.15,1.1,1.07,1.19]){
+    for(let i=1400;i>=0;i--){
+      const P=i*.001-.2;
       near(transitP(playback(inkRaw(P,pin))),P,1e-5,'reverse and direct seek');
     }
   }
@@ -111,10 +113,16 @@ test('Chess gives smoke and anatomical filling time while retaining water landma
 
 test('Play Page keeps a steady tempo through formation and the last rows of water',()=>{
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
-    for(const [start,end] of [[.60,.995],[1.085,1.195]]){
+    for(const P of [.53,.69,.90,.933,1.04,1.085]){
+      const dt=.00001;
+      const before=(screens(P,pin)-screens(P-dt,pin))/dt;
+      const after=(screens(P+dt,pin)-screens(P,pin))/dt;
+      near(before,after,.001,'continuous scroll speed through a handoff');
+    }
+    for(const [start,end] of [[.70,1.04],[1.085,1.195]]){
       const durations=[];
       for(let p=start;p+.005<=end;p+=.005)durations.push((screens(p+.005,pin)-screens(p,pin))/.6);
-      assert.ok(Math.max(...durations)/Math.min(...durations)<1.1,'equal material intervals take comparable time');
+      assert.ok(Math.max(...durations)/Math.min(...durations)<1.001,'equal material intervals take comparable time');
     }
   }
 });
@@ -130,6 +138,17 @@ test('a small wheel step eases into the pose, while navigation and release are e
   near(p,.845,1e-7);
   near(follow(.92,dt),.92,1e-14);
   near(follow(1,dt),1,1e-14);
+});
+
+test('a small wheel reversal sheds the old momentum immediately',()=>{
+  for(const hz of [30,60,120]){
+    const follow=inkScrollFollower(),dt=1/hz;
+    follow(.84,dt);
+    const start=follow(.845,dt);
+    assert.ok(follow(.84,dt)<start);
+    for(let i=1;i<Math.ceil(.09*hz);i++)follow(.84,dt);
+    near(follow(.84,dt),.84,.05*(start-.84));
+  }
 });
 
 test('the cure: the 32 pieces, knights first, each from its foot, all done before the world clears', () => {

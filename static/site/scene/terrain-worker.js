@@ -1,19 +1,27 @@
-// The White Mountains' heightfield (terrain-plan.js), built off the main thread once and sent as half
-// floats for an RGBA16F texture; then, asked for a screen's shape, the paint's plan for it
-// (paint-plan.js), as float texels.
+// Unpack the USGS field once. The paint and camera share this exact projection, and travel together
+// in the texture keyed by viewport shape. No additional samplers or frame-time camera work.
 import { makeTerrain, makeDetail, mipChain, toHalf } from './terrain-plan.js';
 import { makePaint } from './paint-plan.js';
+import { appendFlight } from './peaks-flight.js';
+import { loadMountains } from './white-mountains.js';
 let field = null;
-self.onmessage = ({ data }) => {
+self.onmessage = async ({ data }) => {
   try {
     if (data.paint) {
       if (!field) return;
-      const t0 = performance.now(), { W, H, phone, key } = data.paint, p = makePaint(field, W, H, phone);
+      const t0 = performance.now(), { W, H, phone, key } = data.paint;
+      const p = appendFlight(makePaint(field, W, H, phone), field, W, H, phone);
       self.postMessage({ paint: { key, w: p.w, h: p.h, data: p.data, count: p.splashes.length, ms: performance.now() - t0 } }, [p.data.buffer]);
       return;
     }
     const t0 = performance.now();
-    field = makeTerrain({ N: data.N });
+    try {
+      field = await loadMountains(data.N);
+    } catch (error) {
+      // A missing local asset shouldn't hold the whole homepage behind its loading screen.
+      console.warn('White Mountains data unavailable, using the illustrated relief.', error);
+      field = makeTerrain({ N: data.N === 1024 ? 384 : 512 });
+    }
     const half = toHalf(field.data), d = makeDetail(), mips = mipChain(d.data, d.n).map(toHalf);
     self.postMessage({ N: field.N, size: field.size, data: half, dn: d.n, detail: mips, ms: performance.now() - t0 }, [half.buffer, ...mips.map(m => m.buffer)]);
   } catch (error) {

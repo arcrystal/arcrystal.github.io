@@ -5,58 +5,142 @@
 // Orbits are to scale with each other; the star and planets are drawn far larger than life, and the
 // starting positions are illustrative.
 import { stage, COLORS, MONO, rgba } from './stage.js';
-
-// Period in days, radius in Earth radii, semi-major axis in AU (Agol et al. 2021, table 2 and 6).
-export const PLANETS = [
-  { id: 'b', period: 1.510826, radius: 1.116, a: 0.01154 },
-  { id: 'c', period: 2.421937, radius: 1.097, a: 0.01580 },
-  { id: 'd', period: 4.049219, radius: 0.788, a: 0.02227 },
-  { id: 'e', period: 6.101013, radius: 0.920, a: 0.02925, habitable: true },
-  { id: 'f', period: 9.207540, radius: 1.045, a: 0.03849, habitable: true },
-  { id: 'g', period: 12.352446, radius: 1.129, a: 0.04683, habitable: true },
-  { id: 'h', period: 18.772866, radius: 0.755, a: 0.06189 },
-];
+import { PLANETS, phaseAt, COMPACT_START_DAY, trappistLayout, trappistPlanets } from '../../../static/site/scene/trappist-layout.js';
+export { PLANETS, phaseAt };
 export const STAR_RADIUS_KM = 0.1192 * 695700;
 const EARTH_KM = 6371;
 
 // The fraction of the star's light a planet blocks in transit: the ratio of their disc areas.
 export const transitDepth = rEarth => ((rEarth * EARTH_KM) / STAR_RADIUS_KM) ** 2;
-// Orbital phase 0..1 at time t (days), from an illustrative starting phase.
-export const phaseAt = (p, t, start = 0) => (((t / p.period + start) % 1) + 1) % 1;
 // Neighbouring period ratios, the near-resonant chain (about 8:5, 5:3, 3:2, 3:2, 4:3, 3:2).
 export const periodRatios = () => PLANETS.slice(1).map((p, i) => p.period / PLANETS[i].period);
-
-const START = [0.12, 0.47, 0.81, 0.33, 0.62, 0.05, 0.9];
 
 export const caption = 'Seven Earth-sized planets orbit TRAPPIST-1, a red dwarf about 40 light-years away. Their years last from 1.5 to 19 days; e, f and g orbit where liquid water could last.';
 export const sources = [{ title: 'Agol et al. (2021), Planetary Science Journal 2, 1', url: 'https://doi.org/10.3847/PSJ/abd022' }];
 
-export function mount(el, { reducedMotion = false, compact = false } = {}) {
-  let days = 0, speed = 1, dragX = null;
-  const curve = [];   // [day, flux]
-  const S = stage(el, draw, {
-    reducedMotion,
-    onPointer(type, p) {
-      if (type === 'pointerdown') dragX = p.x;
-      if (type === 'pointermove' && p.down && dragX !== null) { speed = Math.max(-6, Math.min(12, speed + (p.x - dragX) * 0.02)); dragX = p.x; }
-      if (type === 'leave') dragX = null;
-    },
+// Phase 0.25 puts the planet on the near side, in front of the star.
+function starlight({ cx, cy, starR }, planets) {
+  let flux = 1;
+  for (let i = 0; i < planets.length; ++i) {
+    const { x, y, r } = planets[i];
+    if (y <= cy) continue;
+    const inFront = Math.max(0, 1 - Math.abs(x - cx) / (starR + r));
+    flux -= transitDepth(PLANETS[i].radius) * Math.min(1, inFront * 1.6);
+  }
+  return flux;
+}
+
+// The last light of the homepage vortex travels out from the dwarf. Its
+// wavefront launches one wake per orbit, aimed at the planet's live phase
+// even when the visitor changes the speed or scrubs back through the seam.
+function orbitPulse(ctx, { cx, cy, starR, radii }, planets, p, plotTop) {
+  const outer = radii[6], tau = 2 * Math.PI;
+  const ease = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+  // Reuse the plot's radial fills and strokes. New blend modes and gradient
+  // strokes can stall the first pass while the browser compiles them.
+  function glow(x, y, size, tint, amount) {
+    const radius = Math.min(size, plotTop - y);
+    if (radius <= 0) return;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    g.addColorStop(0, '#fff');
+    g.addColorStop(.25, tint);
+    g.addColorStop(.5, rgba(tint, .33));
+    g.addColorStop(1, rgba(tint, 0));
+    ctx.globalAlpha = amount;
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, radius, 0, tau); ctx.fill();
+  }
+  ctx.save();
+  const flare = ease(p / .11) * ease((.56 - p) / .45);
+  if (flare) glow(cx, cy, starR * 4.6, COLORS.accent2, .82 * flare);
+
+  // A soft pressure wave skims over the faint orbital lines.
+  const arrival = .59;
+  if (p < .66) {
+    const edge = outer * Math.min(1, p / arrival);
+    ctx.globalAlpha = .24 * ease(p / .15) * ease((.66 - p) / .15);
+    ctx.strokeStyle = COLORS.accent3;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(cx, cy, edge, 0, tau); ctx.stroke();
+    ctx.globalAlpha *= .24; ctx.lineWidth = 6; ctx.stroke();
+  }
+  planets.forEach(({ angle, r, habitable }, i) => {
+    const radius = radii[i];
+    const age = (p - arrival * radius / outer) / (1 - arrival);
+    if (age <= 0 || age >= 1) return;
+    const light = ease(age / .16) * ease((1 - age) / .33);
+    const contact = ease((age - .46) / .21) * ease((1 - age) / .33);
+    const tint = habitable ? COLORS.accent : COLORS.accent2;
+    const head = angle - (2.6 - radius / outer) * ease(1 - age / .67);
+    const tail = head - (1.9 - .8 * radius / outer) * ease((1 - age) / .5);
+    const x = cx + Math.cos(head) * radius, y = cy + Math.sin(head) * radius;
+    // Overlapping arcs build up a bright head and taper to a fine tail.
+    ctx.strokeStyle = tint;
+    for (let j = 0; j < 6; j++) {
+      ctx.beginPath(); ctx.arc(cx, cy, radius, tail + (head - tail) * j / 6, head);
+      ctx.globalAlpha = (.04 + j * .043) * light; ctx.lineWidth = 4.2; ctx.stroke();
+      ctx.globalAlpha = (.16 + j * .1) * light; ctx.lineWidth = 1 + j * .18; ctx.stroke();
+    }
+    glow(x, y, r * (1.48 + 2.27 * contact), tint, .94 * light);
+    if (contact) {
+      // Glint along the tangent, clear of the radial letter labels.
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate(head);
+      ctx.globalAlpha = .75 * contact; ctx.fillStyle = COLORS.ink;
+      ctx.beginPath();
+      ctx.moveTo(0, -3 * r); ctx.lineTo(.23 * r, 0);
+      ctx.lineTo(0, 3 * r); ctx.lineTo(-.23 * r, 0);
+      ctx.fill(); ctx.restore();
+    }
   });
-  S.canvas.style.cursor = 'ew-resize';
+  ctx.restore();
+}
+
+export function mount(el, { reducedMotion = false, compact = false, motion } = {}) {
+  const plot = compact ? el.querySelector('.sx-orbit-stage') ?? el : el;
+  const preference = compact ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  let days = compact ? COMPACT_START_DAY : 0, speed = 1, dragX = null, view, paused = reducedMotion;
+  const planets = [], sample = [];
+  const curve = [];   // [day, flux]
+
+  function onPointer(type, p) {
+    if (type === 'pointerdown') dragX = p.x;
+    if (type === 'pointermove' && p.down && dragX !== null) { speed = Math.max(-6, Math.min(12, speed + (p.x - dragX) * 0.02)); dragX = p.x; }
+    if (type === 'leave') dragX = null;
+  }
+  function start() {
+    const S = stage(plot, draw, { reducedMotion: paused || !!preference?.matches, onPointer });
+    S.canvas.style.cursor = 'ew-resize';
+    return S;
+  }
+  let S = start();
+  function restart() {
+    S.destroy();
+    dragX = null;
+    S = start();
+  }
+  let unsubscribe;
+  if (compact) {
+    preference.addEventListener('change', restart);
+    unsubscribe = motion?.subscribe(on => { paused = on; restart(); });
+  }
 
   function draw(ctx, w, h, t, dt) {
+    const changed = view?.w !== w || view.h !== h;
+    if (changed) view = { w, h, layout: trappistLayout(w, h, compact) };
+    const { layout } = view;
+    const {plotH, cx, cy, starR, radii} = layout;
     days += dt * speed;
-    if (reducedMotion && !curve.length) days = 7.3;
+    if (compact) el.trappistDays = days;
+    else if (reducedMotion && !curve.length) days = 7.3;
     ctx.clearRect(0, 0, w, h);
-    const plotH = Math.max(46, h * 0.22);
-    const cx = w * (compact ? 0.62 : 0.5), cy = (h - plotH) * 0.5 + 4;
-    const scale = Math.min(w * (compact ? 0.36 : 0.44), (h - plotH) * 0.46) / PLANETS[6].a;
-    const starR = Math.max(9, scale * 0.0035);
+    if (radii[6] <= 0) return;
+    trappistPlanets(layout, days, planets);
 
     // The habitable zone, between the orbits of e and g.
     ctx.beginPath();
-    ctx.arc(cx, cy, PLANETS[6 - 1].a * scale + 8, 0, Math.PI * 2);
-    ctx.arc(cx, cy, PLANETS[3].a * scale - 8, 0, Math.PI * 2, true);
+    ctx.arc(cx, cy, radii[5] + 8, 0, Math.PI * 2);
+    ctx.arc(cx, cy, Math.max(0, radii[3] - 8), 0, Math.PI * 2, true);
     ctx.fillStyle = rgba(COLORS.accent, 0.06);
     ctx.fill('evenodd');
     // The line of sight toward us, down the screen.
@@ -70,31 +154,55 @@ export function mount(el, { reducedMotion = false, compact = false } = {}) {
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(cx, cy, starR * 4, 0, Math.PI * 2); ctx.fill();
 
-    let flux = 1;
+    const pulse = compact && !paused && !preference.matches && el.vortexPulse;
+    if (pulse > 0 && pulse < 1) orbitPulse(ctx, layout, planets, pulse, h - plotH);
+
     PLANETS.forEach((p, i) => {
-      const r = p.a * scale;
+      const { x, y, r: pr } = planets[i];
       ctx.strokeStyle = p.habitable ? rgba(COLORS.accent, 0.35) : COLORS.rule;
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-      // Phase 0.25 puts the planet on the near side, in front of the star.
-      const ang = phaseAt(p, days, START[i]) * Math.PI * 2;
-      const x = cx + Math.cos(ang) * r, y = cy + Math.sin(ang) * r;
-      const pr = 2.4 + p.radius * 3.4;
-      // In front of the star, as seen from below, when it is on the near side and within the star's width.
-      const inFront = Math.sin(ang) > 0 ? Math.max(0, 1 - Math.abs(x - cx) / (starR + pr)) : 0;
-      flux -= transitDepth(p.radius) * Math.min(1, inFront * 1.6);
+      ctx.beginPath(); ctx.arc(cx, cy, radii[i], 0, Math.PI * 2); ctx.stroke();
       const metal = ctx.createRadialGradient(x - pr * 0.4, y - pr * 0.4, 0, x, y, pr);
       metal.addColorStop(0, '#FFFFFF'); metal.addColorStop(0.35, p.habitable ? '#A6F0EA' : '#C9D6DA'); metal.addColorStop(0.8, '#1E3A48'); metal.addColorStop(1, COLORS.accent);
       ctx.fillStyle = metal;
       ctx.beginPath(); ctx.arc(x, y, pr, 0, Math.PI * 2); ctx.fill();
-      if (!compact || i % 2 === 0) {
+      if (!compact) {
         ctx.font = MONO; ctx.fillStyle = p.habitable ? COLORS.accent : COLORS.mute;
         ctx.fillText(p.id, x + pr + 4, y - pr - 2);
       }
     });
+    if (compact) {
+      // Keep letters off the star, inside the outer orbit and clear of
+      // neighbouring planets as they cross each other in projection.
+      ctx.save();
+      ctx.font = MONO;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < planets.length; i += 2) {
+        const b = planets[i], offset = (i === 6 ? -1 : 1) * (b.r + 9);
+        const x = b.x + Math.cos(b.angle) * offset, y = b.y + Math.sin(b.angle) * offset;
+        let gap = Math.min(y, h - plotH - y);
+        for (const other of planets) if (other !== b) gap = Math.min(gap, Math.hypot(x - other.x, y - other.y) - other.r);
+        ctx.globalAlpha = Math.min(1, Math.max(0, (gap - 5) / 4));
+        ctx.fillStyle = b.habitable ? COLORS.accent : COLORS.mute;
+        ctx.fillText(PLANETS[i].id, x, y);
+      }
+      ctx.restore();
+    }
 
     // The light curve: the last few days of starlight, newest at the right.
-    curve.push([days, flux]);
+    // Fill the compact plot immediately, recalculating on resize because
+    // the displayed stellar disc changes with the available space.
+    if (compact && changed) {
+      for (let i = 0; i <= 240; ++i) {
+        const d = days + (i - 240) / 40;
+        const point = curve[i] ??= [0, 0];
+        point[0] = d;
+        point[1] = starlight(layout, trappistPlanets(layout, d, sample));
+      }
+      curve.length = 241;
+    }
+    if (!curve.length || days !== curve[curve.length - 1][0]) curve.push([days, starlight(layout, planets)]);
     while (curve.length > 2 && Math.abs(curve[curve.length - 1][0] - curve[0][0]) > 6) curve.shift();
     const top = h - plotH + 8, bottom = h - 14, left = 14, right = w - 14;
     ctx.strokeStyle = COLORS.rule;
@@ -116,5 +224,14 @@ export function mount(el, { reducedMotion = false, compact = false } = {}) {
     ctx.fillText(`day ${days.toFixed(1)} · ${speed.toFixed(1)} days/s`, right, top + 13);
     ctx.textAlign = 'left';
   }
-  return { destroy: S.destroy };
+  return {
+    destroy() {
+      unsubscribe?.();
+      if (compact) {
+        preference.removeEventListener('change', restart);
+        delete el.trappistDays;
+      }
+      S.destroy();
+    },
+  };
 }

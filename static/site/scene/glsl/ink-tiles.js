@@ -11,7 +11,9 @@ precision highp int;
 layout(location=0) in vec4 aBirth; // tank xyz, wet square width in tank height units
 layout(location=1) in vec4 aState; // area scale, mean thickness, flight, roll
 layout(location=2) in vec4 aFeed; // deposited fraction and live source parcel
-layout(location=3) in vec2 aFilm; // board-plane spread and absorption
+layout(location=3) in vec4 aFilm; // spread, absorption, outline and layer (+foot / -inner)
+layout(location=4) in vec4 aFoot; // projected plinth and local scale, optical depth
+layout(location=5) in vec4 aBasis; // elevation and bank, sine/cosine pairs
 uniform float uAspect;
 uniform vec4 uCam, uBox;
 uniform vec4 uBoardBasis;
@@ -23,7 +25,6 @@ const float TAU=6.28318530718;
 vec2 rotate2(vec2 p,float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c)*p;}
 float turn(){return .68*sin(aState.w)+.32*cos(2.*aState.w);}
 float pitch(){return 1.08+.28*sin(3.17*aState.w)-.36*aFeed.x;}
-float ease5(float t){return t*t*t*(10.+t*(-15.+6.*t));}
 vec3 suspended(vec2 materialPoint,float height){
  vec2 p=rotate2(materialPoint,turn());float b=pitch();
  vec3 offset=vec3(p.x, p.y*sin(b)-height*cos(b), p.y*cos(b)+height*sin(b));
@@ -72,7 +73,7 @@ void main(){
  float angle=TAU*float((sector+(next?1:0))%${TILE_SEGMENTS})/${TILE_SEGMENTS}.;
  vec2 unit=vec2(cos(angle),sin(angle));
  float spread=aFilm.x,cure=aFilm.y;
- float shape=ease5(.22*mass+.13*flight+.65*spread),loose=1.-shape;
+ float shape=aFilm.z,loose=1.-shape;
  vec2 chart=.5*radius*unit*mix(1.,1./max(abs(unit.x),abs(unit.y)),shape);
  // The gathering ink is elongated along its trailing fold. An area-
  // preserving shear turns the rim around the feed, then straightens it.
@@ -89,26 +90,53 @@ void main(){
  local*=aState.x;
  float wrinkle=loose*aState.x*(.15*sin(9.*chart.x+bend)+.10*sin(7.*chart.y-4.*chart.x-aState.w));
  float thickness=aState.y*mix(1.48-.72*radius,1.,shape);
- float height=wrinkle+thickness*(.48*loose-(top?0.:1.));
+ float height=wrinkle+thickness*(.48*loose-(top?0.:mix(1.,.42,shape)));
  // The narrow end of each sheet peels out of the donor. The advancing
  // edge travels farther; the disparity relaxes before the face becomes flat.
  float tail=smoothstep(.02,.48,-chart.y);
  float attachment=tail*(1.-smoothstep(.30,.98,mass));
  vec3 freePoint=suspended(local,height);
  vec3 wet=tankPoint(mix(freePoint,aFeed.yzw,attachment*.96),uCam,uAspect);
- float travel=flight+.68*flight*(1.-flight)*(.5-tail)*(1.-smoothstep(.28,.80,flight));
+ // The membrane first peels from a real parcel. The far end of each
+ // sheet reaches the base first. The tail follows the feeding vortex.
+ bool footing=aFilm.w>0.;
+ float coupling=abs(aFilm.w)*smoothstep(.018,.83,mass);
+ vec2 bank=vec2(local.x*aBasis.w+height*aBasis.z,
+                height*aBasis.w-local.x*aBasis.z);
+ vec2 foot=vec2(bank.x,bank.y*aBasis.y-local.y*aBasis.x);
+ float forward=bank.y*aBasis.x+local.y*aBasis.y;
+ vec2 point=(aFoot.xy+foot*aFoot.z*(footing?1.:.77))/uScreen;
+ // A donor of opposite colour can be several files away in projection.
+ // Advect the whole pool along that path. Leave only a short curling end
+ // in its wake, so the membrane cannot become a screen-length triangle.
+ vec3 receiver=vec3(point,aFoot.w+.021*forward);
+ vec2 span=(wet.xy-point)*uScreen;
+ float donorDistance=length(span)/max(aFoot.z,1.);
+ float delay=.42*attachment*inversesqrt(1.+donorDistance*donorDistance);
+ float reach=coupling*(1.-delay);
+ wet=mix(wet,receiver,reach);
+ float flow=4.*reach*(1.-reach);
+ vec2 axis=span/max(1.,length(span));
+ float eddy=sin(aState.w+reach*4.6)*.19;
+ wet.xy+=vec2(-axis.y,axis.x)*flow*(eddy+.08*chart.y)*aFoot.z/uScreen;
+ // Keep the curling front in local units. Using a step along the
+ // entire path would stretch a distant sheet across several squares.
+ float travel=flight;
+ wet.y+=.09*tail*flight*(1.-flight)*aFoot.z/uScreen.y;
  // The top edge docks precisely on y=0. The underside tucks into the slab.
  float corners=pow(abs(2.*unit.x*unit.y),3.)*radius*radius;
- float crown=.018+.11*exp(-5.*radius*radius)+.045*corners;
+ float crown=.009+.044*exp(-5.*radius*radius)+.024*corners;
  float relief=(1.-cure)*crown*flight;
  float planeHeight=height*(1.-flight)+(top?relief:0.);
  vec3 board=boardView(local,planeHeight);
  vec2 normalized=board.xy*.5+.5;
  vec2 px=uBox.xy+vec2(normalized.x,1.-normalized.y)*uBox.zw;
  vec2 landed=vec2(px.x/uScreen.x,1.-px.y/uScreen.y);
- float bow=4.*travel*(1.-travel);
- vec2 screen=mix(wet.xy,landed,travel)+bow*vec2(.022*sin(aState.w)/uAspect,.034);
- gl_Position=clipAt(vec3(screen,mix(wet.z,.079+.025*planeHeight,travel)+bow*.014));
+ // The inside leaf opens ahead of its mate and slides into the
+ // middle ranks. The footing only releases to seat the final corners.
+ if(footing)travel=smoothstep(.96,1.,flight);
+ vec2 screen=mix(wet.xy,landed,travel);
+ gl_Position=clipAt(vec3(screen,mix(wet.z,.079+.025*planeHeight,travel)));
  // Final square coordinates follow the material from its source. A fiber
  // which settles into one dark pore stays attached to that pore in flight.
  vLocal=.5*radius*unit/max(abs(unit.x),abs(unit.y));
@@ -116,7 +144,7 @@ void main(){
  vPerimeter=radius;vLevel=top?1.:0.;vFace=side?2.:top?0.:1.;
  int col=gl_InstanceID%8,row=gl_InstanceID/8;
  vFinish=vec4(float((col+row)%2==0),mass,flight,aState.w);
- vCell=vec2(col,row);vFilm=aFilm;
+ vCell=vec2(col,row);vFilm=aFilm.xy;
 }`;
 
 export const INK_TILE_FRAGMENT=/* glsl */`#version 300 es
@@ -154,8 +182,20 @@ void main(){
  float corners=smoothstep(.16,.47,min(abs(q.x),abs(q.y)));
  float edge=1.-smoothstep(.50,1.,vPerimeter);
  float sheet=smoothstep(.26,.69,ridge+.12*edge);
- float optical=(.05+2.85*sheet*sheet)*smoothstep(0.,.63,edge+.43*(ridge-.51));
+ // A vein splits across the surface. Its reaching branches describe
+ // the four corners before a rectangular silhouette is solid.
+ float radius=length(q);
+ float channel=abs(abs(q.x)-abs(q.y));
+ float vein=exp(-22.*channel)*smoothstep(.12,.38,radius);
+ float front=mass*1.26+.32*(ridge-.5)+.10*vein-.86*vPerimeter;
+ float filled=smoothstep(-.12,.19,front);
+ float optical=(.09+2.65*sheet*sheet)*smoothstep(0.,.63,edge+.43*(ridge-.51));
+ optical+=filled*(1.25+1.6*sheet+.42*vein);
  optical+=flight*(.18+.68*centerMass)+spread*(.28+.62*corners);
+ // Loose dye has a porous perimeter. Only the veins that carry
+ // pigment acquire opacity as they wet the corners.
+ float bloom=smoothstep(.09,.69,mass);
+ optical*=mix(.12+.19*sheet,bloom+.22,bloom);
  float alpha=mix(1.-exp(-optical),1.,.89*spread+.11*cure);
  // A single light rakes the central mound and the raised meniscus. The
  // broad reflected strip follows the normal as the current banks the rim.
@@ -168,8 +208,11 @@ void main(){
  vec3 n=normalize(vec3(-clamp(slope.x,-1.,1.),1.,-clamp(slope.y,-1.,1.)));
  float key=dot(n,normalize(vec3(-.45,.84,.30)));
  float silver=exp(-pow((n.x+.19+.26*n.z)*5.8,2.))*smoothstep(.67,.96,key);
- float glint=silver*(.07+.22*rim+.17*corners)*(.50+.50*ridge);
- float lip=smoothstep(.39,.75,fold);
+ float leading=exp(-abs(front)*21.)*smoothstep(.09,.28,mass);
+ float bead=exp(-abs(vPerimeter-.965)*36.)*filled;
+ float glint=silver*(.07+.22*rim+.17*corners)*(.50+.50*ridge)
+   +(.12+.27*silver)*bead+.27*leading;
+ float lip=smoothstep(.31,.79,fold);
  vec3 carbon=mix(vec3(.037,.063,.076),vec3(.21,.285,.31),lip*(.54+.46*second));
  vec3 pearl=mix(vec3(.27,.40,.45),vec3(.94,.96,.90),.73*lip+.27*second);
  vec3 grain=texture(uBoard,vBoardUv).rgb;
@@ -178,9 +221,13 @@ void main(){
  float fiber=clamp(.50*tooth+.29*(1.-blot)+.21*sediment,0.,1.);
  float localCure=smoothstep(.23*(1.-fiber),1.-.23*fiber,cure);
  float pooled=spread*(.42*corners+.24*centerMass+.32*blot);
- vec3 liquid=mix(carbon,pearl,white)*(1.-.26*pooled);
+ // The ragged feed turns into a smooth, reflective pool before
+ // resolving into paper. Keep a slender highlight around its wet rim.
+ vec3 pooledColor=mix(vec3(.063,.110,.127),vec3(.704,.814,.81),white);
+ vec3 liquid=mix(mix(carbon,pearl,white),pooledColor,.57*filled)*(1.-.26*pooled);
  liquid=mix(liquid,grain,flight*(.13+.27*spread));
- liquid+=vec3(.87,.96,1.)*(glint+.045*(tooth-.5))*flight;
+ liquid*=1.-.32*centerMass*smoothstep(.54,.97,mass);
+ liquid+=vec3(.87,.96,1.)*(glint+.045*(tooth-.5)+.17*bead);
  float foot=vFace>1.5?mix(.62,.93,vLevel):(vFace>.5?.78:1.);
  vec3 color=mix(liquid*foot,grain,localCure);
  if(alpha<.012)discard;

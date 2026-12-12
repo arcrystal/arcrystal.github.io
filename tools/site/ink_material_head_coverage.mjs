@@ -36,7 +36,7 @@ for(const [label,aspect,mobile]of [['desktop',1.6,false],['phone',390/844,true]]
   }
   const summarize=s=>({plume:s.drop,freeCoreMass:s.mass,volumeShare:s.mass?s.volumeMass/s.mass:0,fullyOutside:s.mass?s.absentMass/s.mass:0});
   const activeFrames=F.filter((f,i)=>sources[i].mass>0),footprints=activeFrames.map(f=>4*f[4]*f[5]);
-  const mature=F.map((f,drop)=>({f,drop})).filter(({drop})=>sources[drop].mass>0&&P-PLUMES[drop].hit>=.075),voxelWidth=({f})=>2*Math.max(f[4]*Math.max(1,aspect),f[6])/m.headCells,neckWidth=({drop})=>2*plumeWidth(PLUMES[drop]);
+  const mature=F.map((f,drop)=>({f,drop})).filter(({drop})=>sources[drop].mass>0&&P-PLUMES[drop].hit>=.075),voxelWidth=({f})=>2*Math.max(f[4]*Math.max(1,aspect),f[6])/m.headCells,neckWidth=({drop})=>2*plumeWidth(PLUMES[drop],aspect);
   const resolution={matureSources:mature.length,halfExtents:[4,5,6].map(c=>quantiles(mature.map(({f})=>f[c]))),voxelToColumnDiameter:quantiles(mature.map(x=>voxelWidth(x)/neckWidth(x))),headXY:quantiles(mature.map(({f})=>4*f[4]*f[5]))};
   samples.push({P,freeCoreMass:mass,volumeShare:volumeMass/mass,fullyOutside:absentMass/mass,samplingDominatedMassFraction:samplingMass/mass,safetyFloorDominatedMassFraction:safeMass/mass,samplingInflation:{p50:weighted(floorRatios,.5),p90:weighted(floorRatios,.9),maximum:Math.max(...floorRatios.map(v=>v.value))},fieldFootprint:{sumXY:footprints.reduce((s,v)=>s+v,0),maxXY:Math.max(...footprints),maximumHalfExtents:[4,5,6].map(c=>Math.max(...activeFrames.map(f=>f[c])))},resolution,source0:{...summarize(sources[0]),frame:F[0]},source1:summarize(sources[1]),sources:sources.map(summarize)});
  }

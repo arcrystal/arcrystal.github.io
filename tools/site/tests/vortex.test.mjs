@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { vortexPlan, vortexPlanTexels, vortexSharp, VORTEX, transitP, cosmosEase, HOLD } from '../../../static/site/lerp.js';
+import { GIANTS } from '../../../static/site/scene/giants.js';
+import {
+  stormPlan, stormTurns, stormCurrents, IGNITION, stormRelease, waveDistance, orbitPulse,
+} from '../../../static/site/scene/vortex-plan.js';
+
+for (const [w, h, touch, count] of [
+  [1440,900,false,4000], [390,844,true,684], [320,568,true,390],
+  [844,390,true,684], [1920,810,false,4815],
+]) {
+  test(`The ${w}×${h} sky ignites at the actual destination of every carrier`, () => {
+    const pitch=touch?22:18, cols=Math.round(w/pitch), rows=Math.round(h/pitch);
+    const plan=vortexPlan(cols,rows), tex=vortexPlanTexels(plan);
+    const s=stormPlan(w,h,plan);
+    assert.equal(cols*rows,count);
+    assert.equal(s.stars.length,w<700?8:14);
+    assert.equal(s.primary,s.stars.length);
+    assert.deepEqual(s,stormPlan(w,h,vortexPlan(cols,rows)));
+    const covered=new Set();
+    for(let i=0;i<s.wakes;i++){
+      const id=s.data[2*i+1];
+      assert.ok(id>=0 && id<count && !covered.has(id));
+      covered.add(id);
+      if(i>=s.primary)assert.ok(s.data[2*id] > 0 && s.data[2*id]<.5);
+    }
+    for(const [k,star] of s.stars.entries()){
+      const {x,y,source,dest,leave,land}=star;
+      assert.equal(x,w*GIANTS[k].x);
+      assert.equal(y,h*GIANTS[k].y);
+      assert.equal(s.data[2*source],1);
+      assert.equal(s.data[2*k+1],source);
+      assert.equal(Math.floor(y/h*rows)*cols+Math.floor(x/w*cols),dest);
+      assert.equal(tex[source*4],dest);
+      assert.equal(tex[source*4+1],Math.fround(leave));
+      assert.equal(tex[dest*4+2],Math.fround(land));
+      assert.ok(Math.abs(land-leave-VORTEX.d)<1e-7);
+      assert.equal(vortexSharp([x,y],tex[dest*4+3],land,[w,h]),0);
+      assert.equal(vortexSharp([x,y],tex[dest*4+3],1.2,[w,h]),1);
+    }
+  });
+
+  test(`The ${w}×${h} pulse starts on a live star and clears every corner in either direction`, () => {
+    const [x, y, radius, unit] = stormRelease(IGNITION.start, w, h);
+    assert.equal(radius, 0);
+    assert.equal(unit, Math.min(w,h));
+    assert.equal(x, GIANTS[IGNITION.star].x * w);
+    assert.equal(y, GIANTS[IGNITION.star].y * h);
+    const sample = i => stormRelease(transitP(cosmosEase(i / frames, touch ? HOLD.pinTouch : HOLD.pin)), w, h);
+    const frames = 60 * (touch ? 6 : 9);
+    const forward = Array.from({ length: frames + 1 }, (_, i) => sample(i));
+    const finish = stormRelease(IGNITION.end, w, h);
+    assert.deepEqual(forward[0], [x, y, 0, unit]);
+    assert.deepEqual(forward.at(-1), finish);
+    for (const u of [0, w]) for (const v of [0, h])
+      assert.ok(finish[2] - waveDistance(u - x, v - y) > .265 * unit);
+    for (let i = frames; i > 0; --i) {
+      assert.deepEqual(sample(i), forward[i]);
+      const advance = forward[i][2] - forward[i - 1][2];
+      assert.ok(advance >= 0 && advance < .08 * finish[2]);
+    }
+  });
+}
+
+test('The orbit echo waits for the moving figure and settles on the live plot', () => {
+  for (const h of [390, 568, 844, 900]) {
+    assert.equal(orbitPulse(h * 1.05, h, h * .3), 0);
+    assert.equal(orbitPulse(2 * h, h, h * .3), 0);
+    assert.equal(orbitPulse(h * .5, h, h * .3), 1);
+    assert.equal(orbitPulse(-h, h, h * .3), 1);
+    assert.ok(Math.abs(orbitPulse(h * .805, h, h * .3) - .5) < 1e-8);
+    // A stacked figure that sits lower still finishes as the hold ends.
+    assert.ok(orbitPulse(h * .83, h, h * .58) > .9999);
+    assert.equal(orbitPulse(h * 1.1, h, h * .85), 0);
+  }
+});
+
+test('Turn count includes the original spin and a smooth, reversible boost in the middle',()=>{
+  for(const [touch,pin,duration] of [[false,HOLD.pin,9],[true,HOLD.pinTouch,6]]){
+    const frames=60*duration, angles=Array.from({length:frames+1},(_,i)=>
+      stormTurns(transitP(cosmosEase(i/frames,pin)),touch));
+    assert.equal(angles[0],0);
+    assert.ok(Math.abs(angles.at(-1)-(70/(2*Math.PI)+(touch?1:2)))<1e-8);
+    for(let i=frames;i>0;i--){
+      const step=angles[i]-angles[i-1];
+      assert.ok(step>0 && step<.055);
+      assert.equal(stormTurns(transitP(cosmosEase(i/frames,pin)),touch),angles[i]);
+    }
+  }
+});
+
+test('The crown, cube crest and skirt shed sparks in sequence and clear before the sky', () => {
+  const current = P => stormCurrents(P, 7);
+  assert.deepEqual(current(-.2), []);
+  assert.deepEqual(current(1.2), []);
+  for (const [P, kind] of [[.05, 0], [.37, 1], [.76, 2]]) {
+    const arcs = current(P);
+    assert.equal(arcs.length, 1);
+    assert.equal(arcs[0].kind, kind);
+    assert.ok(arcs[0].heat > .5);
+  }
+  for (const P of [.95, 1, 1.05, 1.1, 1.15]) {
+    assert.ok(current(P).every(arc => arc.heat === 0));
+  }
+});
+
+test('Spark clocks follow their moving filaments smoothly and are seekable in either direction', () => {
+  for (const [touch,pin,seconds] of [[false,HOLD.pin,9], [true,HOLD.pinTouch,6]]) {
+    const frames = seconds * 60;
+    const sample = i => {
+      const P = transitP(cosmosEase(i / frames, pin));
+      const turn = stormTurns(P, touch) * 2 * Math.PI - 10 + 1.4 * i / 60;
+      const arcs = stormCurrents(P, turn);
+      for (const arc of arcs) {
+        assert.ok(arc.heat >= 0 && arc.heat <= arc.light && arc.light <= 1);
+        if (arc.kind === 1) {
+          const height = (P - .13) * 1.83;
+          assert.ok(Math.abs(arc.phase + 9 * height - turn) < 1e-10);
+        }
+      }
+      return arcs;
+    };
+    const run = Array.from({length:frames + 1}, (_, i) => sample(i));
+    for (let i = frames; i > 0; --i) {
+      assert.deepEqual(sample(i), run[i]);
+      for (let kind = 0; kind < 3; ++kind) {
+        const a = run[i-1].find(x => x.kind === kind);
+        const b = run[i].find(x => x.kind === kind);
+        if (a && b) assert.ok(b.phase > a.phase && b.phase - a.phase < .4);
+        assert.ok(Math.abs((b?.heat ?? 0) - (a?.heat ?? 0)) < .08);
+        assert.ok(Math.abs((b?.light ?? 0) - (a?.light ?? 0)) < .08);
+      }
+    }
+  }
+});

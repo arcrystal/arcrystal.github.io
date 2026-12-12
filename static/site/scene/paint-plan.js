@@ -30,14 +30,14 @@ import { HOLD, holdFor, folioEase, transitP } from '../lerp.js';
 export const PAINT = Object.freeze({
   seed: 48, grid: 256, desk: 52, phone: 32, canvas: 0.03, start: 0.03, first: -0.04, last: 0.15, quicken: 0.62,
   fall: 0.008, spread: 0.007, fingers: 0.012, pinch: 0.016, own: [0.04, 0.1], melt: 0.06, mold: [0.06, 0.3], lakes: [0.215, 0.255],
-  real: [0.26, 0.44], heave: [0.12, 0.4], cross: 2.6, cover: [0.995, 0.28], top: 62, focal: 1.07, exag: 2.0, quota: [0, 0.18, 0.34, 0.48], maxSplash: 80,
+  real: [0.26, 0.44], heave: [0.12, 0.4], cross: 2.6, cover: [0.995, 0.28], top: 62, focal: 1.07, quota: [0, 0.18, 0.34, 0.48], maxSplash: 80,
   cells: 32,
 });
 // P at which the hold begins (the strip moving until then).
 export function paintHoldP(phone) {
   const pin = phone ? HOLD.pinTouch : HOLD.pin, L = holdFor('folio', pin);
   const R = pin * L.pin, p = L.leadIn / (R + L.leadIn + L.leadOut);
-  return transitP(folioEase(p));
+  return transitP(folioEase(p, pin));
 }
 // The landings' clock for this kind of screen: [first landing, last landing].
 export function paintClock(phone) {

@@ -17,7 +17,7 @@ Sources:
 
 Every page: head (title, description, canonical, social preview, stylesheets with content hashes,
 an import map that versions every module), the header, <main>, the contact section and footer.
-The homepage is a sentence whose phrases open the six destinations, with the crystal beside it,
+The homepage is a sentence whose phrases open the six destinations, with the brass dial beside it,
 then one band per destination in its own style (static/site/home.js joins them with the scene's
 seams). A destination page is a hero in its style, its content and a card for the next
 destination. Without JavaScript every page is complete. Old URLs in the registry's redirects get a
@@ -424,32 +424,101 @@ def letters(text):
     return f'<span class="sr-only">{esc(text)}</span><span class="tt" aria-hidden="true" style="--n:{max(i, 1)}">{" ".join(words)}</span>'
 
 
-# The facets' colours in the crystal's stand-in, by style; facet k shows destination k.
-FACETS = {'house': ('#FFFFFF', '#BDB7AC'), 'cosmos': ('#0F2A36', '#3FDCD2'), 'glass': ('#F4F9FC', '#7DBBF0'),
-          'folio': ('#0F1913', '#CDA562'), 'darkroom': ('#0B0A09', '#C7302A'), 'ink': ('#F3EEE3', '#8E877C')}
-
-
 def crystal_svg():
-    """The homepage crystal as a still: a hexagonal gem whose six facets stand for the six
-    destinations, around a pale table. The scene draws the live crystal over it."""
-    n = len(DESTS)
+    """Front elevation of the brass astrolabe before WebGL loads and without it."""
+    def repeat(name, count, degrees=360):
+        return ''.join(f'<use href="#dial-{name}" transform="rotate({degrees * i / count:g})"/>' for i in range(count))
 
-    def pt(k, r):
-        a = math.radians(360 / n * k)
-        return f'{f1(100 + r * math.sin(a))},{f1(100 - r * math.cos(a))}'
-    grads, faces, spokes = [], [], []
-    for k, d in enumerate(DESTS):
-        c0, c1 = FACETS[d['style']]
-        g = f'cf{k}'
-        grads.append(f'<linearGradient id="{g}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{c0}"/><stop offset="1" stop-color="{c1}"/></linearGradient>')
-        faces.append(f'<polygon points="{pt(k, 42)} {pt(k, 100)} {pt(k + 1, 100)} {pt(k + 1, 42)}" fill="url(#{g})"/>')
-        (x0, y0), (x1, y1) = pt(k, 42).split(','), pt(k, 100).split(',')
-        spokes.append(f'<line x1="{x0}" y1="{y0}" x2="{x1}" y2="{y1}"/>')
-    table = ' '.join(pt(k, 42) for k in range(n))
-    outline = ' '.join(pt(k, 100) for k in range(n))
-    return (f'<svg class="crystal-still" viewBox="0 0 200 200" aria-hidden="true"><defs>{"".join(grads)}</defs>{"".join(faces)}'
-            f'<polygon points="{table}" fill="#FBFAF8"/><g fill="none" stroke="#fff" stroke-width="0.8"><polygon points="{outline}"/>'
-            f'<polygon points="{table}"/>{"".join(spokes)}</g></svg>')
+    # Each hour spans 30 degrees. Reuse a single set of engravings and a
+    # single pierced lobe so the tiny details stay sharp at every size.
+    return f'''<svg class="crystal-still" viewBox="-300 -300 600 600" aria-hidden="true">
+<defs>
+  <linearGradient id="dial-brass" x1="0" y1=".15" x2="1" y2=".83">
+    <stop stop-color="#9b5626"/><stop offset=".13" stop-color="#efbc69"/>
+    <stop offset=".26" stop-color="#fff2b9"/><stop offset=".4" stop-color="#dba14c"/>
+    <stop offset=".55" stop-color="#ad5d24"/><stop offset=".69" stop-color="#ffdb87"/>
+    <stop offset=".83" stop-color="#c67c38"/><stop offset="1" stop-color="#673114"/>
+  </linearGradient>
+  <linearGradient id="dial-bevel" href="#dial-brass" x1="1" y1=".8" x2=".1" y2=".13"/>
+  <linearGradient id="dial-polish" href="#dial-brass" x1=".23" y1="0" x2=".65" y2="1"/>
+  <radialGradient id="dial-wine" cx=".36" cy=".2" r=".76">
+    <stop stop-color="#2b0716"/><stop offset=".39" stop-color="#7d2028"/>
+    <stop offset=".78" stop-color="#370d1a"/><stop offset="1" stop-color="#200817"/>
+  </radialGradient>
+  <radialGradient id="dial-ivory" cx=".58" cy=".59" r=".59">
+    <stop stop-color="#fff9ec"/><stop offset=".78" stop-color="#f5ead7"/><stop offset="1" stop-color="#b78b66"/>
+  </radialGradient>
+  <radialGradient id="dial-sun" cx=".43" cy=".39" r=".81">
+    <stop stop-color="#fffde5"/><stop offset=".32" stop-color="#ffe392"/>
+    <stop offset=".73" stop-color="#ffae37"/><stop offset=".94" stop-color="#cc5b14"/>
+    <stop offset="1" stop-color="#ffc967"/>
+  </radialGradient>
+  <g id="dial-minute">
+    <path d="M0-279v12" stroke-width="1.8"/>
+    <path d="M0-279v7" transform="rotate(3)"/>
+    <path d="M0-279v4" transform="rotate(1.5)"/>
+    <path d="M0-279v4" transform="rotate(4.5)"/>
+  </g>
+  <g id="dial-hour">
+    <g stroke="#582e16" stroke-width=".9">{repeat('minute', 5, 30)}</g>
+    <path d="M-3-280H3L0-264Z" fill="#531f13"/>
+    <path d="M0-257Q3-242 15-239Q3-237 0-221Q-3-237-15-239Q-3-242 0-257Z" fill="#ffedae"/>
+    <path d="M0-257V-239H15Q3-242 0-257ZM0-239V-221Q-3-237-15-239Z" fill="#b86d2d"/>
+    <path d="M-6-247A10 10 0 1 0 6-247M-60-231Q-35-237-10-239M10-239Q35-237 60-231M-60-231Q-40-230-24-228M24-228Q40-230 60-231"
+          fill="none" stroke="#fce4a6" stroke-width=".9"/>
+    <g fill="#ffd587">
+      <circle cy="-239" r="3" transform="rotate(15)"/>
+      <circle cy="-239" r="1.2" transform="rotate(9)"/><circle cy="-239" r="1.2" transform="rotate(-9)"/>
+    </g>
+  </g>
+  <g id="dial-lobe">
+    <path d="M0-206C-16-181-52-173-42-134S-11-97 0-49C11-97 32-95 42-134S16-181 0-206Z"/>
+    <path d="M0-206V-173C8-154 30-143 19-130C9-118-6-136 8-138M0-173C-8-154-30-143-19-130C-9-118 6-136-8-138M0-107C0-117-36-116-28-144S0-162 0-187C0-162 20-172 28-144S0-117 0-107"/>
+    <path d="M0-107Q8-91 23-86Q8-82 0-59Q-8-82-23-86Q-8-91 0-107Z"/>
+    <path transform="rotate(15)" d="M0-206V-153M0-198Q-25-180 0-163Q25-180 0-198Z"/>
+  </g>
+  <g id="dial-piercing" fill="none" stroke-linejoin="round" stroke-linecap="round">{repeat('lobe', 12)}</g>
+  <g id="dial-ray" fill="url(#dial-polish)" stroke="#8c4820" stroke-width=".8">
+    <path d="M-5-43L0-81 5-43Z"/><path d="M-4-43L0-63 4-43Z" transform="rotate(7.5)"/>
+  </g>
+  <path id="dial-hand" fill-rule="evenodd" d="M0-274L9-216 7-153 13-32 8 179C8 203 22 207 14 224L0 254-14 224C-22 207-8 203-8 179L-13-32-7-153-9-216Z
+    M0-230L3-205 2-94H-2L-3-205Z M0 205A10 10 0 1 0 0 225A10 10 0 1 0 0 205Z"/>
+</defs>
+<circle cy="2" r="297" fill="#522912"/>
+<circle r="296" fill="url(#dial-brass)" stroke="#9e5b2a" stroke-width="2"/>
+<g fill="none">
+  <circle r="288" stroke="url(#dial-bevel)" stroke-width="8"/>
+  <circle r="288" stroke="#562911" stroke-width="3.7" stroke-dasharray="1.2 3.827"/>
+  <circle r="281" stroke="#743815" stroke-width="1.5"/>
+  <circle r="264" stroke="#813c18" stroke-width="1.5"/>
+</g>
+<circle r="258" fill="url(#dial-wine)" stroke="url(#dial-bevel)" stroke-width="6"/>
+<circle r="239" fill="none" stroke="#c58945" stroke-width="38" stroke-dasharray=".7 3.471" opacity=".21"/>
+{repeat('hour', 12)}
+<circle r="222" fill="none" stroke="#edbf78" stroke-width=".8"/>
+<circle r="255" fill="none" stroke="#f6cf85" stroke-width=".8"/>
+<circle r="218" fill="url(#dial-brass)" stroke="#efbe71" stroke-width="1.8"/>
+<circle r="208" fill="url(#dial-ivory)" stroke="url(#dial-bevel)" stroke-width="6"/>
+<g fill="none" stroke="#76391b">
+  <circle r="200" stroke-width="3" stroke-dasharray="1.2 4.036"/>
+  <circle r="152" stroke-width=".9" opacity=".5"/>
+  <circle r="109" stroke-width="1.4" opacity=".7"/>
+</g>
+<use href="#dial-piercing" stroke="#582510" stroke-width="7" opacity=".2" x="1" y="3"/>
+<use href="#dial-piercing" stroke="#78391a" stroke-width="4.6"/>
+<use href="#dial-piercing" stroke="url(#dial-polish)" stroke-width="3.2" y="-.5"/>
+<use href="#dial-piercing" stroke="#fff6c9" stroke-width=".85" y="-1.4"/>
+{repeat('ray', 24)}
+<use href="#dial-hand" transform="translate(4 7) rotate(52)" fill="#361211" stroke="#361211" stroke-width="4" opacity=".3"/>
+<g transform="rotate(52)">
+  <use href="#dial-hand" fill="url(#dial-polish)" stroke="#632e13" stroke-width="3"/>
+  <use href="#dial-hand" fill="none" stroke="#ffeab0" stroke-width="1.5" transform="translate(-.4 -.6)"/>
+  <path d="M0 40V192M0-268V-233" stroke="#944818" stroke-width="2"/>
+</g>
+<circle r="49" fill="url(#dial-brass)" stroke="#773314" stroke-width="2"/>
+<circle r="42" fill="#4f0e18" stroke="url(#dial-bevel)" stroke-width="4"/>
+<circle r="35" fill="url(#dial-sun)" stroke="#fada86" stroke-width="2"/>
+</svg>'''
 
 
 # ---- generated pieces (real data only) -------------------------------------------------------------
@@ -727,7 +796,7 @@ def gallery_item(ident):
 # ---- homepage -----------------------------------------------------------------------------------
 
 # The sentence: each phrase opens a destination; the fact under it changes with the phrase.
-SENTENCE = 'I’m Alex Crystal, a {about}. I {racing}, have stood on {outdoors}, {photography}, {science}, and {chess}.'
+SENTENCE = 'I’m a {about}. I {racing}, have stood on {outdoors}, {photography}, {science}, and {chess}.'
 PHRASES = {
     'about': ('generative AI engineer at MITRE', 'Language systems, knowledge graphs, and a map of 224 moments in AI'),
     'racing': ('race on skis and on foot', '2:28:49.04 at the American Birkebeiner, Feb 21, 2026'),
@@ -872,7 +941,8 @@ def home_page(packages):
     bands = sims_ready('\n'.join(band(packages[d['id']], BANDS[d['id']](packages[d['id']])) for d in DESTS))
     main_html = f'''<section class="hero" aria-labelledby="home-title" data-home-hero>
   <div class="wrap hero-inner">
-    <h1 class="hero-sentence" id="home-title">{sentence}</h1>
+    <h1 class="cover-name" id="home-title">Alex Crystal</h1>
+    <p class="hero-sentence">{sentence}</p>
     <p class="hero-fact" data-fact aria-live="polite"><span class="hero-fact-k" data-fact-k>{esc(HOME_FACT[0])}</span> <span data-fact-t>{esc(HOME_FACT[1])}</span></p>
   </div>
   <div class="crystal" data-crystal aria-hidden="true">{crystal_svg()}</div>

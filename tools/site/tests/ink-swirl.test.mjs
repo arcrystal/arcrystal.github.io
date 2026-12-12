@@ -43,12 +43,14 @@ test('a breathing cap keeps its pigment: what it gains in area it loses in thick
 });
 
 test('the shorter scene keeps its cap breath gradual and its remaining motion forward', () => {
-  const h = holdFor('ink', HOLD.pin), T = h.pin * HOLD.pin + h.leadIn, screens = P => inkRaw(P, HOLD.pin) * T;
-  // The plume and filling intervals grow while the cap keeps its P period. Even at
-  // the slowest stretch it still takes at least one and a half screens.
-  let least = Infinity;
-  for (let P = .56; P < .76; P += .005) least = Math.min(least, .01 / (screens(P + .005) - screens(P - .005)));
-  assert.ok(BREATH.period / least >= 1.5, `a breath per ${(BREATH.period / least).toFixed(1)} screens`);
+  // Check a full breath inside the visible window at Play Page speed.
+  for (const pin of [HOLD.pin, HOLD.pinTouch]) {
+    const h = holdFor('ink', pin), span = h.pin * pin + h.leadIn;
+    for (let P = BREATH.window[0]; P + BREATH.period <= BREATH.window[3]; P += .005) {
+      const seconds = (inkRaw(P + BREATH.period, pin) - inkRaw(P, pin)) * span / .6;
+      assert.ok(pin === HOLD.pin ? seconds >= 1.5 && seconds <= 1.55 : seconds >= .70 && seconds <= .87);
+    }
+  }
   let prevSpin = -1, prevOrbit = -1;
   for (let P = .5; P < .85; P += .001) {
     const s = spinAt(P), o = orbitAt(P);

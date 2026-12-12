@@ -25,7 +25,7 @@ export function inkWaterLayout({w,h,dpr=1,mobile=false,textureLimit=16384,reflec
  const bytes=4*(air.width*air.height+ripples.width*ripples.height+reflectionWidth*reflectionHeight)+geometryBytes;
  return {air,ripples,bytes};
 }
-export function inkMaterialLayout({w,h,dpr=1,displayDpr=0,opticalScale=1,mobile=false,localCaps=true,textureLimit=16384,count,headCount,sheetCount,headCells,keys=96,plumeCount=INK_PLUME_COUNT,quadratureBytes=0,externalBytes=0}){
+export function inkMaterialLayout({w,h,dpr=1,displayDpr=0,mobile=false,localCaps=true,textureLimit=16384,count,headCount,sheetCount,headCells,keys=96,plumeCount=INK_PLUME_COUNT,quadratureBytes=0,externalBytes=0}){
  const layers=2,density=inkBoundedSize(w,h,1,mobile?75000:250000,textureLimit,8);
  const n=Math.min(mobile?20:24,2*Math.floor((Math.sqrt(1+textureLimit/4)-1)/2));
  const aw=8*(n+2),ah=4*n*(n+2),headW=plumeCount*(headCells+2),headH=headCells*(headCells+2),maskN=mobile?16:32;
@@ -35,9 +35,11 @@ export function inkMaterialLayout({w,h,dpr=1,displayDpr=0,opticalScale=1,mobile=
  const nodeBytes=Math.ceil((count*4+headCount+sheetCount)/256)*256*16;
  const frameBytes=(keys+1)*plumeCount*8*4;
  const sheetDivisions=mobile?2:4;
- const shadow=inkBoundedSize(w,h,1,mobile?9000:24000,textureLimit);
- const capBytes=localCaps?capW*capH*8:0;
- const fixedBytes=shadow.width*shadow.height+INK_EDDY_BYTES+INK_STUDY_BYTES+6*sheetDivisions*sheetDivisions+density.width*density.height*layers*8+aw*ah*6+headW*headH*4+capBytes+plumeCount*maskN*maskN+512+plumeCount*(INK_HEAD_MOMENT_BINS+1)*4
+ // The water receives a broad penumbra, sampled separately from the folds.
+ const shadow=inkBoundedSize(w,h,1,mobile?9000:16800,textureLimit);
+ const capBytes=localCaps?capW*Math.floor(capH/2)*8:0;
+ const kernelBytes=Math.max(1,headCount)*7*16+4;
+ const fixedBytes=kernelBytes+shadow.width*shadow.height+INK_EDDY_BYTES+INK_STUDY_BYTES+6*sheetDivisions*sheetDivisions+density.width*density.height*layers*8+aw*ah*6+headW*headH*2+capBytes+plumeCount*maskN*maskN+512+plumeCount*(INK_HEAD_MOMENT_BINS+1)*4
   +Math.ceil(count*2/256)*256*8*4+nodeBytes+frameBytes+1024+256*currentRows*16+256*packetRows*16+quadratureBytes;
  const baseLimit=mobile?INK_RESOURCE_LIMIT.mobile:INK_RESOURCE_LIMIT.desktop;
  const screenBytes=baseLimit-INK_RESOURCE_LIMIT.reserve-externalBytes-fixedBytes;
@@ -50,16 +52,16 @@ export function inkMaterialLayout({w,h,dpr=1,displayDpr=0,opticalScale=1,mobile=
  const compact=inkBoundedSize(w,h,dpr,Math.min(mobile?360000:960000,opticalPixels),textureLimit);
  const fine=displayDpr>0&&!mobile&&textureLimit>=4096;
  const native=fine?inkBoundedSize(w,h,displayDpr,INK_UHD_PIXELS,textureLimit):compact;
- const optical=fine&&opticalScale<.90?inkBoundedSize(native.width,native.height,Math.max(.35,opticalScale),INK_UHD_PIXELS,textureLimit):native;
- // The adaptive wide shot occupies the bottom of both optical textures.
- // The row above holds two patches resolved at the native pixel pitch.
- const patchSize=optical===native?0:Math.max(0,Math.min(Math.ceil(.25*native.height),Math.floor(optical.width/2),
-   textureLimit-optical.height,Math.floor(native.width*native.height/optical.width)-optical.height));
- const atlasHeight=optical.height+patchSize,opticalPixelsAllocated=optical.width*atlasHeight;
- const displayBytes=8*Math.max(0,opticalPixelsAllocated-compact.width*compact.height);
+ // During collection, several volumes overlap each ray. Bound that solve
+ // independently of the display-sized dye sampled from the facing fold.
+ const opticalBudget=localCaps?350000:630000;
+ const chart=fine&&native.width*native.height>(localCaps?opticalBudget:1800000);
+ const optical=chart?inkBoundedSize(w,h,displayDpr,opticalBudget,textureLimit):native;
+ const opticalPixelsAllocated=optical.width*optical.height;
+ const displayBytes=Math.max(0,(chart?16:8)*opticalPixelsAllocated-8*compact.width*compact.height);
  const limitBytes=fine?baseLimit+8*INK_UHD_PIXELS:baseLimit;
- const materialBytes=fixedBytes+8*(figurePixels+opticalPixelsAllocated);
- return {localCaps,sheetDivisions,shadowW:shadow.width,shadowH:shadow.height,dw:density.width,dh:density.height,fw:figures.width,fh:figures.height,cw:optical.width,ch:optical.height,
-  nativeWidth:native.width,nativeHeight:native.height,atlasHeight,patchSize,layers,n,aw,ah,headN:headCells,headW,headH,capN,capFarN,capW,capH,maskN,currentRows,packetRows,
+ const materialBytes=fixedBytes+8*figurePixels+(chart?16:8)*opticalPixelsAllocated;
+ return {chart,nativeWidth:native.width,nativeHeight:native.height,localCaps,sheetDivisions,shadowW:shadow.width,shadowH:shadow.height,dw:density.width,dh:density.height,fw:figures.width,fh:figures.height,cw:optical.width,ch:optical.height,
+  layers,n,aw,ah,headN:headCells,headW,headH,capN,capFarN,capW,capH,maskN,currentRows,packetRows,
   frameBytes,fixedBytes,materialBytes,displayBytes,externalBytes,totalBytes:materialBytes+externalBytes,limitBytes,reserveBytes:INK_RESOURCE_LIMIT.reserve};
 }

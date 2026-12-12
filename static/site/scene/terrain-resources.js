@@ -101,7 +101,7 @@ export function createTerrainResources(gl, coarse) {
       pending = [W, H];
       asked = true;
       try {
-        worker = new Worker(new URL('./terrain-worker.js', import.meta.url), { type: 'module' });
+        worker = new Worker(new URL('./terrain-worker.js' + new URL(import.meta.url).search, import.meta.url), { type: 'module' });
         worker.onmessage = ({ data }) => {
           if (data.error) { failed = true; console.warn('Terrain preparation failed', data.error); worker?.terminate(); worker = null; return; }
           if (data.paint) { if (!dead) takePaint(data.paint); return; }
@@ -111,7 +111,7 @@ export function createTerrainResources(gl, coarse) {
           if (pending) { const [W, H] = pending; pending = null; askPaint(W, H); }
         };
         worker.onerror = () => { failed = true; };
-        worker.postMessage({ N: coarse ? 384 : 512 });
+        worker.postMessage({ N: coarse || W < 700 ? 1024 : 1536 });
       } catch (e) { failed = true; console.warn('Terrain worker unavailable', e); }
     },
     ready: (W = innerWidth, H = innerHeight) => ready && plans.has(keyOf(W, H)),

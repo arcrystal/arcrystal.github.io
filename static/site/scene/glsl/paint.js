@@ -42,7 +42,7 @@ vec3 ptAutumn(float x) {
 vec3 ptLand(vec2 xz, vec4 t, vec2 g, float fp) {
   float gl = length(g);
   vec2 gd = gl > 1e-5 ? g / gl : vec2(0.0, 1.0), tg = vec2(-gd.y, gd.x);
-  float fS = smoothstep(.06, .02, fp), fB = smoothstep(.2, .07, fp);
+  float fS = 1. - smoothstep(.02, .06, fp), fB = 1. - smoothstep(.07, .2, fp);
   float s1 = mix(.5, noise(vec2(dot(xz, tg) / .8, dot(xz, gd) / .1) + 3.0), fS);
   float s2 = mix(.5, noise(vec2(dot(xz, tg) / 2.6, dot(xz, gd) / .4) - 5.0), fB);
   float lit = clamp(.55 - dot(g, PT_L.xy) * 1.4, 0.0, 1.0);
@@ -86,14 +86,21 @@ void ptPaint(vec2 xz, float P, float fp, float ft, float wet, vec3 land, inout v
   float cell = PK_SIZE / float(PT_N);
   vec4 G = ptGrid(xz + cell * .55 * (vec2(noise(xz / (cell * 2.3)), noise(xz / (cell * 2.3) + 17.0)) - .5));
   float since = P - G.x, bw = max(H.w * 3.0 * fp, .0015);
-  float mold = smoothstep(-bw, .0, since);
+  float mold = smoothstep(-bw, .0, since), spread = fwidth(G.x);
   if (mold > 0.0) {
-    float bead = exp(-pow((since - bw) / (bw * 1.1), 2.0)) * mold;
+    float bead = exp(-pow(abs(since - bw) / (bw * 1.1), 2.0)) * mold;
+    // Bristles trailing the moving edge. Using the front's arrival time as the transverse
+    // coordinate curves the striations with the slope, including while the camera tilts.
+    float grain = pkDT(xz, 1.42, fp).g;
+    float drag = sin(G.x * 1900. + 2.8 * grain) * (1. - smoothstep(.0005, .0028, spread));
+    float oil = .35 + .65 * (1. - smoothstep(.0, .13, since));
     vec3 mc = mix(mix(land, G.yzw, .4), land, smoothstep(.004, .04, since));
-    col = mix(col, mc * (1.0 + .25 * bead), mold);
-    h = mix(h, .28 + .5 * bead, mold);
-    gloss = mix(gloss, (.25 + .6 * bead) * (1.0 - smoothstep(.0, .08, since)), mold);
+    col = mix(col, mc * (1.0 + .25 * bead + .095 * grain + .055 * drag), mold);
+    h = mix(h, .28 + .5 * bead + .085 * grain + .065 * drag, mold);
+    gloss = mix(gloss, (.29 + .57 * bead + .15 * grain) * oil, mold);
   }
+  // Once the last splash has melted, only the painted surface remains.
+  if (P >= H.z + PT_OWN1 + PT_MELT) return;
   int n = int(H.x);
   // The drops in the order they land, only those that can reach this part of the map (the others are
   // more than three radii away, where a drop draws nothing: the test below).
@@ -109,7 +116,7 @@ void ptPaint(vec2 xz, float P, float fp, float ft, float wet, vec3 land, inout v
       vec4 A = texelFetch(uReach, ivec2(1 + 3 * i, PT_N), 0);
       float age = P - A.z;
       if (age < -PT_FALL) { done = true; break; }
-      if (age > PT_OWN1 + PT_MELT) continue;
+      if (age >= PT_OWN1 + PT_MELT) continue;
       vec2 d = xz - A.xy;
       float R = A.w;
       if (dot(d, d) > R * R * 9.0) continue;
@@ -119,7 +126,7 @@ void ptPaint(vec2 xz, float P, float fp, float ft, float wet, vec3 land, inout v
       if (age < 0.0) {
         float u = -age / PT_FALL, rd = R / (2.37 * sqrt(N)) * (1.0 + 1.2 * u);
         vec2 so = -PT_L.xy / PT_L.z * u * R * 1.4;
-        shadow = max(shadow, smoothstep(rd * 1.4, rd * .5, length(d - so)) * (1.0 - .5 * u) * .55);
+        shadow = max(shadow, (1. - smoothstep(rd * .5, rd * 1.4, length(d - so))) * (1.0 - .5 * u) * .55);
         float dd = length(d) / rd;
         if (dd < 1.0) {
           vec3 nd = vec3(d / rd, sqrt(1.0 - dd * dd));
@@ -128,6 +135,11 @@ void ptPaint(vec2 xz, float P, float fp, float ft, float wet, vec3 land, inout v
         }
         continue;
       }
+      // A splash outside its altitude band is entirely absorbed by its surroundings.
+      float own = smoothstep(A.z + PT_OWN0, A.z + PT_OWN1, P);
+      float off = ptOff(floor(C.w), ft, wet), thr = 3200.0 * pow(1.0 - own, 1.6);
+      float keep = 1.0 - smoothstep(thr, thr + 380.0, off);
+      if (keep <= 0.) continue;
       // The splash, in its own frame (stretched downrange along dir if it came in at a slant).
       vec2 ax = vec2(cos(B.w), sin(B.w));
       float skew = B.z;
@@ -150,7 +162,7 @@ void ptPaint(vec2 xz, float P, float fp, float ft, float wet, vec3 land, inout v
         float L = R * (.1 + .6 * hk * hk) * (1.0 + 2.2 * skew * max(dk.x, 0.0)) * gf * (1.0 - .3 * pinch);
         float w = R * (.05 + .06 * hk3);
         vec2 a = dk * Rb * .7, ba = dk * (Rb + L) - a, pa = l - a;
-        float u = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+        float u = clamp(dot(pa, ba) / max(1e-10, dot(ba, ba)), 0.0, 1.0);
         float df = length(pa - ba * u) - w * mix(1.0, .5, u);
         dist = smin(dist, df, R * .07);
         if (hk2 > .28 && pinch > 0.0) {
@@ -174,10 +186,7 @@ void ptPaint(vec2 xz, float P, float fp, float ft, float wet, vec3 land, inout v
         }
       }
       // Drawing back, after it lands, onto its own kind of land: its edge slides along the contours.
-      float own = smoothstep(A.z + PT_OWN0, A.z + PT_OWN1, P);
-      float off = ptOff(floor(C.w), ft, wet), thr = 3200.0 * pow(1.0 - own, 1.6);
-      float keep = 1.0 - smoothstep(thr, thr + 380.0, off);
-      float cov = smoothstep(fp * 1.2, -fp * .8, dist) * keep;
+      float cov = (1. - smoothstep(-fp * .8, fp * 1.2, dist)) * keep;
       // The rim's shadow on whatever is beneath, away from the light.
       if (dist > 0.0 && part < .5) shadow = max(shadow, (1.0 - smoothstep(0.0, R * .1 + fp * 2.0, dist)) * max(dot(normalize(d), -normalize(PT_L.xy)), 0.0) * .45 * keep);
       if (cov <= 0.0) continue;
@@ -207,7 +216,8 @@ vec3 ptStudio(vec2 xz, float P, float fp, float pitch, vec4 t, vec2 g) {
   vec3 n = normalize(vec3(-dh, 1.0));
   float dif = max(dot(n, PT_L), 0.0) / PT_L.z;
   vec3 hv = normalize(PT_L + vec3(0.0, 0.0, 1.0));
-  float spec = pow(max(dot(n, hv), 0.0), 70.0) * gloss;
+  float spec = (pow(max(dot(n, hv), 0.0), 70.0) +
+                .47 * pow(max(dot(n, normalize(hv + vec3(.19, -.12, .0))), 0.0), 22.)) * gloss;
   return col * (.2 + .88 * dif) * (1.0 - shadow) + vec3(1.0, .97, .9) * spec * .9;
 }
 `;

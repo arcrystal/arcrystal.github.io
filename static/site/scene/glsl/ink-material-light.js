@@ -8,23 +8,26 @@ import { INK_MATERIAL_OPTICS } from './ink-material-optics.js';
 export const INK_WATER_SHADOW_FS=/*glsl*/`#version 300 es
 precision highp float;
 uniform sampler2D uPigment;
-uniform vec2 uShadowSize,uBaseScale;
+uniform vec2 uShadowSize;
 uniform float uAspect,uReach;
 out vec4 shadow;
 void main(){
  vec2 uv=gl_FragCoord.xy/uShadowSize;
  float blocked=0.;
- for(int k=0;k<24;k++){
-  float t=(float(k)+.5)/24.,distance=uReach*t;
+ for(int k=0;k<16;k++){
+  float t=(float(k)+.5)/16.,distance=uReach*t;
   vec2 center=uv+distance*vec2(-.32/uAspect,1.);
   if(center.y>=1.)break;
   float radius=(.003+.025*t)/uAspect;
-  float obscured=0.;
-  for(int j=-2;j<=2;j++){
-   vec2 p=center+vec2(radius*float(j)*.60,0.);
-   if(p.x>0.&&p.x<1.)obscured+=float(3-abs(j))*texture(uPigment,p*uBaseScale).a;
-  }
-  blocked+=obscured*(1.-t)*(2./(9.*24.));
+  // These three positions integrate the first four spatial moments of
+  // the softbox's five-point triangular profile. The shadow is broad
+  // even where the casting fold has a sharp edge.
+  float dx=1.0392305*radius;
+  vec3 x=center.x+vec3(-dx,0.,dx);
+  vec3 inside=step(vec3(0.),x)*(1.-step(vec3(1.),x));
+  vec3 ink=vec3(texture(uPigment,vec2(x.x,center.y)).a,
+                texture(uPigment,center).a,texture(uPigment,vec2(x.z,center.y)).a);
+  blocked+=dot(ink*inside,vec3(2.,5.,2.))*(1.-t)*(2./(9.*16.));
  }
  shadow=vec4(blocked,0.,0.,1.);
 }`;
@@ -34,7 +37,7 @@ precision highp float;
 precision highp sampler2DArray;
 uniform sampler2DArray uDensity;
 uniform sampler2D uFigures,uDepth;
-uniform vec2 uSize,uOpticalOrigin;
+uniform vec2 uSize;
 uniform int uLayerCount;
 uniform bool uNoReceiver;
 layout(location=0)out vec4 rear;
@@ -45,7 +48,7 @@ vec2 phaseColumns(vec4 matter){return clamp(matter.ba/max(matter.rg,vec2(1e-7)),
 vec2 opticalColumns(vec4 matter){vec2 phase=phaseColumns(matter);return matter.rg*vec2(freeInkExtinction(phase.r),freeInkExtinction(phase.g));}
 float opticalColumn(vec2 p,float z){return dot(opticalColumns(texture(uDensity,vec3(p,z))),vec2(1));}
 void main(){
- vec2 uv=(gl_FragCoord.xy-uOpticalOrigin)/uSize,texel=1./vec2(textureSize(uDensity,0).xy);
+ vec2 uv=gl_FragCoord.xy/uSize,texel=1./vec2(textureSize(uDensity,0).xy);
  float surface=uNoReceiver?1.:1.-texture(uDepth,uv).r,solid=uNoReceiver?0.:texture(uFigures,uv).a;
  rear=vec4(0);front=vec4(0);
  const vec3 lamp=vec3(-.42,.72,.55);

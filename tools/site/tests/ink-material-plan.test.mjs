@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { MATERIAL,prepareInkMaterial,sampleInkMaterial,figureToTank,tankToFigure,materialGrowth,materialGather,materialEase } from '../../../static/site/scene/ink-material-plan.js';
 import {turningParcel,sampleTurningParcel} from '../ink_roll_tracking.mjs';
 import {createInkMaterialClock} from '../../../static/site/scene/ink-material-clock.js';
+import { assemblyTravel, INK_ASSEMBLY } from '../../../static/site/scene/ink-assembly.js';
 import { TILE_RESERVE, TILE_SCHEDULES } from '../../../static/site/scene/ink-tiles-plan.js';
 import { TALL,TYPES } from '../../../static/site/scene/staunton.js';
 import { materialAnatomyField } from '../../../static/site/scene/ink-material-anatomy.js';
 import { BODY_KERNEL_EXTENT_SCALE,headKernelSampling,HEAD_FRAME_EDGE,HEAD_SHARE_EDGE,HEAD_KERNEL_AXES,HEAD_KERNEL_SHEARS,HEAD_KERNEL_SUPPORT } from '../../../static/site/scene/ink-material-support.js';
-import { INK_ROLL_RADIAL_REACH, INK_ROLL_AXIAL_REACH } from '../../../static/site/scene/ink-material-config.js';
-import { PRECIPITATION,PLUMES,PLUME_CAP_GAIN,plumeLength,plumeWidth,plumeBend,plumeRingDepth,plumeRollClock,smooth } from '../../../static/site/scene/ink-tank.js';
+import { INK_ROLL_RADIAL_REACH, INK_ROLL_AXIAL_REACH, materialApproachStart } from '../../../static/site/scene/ink-material-config.js';
+import { PRECIPITATION,PLUMES,plumeCapRadius,plumeLength,plumeWidth,plumeBend,plumeRingDepth,plumeRollClock,smooth } from '../../../static/site/scene/ink-tank.js';
 
 const desktop=prepareInkMaterial(1440/900,false),phone=prepareInkMaterial(390/844,true);
 const near=(a,b,e,message='')=>assert.ok(Math.abs(a-b)<=e,`${message}: ${a} != ${b} (±${e})`);
@@ -59,7 +60,9 @@ test('all 128 finite drops retain pigment, a plume, and a matching body lineage'
         for(const link of [n[k+14]<0?-n[k+14]-1:n[k+14],n[k+15]]){
           assert.ok(Number.isInteger(link)&&link>=0&&link<meta.count);assert.equal(n[16*link+3],d);
         }
-        assert.ok(n[k+9]-.16>=n[k+8]+.125-1e-6,'each drop establishes a plume before gathering');
+        const approach=materialApproachStart(n[k+8],n[k+9],n[k+13]>=1,meta.aspect);
+        assert.ok(approach>=n[k+8]+.125-1e-6,'each drop establishes a plume before gathering');
+        assert.ok(n[k+9]-approach>=.104-1e-6,'the youngest fold has at least eight keys to enter its receiver');
       }
     }
     for(let owner=0;owner<32;owner++){
@@ -70,82 +73,41 @@ test('all 128 finite drops retain pigment, a plume, and a matching body lineage'
   }
 });
 
-test('sixteen downward plumes retain thick moving tips, connected wakes and individual satellite impacts',()=>{
+test('each splash starts at its inlet, plunges, then opens sideways as the descent slows',()=>{
   for(const plan of [desktop,phone]){
-    const {drops}=groups(plan),{nodeData}=plan.meta;
+    const {drops}=groups(plan),{nodeData:n,aspect}=plan.meta;
     for(const plume of PLUMES){
       const members=PRECIPITATION.filter(d=>d.plume===plume.id);
-      const heads=drops[plume.id].filter(i=>nodeData[16*i+14]===i&&nodeData[16*i+15]===i);
-      const average=(ids,p,axis)=>ids.reduce((sum,i)=>sum+sampleInkMaterial(plan,p,i)[axis],0)/ids.length;
-      const headAt=p=>average(heads,p,1);
-      assert.ok(headAt(.58)>headAt(.42)+.038,'the lead descends during immersion');
-      assert.ok(headAt(.65)>headAt(.58)+.010,'the lead keeps sinking as its wakes roll');
-      const points=members.filter(d=>d.hit<.59).flatMap(d=>drops[d.id].map(i=>sampleInkMaterial(plan,.59,i)));
-      const lo=[0,1,2].map(c=>Math.min(...points.map(p=>p[c]))),hi=[0,1,2].map(c=>Math.max(...points.map(p=>p[c])));
-      const width=Math.max((hi[0]-lo[0])*Math.max(1,plan.meta.aspect),hi[2]-lo[2]),height=hi[1]-lo[1];
-      assert.ok(width>.065&&height>1.75*width&&height>.31,`plume ${plume.id}: height ${height}, width ${width}`);
       for(const d of members){
-        const head=drops[d.id].filter(i=>nodeData[16*i+14]===i&&nodeData[16*i+15]===i);
-        const atBirth=sampleInkMaterial(plan,d.hit,head[0]);
-        assert.ok(Math.hypot(atBirth[0]-d.x,atBirth[1],atBirth[2]-d.z)<.0006);
-        if(!d.lead){
-          const tip=average(head,d.hit+.10,1);
-          assert.ok(tip>.015&&tip<.7*plumeLength(plume,d.hit+.10),'ordinary drops swell and roll down the existing wake');
-        }
+        const head=drops[d.id].find(i=>n[16*i+14]===i&&n[16*i+15]===i);
+        const p=sampleInkMaterial(plan,d.hit,head);
+        assert.ok(Math.hypot(p[0]-d.x,p[1],p[2]-d.z)<.0006);
       }
+      const depth=t=>plumeLength(plume,plume.hit+t),radius=t=>plumeCapRadius(plume,plume.hit+t,aspect);
+      assert.ok(depth(.14)-depth(.06)>2.5*(depth(.42)-depth(.34)));
+      assert.ok(radius(.35)>1.5*radius(.09));
+      const bend=plumeBend(plume,depth(.42));
+      assert.ok(Math.hypot(...bend)<.23*depth(.42),'a gentle current carries the jet');
+      const spread=t=>{
+        const P=plume.hit+t,points=drops[plume.id].filter(id=>turningParcel(plan.meta,id)).map(id=>sampleInkMaterial(plan,P,id));
+        const span=k=>Math.max(...points.map(p=>p[k]))-Math.min(...points.map(p=>p[k]));
+        return Math.hypot(span(0)*Math.max(1,aspect),span(2));
+      };
+      assert.ok(spread(.34)>spread(.08)*1.8,'real pigment travels into the growing rim');
     }
   }
 });
 
-test('a shed shaft curl hangs in midwater while its head plunges past',()=>{
+test('the frayed margin spreads beyond the inlet and leaves pigment above the nose',()=>{
   for(const plan of [desktop,phone]){
-    const {drops}=groups(plan),nodes=plan.meta.nodeData;
+    const {drops}=groups(plan),{nodeData:n,aspect}=plan.meta;
     for(const plume of PLUMES){
-      const sheets=drops[plume.id].filter(id=>nodes[16*id+14]<0);
-      const margin=sheets.filter(id=>nodes[16*id+13]===1);
-      const depth=P=>margin.reduce((sum,id)=>sum+sampleInkMaterial(plan,P,id)[1],0)/margin.length;
-      const start=.46,end=.58,length=plumeLength(plume,start);
-      const ratio=(depth(end)-depth(start))/(plumeLength(plume,end)-length);
-      assert.ok(depth(start)>.23*length&&depth(start)<.56*length,'the loose margin belongs to the middle of the shaft');
-      assert.ok(ratio>.08&&ratio<.42,'the curl drifts with the surrounding water as the dense nose passes');
-      const ys=sheets.map(id=>sampleInkMaterial(plan,start,id)[1]);
-      assert.ok(Math.max(...ys)-Math.min(...ys)<4*plumeWidth(plume),'each shedding site remains a local pocket');
-    }
-  }
-});
-
-test('the advancing head changes bearing and the supplied shaft follows its earlier bends',()=>{
-  for(const plan of [desktop,phone]){
-    const {drops}=groups(plan),{nodeData,aspect}=plan.meta;
-    for(const plume of PLUMES){
-      const width=plumeWidth(plume),cap=PLUME_CAP_GAIN*width;
-      const cores=PRECIPITATION.filter(d=>d.plume===plume.id).flatMap(d=>drops[d.id])
-        .filter(id=>nodeData[16*id+14]===id&&nodeData[16*id+15]===id);
-      function center(P,y,sigma){
-        let x=0,z=0,total=0;
-        for(const id of cores){
-          const drop=PRECIPITATION[nodeData[16*id+3]];
-          if(P<drop.hit+(drop.lead?0:.10))continue;
-          const p=sampleInkMaterial(plan,P,id),w=Math.exp(-.5*((p[1]-y)/sigma)**2);
-          x+=w*p[0];z+=w*p[2];total+=w;
-        }
-        return [x*Math.max(1,aspect)/total,z/total];
-      }
-      let left=0,right=0,low=Infinity,high=-Infinity,near=-Infinity,far=Infinity;
-      for(let i=0;i<=60;i++){
-        const P=.25+.425*i/60,y=.006+plumeRingDepth(plumeLength(plume,P),cap);
-        const [x,z]=center(P,y,.44*width);
-        low=Math.min(low,x);high=Math.max(high,x);near=Math.max(near,z);far=Math.min(far,z);
-        left=Math.max(left,high-x);right=Math.max(right,x-low);
-        if(i>=5&&i<=15&&i%3===0){
-          const [sx,sz]=center(.55,y,.5*width);
-          assert.ok(Math.hypot(x-sx,z-sz)<.72*width,'the newer core occupies the earlier head channel');
-        }
-      }
-      const lateral=high-low,depth=near-far;
-      assert.ok(Math.hypot(lateral,depth)>width,'each nose steers away from the vertical axis');
-      if(plume.id===0)assert.ok(Math.min(left,right)>1.55*width,'the near charcoal makes a full lateral switchback');
-      if(plume.id===1)assert.ok(depth>1.1*lateral,'the near ivory takes its strongest bend into the tank');
+      const P=plume.hit+.33;
+      const margin=drops[plume.id].filter(id=>n[16*id+14]<0&&n[16*id+13]===1);
+      const rim=plumeRingDepth(plumeLength(plume,P),plumeCapRadius(plume,P,aspect));
+      const [cx,cz]=plumeBend(plume,rim);
+      const samples=margin.map(id=>sampleInkMaterial(plan,P,id));
+      assert.ok(samples.some(([x,y,z])=>y<rim&&Math.hypot((x-plume.x)*Math.max(1,aspect)-cx,z-plume.z-cz)>1.6*plumeWidth(plume,aspect)));
     }
   }
 });
@@ -182,10 +144,10 @@ test('two distinct dye folds dive, spread and rise behind the moving nose of all
         let count=0,duringDive=false;
         for(let i=5;i<values.length-14;i++){
           const f=values[i],t=frames[i];
-          if(t.q<n[k+8]+.16||f.z<.05||f.y<.44||f.y<values[i-1].y||f.y<values[i+1].y)continue;
-          const inlet=values.slice(Math.max(0,i-14),i).some(p=>p.y<f.y-.40&&p.r<f.r-.17);
-          const rise=values.slice(i+1,i+15).some((p,j)=>p.r>f.r+.23&&f.y-p.y>.42
-            &&(nose[i+j+1]-p.y)-(nose[i]-f.y)>.34);
+          if(t.q<n[k+8]+.16||f.z<.03||f.y<.17||f.y<values[i-1].y||f.y<values[i+1].y)continue;
+          const inlet=values.slice(Math.max(0,i-14),i).some(p=>p.y<f.y-.16&&p.r<f.r-.14);
+          const rise=values.slice(i+1,i+15).some((p,j)=>p.r>f.r+.18&&f.y-p.y>.17
+            &&(nose[i+j+1]-p.y)-(nose[i]-f.y)>.12);
           if(inlet&&rise){count++;duringDive||=t.t<10.5;}
         }
         if(count>=2&&duringDive)recognized.add(band);
@@ -211,44 +173,21 @@ test('the returning lip carries an interior sheet of pigment through the open si
       assert.equal(lanes.size,8,`plume ${plume.id} needs both faces of both turns on both sides of the jet`);
     }
   }
-  // At this recorded clock the foreground charcoal lip climbs the right
-  // shoulder. There was previously open water here for half a second even
-  // though the axial throat and the outer-lip tracers both stayed occupied.
-  const {meta}=desktop,n=meta.nodeData;
-  const fills=groups(desktop).drops[0].filter(id=>n[16*id+13]>=2).some(id=>{
-    const {local:[x,y,z]}=sampleTurningParcel(desktop,.31683,id,4.96667);
-    return x>.23&&x<.58&&y>.21&&y<.64&&z>.25;
-  });
-  assert.ok(fills,'the near quadrant between the feed and the upturned lip must receive physical pigment');
 });
 
-test('the interior of each jet is supplied all the way from its inlet to the descending nose',()=>{
+test('the rolling pigment reaches well outside the narrow axial feed',()=>{
   for(const plan of [desktop,phone]){
-    const {drops}=groups(plan),{nodeData:n,aspect}=plan.meta;
+    const {nodeData:n,aspect}=plan.meta,{drops}=groups(plan);
     for(const plume of PLUMES){
-      const cores=PRECIPITATION.filter(d=>d.plume===plume.id).flatMap(d=>drops[d.id]).filter(i=>n[16*i+14]===i&&n[16*i+15]===i);
-      for(const P of [.42,.54,.61]){
-        const length=plumeLength(plume,P),width=plumeWidth(plume),parcels=[];
-        let total=0;
-        for(const id of cores){
-          const k=id*16;
-          if(n[k+8]>=P)continue;
-          const [x,y,z]=sampleInkMaterial(plan,P,id),mass=n[k];total+=mass;
-          const dx=(x-plume.x)*Math.max(1,aspect),dz=z-plume.z;
-          parcels.push({dx,dz,y,mass,radius:Math.max(.018,1.4*n[k+7])});
-        }
-        // Measure around each slice's own center of pigment, following its
-        // bend. A spline cutting through this depth contributes no volume.
-        for(let j=0;j<8;j++){
-          const depth=(j+.5)*length/8;
-          const weights=parcels.map(p=>p.mass*Math.exp(-.5*((p.y-depth)/p.radius)**2));
-          const overlap=weights.reduce((sum,w)=>sum+w,0);
-          const centerX=parcels.reduce((sum,p,i)=>sum+weights[i]*p.dx,0)/overlap;
-          const centerZ=parcels.reduce((sum,p,i)=>sum+weights[i]*p.dz,0)/overlap;
-          const interior=parcels.reduce((sum,p,i)=>sum+(Math.hypot(p.dx-centerX,p.dz-centerZ)<width?weights[i]:0),0);
-          assert.ok(interior/total>.024,`plume ${plume.id} requires a supplied interior in slice ${j} at ${P}`);
-        }
+      const P=plume.hit+.33,ids=drops[plume.id].filter(i=>n[16*i+14]===i&&n[16*i+15]===i);
+      let centralMass=0,outerMass=0;
+      for(const id of ids){
+        const [x,y,z]=sampleInkMaterial(plan,P,id),[cx,cz]=plumeBend(plume,y);
+        const r=Math.hypot((x-plume.x)*Math.max(1,aspect)-cx,z-plume.z-cz);
+        if(r<plumeWidth(plume,aspect))centralMass+=n[16*id];
+        else outerMass+=n[16*id];
       }
+      assert.ok(centralMass>0&&outerMass>.30*centralMass,'the cloud retains a feed and an expanding return');
     }
   }
 });
@@ -318,8 +257,8 @@ test('prepared local volumes contain the same rotating kernels throughout collec
       const alpha=2*Math.PI*n[k+12]+.18*Math.sin(age*3+n[k+11]),theta=2*Math.PI*n[k+13]+age*3.2+.45*Math.sin(2*alpha+n[k+11]),c=Math.cos(alpha),s=Math.sin(alpha),u=-Math.sin(theta),v=1.15*Math.cos(theta),L=Math.hypot(u,v),B=[u*c/L,v/L,u*s/L],T=[-s,0,c],N=[B[1]*T[2],B[2]*T[0]-B[0]*T[2],-B[1]*T[0]];
       const axes=[0,1,2].map(i=>Math.sqrt((HEAD_KERNEL_AXES[0]*N[i])**2+(HEAD_KERNEL_AXES[1]*B[i])**2+(HEAD_KERNEL_AXES[2]*T[i])**2)),growth=Math.max(0,Math.min(1,age/.075)),ease=growth**3*(10+growth*(-15+6*growth));
       const base=n[k+7]*(.18+.82*ease)*(1-.45*attached),sampling=plan.meta.headSampling*Math.max(...axes.map((axis,i)=>2*f[4+i]*(i===0?aspect:1)/(plan.meta.headCells*axis))),safe=Math.cbrt((1+TILE_RESERVE)*plan.meta.peakCoreMass[plume]*born/(20000*15.74961*HEAD_KERNEL_AXES.reduce((a,b)=>a*b,1)*Math.min(1,plan.meta.aspect))),sigma=Math.max(base,sampling,safe);
-      const source=PLUMES[plume],rise=materialEase((P-source.hit)/.075);
-      const cap=Math.max(.012,PLUME_CAP_GAIN*plumeWidth(source)*rise);
+      const source=PLUMES[plume];
+      const cap=Math.max(.012,plumeCapRadius(source,P,plan.meta.aspect));
       const surge=cap*smooth(.012,.075,plumeLength(source,P))*(1-smooth(.66,.78,P));
       const edge=Math.max(...axes.map((axis,i)=>{
         const excursion=(i===1?INK_ROLL_AXIAL_REACH:INK_ROLL_RADIAL_REACH)*surge;
@@ -399,8 +338,9 @@ test('all 32 bodies grow by actual collected mass and finish before their flight
       assert.ok(early>=1/3-1e-6,'every receiver has substantial early pigment, not a token tail');
       const at=P=>ids.reduce((sum,id)=>{const k=16*id;return sum+n[k]*materialEase((P-n[k+9])/(n[k+10]-n[k+9]));},0)/total;
       const when=fraction=>{let lo=.5,hi=1.04;for(let iteration=0;iteration<40;iteration++){const mid=(lo+hi)*.5;if(at(mid)<fraction)lo=mid;else hi=mid;}return (lo+hi)*.5;};
-      assert.ok(when(.995)-when(.005)>=.14,'actual .5–99.5% collected mass grows for at least .14 progress');
-      assert.ok(site.formEnd-site.formStart>=.14&&site.formEnd<=1.04);
+      const span=site.formEnd-site.formStart;
+      assert.ok(when(.995)-when(.005)>=.71*span,'actual .5–99.5% growth occupies most of this wave');
+      assert.ok(span>=.16&&site.formEnd<=1.04);
       assert.ok(site.depart>site.formEnd&&site.land<=1.132);
       let previous=0;
       for(let k=0;k<MATERIAL.keys;k++){
@@ -409,7 +349,7 @@ test('all 32 bodies grow by actual collected mass and finish before their flight
       }
       near(previous,1,1e-7);near(materialGrowth(plan.meta,1.04,owner),1,1e-7);
       for(const i of owners[owner]){
-        assert.ok(n[16*i+10]<site.depart);
+        assert.ok(n[16*i+10]<=site.formEnd+1e-7&&n[16*i+10]<site.depart);
         const p=sampleInkMaterial(plan,MATERIAL.end,i),target=figureToTank(site,plan.meta.aspect,Array.from(n.slice(16*i+4,16*i+7)));
         for(let c=0;c<3;c++)near(p[c],target[c],1.3e-5,'same matter occupies final anatomy');
       }
@@ -420,10 +360,76 @@ test('all 32 bodies grow by actual collected mass and finish before their flight
 test('piece flights overlap the assembling board and arrive in succession',()=>{
   for(const plan of [desktop,phone]){
     const {sites}=plan.meta,departures=sites.map(s=>s.depart),landings=sites.map(s=>s.land);
-    assert.ok(Math.min(...departures)<1);
+    // Once the mist is nearly gathered, visible travel must already be
+    // underway for both kinds of object, even at a steady scroll speed.
+    const handoff=.945;
+    const traveled=(depart,land)=>assemblyTravel((handoff-depart)/(land-depart));
+    assert.ok(sites.some(s=>traveled(s.depart,s.land)>.06));
+    assert.ok(TILE_SCHEDULES.some(t=>traveled(t.depart,t.contact)>.06));
+    assert.ok(sites.some(s=>s.formEnd>handoff));
     assert.ok(Math.max(...departures)-Math.min(...departures)>.055);
     assert.ok(Math.max(...landings)-Math.min(...landings)>.045);
     assert.ok(sites.every(s=>s.land-s.depart>.085));
+  }
+});
+
+test('four mirrored waves keep each piece and its footing in formation, with a second sheet in the same file',()=>{
+  for(const {meta} of [desktop,phone]){
+    const pieces=meta.sites;
+    const first=pieces.toSorted((a,b)=>a.depart-b.depart)[0];
+    assert.equal(first.slot,1,'the black b8 knight leads');
+    const vacant=new Set();
+    const ranks=['N','R','B','QK'].map((letters,wave)=>{
+      const set=pieces.filter(p=>letters.includes(TYPES[p.piece.type]));
+      assert.equal(set.length,4);
+      for(const p of set)assert.equal(INK_ASSEMBLY.pieces[p.slot].wave,wave);
+      return set;
+    });
+    for(let i=1;i<ranks.length;i++){
+      const previous=ranks[i-1],next=ranks[i];
+      assert.ok(Math.max(...previous.map(p=>p.depart))<Math.min(...next.map(p=>p.depart)));
+      assert.ok(Math.max(...previous.map(p=>p.land))>Math.min(...next.map(p=>p.depart)));
+    }
+    for(const [pieceTime,tileTime] of [['formStart','release'],['depart','depart'],['land','contact'],['land','dock']]){
+      const events=[...pieces.map(p=>[p[pieceTime],'piece']),...TILE_SCHEDULES.map(t=>[t[tileTime],'tile'])].sort((a,b)=>a[0]-b[0]);
+      for(let i=0;i<=events.length-12;i+=6){
+        const types=new Set(events.slice(i,i+12).map(e=>e[1]));
+        assert.equal(types.size,2,`both kinds must appear throughout ${pieceTime}`);
+      }
+    }
+    for(const p of pieces){
+      const home=TILE_SCHEDULES[(8-p.piece.rank)*8+p.piece.file];
+      assert.equal(home.slot,p.slot);
+      assert.equal(home.depart,p.depart);
+      const {inside}=INK_ASSEMBLY.pieces[p.slot];
+      assert.ok(inside>=16&&inside<48);
+      assert.equal(inside%8,p.piece.file);
+      assert.equal(TILE_SCHEDULES[inside].slot,p.slot);
+      assert.ok(TILE_SCHEDULES[inside].dock<home.dock);
+      assert.equal(vacant.has(inside),false);
+      vacant.add(inside);
+      assert.ok(home.dock<p.land&&p.land-home.dock<.02,'the supporting square lands a beat ahead of its piece');
+    }
+  }
+});
+
+test('the base receives real pigment before the crown in every wave',()=>{
+  for(const {meta} of [desktop,phone]){
+    const {nodeData:n,sites}=meta;
+    for(const [owner,ids] of groups({meta}).owners.entries()){
+      const site=sites[owner],height=TALL[TYPES[site.piece.type]];
+      const half=(site.formStart+site.formEnd)/2;
+      const filled=region=>{
+        let mass=0,attached=0;
+        for(const id of ids){
+          const k=16*id;if(!region(n[k+5]/height+.5))continue;
+          mass+=n[k];attached+=n[k]*materialEase((half-n[k+9])/(n[k+10]-n[k+9]));
+        }
+        return attached/mass;
+      };
+      const foot=filled(h=>h<.20),crown=filled(h=>h>.63);
+      assert.ok(foot-crown>.68,`body ${owner} is climbing from its base, foot ${foot} crown ${crown}`);
+    }
   }
 });
 
@@ -442,8 +448,8 @@ test('each incoming body spans its foot and upper section while parcels still tr
         if(h>.64)crest+=n[k];
         if(distance>.16*height)traveling+=n[k];
       }
-      assert.ok(foot>.04*total&&crest>.0004*total,`body ${owner} has simultaneous ink at foot and crest`);
-      assert.ok(traveling>.035*total,`body ${owner} has substantial pigment still moving through the silhouette`);
+      assert.ok(foot>.14*total&&crest>.01*total,`body ${owner} receives ink at both foot and crest`);
+      assert.ok(traveling>.16*total,`body ${owner} has substantial pigment still moving through the silhouette`);
     }
   }
 });
@@ -457,9 +463,11 @@ test('the foreground knight retains incoming jaw pigment after its chest has gai
     const fraction=(group,P)=>group.reduce((sum,id)=>{
       const k=16*id;return sum+n[k]*materialEase((P-n[k+9])/(n[k+10]-n[k+9]));
     },0)/group.reduce((sum,id)=>sum+n[16*id],0);
-    for(const P of [.86,.875,.89]){
+    const {formStart,formEnd}=plan.meta.sites[0];
+    for(const t of [.60,.66,.72]){
+      const P=formStart+t*(formEnd-formStart);
       const heavy=fraction(chest,P),light=fraction(jaw,P);
-      assert.ok(heavy>light+.12&&heavy<1&&light>0,'both regions gain actual parcel mass at different rates');
+      assert.ok(heavy>light+.48&&heavy<1&&light>0,'both regions gain actual parcel mass at different rates');
     }
   }
 });

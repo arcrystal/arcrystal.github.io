@@ -2,7 +2,8 @@
 // its live world, drawn exactly as the band beside it, so the strip has no edges. Only what moves
 // or has been torn open reads the half-resolution snapshots (uTexA above, uTexB below). q is the
 // point in the strip (CSS px, y down), px the same point on screen (for the worlds), F the front.
-export const TRANSIT = /* glsl */ `
+import { SHOCK } from './vortex-release.js';
+export const TRANSIT = SHOCK + /* glsl */ `
 vec2 tUV(vec2 q) { return vec2(q.x / uRegion.z, 1.0 - q.y / uRegion.w); }
 vec3 texA(vec2 q) { return texture(uTexA, tUV(q)).rgb; }
 vec3 texB(vec2 q) { return texture(uTexB, tUV(q)).rgb; }
@@ -15,13 +16,97 @@ vec3 texB(vec2 q) { return texture(uTexB, tUV(q)).rgb; }
 // vortexBand), gathering the page into cubes behind its top and throwing them down and out to build
 // Science from the bottom corners, upward and inward (lerp.js vortexPlan, in uReach, a texel a cell:
 // when its own cube leaves, when the cube bound for it lands). A cell is paper until its cube leaves,
-// then an empty socket in the paper until its new cube lands, bringing Science blurred; the vortex's
-// tendrils then sharpen it (flight.js vortexSharp). The core glows from the base to the top.
+// then an empty socket in the paper until its new cube lands. The wind curls
+// around a star and its expanding light opens the sky from the inside out.
+// The paper is scored just ahead of the incoming wind. A lifted tile
+// exposes the dark interior of its socket, with a sliver of sky at depth.
+// The original ground remains available without the optional depth pass.
+vec3 stormGround(vec2 q, vec2 px, float P, vec4 plan) {
+  vec2 S = uRegion.zw;
+  vec2 xy = fract(q / uGrid.zw);
+  vec2 inner = min(xy, 1.0-xy) * uGrid.zw;
+  float edge = min(inner.x,inner.y);
+  float bevel = 1.0-smoothstep(.15,1.25,edge);
+  float lip = (xy.y<.5 && inner.y<inner.x || xy.x<.5 && inner.x<inner.y) ? 1.0 : -1.0;
+  float lift = P-plan.y, land = P-plan.z;
+  vec2 band = vortexBand(P,S);
+  vec3 col;
+  if (land >= 0.) {
+    float d = waveDepth(q);
+    float sh = smoothstep(.0,.07,d);
+    vec3 shell = lightEcho(q,d);
+    // Evaluate the live sky in one branch throughout the reveal. Keep
+    // neighbouring pixels in the derivative group for chrome edge coverage.
+    vec3 live = sh>.54 ? sceneCosmos(px) : vec3(0.);
+    if (sh >= 1.) return live+shell;
+    // A very short piston-like shadow closes into the paper, then the
+    // reflected flash spreads across the individual cube face.
+    float seat = 1.-smoothstep(.0,.032,land);
+    float spark = pow(hash(floor(q/uGrid.zw)+37.6),5.);
+    float ring = abs(length(xy-.5)-land*23.);
+    // Displace only the unfinished sky. Its motion falls away within the
+    // bright front so the stars left in the wake are perfectly stationary.
+    vec2 lens=q;
+    if(P>.73){
+      vec2 rel=q-uStorm.xy;
+      float pull=smoothstep(.73,.91,P)*(1.-smoothstep(-.16,.045,d));
+      float push=exp(-48.*abs(d))*smoothstep(.0,.07,uStorm.z/uStorm.w);
+      lens+=rel*(.047*pull-.094*push)+vec2(-rel.y,rel.x)*(.145*pull+.039*push);
+    }
+    vec3 behind = vortexBlur(uTexB,lens,S,1.-sh);
+    float light = exp(-36.*land);
+    col = behind * (1.-.28*bevel*seat);
+    col += vec3(.11,.27,.31)*light*(.15+.4*bevel);
+    col += vec3(1.,.60,.22) * spark*light*(.3+.66*exp(-22.*ring*ring));
+    // A few points of light stay in focus through the blurred glass.
+    if (P>.3) col+=cosmosStars(px)*.30*smoothstep(.3,.745,P)*(1.-sh);
+    col=mix(col,live,smoothstep(.60,1.,sh))+shell;
+  } else {
+    vec3 paper = sceneHouse(px);
+    float etched = smoothstep(-.041,-.004,lift);
+    float away = smoothstep(.0,.034,lift);
+    float abyss = smoothstep(.026,.21,lift);
+    float phase = clamp((P-plan.y)/(plan.z-plan.y),0.,1.);
+    float gold = (1.-smoothstep(.012,.055,abs(lift)))*etched;
+    vec3 wall=mix(vec3(.69,.75,.80),vec3(.027,.083,.14),abyss);
+    wall *= (.68+.32*smoothstep(0.,4.,edge))*(1.-.38*lip*bevel);
+    wall += vec3(.09,.25,.31)*abyss*bevel*(.55-.4*lip);
+    col = mix(paper*(1.-.23*bevel*etched),wall,away);
+    col += vec3(.22,.04,-.24)*gold*bevel + vec3(.5,.26,.05)*gold*away;
+    if (abyss>0.) col+=cosmosStars(px)*abyss*.63;
+    // The shadow falls into the socket just before the opposite face closes.
+    col *= 1.-.48*smoothstep(.79,.995,phase);
+  }
+  // A shallow ring of pressure travels across the paper under the crown.
+  if (P < .31 && lift < 0.) {
+    vec2 d=(q-vec2(.5*S.x,band.x-.042*S.y))/vec2(1.,.36);
+    float rim=length(d)/vortexWide(band,S);
+    float ripple=sin(rim*59.-P*48.+noise(q*.018)*2.)*exp(-5.*abs(rim-.94));
+    col+=vec3(.037,.025,.016)*ripple*smoothstep(-.20,-.06,P)*(1.-smoothstep(.17,.31,P));
+  }
+  // Contract the copper axis with the wind, including its shift onto the star.
+  float fold = diskFold(P);
+  float axis = mix(.5*S.x,uStorm.x,fold);
+  band = mix(band,uStorm.yy,fold);
+  float rise = smoothstep(-.2,-.105,P)*(1.-smoothstep(.705,.866,P));
+  float amt = smoothstep(band.x-35.,band.x+100.,q.y)*(1.-smoothstep(band.y-130.,band.y+12.,q.y))*rise;
+  float dx = abs(q.x-axis)/vortexRc(S);
+  float wave = 1.-q.y/S.y-(P-.13)*1.83;
+  vec3 heart = vortexCore(q,axis,-1.,vortexRc(S),amt);
+  col += heart*vec3(.81,.74,.62) + vec3(.95,.39,.07)*exp(-abs(wave)*10.-dx*1.6)*amt;
+  return col;
+}
 vec3 groundCubes(vec2 q, vec2 px, float P) {
   ivec2 n = ivec2(uGrid.xy);
   ivec2 c = clamp(ivec2(floor(q / uGrid.zw)), ivec2(0), n - 1);
   vec2 S = uRegion.zw;
   vec4 plan = texelFetch(uReach, c, 0);
+  if (uSimOn > .5) {
+    // Align the incoming stars with the overlay even during a fast wheel
+    // seek. Restore the world's usual velocity distortion at both ends.
+    float fixedSky=smoothstep(-.12,.0,P)*(1.-smoothstep(1.135,1.2,P));
+    return stormGround(q,mix(px,q,fixedSky),P,plan);
+  }
   vec3 col;
   if (P <= plan.y) col = sceneHouse(px);
   else if (P >= plan.z) {

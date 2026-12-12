@@ -3,6 +3,9 @@
 // This helper itself is imported using the page's versioned URL.
 export const INK_MATERIAL_DEPENDENCIES=Object.freeze([
   '../lerp.js',
+  './ink-assembly.js',
+  './ink-cloud-contact.js',
+  './ink-wake.js',
   './ink-material-anatomy.js',
   './ink-material-config.js',
   './ink-material-membrane.js',

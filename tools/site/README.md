@@ -11,10 +11,17 @@ Google Chrome already on the machine over the DevTools protocol.
 | `resume_pdf.mjs` | prints the résumé page to `resume/Alex-Crystal-Resume.pdf` (US Letter, the page's print styles); run it after editing `resume/content.html`: `node tools/site/resume_pdf.mjs` |
 | `og_cards.mjs` | the share cards, `static/og/<page>.jpg`, each drawn by `og/card.html` in its page's style; run it after changing a page's name or line: `node tools/site/og_cards.mjs [id ...]` |
 | `perf.mjs` | wheels down the homepage past the last band and reports frame times, style recalculation and layout, on the GPU, with the CPU throttled 4× and on SwiftShader: `node tools/site/perf.mjs [--strict]` |
-| `scene_check.mjs` | the WebGL scene headless: screenshots of the hero, the crystal filled with each world, each band, each seam with the meeting line at a quarter, half and three quarters of the screen, and each destination's hero: `node tools/site/scene_check.mjs --out DIR [--only NAME] [--preset nowebgl] [--reduced-motion] [--size 390x844]` |
+| `opening_study.mjs` | Render isolated views of the Palace of Hours with `node tools/site/opening_study.mjs --range .38,.78,16 --out /tmp/palace`. |
+| `opening_check.mjs` | Capture the flight into About Me and check the timeline, reverse scrolling and handoff to Science. Run `node tools/site/opening_check.mjs --size 1440x900@2 --out /tmp/opening --perf --film` or use `--size 390x844@2` for phone emulation. |
+| `opening_fallback_check.mjs` | Verify the static cover, reduced motion, shader failure, Play and Pause, and direct links to About Me. |
+| `scene_check.mjs` | the WebGL scene headless: screenshots of the hero, the dial filled with each world, each band, each seam with the meeting line at a quarter, half and three quarters of the screen, and each destination's hero: `node tools/site/scene_check.mjs --out DIR [--only NAME] [--preset nowebgl] [--reduced-motion] [--size 390x844]` |
 | `staunton_sprite.mjs` | Builds both colors of all six replay and static diagram symbols from the same Staunton side profiles and crown dimensions as the 3D set. Run `node tools/site/staunton_sprite.mjs --check` to check the generated sprite. |
 | `ink_profiles.mjs` | Extracts the historical ink-study relief and reference contours. The tournament set uses the geometry in `static/site/scene/staunton.js`. |
+| `cosmos_check.mjs` | Checks Science’s cube flights, star landings, rotation, rapid seeks, reversal and handoff to live TRAPPIST-1. Run `node tools/site/cosmos_check.mjs --out /tmp/cosmos --size 1280x800@1` or use `390x844@2` for phone. The optional `--at .14,.35,.62,.86,1` takes eased progress from 0 to 1. Add `--film` to record real-time playback as `cosmos.mp4` with ffmpeg. |
+| `cosmos_fallback_check.mjs` | Checks both cube passes and the Science click transition. Covers unavailable WebGL, reduced motion, a missing experiment, pause/resume, resize and graphics context recovery (`--only context`), loss of the optional spark shader (`--only steel`), and the original cube fallback when storm shaders fail (`--only legacy`). |
 | `track_check.mjs` | Racing finale: exact progress captures, reverse playback, shard-draw verification and frame pacing; `--lifecycle` also checks rapid resize and click navigation. Supports `--size`, `--out`, `--preset` and `--reduced-motion`. |
+| `peaks_check.mjs` | Runs the Outdoors flight on the GPU at desktop and phone sizes. Checks seeking, pauses, reversal, resize, the glass handoff and the missing-data, reduced-motion and no-WebGL paths. |
+| `white_mountains.py` | Optional offline rebuild of the two local Outdoors textures from verified USGS 3DEP and NHD files. The script lists its separate Python dependencies and cache requirements. The normal build uses the checked-in files. |
 | `tests/ink-material*.test.mjs`, `tests/ink-membrane.test.mjs`, `tests/ink-anatomy.test.mjs` | The active ink implementation: finite parcel history, mass, source lineage, connected concentration profiles, geometry, packed interpolation, bounded breathing and shared sculpture anatomy. |
 | `ink_fluid_check.mjs`, `ink_phase_check.mjs`, `ink_occupancy_check.mjs`, `ink_piece_check.mjs` | Isolated checks for the former live solver; these are not acceptance tests for the active homepage material renderer. |
 | `ink_live_check.mjs` | First-entry framebuffer safety, bounded breathing at fixed scroll, reverse/direct seeks and material collection; accepts `--size` and `--out`. |
@@ -44,7 +51,7 @@ A destination's package is `<dir>/page/`:
 - the page's own CSS and JS
 
 The registry, `static/site/destinations.json`, gives the order, URLs and the style of each page.
-`design/README.md` describes the six destinations and their styles, the sentence and the crystal, the seams, and how the homepage and the scene work.
+`design/README.md` describes the six destinations and their styles, the sentence and the dial, the seams, and how the homepage and the scene work.
 
 Racing’s gravitational finale: `node tools/site/accretion_check.mjs /tmp/accretion-numerics.json` runs production-size timestep refinement and accounting checks. `node tools/site/accretion_movie.mjs --size 1440x900 --out /tmp/accretion-movies` records slow forward/reverse sequences and a contact sheet. See [the physical and artistic model](../../design/accretion.md).
 

@@ -1,6 +1,9 @@
+import { printSources, PHOTO_ROUTES, MOUNTAIN } from '../mountain-print.js';
+import { RIDGE_CROP, RIDGE_COLUMNS, RIDGE_ROWS, RIDGE_TEXTURE_SIZE } from './glsl/ink-ridge.js';
 // Scroll positions the camera. The droplets, their impacts and the
 // submerged material advance together on the plunge clock.
 import { frameCamera,startSlots } from './staunton.js';
+import { SNOW_COLUMNS, SNOW_ROWS, MELT_COLUMNS, MELT_ROWS } from './glsl/mountain-print.js';
 import { INK_DRIP_INSTANCES } from './glsl/ink-impact.js';
 import { PRECIPITATION,DRAIN,tankCamera,waterXZ } from './ink-tank.js';
 import { CLEAR,waterPlane,emergence,boxCamera,toScreen } from './ink-drain.js';
@@ -23,6 +26,35 @@ function waterUnder(x,y,cam,aspect){
   if(f<=0||f>=1)return null;
   return waterXZ(x,y,cam,aspect);
 }
+// Decode the same local exposures as the horizontal reel independently of
+// lazy DOM visibility. One atlas borrows the airborne target until the dive.
+// Clamp samples to texel centres inside each cell to keep adjacent dyes apart.
+function printAtlas(prints, {width,height}){
+  const columns=width>=height?4:3,rows=prints.length/columns;
+  const canvas=document.createElement('canvas'),ridge=document.createElement('canvas');
+  const cw=Math.max(1,Math.floor(width/columns)),ch=Math.max(1,Math.floor(height/rows));
+  canvas.width=columns*cw;canvas.height=rows*ch;
+  ridge.width=ridge.height=RIDGE_TEXTURE_SIZE;
+  const context=canvas.getContext('2d'),atlas={canvas,ridge,columns,rows,ready:false};
+  let remaining=prints.length;
+  for(const [i,print] of prints.entries()){
+    const image=new Image();
+    image.decoding='async';
+    image.onload=()=>{
+      context.drawImage(image,i%columns*cw,Math.floor(i/columns)*ch,cw,ch);
+      if(i===MOUNTAIN){
+        const [x,y,w,h]=RIDGE_CROP,W=image.naturalWidth,H=image.naturalHeight;
+        ridge.getContext('2d').drawImage(image,x*W,y*H,w*W,h*H,0,0,ridge.width,ridge.height);
+      }
+      atlas.ready=--remaining===0;
+    };
+    // A missing source leaves the collection unready. The normal airborne
+    // ink remains available for the full visit, even offline.
+    image.src=print.src;
+  }
+  return atlas;
+}
+
 export function createLivingInk(gl,coarse,programs){
   const material=createInkMaterial(gl,coarse);
   const clock=createInkMaterialClock();
@@ -44,14 +76,19 @@ export function createLivingInk(gl,coarse,programs){
     warmFence=null;warmed=false;
     release(air);release(ripples);air=ripples=null;
     if(bathRoom)gl.deleteTexture(bathRoom);
-    bathRoom=roomImage=null;
+    if(ridgeTexture)gl.deleteTexture(ridgeTexture);
+    bathRoom=roomImage=atlas=photoTarget=ridgeTexture=null;
+    printAir=false;
     if(!gl.isContextLost()&&!document.documentElement.classList.contains('ink-static')){
       document.documentElement.classList.add('ink-static');
       document.dispatchEvent(new Event('ink:static'));
     }
   }
   let meta=null,cam=null,camAspect=0,bathRoom=null,roomImage=null;
+  let atlas=null, photoTarget=null, printAir=false;
+  let ridgeTexture=null;
   let air=null,ripples=null,warmFence=null,warmed=false,warmStep=0,failed=false,preparedKey='';
+  let ripplesOccupied=false;
   let curves=[];
   if(staticOnly)selectStatic();
   // Instance zero draws the wet lip. Each other record describes one physical
@@ -164,15 +201,24 @@ export function createLivingInk(gl,coarse,programs){
     // a decoded replacement is accounted from its actual dimensions.
     return inkWaterLayout({w,h,dpr:devicePixelRatio||1,mobile:coarse||w<700,textureLimit,
       reflectionWidth:roomImage?.naturalWidth||1152,reflectionHeight:roomImage?.naturalHeight||461,
-      geometryBytes:INK_DRIP_INSTANCES.byteLength+18*4+64*16+33*48+(tiles?.bytes??0)});
+      geometryBytes:4*RIDGE_TEXTURE_SIZE**2+INK_DRIP_INSTANCES.byteLength+18*4+64*16+33*48+(tiles?.bytes??0)});
   }
-  function prepare(w,h,box,board,opticalScale=1){
+  function prepare(w,h,box,board){
     if(staticOnly||gl.isContextLost())return;
     if(['inkImpact','inkRipple','inkEmerge','inkTile'].some(name=>programs[name]===null)){selectStatic();return;}
-    material.prepare(w,h,board,waterAllocation(w,h).bytes,opticalScale);
+    material.prepare(w,h,board,waterAllocation(w,h).bytes);
     if(gl.isContextLost())return;
     if(material.failed()){selectStatic();return;}
     meta=material.meta;
+    if(!atlas && programs.mountainPrint){
+      const prints=printSources(document.querySelector('[data-reel]'));
+      if(prints)atlas=printAtlas(prints,waterAllocation(w,h).air);
+    }
+    if(!ridgeTexture && atlas?.ready){
+      ridgeTexture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,ridgeTexture);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas.ridge);
+      texParams(gl.TEXTURE_2D,gl.LINEAR);
+    }
     if(!roomImage){roomImage=new Image();roomImage.src=new URL('./data/darkroom-reflection.webp',import.meta.url).href;}
     if(!bathRoom&&roomImage.complete){
       if(!roomImage.naturalWidth){selectStatic();return;}
@@ -204,7 +250,12 @@ export function createLivingInk(gl,coarse,programs){
     const precipitation=sample.precipitation??P;
     const allocation=waterAllocation(w,h);
     tiles.prepare(P,sample.material,w,h,box,board,material.tilePlan,sample.bodyTimes);
-    if(!material.draw(precipitation,w,h,box,time,board,{cameraP:P,tileReserve:tiles.reserve,tilesActive:tiles.active,drawTiles:context=>tiles.draw(context,board),materialP:sample.material,heldSeconds:sample.flowSeconds,sculptureSeconds:sample.sculptureSeconds??0,bodyTimes:sample.bodyTimes,boardPosition:s.board?.pos,externalBytes:allocation.bytes})){
+    // Warm the depth-writing sheet just as we warm the pieces. Its paper
+    // rect is outside the sampled underwater section of this warm frame.
+    const ridgePrint=s.photo??(s.warming&&P===.66?{rect:[0,0,w,h]}:null);
+    const ridgeActive=ridgeTexture && ridgePrint && P>.445 && P<.89;
+    const drawRidge=ridgeActive?(intake)=>drawRidgeFold(5,ridgePrint,P,precipitation,w,h,sample.flowSeconds,intake):null;
+    if(!material.draw(precipitation,w,h,box,time,board,{cameraP:P,bloomP:ridgePrint?P:1,drawRidge,tileReserve:tiles.reserve,tilesActive:tiles.active,drawTiles:context=>tiles.draw(context,board),materialP:sample.material,heldSeconds:sample.flowSeconds,sculptureSeconds:sample.sculptureSeconds??0,bodyTimes:sample.bodyTimes,boardPosition:s.board?.pos,externalBytes:allocation.bytes})){
       if(material.failed())selectStatic();return false;
     }
     const poses=material.poses??[];
@@ -214,22 +265,39 @@ export function createLivingInk(gl,coarse,programs){
     // and ripple detail. This ceiling is stable for the whole transition.
     const W=allocation.air.width,H=allocation.air.height;
     air=resize(air,W,H,1);
-    target(air);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
-    // Airborne paint reflects the room directly. Keep it separate from
-    // submerged sheets so the Fresnel layer can obscure those independently.
-    if(precipitation>0 && precipitation<.68){
-      target(air);gl.clear(gl.COLOR_BUFFER_BIT);
-      const impact=programs.inkImpact;gl.useProgram(impact.p);
-      bind(2,gl.TEXTURE_2D,bathRoom,impact.U.uBathRoom);
-      gl.uniform2f(impact.U.uSize,W,H);gl.uniform1f(impact.U.uProgress,precipitation);gl.uniform1f(impact.U.uCameraP,P);
-      gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-      gl.bindVertexArray(dripGeometry);
-      gl.drawArraysInstanced(gl.TRIANGLES,0,18,PRECIPITATION.length+1);
-      gl.bindVertexArray(null);gl.disable(gl.BLEND);
+    // The source plate and the airborne paint occupy disjoint shots. Reuse the
+    // same RGBA allocation so the settled plumes retain their original resolution.
+    printAir=!!s.photo && !s.photo.submerged && printReady();
+    const falling=precipitation>0 && precipitation<.68;
+    gl.clearColor(0,0,0,0);
+    if(printAir){
+      if(photoTarget!==air){
+        // On resize repack the complete atlas, keeping whole cells.
+        const {canvas,columns,rows}=atlas;
+        const width=Math.floor(W/columns)*columns,height=Math.floor(H/rows)*rows;
+        let photoCopy=canvas;
+        if(canvas.width!==width||canvas.height!==height){
+          photoCopy=document.createElement('canvas');photoCopy.width=width;photoCopy.height=height;
+          photoCopy.getContext('2d').drawImage(canvas,0,0,width,height);
+        }
+        gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,air.textures[0]);
+        gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,photoCopy);
+        photoTarget=air;
+      }
+    }else{
+      photoTarget=null;
+      if(falling){
+        target(air);gl.clear(gl.COLOR_BUFFER_BIT);
+        drawImpact(P,precipitation,false);
+      }
     }
     ripples=resize(ripples,allocation.ripples.width,allocation.ripples.height,1);
-    target(ripples);gl.clear(gl.COLOR_BUFFER_BIT);
-    if(precipitation>0 && precipitation<.68){
+    const disturbed=falling || (P>CLEAR[0] && P<Math.max(...DRAIN.last));
+    // After the final splash the sampled ripple field is identically zero.
+    // Clear its last impression once, including when scrubbing backwards.
+    if(disturbed||ripplesOccupied){target(ripples);gl.clear(gl.COLOR_BUFFER_BIT);}
+    ripplesOccupied=disturbed;
+    if(falling){
       const ripple=programs.inkRipple;gl.useProgram(ripple.p);
       gl.uniform2f(ripple.U.uSize,W,H);gl.uniform1f(ripple.U.uProgress,precipitation);gl.uniform1f(ripple.U.uCameraP,P);gl.uniform1f(ripple.U.uAgeScale,1);
       gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
@@ -260,23 +328,73 @@ export function createLivingInk(gl,coarse,programs){
     gl.activeTexture(gl.TEXTURE0);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     return true;
   }
+  function printReady(){
+    return !staticOnly && !!ridgeTexture && !!programs.mountainPrint && !!atlas?.ready;
+  }
+  function drawImpact(P,rain,contactOnly){
+    const {p,U}=programs.inkImpact;
+    gl.useProgram(p);bind(2,gl.TEXTURE_2D,bathRoom,U.uBathRoom);
+    gl.uniform2f(U.uSize,air.w,air.h);
+    gl.uniform1f(U.uProgress,rain);gl.uniform1f(U.uCameraP,P);
+    gl.uniform1i(U.uRibbonEntry,Number(contactOnly));
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(dripGeometry);
+    gl.drawArraysInstanced(gl.TRIANGLES,contactOnly?12:0,contactOnly?6:18,PRECIPITATION.length+1);
+    gl.bindVertexArray(null);gl.disable(gl.BLEND);
+  }
+  function drawRidgeFold(pass,photo,P,rain,w,h,turn,intake){
+    const {p,U}=programs.mountainPrint;
+    gl.useProgram(p);gl.bindVertexArray(null);
+    bind(9,gl.TEXTURE_2D,ridgeTexture,U.uPhoto);
+    bind(12,gl.TEXTURE_2D,material.textures.folds,U.uVeinFolds);
+    // The surface-ripple branch is inactive in the two ridge passes. Give
+    // its sampler a valid input independent of the current depth target.
+    gl.uniform1i(U.uSurfaceRipples,9);
+    gl.uniform4fv(U.uPrint,photo.rect);
+    gl.uniform2f(U.uScreen,w,h);gl.uniform1f(U.uProgress,P);gl.uniform1f(U.uRain,rain);
+    gl.uniform1f(U.uRidgeTurn,turn??0);
+    gl.uniform4fv(U.uRidgeIntake,intake??[0,0,0,1]);
+    gl.uniform1i(U.uPaper,pass);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(RIDGE_COLUMNS+1),RIDGE_ROWS);gl.disable(gl.BLEND);
+  }
+  function drawPrint(photo,P,w,h){
+    const {p,U}=programs.mountainPrint,rain=clock.state?.precipitation??P;
+    gl.useProgram(p);gl.bindVertexArray(null);
+    bind(9,gl.TEXTURE_2D,air.textures[0],U.uPhoto);
+    gl.uniform2f(U.uAtlas,atlas.columns,atlas.rows);
+    gl.uniform4fv(U.uRects,photo.rects);gl.uniform4fv(U.uPose,photo.pose);
+    gl.uniform4fv(U.uPrint,photo.rect);gl.uniform4fv(U.uGallery,photo.gallery);
+    gl.uniform2f(U.uScreen,w,h);gl.uniform1f(U.uPixelRatio,gl.drawingBufferWidth/w);
+    gl.uniform1f(U.uProgress,P);gl.uniform1f(U.uRain,rain);gl.uniform1f(U.uOpacity,photo.opacity);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform1i(U.uSurfaceRipples,5);
+    if(P>-.146 && P<.49){gl.uniform1i(U.uPaper,2);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(SNOW_COLUMNS+1),16*SNOW_ROWS);}
+    if(P<.15){gl.uniform1i(U.uPaper,1);gl.drawArraysInstanced(gl.TRIANGLES,0,6,PHOTO_ROUTES.length);}
+    if(P>.03){
+      gl.uniform1i(U.uPaper,0);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(MELT_COLUMNS+1),16*MELT_ROWS);
+      gl.uniform1i(U.uPaper,6);gl.drawArraysInstanced(gl.TRIANGLES,0,6,16);
+    }
+    if(P<.54){gl.uniform1i(U.uPaper,3);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(SNOW_COLUMNS+1),16*SNOW_ROWS);}
+    gl.disable(gl.BLEND);
+    if(rain>0 && rain<.68)drawImpact(P,rain,true);
+    drawRidgeFold(4,photo,P,rain,w,h,clock.state?.flowSeconds);
+  }
   function resourceBytes(){
     return (air?air.w*air.h*4:0)+(ripples?ripples.w*ripples.h*4:0)
-      +(bathRoom?roomImage.naturalWidth*roomImage.naturalHeight*4:0)
+      +(bathRoom?roomImage.naturalWidth*roomImage.naturalHeight*4:0)+(ridgeTexture?4*RIDGE_TEXTURE_SIZE**2:0)
       +INK_DRIP_INSTANCES.byteLength+18*4+crownCount*16+landCount*48+(tiles?.bytes??0);
   }
-  return {prepare,draw,ready:()=>staticOnly||warmed,progress:()=>staticOnly||warmed?1:Math.min(.99,.95*material.progress()+(bathRoom?.01:0)),
+  return {prepare,draw,drawPrint,printReady,get printAir(){return printAir;},ready:()=>staticOnly||warmed,progress:()=>staticOnly||warmed?1:Math.min(.99,.95*material.progress()+(bathRoom?.01:0)),
     fallback:()=>staticOnly,failed:()=>failed,
     stats:(detailed=false)=>{const s=material.stats(detailed===true);return {...s,tiles:tiles?.stats(detailed==="tiles"||detailed===true),gpuBytes:(s.gpuBytes||0)+resourceBytes(),waterBytes:resourceBytes(),static:staticOnly,clock:clock.state,delayed:Array(32).fill(0)};},
-    get opticalSize(){return material.opticalSize;},
+    get waterPlate(){return air;},
     get pigmentOnly(){return material.pigmentOnly;},
-    get focusRects(){return material.focusRects;},
     get precipitationP(){return clock.state?.precipitation??0;},
-    get textures(){const t=material.textures;return [t.rear,t.front,t.figures,ripples.textures[0],air.textures[0],bathRoom,t.waterShadow];},
+    get textures(){const t=material.textures;return [t.rear,t.front,t.figures,ripples.textures[0],air.textures[0],bathRoom,t.waterShadow,t.chart,t.folds];},
     dispose(){
       document.removeEventListener('visibilitychange',clock.suspend);
       material.dispose();tiles?.dispose();if(warmFence)gl.deleteSync(warmFence);
-      release(ripples);release(air);if(bathRoom)gl.deleteTexture(bathRoom);
+      release(ripples);release(air);if(ridgeTexture)gl.deleteTexture(ridgeTexture);if(bathRoom)gl.deleteTexture(bathRoom);
       gl.deleteVertexArray(dripGeometry);gl.deleteBuffer(dripEvents);gl.deleteBuffer(dripCorners);
       gl.deleteVertexArray(crownGeometry);gl.deleteBuffer(crownRecords);
       gl.deleteVertexArray(landGeometry);gl.deleteBuffer(landRecords);

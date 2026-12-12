@@ -1,6 +1,6 @@
-// The homepage. The sentence's phrases open the six destinations: pointing at one (or at its facet
-// of the crystal) fills the crystal with that world and swaps the fact beneath the sentence; on
-// touch screens the crystal cycles through the worlds on its own. Below, one band per destination in
+// The homepage. The sentence's phrases open the six destinations: pointing at one (or at its sector
+// of the dial) fills the dial with that world and swaps the fact beneath the sentence; on
+// touch screens the dial cycles through the worlds on its own. Below, one band per destination in
 // its own style. The scene draws each band's world behind it and a seam where two styles meet. With
 // motion on, each seam has a stretch of page of its own (its hold): the seam fills the screen and
 // stays put while the scroll plays its transit, then lets go of the next band. Each band has one piece that shows
@@ -8,7 +8,9 @@
 // board), and arrives as it scrolls in.
 //
 // Per frame this reads scrollY and writes only the header's ink (when the band under it changes)
-// and the crystal's state; everything else is measured on resize.
+// and the dial's state; everything else is measured on resize.
+import { createCover } from './cover.js';
+import { mountainPrint } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
 import { approach, smoothstep, HOLD, HELD, holdAt, holdFor, easeFor, inkScrollFollower, transitP } from './lerp.js';
 import { getScene, STYLE_ID } from './scene/scene.js';
@@ -18,6 +20,8 @@ import { mountSims } from './sims.js';
 import { playChess, loadRatings, layoutStart, layoutBuilt } from './previews.js';
 import { scotchAt, scotchBuilt, startSlots, builtAt } from './scene/staunton.js';
 import { dryEdge } from './scene/ink-drain.js';
+import { trappistLayout } from './scene/trappist-layout.js';
+import { IGNITION, orbitPulse, stormRelease, waveDistance } from './scene/vortex-plan.js';
 
 const TAU = Math.PI * 2;
 const CYCLE_MS = 5000;
@@ -29,8 +33,9 @@ export function mount(main, ctx) {
   const hero = main.querySelector('[data-home-hero]');
   const phrases = [...main.querySelectorAll('.ph')];
   const bands = [...main.querySelectorAll('.band')];
+  const cover = createCover(hero, bands[0], header, scope);
   const order = (ctx.registry?.destinations || []).map(d => d.id);
-  const facetOf = id => order.indexOf(id);
+  const sectorOf = id => order.indexOf(id);
   const fact = main.querySelector('.hero-fact');
   const factK = fact?.querySelector('[data-fact-k]');
   const factT = fact?.querySelector('[data-fact-t]');
@@ -64,9 +69,40 @@ export function mount(main, ctx) {
   }
 
   // ---- layout, measured on resize -------------------------------------------------------------
-  let vw = 1, vh = 1, heroTop = 0, heroH = 0, headH = 64, crystal = [0, 0, 0], sections = [];
+  let vw = 1, vh = 1, heroTop = 0, heroH = 0, headH = 64, disc = [0, 0, 0], sections = [];
   const coarse = matchMedia('(pointer: coarse)');
   const racingReduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // Reserve the orbit plot below its caption before the experiment loads.
+  // Keep the still here too, including if the live module is unavailable.
+  const orbitFigure = main.querySelector('.sx-band-sim[data-sim="trappist"]');
+  const scienceTitle = main.querySelector('.band--science .band-title a');
+  let orbitStage = orbitFigure?.querySelector('.sx-orbit-stage');
+  if (orbitFigure && !orbitStage) {
+    orbitStage = document.createElement('div');
+    orbitStage.className = 'sx-orbit-stage';
+    const still = orbitFigure.querySelector('.sx-still');
+    if (still) orbitStage.append(still);
+    orbitFigure.append(orbitStage);
+  }
+  let starOffset, titleCentre, shine;
+  function lightScience(P, bandY) {
+    // The compact orbit plot can enter after the WebGL hold ends on a
+    // short phone. Measure its last echo from the moving star itself.
+    if (orbitFigure) orbitFigure.vortexPulse = P == null || starOffset == null ? 0 : orbitPulse(bandY + starOffset, vh, starOffset);
+    if (!scienceTitle) return;
+    let pos = null;
+    if (P > IGNITION.start && P < IGNITION.end && titleCentre) {
+      const [x, y, r] = stormRelease(P, vw, vh);
+      const distance = waveDistance(titleCentre.x - x, bandY + titleCentre.y - y);
+      const t = (r - distance) / (titleCentre.width + vw * .16) + .5;
+      if (t > 0 && t < 1) pos = (142 - 184 * t).toFixed(1) + '%';
+    }
+    if (shine === pos) return;
+    shine = pos;
+    scienceTitle.classList.toggle('is-lit', pos !== null);
+    if (pos === null) scienceTitle.style.removeProperty('--shine');
+    else scienceTitle.style.setProperty('--shine', pos);
+  }
   // The holds (lerp.js HOLD): screens of scroll during which a seam's transit plays with the seam
   // held full screen. They are sized on a steady screen height, so a phone's toolbar sliding in and
   // out doesn't move the page.
@@ -79,24 +115,29 @@ export function mount(main, ctx) {
     vw = main.clientWidth; vh = innerHeight; headH = header?.offsetHeight || 64;
     if (!holdVh || vw !== holdVw || Math.abs(vh - holdVh) > 140) { holdVh = vh; holdVw = vw; }
     const pin = coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin;
+    cover.size(holdVh, pin === HOLD.pinTouch);
     // Some transitions take longer (lerp.js HOLD.by: the vortex into Science).
     holds.forEach(el => {
       // Racing's hold is wrapped with its band (setHolds): the band, held on screen, is its last screen.
       const wrapped = el.parentElement?.classList.contains('seam-wrap');
-      const h = `${Math.round(holdVh * ((wrapped ? 0 : 1) + pin * holdFor(el.dataset.to).pin))}px`;
+      const h = `${Math.round(holdVh * ((wrapped ? 0 : 1) + pin * holdFor(el.dataset.to, pin).pin))}px`;
       if (el.style.height !== h) el.style.height = h;
     });
     const sy = scrollY;
     const hr = hero.getBoundingClientRect();
     heroTop = hr.top + sy; heroH = hr.height;
-    // Beside the sentence on wide screens, above it on narrow ones (site.css .crystal matches).
-    if (vw >= 900) crystal = [vw * 0.76, heroTop + heroH * 0.5, Math.min(vh * 0.3, vw * 0.17)];
-    else {
-      const r = Math.min(vw * 0.27, vh * 0.14);
-      crystal = [vw * 0.5, heroTop + headH + 24 + r, r];
-    }
     sections = bands.map((b, i) => {
       const r = b.getBoundingClientRect();
+      if (b.dataset.style === 'cosmos') {
+        if (orbitStage) {
+          const box = orbitStage.getBoundingClientRect();
+          starOffset = box.top - r.top + trappistLayout(box.width, box.height).cy;
+        }
+        if (scienceTitle) {
+          const title = scienceTitle.getBoundingClientRect();
+          titleCentre = { x: title.x + title.width / 2, y: title.y - r.top + title.height / 2, width: title.width };
+        }
+      }
       // Chess's board, drawn by the scene (scene/board3d.js): its box, from the band's top.
       const bw = b.querySelector('.pv-board-wrap'), bwr = bw?.getBoundingClientRect();
       const boardBox = bwr ? [bwr.left, bwr.top - r.top, bwr.width, bwr.height] : null;
@@ -127,6 +168,7 @@ export function mount(main, ctx) {
       return { el: b, id: b.dataset.band, style: b.dataset.style, top: r.top + sy, h: r.height, seam: 0,
         hold: hr ? { top: hr.top + sy, h: hr.height } : null, board: boardBox, card: raceBox };
     });
+    disc = cover.measure(sections[0], hr, vh);
     // Chess's board during its hold, where its band waits (held higher by its shift): its transition's fluid
     // uses it as the destination for each independently posed piece.
     const chessHeld = sections.find(s => s.stick && s.board && s.style === 'ink');
@@ -153,6 +195,9 @@ export function mount(main, ctx) {
   };
   const ro = new ResizeObserver(scheduleMeasure);
   ro.observe(main);
+  ro.observe(bands[0].querySelector('.band-inner'));
+  if (orbitStage) ro.observe(orbitStage);
+  if (orbitFigure) ro.observe(orbitFigure);
   // (Chess's board is measured for the transition that builds it: its card is watched too, should it change
   // size without the page doing so. Where the scene draws, its ratings sit under it, so their arriving
   // does not; a new box means a new bake, scene/transit.js inkFits.)
@@ -160,9 +205,10 @@ export function mount(main, ctx) {
   if (boardCard) ro.observe(boardCard);
   scope.add(() => { ro.disconnect(); cancelAnimationFrame(measureFrame); });
   scope.on(window, 'resize', scheduleMeasure);
+  scope.on(coarse, 'change', scheduleMeasure);
   scope.on(document, 'visuals:ready', measure);
 
-  // ---- the sentence and the crystal --------------------------------------------------------------
+  // ---- the sentence and the dial --------------------------------------------------------------
   let world = -1, fill = 0, shown = -1, swapTimer = 0, cycleAt = 0, userTouched = false;
   function setFact(ph) {
     if (!fact) return;
@@ -178,12 +224,12 @@ export function mount(main, ctx) {
     if (k === world) return;
     world = k;
     fill = Math.min(fill, 0.2);
-    const ph = phrases.find(p => facetOf(p.dataset.world) === k) || null;
+    const ph = phrases.find(p => sectorOf(p.dataset.world) === k) || null;
     phrases.forEach(p => p.classList.toggle('is-on', p === ph));
     setFact(ph);
   }
   phrases.forEach(p => {
-    const k = () => facetOf(p.dataset.world);
+    const k = () => sectorOf(p.dataset.world);
     scope.on(p, 'pointerenter', () => { userTouched = true; setWorld(k()); });
     scope.on(p, 'focus', () => { userTouched = true; setWorld(k()); });
     scope.on(p, 'pointerleave', () => { if (!coarse.matches) setWorld(-1); });
@@ -194,10 +240,12 @@ export function mount(main, ctx) {
     });
   });
 
-  // Facets: the gem has one face per destination, clockwise from the top.
-  function facetAt(x, y) {
-    const [cx, cy, r] = crystal;
-    const dx = x - cx, dy = y - (cy - scrollY);
+  // The dial has one sector per destination, clockwise from the top.
+  function sectorAt(x, y) {
+    const start = heroTop + Math.max(0, heroH - vh);
+    if (cover.enabled && scrollY > start + vh * .055) return -1;
+    const [cx, cy, r] = disc;
+    const dx = x - cx, dy = y - (cy - (cover.enabled ? Math.min(start,scrollY) : scrollY));
     const d = Math.hypot(dx, dy);
     if (d > r * 0.92 || d < r * 0.36) return -1;
     const n = order.length;
@@ -207,15 +255,15 @@ export function mount(main, ctx) {
   if (hero) {
     scope.on(hero, 'pointermove', e => {
       if (e.pointerType === 'touch' || e.target.closest('a, button')) return;
-      const k = facetAt(e.clientX, e.clientY);
-      hero.classList.toggle('is-facet', k >= 0);
+      const k = sectorAt(e.clientX, e.clientY);
+      hero.classList.toggle('is-sector', k >= 0);
       if (k >= 0) { userTouched = true; setWorld(k); }
     });
-    scope.on(hero, 'pointerleave', () => { hero.classList.remove('is-facet'); if (!coarse.matches) setWorld(-1); });
+    scope.on(hero, 'pointerleave', () => { hero.classList.remove('is-sector'); if (!coarse.matches) setWorld(-1); });
     scope.on(hero, 'click', e => {
       if (e.target.closest('a, button')) return;
-      const k = facetAt(e.clientX, e.clientY);
-      const ph = phrases.find(p => facetOf(p.dataset.world) === k);
+      const k = sectorAt(e.clientX, e.clientY);
+      const ph = phrases.find(p => sectorOf(p.dataset.world) === k);
       ph?.click();
     });
   }
@@ -294,6 +342,8 @@ export function mount(main, ctx) {
 
   // Photography: each print develops when it reaches the middle of the reel; a mouse can drag it.
   const reel = main.querySelector('[data-reel]');
+  const print = mountainPrint(reel);
+  if (print) scope.add(print.release);
   if (reel) {
     const prints = [...reel.querySelectorAll('.dr-print')];
     if ('IntersectionObserver' in window && !motion.paused) {
@@ -369,18 +419,38 @@ export function mount(main, ctx) {
 
   // ---- header ink: the ink of whatever passes under it ---------------------------------------------
   const inks = Object.fromEntries(Object.entries(ctx.styles?.styles || {}).map(([k, s]) => [k, s.colors.ink]));
-  let headInk = null, wetEdge = false, submergedHeader = false;
+  let headInk = null, wetEdge = false, submergedHeader = false, scienceShade = null;
   function headerInk(sy) {
     const y = sy + headH / 2;
-    let style = 'house', filterOverhead = false, submerged = false;
+    let style = 'house', filterOverhead = false, submerged = false, shade = null;
     for (const [i, s] of sections.entries()) {
-      if (y >= s.top && y < s.top + s.h) { style = s.style; break; }
+      if (y >= s.top && y < s.top + s.h) {
+        style = s.style;
+        const next = sections[i + 1];
+        if (style === 'cosmos') shade = 100;
+        if (next?.style === 'cosmos' && next.hold && sy > next.hold.top - HOLD.leadIn * vh) shade = 0;
+        break;
+      }
       // In a hold, the world that has more of the screen.
       if (s.hold && y >= s.hold.top && y < s.hold.top + s.hold.h) {
-        if(s.style==='glass'){
+        if (s.style === 'cosmos') {
+          // The upper rows are still mostly paper until the last third of the
+          // storm. Back the navigation as light and dark tiles trade places.
+          const pin = coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin;
+          const L = holdFor('cosmos', pin);
+          const raw = holdAt(sy, s.hold.top, s.hold.h, vh, L.leadIn, L.leadOut).p;
+          const P = transitP(easeFor('cosmos', pin)(raw));
+          shade = Math.round(100 * smoothstep((P - .535) / .155));
+          style = shade >= 55 ? 'cosmos' : 'house';
+        } else if(s.style==='glass'){
           const pin=coarse.matches||vw<700?HOLD.pinTouch:HOLD.pin,L=holdFor('glass',pin);
           const raw=holdAt(sy,s.hold.top,s.hold.h,vh,L.leadIn,L.leadOut).p;
           style=transitP(easeFor('glass',pin)(raw))<1.115?'cosmos':'glass';
+        }else if(s.style==='folio'){
+          // The sky stays light through summer. Switch to parchment over the darkening map.
+          const pin=coarse.matches||vw<700?HOLD.pinTouch:HOLD.pin,L=holdFor('folio',pin);
+          const raw=holdAt(sy,s.hold.top,s.hold.h,vh,L.leadIn,L.leadOut).p;
+          style=transitP(easeFor('folio',pin)(raw))<.86?'glass':'folio';
         }else if(s.style==='ink'){
           const pin=coarse.matches||vw<700?HOLD.pinTouch:HOLD.pin,L=holdFor('ink',pin);
           const raw=holdAt(sy,s.hold.top,s.hold.h,vh,L.leadIn,L.leadOut).p;
@@ -399,13 +469,20 @@ export function mount(main, ctx) {
     if(filterOverhead!==wetEdge){
       wetEdge=filterOverhead;header?.toggleAttribute('data-wet-filter',wetEdge);
     }
+    if (shade !== scienceShade) {
+      scienceShade = shade;
+      header?.toggleAttribute('data-science-paper', shade != null && shade < 55);
+      header?.toggleAttribute('data-cosmos', shade != null && shade >= 55);
+      if (shade == null) header?.style.removeProperty('--storm-shade');
+      else header?.style.setProperty('--storm-shade', `${shade}%`);
+    }
     if (ink === headInk) return;
     headInk = ink;
     if (style === 'house') header?.style.removeProperty('--l-ink'); else header?.style.setProperty('--l-ink', ink);
   }
-  scope.add(() => {header?.style.removeProperty('--l-ink');header?.removeAttribute('data-wet-filter');header?.removeAttribute('data-immersed');});
+  scope.add(() => {header?.style.removeProperty('--l-ink');header?.removeAttribute('data-wet-filter');header?.removeAttribute('data-immersed');header?.removeAttribute('data-cosmos');header?.removeAttribute('data-science-paper');header?.style.removeProperty('--storm-shade');});
 
-  // ---- the scene: the hero's crystal, each band's world and the seams ------------------------------
+  // ---- the scene: the opening dial, each band's world and the seams ------------------------------
   const scene = getScene();
   let lastY = scrollY, vel = 0;
   function frame(dt) {
@@ -413,32 +490,41 @@ export function mount(main, ctx) {
     vel = approach(vel, (sy - lastY) / Math.max(dt, 1 / 120) / Math.max(vh, 1), dt, 0.12);
     lastY = sy;
     headerInk(sy);
-    // The crystal fills toward the world in hand, and empties when nothing is.
+    // The dial fills toward the world in hand, and empties when nothing is.
     fill = motion.paused ? (world >= 0 ? 1 : 0) : approach(fill, world >= 0 ? 1 : 0, dt, 0.22);
     if (world >= 0) shown = world;
     else if (fill < 0.01) shown = -1;
-    // Touch screens: the crystal tours the worlds by itself until someone picks one.
-    if (coarse.matches && !userTouched && !motion.paused && sy < heroTop + heroH * 0.6) {
+    // Touch screens: the dial tours the worlds by itself until someone picks one.
+    if (coarse.matches && !userTouched && !motion.paused && !racingReduced.matches &&
+        !root.classList.contains('site-loading') && sy < heroTop + vh * .045) {
       cycleAt += dt * 1000;
       if (cycleAt > CYCLE_MS) { cycleAt = 0; setWorld((world + 1) % order.length); }
     }
   }
+  let entry;
   if (scene) {
-    // The hero: paper, and the crystal.
+    // The hero: paper and the dial.
     scope.add(scene.add({
       update(dt) {
         frame(dt);
+        entry = cover.frame(scrollY, vh);
+        if (entry) return { region: [0,0,vw,vh], mode: 7, a: 0,
+          hover: shown, e: smoothstep(fill) * (userTouched ? 1 : .4), opening: entry };
+        if (cover.enabled) return null;
         const y = heroTop - scrollY;
         if (y + heroH <= 0 || y >= vh) return null;
-        return { region: [0, y, vw, heroH], mode: 7, a: 0, crystal: [crystal[0], crystal[1] - scrollY, crystal[2]],
-          hover: shown, e: smoothstep(fill), vel: clamp(vel, -3, 3) };
+        return { region: [0, y, vw, heroH], mode: 7, a: 0 };
       },
     }));
     // Each band's world.
     bands.forEach((b, i) => scope.add(scene.add({
       update() {
         const s = sections[i];
-        if (!s) return null;
+        if (!s || (i === 0 && entry)) return null;
+        // Until its release the vortex renders the entire live sky, including
+        // underneath the incoming text. Avoid shading that region twice.
+        if (s.style === 'cosmos' && s.hold &&
+            scrollY < s.hold.top + s.hold.h - vh * (1 - HOLD.by.cosmos.leadOut)) return null;
         // The seams above and below draw their halves of the band, so the band leaves them out.
         const cutTop = s.seam / 2, cutBot = (sections[i + 1]?.seam ?? 0) / 2;   // 0 beside a hold
         const y = s.top - scrollY + cutTop, h = s.h - cutTop - cutBot;
@@ -490,10 +576,14 @@ export function mount(main, ctx) {
           const a = sections[i - 1], c = sections[i];
           if (!a || !c) return null;
           if (c.hold) {
-            const L = holdFor(c.style, coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin);
+            const pin = coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin;
+            const L = holdFor(c.style, pin);
             const { y, p: raw } = holdAt(scrollY, c.hold.top, c.hold.h, vh, L.leadIn, L.leadOut);
-            const target = easeFor(c.style, coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin)(raw);
+            const target = easeFor(c.style, pin)(raw);
             const p = c.style === 'ink' ? followInk(target,dt) : target;
+            if (c.style === 'cosmos') lightScience(transitP(p), c.top - scrollY);
+            const photo = c.style === 'ink'
+              ? print?.update(c.hold.top - scrollY, transitP(p), vw, vh, scene.printReady()) : null;
             if (c.stick) {
               // A band that surfaces in place (Racing, Photography): its content comes as its transition
               // ends (--surface, site.css), wherever the page is (so it is there after a jump past it).
@@ -509,8 +599,7 @@ export function mount(main, ctx) {
               }
             }
             if (y + vh <= 0 || y >= vh) return null;
-            // (Chess's transition, once whole, is the band itself, its board the tile's own: the band draws
-            // it, so the seam steps aside, as it does if its fluid is not baked yet.)
+            // The live game draws the whole board after the transition.
             if (c.style === 'ink' && c.stick && raw >= 1) return null;
             // (A held band's pictures are decoded while its transition plays, not as it surfaces.)
             if (c.stick && !c.warm) { c.warm = true; [...c.el.querySelectorAll('img')].slice(0, 6).forEach(img => img.decode?.().catch(() => {})); }
@@ -519,8 +608,10 @@ export function mount(main, ctx) {
               cap.p = raw;
               cap.el.style.setProperty('--p', raw.toFixed(3));
               if (c.style === 'ink') cap.el.style.setProperty('--caption-alpha', (1 - smoothstep((transitP(p) - .978) / .054)).toFixed(3));
+              // Finish fading before the Science heading scrolls into the clearing foot.
+              if (c.style === 'cosmos') cap.el.style.setProperty('--caption-alpha', smoothstep((c.top - scrollY - vh) / (.26 * vh)).toFixed(3));
             }
-            // Science's content enters the cleared foot while the vortex still fills the screen.
+            // Science enters the cleared foot while the vortex still fills the screen.
             // Keep drawing the full clearing curve behind it until the transition finishes.
             const science = c.style === 'cosmos' || c.style === 'glass';
             let card = [0, y, vw, vh], cardR, cardRot = 0, board;
@@ -535,9 +626,9 @@ export function mount(main, ctx) {
               // draws it itself (glsl/unmix.js), so it is not laid over the seam (alpha 0).
               if (c.board && chessView) board = { rect: [c.board[0], c.board[1] + bandY, c.board[2], c.board[3]], pos: { slots: startSlots(), marks: null }, alpha: 0 };
             } else if (science && cap) cap.el.style.visibility = c.top - scrollY < vh ? 'hidden' : '';
-            const clipY = science && raw < 1 ? Math.max(0, y) : y;
+            const clipY = photo && raw > 0 ? 0 : science && raw < 1 ? Math.max(0, y) : y;
             // Drawn on the whole screen as if held; the strip's place on screen (clip) reveals it.
-            return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, board, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
+            return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, board, photo, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
               revealInk: board ? revealInk : null, p, h: 1 - p, vel: clamp(vel, -3, 3) };
           }
           if (!c.seam) return null;
@@ -562,13 +653,26 @@ export function mount(main, ctx) {
   const PROCESS = { cosmos: 'A vortex', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Fire becoming memory', ink: 'Ink finding order' };
   const captions = new Map();   // band index → { el, p }
   function setHolds(on) {
-    if (on === holds.size > 0) return;
+    const flight = on && !racingReduced.matches && scene.openingReady();
+    const same = on === (holds.size > 0);
+    if (same && cover.enabled === flight) return;
+    // The initial anchor is the cover. Compensating for the new spacer at
+    // scroll zero would jump straight over it. Preserve a visible band on
+    // pause or recovery further down the page.
     const anchor = bands.find(b => b.getBoundingClientRect().bottom > headH);
     const before = anchor?.getBoundingClientRect().top ?? 0;
+    const inside = cover.enabled && anchor === bands[0] && before >= innerHeight && scrollY > heroH * .5;
+    const onCover = anchor === bands[0] && before > headH && scrollY < heroH * .5;
+    cover.enable(flight);
+    if (same) {
+      measure();
+      if (anchor && !onCover) scrollBy(0, anchor.getBoundingClientRect().top - before);
+      return;
+    }
     if (on) {
       bands.forEach((b, i) => {
         if(b.dataset.style==='ink' && root.classList.contains('ink-static'))return;
-        if (!i || bands[i - 1].dataset.style === b.dataset.style || (['glass','ink'].includes(b.dataset.style) && racingReduced.matches)) return;
+        if (!i || bands[i - 1].dataset.style === b.dataset.style || (['cosmos','glass','folio','ink'].includes(b.dataset.style) && racingReduced.matches)) return;
         const el = document.createElement('div');
         el.className = 'seam-hold';
         el.dataset.to = b.dataset.style;
@@ -599,6 +703,8 @@ export function mount(main, ctx) {
         holds.set(i, el);
       });
     } else {
+      print?.release();
+      lightScience(null, 0);
       holds.forEach(el => {
         const wrap = el.parentElement?.classList.contains('seam-wrap') ? el.parentElement : null;
         if (wrap) {
@@ -614,9 +720,11 @@ export function mount(main, ctx) {
       captions.clear();
     }
     measure();
-    if (anchor) scrollBy(0, anchor.getBoundingClientRect().top - before);
+    if (inside) scrollTo({top: heroTop + heroH, behavior:'instant'});
+    else if (anchor && !onCover) scrollBy(0, anchor.getBoundingClientRect().top - before);
   }
   setHolds(wantHolds());
+  scope.on(document, 'opening:ready', () => setHolds(wantHolds()));
   scope.on(document,'ink:static',()=>{setHolds(false);setHolds(wantHolds());});
   scope.on(racingReduced, 'change', () => { setHolds(false); setHolds(wantHolds()); });
   const mo = new MutationObserver(() => setHolds(wantHolds()));

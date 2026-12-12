@@ -1,0 +1,288 @@
+#!/usr/bin/env node
+// node tools/site/opening_check.mjs --size 1440x900@2 --out /tmp/opening [--at 0,.13,.5,.85,1] [--film] [--perf]
+// Points are fractions of actual scroll travel. The timer run is independent
+// of screencasting, screenshots and the checks for rapid seeks and reversal.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { parseArgs } from 'node:util';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { launch, parseSize } from './cdp.mjs';
+
+const { values: o } = parseArgs({ options: {
+  base: { type: 'string', default: 'http://127.0.0.1:8100' },
+  size: { type: 'string', default: '1280x800@1' },
+  out: { type: 'string', default: '/tmp/opening' },
+  film: { type: 'boolean' }, perf: { type: 'boolean' },
+  at: { type: 'string', default: '0,.05,.1,.15,.2,.25,.3,.35,.4,.45,.5,.55,.6,.65,.7,.75,.8,.85,.9,.94,.97,.99,1' },
+  wait: { type: 'string', default: '150' },
+} });
+const size = parseSize(o.size), points = o.at.split(',').map(Number);
+if (points.some(p => !(p >= 0 && p <= 1)) || !(Number(o.wait) >= 0)) throw Error('Use --at 0,.5,1 and a non-negative --wait in ms');
+fs.mkdirSync(o.out, { recursive: true });
+const output = name => path.join(o.out, name);
+const save = (name, data) => fs.writeFileSync(output(name), JSON.stringify(data, null, 2));
+
+// As in ink-material-check.mjs, start a timer query on the first GL command
+// in each animation callback. Only the page's shared scene canvas counts.
+function installTimers() {
+  const timer = window.openingTimer = { enabled: false, pending: [], samples: [], disjoint: 0 };
+  const api = WebGL2RenderingContext.prototype, raf = window.requestAnimationFrame;
+  let frame, query;
+  for (const name of ['clear', 'clearBufferfv', 'clearBufferiv', 'clearBufferuiv', 'drawArrays', 'drawElements',
+    'drawArraysInstanced', 'drawElementsInstanced', 'texSubImage2D', 'texSubImage3D', 'blitFramebuffer']) {
+    const draw = api[name];
+    api[name] = function (...args) {
+      if (timer.enabled && frame && !query && timer.gl === this && !this.isContextLost()) {
+        const target = timer.ext.TIME_ELAPSED_EXT;
+        if (!this.getQuery(target, this.CURRENT_QUERY)) {
+          query = this.createQuery();
+          this.beginQuery(target, query);
+        }
+      }
+      return draw.apply(this, args);
+    };
+  }
+  window.requestAnimationFrame = callback => raf.call(window, t => {
+    frame = t;
+    try { return callback(t); }
+    finally {
+      if (query) {
+        timer.gl.endQuery(timer.ext.TIME_ELAPSED_EXT);
+        timer.pending.push({ query, frame, y: scrollY });
+        query = null;
+      }
+      frame = 0;
+    }
+  });
+  timer.poll = () => {
+    const { gl, ext } = timer;
+    if (!ext || !timer.pending.length) return;
+    const invalid = gl.getParameter(ext.GPU_DISJOINT_EXT);
+    if (invalid) timer.disjoint++;
+    timer.pending = timer.pending.filter(({ query, frame, y }) => {
+      if (!invalid) {
+        if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) return true;
+        timer.samples.push({ frame, y, ms: gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6 });
+      }
+      gl.deleteQuery(query);
+      return false;
+    });
+  };
+}
+
+async function prepare() {
+  const { getScene } = await import('/static/site/scene/scene.js');
+  const hero = document.querySelector('[data-home-hero]'), about = document.querySelector('#band-about');
+  const title = about.querySelector('.band-title a'), strip = about.querySelector('.pm-strip');
+  if (!hero.nextElementSibling?.matches('[data-opening]')) throw Error('No opening after the cover');
+  const start = Math.max(0, hero.offsetHeight - innerHeight);
+  const travel = about.getBoundingClientRect().top + scrollY - start;
+  const touch = matchMedia('(pointer:coarse)').matches || innerWidth < 700;
+  const gl = document.querySelector('canvas.scene')?.getContext('webgl2');
+  const timer = window.openingTimer;
+  if (timer) {
+    timer.gl = gl;
+    timer.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  }
+  const box = el => {
+    const r = el.getBoundingClientRect();
+    return [r.x, r.y, r.width, r.height];
+  };
+  const read = () => {
+    const r = title.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return {
+      scrollY, p: (scrollY - start) / travel, rendered: getScene()?.openingState?.(),
+      hero: box(hero), about: box(about), title: box(title), strip: box(strip),
+      titleHit: !!hit && title.contains(hit), titlePath: title.pathname,
+      glError: gl?.getError(), lost: gl?.isContextLost(), scrollWidth: document.documentElement.scrollWidth,
+    };
+  };
+  const seek = p => {
+    const y = start + p * travel;
+    scrollTo({ top: p === 1 ? Math.ceil(y) : y, behavior: 'instant' });
+  };
+  window.openingCheck = { seek, read };
+  return { start, travel, scrollY, touch, width: innerWidth, height: innerHeight,
+    screens: travel / innerHeight, seconds: travel / (.6 * innerHeight),
+    holds: [...document.querySelectorAll('.seam-hold')].map(el => el.dataset.to),
+    ticks: strip.querySelectorAll('rect').length };
+}
+
+async function play({ start, travel, seconds }, measure) {
+  const timer = measure && window.openingTimer, cadence = [];
+  if (timer) timer.enabled = !!timer.ext;
+  await new Promise(done => {
+    let first, last;
+    function tick(t) {
+      first ??= t;
+      if (last != null) cadence.push({ frame: t, p: (scrollY - start) / travel, ms: t - last });
+      last = t;
+      const p = Math.min(1, (t - first) / (seconds * 1000));
+      window.openingCheck.seek(p);
+      if (timer && cadence.length % 8 === 0) timer.poll();
+      if (p < 1) requestAnimationFrame(tick); else done();
+    }
+    requestAnimationFrame(tick);
+  });
+  if (!timer) return;
+  timer.enabled = false;
+  for (let i = 0; timer.pending.length && i < 50; i++) {
+    await new Promise(resolve => setTimeout(resolve, 20));
+    timer.poll();
+  }
+  // More than one callback can draw on a single compositor frame.
+  const byTime = new Map();
+  for (const { frame, ms, y } of timer.samples) {
+    if (!byTime.has(frame)) byTime.set(frame, { frame, ms: 0, p: (y - start) / travel });
+    byTime.get(frame).ms += ms;
+  }
+  return { available: !!timer.ext, disjoint: timer.disjoint, pending: timer.pending.length,
+    glError: timer.gl.getError(), frames: [...byTime.values()], intervals: cadence };
+}
+
+function summarize(data) {
+  function stats(series) {
+    const times = series.map(item => item.ms).sort((a, b) => a - b);
+    const pct = p => times[Math.floor(times.length * p)] ?? null;
+    return { samples: times.length, p50: pct(.5), p90: pct(.9), worst: times.at(-1) ?? null };
+  }
+  const stages = Array.from({ length: 5 }, (_, i) => {
+    const inStage = ({ p }) => p >= i / 5 && (i === 4 || p < (i + 1) / 5);
+    return { start: i / 5, end: (i + 1) / 5, gpu: stats(data.frames.filter(inStage)),
+      cadence: stats(data.intervals.filter(inStage)) };
+  });
+  return { ...data, stages, gpu: stats(data.frames), cadence: stats(data.intervals) };
+}
+
+async function record(page, hold) {
+  const dir = fs.mkdtempSync(output('frames-')), times = [];
+  const off = page.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
+    fs.writeFileSync(path.join(dir, times.length + '.jpg'), Buffer.from(data, 'base64'));
+    times.push(metadata.timestamp);
+    page.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
+  });
+  try {
+    const scale = size.mobile ? Math.min(2, size.deviceScaleFactor) : 1;
+    await page.send('Page.startScreencast', { format: 'jpeg', quality: 91, everyNthFrame: 1,
+      maxWidth: Math.round(size.width * scale), maxHeight: Math.round(size.height * scale) });
+    await sleep(350);
+    await page.eval(play, hold, false);
+    await sleep(700);
+    await page.send('Page.stopScreencast');
+    off();
+    if (times.length < 2) throw Error('No screencast delivered');
+    // Use the compositor's actual timestamps so a slow frame stays visible.
+    const entry = i => 'file ' + i + '.jpg\noption framerate 1000\n';
+    const manifest = times.map((t, i) => entry(i) +
+      'duration ' + Math.max(0, (times[i + 1] ?? t + 1 / 60) - t).toFixed(6) + '\n').join('');
+    const list = path.join(dir, 'frames.txt');
+    fs.writeFileSync(list, manifest + entry(times.length - 1));
+    const movie = output('opening.mp4');
+    const result = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list,
+      '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2,fps=60', '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p',
+      '-movflags', '+faststart', movie], { encoding: 'utf8' });
+    if (result.error) throw result.error;
+    if (result.status) throw Error(result.stderr || 'Failed to encode recording');
+    console.log(movie, times.length, 'frames over', (times.at(-1) - times[0]).toFixed(2), 's');
+  } finally {
+    off();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const states = [], errors = [], report = { size, states, errors };
+const browser = await launch({ preset: 'gpu' });
+try {
+  const page = await browser.newPage({ ...size, init: o.perf ? ['(' + installTimers + ')()'] : [] });
+  try {
+    await page.goto(o.base + '/', { waitUntil: 'load' });
+    await page.waitFor(() => !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+    await page.eval(async () => { await document.fonts.ready; });
+    await sleep(400);
+    const hold = report.hold = await page.eval(prepare);
+    console.log('Opening', o.size, hold.screens.toFixed(3), 'screens', hold.seconds.toFixed(2), 's');
+    if (hold.scrollY > 1) errors.push('The opening skipped the front page');
+    if (Math.abs(hold.screens - (hold.touch ? 3.9 : 6)) > .005) errors.push('Unexpected travel');
+    if (hold.holds.join() !== 'cosmos,glass,folio,darkroom,ink') errors.push('Unexpected later holds');
+    if (hold.ticks !== 224) errors.push('AI Power Map tick count changed');
+    const rewind = async () => {
+      await page.eval(() => window.openingCheck.seek(0));
+      await sleep(400);
+    };
+    if (o.perf) {
+      await rewind();
+      const perf = summarize(await page.eval(play, hold, true));
+      save('perf.json', perf);
+      console.log('GPU', perf.available ? perf.gpu : 'timer unavailable', 'cadence', perf.cadence);
+      if (perf.glError || (perf.available && (perf.disjoint || perf.pending || !perf.gpu.samples))) errors.push('Invalid WebGL timing run');
+    }
+    if (o.film) { await rewind(); await record(page, hold); }
+
+    async function sample(label, p, capture = false) {
+      if (p != null) await page.eval(p => window.openingCheck.seek(p), p);
+      await sleep(+o.wait);
+      const s = await page.eval(async () => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return window.openingCheck.read();
+      });
+      states.push({ label, ...s });
+      if (capture) await page.screenshot(output(label + '.png'));
+      if (s.glError !== 0 || s.lost) errors.push(label + ' WebGL failure');
+      if (s.scrollWidth > hold.width || hold.width !== size.width) errors.push(label + ' horizontal overflow');
+      if (p != null && Math.abs(s.p - p) > .002) errors.push(label + ' seek mismatch');
+      if (s.p > .002 && s.p < .998 && (!s.rendered?.active || !(Math.abs(s.rendered.p - s.p) < .002)))
+        errors.push(label + ' missing or stale opening');
+      if (s.p >= .85 && s.p < .998 && (s.rendered?.marks !== hold.ticks ||
+          s.strip.some((v,i) => Math.abs(v - s.rendered.strip[i]) > .6)))
+        errors.push(label + ' landing targets disagree with AI Power Map');
+      if (s.p >= .89 && s.p <= 1 && s.strip[1] + s.strip[3] > hold.height)
+        errors.push(label + ' AI Power Map lands offscreen');
+      if (Math.abs(s.about[1] + s.scrollY - hold.start - hold.travel) > 1) errors.push(label + ' About moved in the document');
+      if (p === 1 && (!s.titleHit || s.titlePath !== '/about/' || s.title[1] < 0 || s.title[1] + s.title[3] > hold.height))
+        errors.push(label + ' About Me link unavailable');
+      console.log(label, 'scroll', s.p.toFixed(4), 'rendered', s.rendered?.p?.toFixed(4));
+      return s;
+    }
+
+    const checks = [.16, .42, .67, .91, .975], forward = new Map();
+    for (const p of [...new Set([...points, ...checks, 0, 1])].sort((a, b) => a - b))
+      forward.set(p, await sample('p' + p, p, points.includes(p)));
+    // Jump past the last frame directly into the cube storm, then rewind.
+    await page.eval(async () => {
+      const { HOLD, holdFor } = await import('/static/site/lerp.js');
+      const el = document.querySelector('.seam-hold[data-to="cosmos"]');
+      const pin = matchMedia('(pointer:coarse)').matches || innerWidth < 700 ? HOLD.pinTouch : HOLD.pin;
+      const { leadIn, leadOut } = holdFor('cosmos', pin);
+      const y = scrollY + el.getBoundingClientRect().top - leadIn * innerHeight;
+      scrollTo({ top: y + .5 * (el.offsetHeight + (leadIn + leadOut - 1) * innerHeight), behavior: 'instant' });
+    });
+    await sample('science');
+    report.science = await page.eval(async () => (await import('/static/site/scene/scene.js')).getScene()?.cosmosState());
+    if (!report.science?.active || !(report.science.P > .12 && report.science.P < .8)) errors.push('Science storm did not start');
+    await page.eval(async () => {
+      for (const p of [.04, .85, .17, 1, .57, .02, 1]) {
+        window.openingCheck.seek(p);
+        await new Promise(requestAnimationFrame);
+      }
+    });
+    await sample('rapid', 1);
+    for (const p of checks.reverse()) {
+      const back = await sample('reverse' + p, p), first = forward.get(p);
+      // A band's one-time entrance class may change while entirely offscreen.
+      const changed = name => (name === 'about' || Math.min(first[name][1], back[name][1]) < hold.height) &&
+        first[name].some((v, i) => Math.abs(v - back[name][i]) > 1);
+      if (Math.abs(first.scrollY - back.scrollY) > 1 || changed('about') || changed('title') || changed('strip') ||
+          !(Math.abs(first.rendered?.p - back.rendered?.p) < .002)) errors.push('Geometry changed on reversal at ' + p);
+    }
+    await sample('return', 0);
+  } finally {
+    report.problems = page.problems();
+    for (const kind of ['exceptions', 'consoleErrors', 'logErrors', 'failedRequests', 'httpErrors'])
+      for (const entry of report.problems[kind]) errors.push(kind + ' ' + JSON.stringify(entry));
+    save('states.json', report);
+    if (errors.length) { console.error(errors.join('\n')); process.exitCode = 1; }
+  }
+} finally { await browser.close(); }
+process.exit(process.exitCode ?? 0);
