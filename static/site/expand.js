@@ -71,7 +71,10 @@ export function createExpand({ motion }) {
     const scene = getScene();
     const el = cardOf(link);
     const cardR = el ? parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0 : 24;
-    if (kind === 'glass' && (matchMedia('(prefers-reduced-motion: reduce)').matches || !(scene?.iceClickReady?.() ?? scene?.iceReady?.()))) kind = 'fade';
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (kind === 'glass' && (reduced || !(scene?.iceClickReady?.() ?? scene?.iceReady?.()))) kind = 'fade';
+    // (Into Photography, the lens's click, a light defocused, stopped down and reopened, fades too.)
+    if (kind === 'darkroom' && reduced) kind = 'fade';
     const run = scene?.ready && kind !== 'fade'
       ? scene.open(kind, { rect, point: at, from, to, cardR })
       : open(kind, { rect, point: at, vw, vh, from, to });

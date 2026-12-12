@@ -79,7 +79,8 @@ vec3 gFgTint = vec3(1.0);
 float gNight = 0.0, gGlint = 0.0;
 vec4 gLamp = vec4(0.0);
 const vec3 FG_LANTERN = vec3(1.0, .86, .62);
-const float FG_NIGHT_REACH = 330.0;
+const float FG_NIGHT_REACH = 222.0, FG_NIGHT_AREA = 1425.0 * 900.0;
+const vec2 FG_NIGHT_HOT = vec2(3.5, 60.0);
 const float FG_S = ${f(TERRAIN.size)}, FG_M = ${f(GLASS.module)}, FG_KM = ${f(FT)};
 const int FG_NB = ${NB};
 const float FG_T[${NB}] = float[${NB}](${GLASS.bands.map(b => f(b)).join(', ')});
@@ -169,7 +170,10 @@ vec3 fgShade(vec2 px, vec2 xz, float sd[FG_NB], float solder, float lead, float 
   // (Left to itself, with no pointer to carry it, it is turned low.)
   float lgain = mix(.35, 1.0, uPtrOn);
   if (gLamp.w > 0.0) { lamp = mix(lamp, gLamp.xy, gLamp.w); lgain = mix(lgain, gLamp.z, gLamp.w); }
-  float light = exp(-pow(length(px - lamp) / 420.0, 2.0)) * lgain;
+  // (By day its reach is 420 px; at night it grows as the frame's side, √area, so that as much of any
+  // frame stays dark.)
+  float ns = gNight > 0.0 ? mix(1.0, sqrt(R.x * R.y / FG_NIGHT_AREA), gNight) : 1.0;
+  float light = exp(-pow(length(px - lamp) / (420.0 * ns), 2.0)) * lgain;
   // The glass: which sheet (summit square, tarn jewel, or the band's), refracting what is outside.
   vec3 tint = FG_TINT[band];
   float opal = FG_OPAL[band], gain = FG_GLOW[band], irid = band == 6 ? .6 : 0.0, glow = 0.0, edge = came * FG_M;
@@ -254,7 +258,13 @@ vec3 fgShade(vec2 px, vec2 xz, float sd[FG_NB], float solder, float lead, float 
   float sol = smoothstep(w * 1.6 + aa, w * 1.6 - aa, solder * FG_M / kpx) * lead;
   col = mix(col, vec3(.03, .028, .024) + vec3(.9, .82, .65) * pow(light, 2.0) * .3, sol);
   // Night: the glass lit by the lantern alone, falling off to black away from it.
-  if (gNight > 0.0) col *= mix(1.0, exp(-pow(length(px - lamp) / FG_NIGHT_REACH, 2.0)), gNight);
+  // (Close by, the lamp is so near the glass that it lights it as the inverse square, (1 + (d/ρ)²)^−1.5,
+  // which burns in, as a lamp in a night photograph does.)
+  if (gNight > 0.0) {
+    float nd = length(px - lamp);
+    float hot = FG_NIGHT_HOT.x * pow(1.0 + nd * nd / (FG_NIGHT_HOT.y * FG_NIGHT_HOT.y * ns * ns), -1.5);
+    col *= mix(1.0, exp(-pow(nd / (FG_NIGHT_REACH * ns), 2.0)) + hot, gNight);
+  }
   return col;
 }
 // The world, at rest: the window lit, every summit glowing. Linear, and as displayed.

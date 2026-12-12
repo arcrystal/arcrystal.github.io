@@ -8,11 +8,8 @@
 // over the text column (drKeep). The colours are photo-palette.js's.
 import { photoGLSL } from '../photo-palette.js';
 
-export const DARKROOM = /* glsl */ `
-${photoGLSL()}
-// 0: the darkroom as it was before the lens, bit for bit (tools/site/darkroom_bench.mjs proves it).
-#define DR_RICH 1
-
+// The safelight's cone, shared with the lens's landing (glsl/lens.js), which lights its dust as the room will.
+export const DR_CONE = /* glsl */ `
 // Where a point sits in the safelight's cone (the lamp just above the frame, the cone's spread).
 vec2 drCone(vec2 px) {
   vec2 L = R * vec2(0.5, -0.1);
@@ -21,14 +18,10 @@ vec2 drCone(vec2 px) {
 float drGlow(vec2 px) { vec2 dl = drCone(px); return exp(-dot(dl, dl) * 2.0); }
 // The lamp itself, blooming.
 float drLamp(vec2 px) { vec2 dl = drCone(px); return exp(-dot(dl, dl) * 14.0); }
-// The walls as the safelight and its lamp light them.
-vec3 drLight(vec2 px) {
-  vec3 col = DR_BG;
-  col += DR_RED * drGlow(px) * 0.62;
-  col += DR_LAMP * drLamp(px) * 0.3;
-  return col;
-}
+`;
 
+// The tray's crests, the text's keep and the dust's bob, shared the same way.
+export const DR_MOTES = /* glsl */ `
 // The tray's liquid at a point: a slow ripple field, stirred where the pointer is; how much of a crest
 // it is there.
 float drCrest(vec2 at) {
@@ -56,7 +49,20 @@ vec2 drBob(vec2 id) {
   vec2 h = hash2(id + 41.7);
   return vec2(1.5 * sin(T * (0.31 + 0.2 * h.x) + h.y * 40.0), 2.5 * sin(T * (0.23 + 0.17 * h.y) + h.x * 50.0));
 }
+`;
 
+export const DARKROOM = /* glsl */ `
+${photoGLSL()}
+// 0: the darkroom as it was before the lens, bit for bit (tools/site/darkroom_bench.mjs proves it).
+#define DR_RICH 1
+${DR_CONE}// The walls as the safelight and its lamp light them.
+vec3 drLight(vec2 px) {
+  vec3 col = DR_BG;
+  col += DR_RED * drGlow(px) * 0.62;
+  col += DR_LAMP * drLamp(px) * 0.3;
+  return col;
+}
+${DR_MOTES}
 // The room around a light: the walls' mottle, the tray, the dust, the grain, the vignette. light is
 // the lit walls (drLight), glow the cone's strength there (it lights the tray and the dust), eR the
 // tray's exposure, gD the dust's (both 1 at rest; the lens hands its light over through them).

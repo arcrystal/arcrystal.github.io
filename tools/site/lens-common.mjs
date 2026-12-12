@@ -85,8 +85,17 @@ export async function openHome(page, base, { ink = false } = {}) {
       const T = (wrap || el).getBoundingClientRect().top + scrollY, R = wrap ? el.offsetHeight + shift : Math.max(1, el.offsetHeight - vh);
       return { el, vh, ease, T, R, a: hold.leadIn * vh, b: hold.leadOut * vh };
     };
+    // Without a hold (reduced motion: Racing, Photography and Chess have none), the plain seam straddles
+    // the band's top edge, and P carries that edge evenly from the foot of the screen (-0.2) to its top (1.2).
+    const plain = style => {
+      if (document.querySelector(`.seam-hold[data-to="${style}"]`)) return null;
+      const band = document.querySelector(`.band[data-style="${style}"]`);
+      return band ? band.getBoundingClientRect().top + scrollY : null;
+    };
     // The scroll position at which the seam to `style` reads P (P > 1.2: that many screens past release).
     window.__seekTop = (P, style) => {
+      const edge = plain(style);
+      if (edge != null) return edge - innerHeight * (1 - (P + 0.2) / 1.4);
       const g = geo(style);
       if (P > 1.2) return g.T + g.R + g.b + (P - 1.2) * g.vh;
       let lo = 0, hi = 1;
@@ -192,17 +201,22 @@ export function rectLuminance({ w, h, rgb, scale }, rects, cssW) {
 // Mean |Δ| in 8-bit over the overlap of two frames, the second offset by dy CSS px, over rows
 // [y0, y1) CSS px of the first when given. (The scene draws every world in screen coordinates, so two
 // frames of one world at rest compare at dy = 0, over the rows its band covers in both.)
-export function frameDiff(A, B, dyCss = 0, cssW = A.w, [y0 = -Infinity, y1 = Infinity] = []) {
+export function frameDiff(A, B, dyCss = 0, cssW = A.w, [y0 = -Infinity, y1 = Infinity] = [], box = 1) {
   const s = A.scale ?? A.w / cssW, dy = Math.round(dyCss * s);
+  const ya = Math.max(0, -dy, Math.ceil(y0 * s)), yb = Math.min(A.h, B.h - dy, Math.floor(y1 * s)), w = Math.min(A.w, B.w);
   let sum = 0, n = 0, max = 0;
-  for (let y = Math.max(0, -dy, Math.ceil(y0 * s)); y < Math.min(A.h, B.h - dy, Math.floor(y1 * s)); y++) {
-    for (let x = 0; x < Math.min(A.w, B.w); x++) {
-      const i = (y * A.w + x) * 3, j = ((y + dy) * B.w + x) * 3;
-      for (let c = 0; c < 3; c++) { const d = Math.abs(A.rgb[i + c] - B.rgb[j + c]); sum += d; if (d > max) max = d; }
-      n += 3;
+  // box > 1: the difference of box×box block means (device px), which the frame's per-pixel grain and
+  // dither (re-rolled every frame) leave out, so it measures the content alone.
+  for (let y = ya; y + box <= yb; y += box) {
+    for (let x = 0; x + box <= w; x += box) {
+      for (let c = 0; c < 3; c++) {
+        let d = 0;
+        for (let v = 0; v < box; v++) for (let u = 0; u < box; u++) d += A.rgb[((y + v) * A.w + x + u) * 3 + c] - B.rgb[((y + v + dy) * B.w + x + u) * 3 + c];
+        d = Math.abs(d) / (box * box); sum += d; if (d > max) max = d; n++;
+      }
     }
   }
-  return { mean: +(sum / Math.max(1, n)).toFixed(3), max };
+  return { mean: +(sum / Math.max(1, n)).toFixed(3), max: +max.toFixed(2) };
 }
 
 export const HIDE_TEXT = `body * { visibility: hidden !important } canvas.scene { visibility: visible !important }`;

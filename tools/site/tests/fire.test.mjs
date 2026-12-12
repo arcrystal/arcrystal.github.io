@@ -11,7 +11,6 @@ import {
   flowTime, abc, flowVel, flowAt, slip, coupling, torusPoint, foldLight, frontAhead, frontBirth, DEVELOP, induction, developed,
 } from '../../../static/site/scene/fire-plan.js';
 import { FIRE_SHARED, FIRE_GLSL, FIRE_UNITS } from '../../../static/site/scene/glsl/fire.js';
-import { UNIT_PROGRAMS } from '../../../static/site/scene/glsl/units.js';
 import { GLASS } from '../../../static/site/scene/glsl/folio.js';
 import { HOLD, HELD, holdFor, holdAt, darkroomEase, darkroomRaw, easeFor, transitP } from '../../../static/site/lerp.js';
 
@@ -173,7 +172,8 @@ test('the shaders mirror the plan', () => {
     `FI_EMBER = vec3(${PALETTE.ember.map(f).join(', ')})`,
   ]) assert.ok(FIRE_SHARED.includes(s), s);
   assert.ok(FIRE_GLSL.includes('vec3 groundFire(') && FIRE_GLSL.includes('vec4 fireCover(') && FIRE_GLSL.includes('vec3 fireReveal('));
-  for (const name of ['embers', 'ribbons', 'grains']) assert.ok(UNIT_PROGRAMS[name].vs.includes('#version 300 es') && UNIT_PROGRAMS[name].fs.includes('out vec4 o;'), name);
+  // (Retired from the site with the lens: its units are no longer built, its ground no longer drawn.)
+  for (const name of ['embers', 'ribbons', 'grains']) assert.ok(FIRE_UNITS[name].vs.includes('void main') && FIRE_UNITS[name].fs.includes('void main'), name);
   // A click's fire has let go of the whole page by the cover's end.
   const latest = FIREC.start + FIREC.radial + FIREC.finger / 2;
   assert.ok((1.04 - latest) * FIREC.by >= FIRE.gone[1], 'gone everywhere by the end of the cover');

@@ -238,6 +238,12 @@ html.gl .band-art { opacity: 0; }
   opacity: 1; filter: none;
 }
 .seam-wrap > .band--chess .pv-board-wrap { opacity: clamp(0.002, calc(var(--surface, 1) * 5 - 4), 1); will-change: opacity; }
+/* Photography's band surfaces through the lens: the heading and each print sharpen on the same focus
+   pull, each by its own circle of confusion (--coc, CSS px, home.js: lens-plan.js bandCoC), the centre
+   first. A disc that wide spreads light as a Gaussian of a quarter of it. (The body carries the sharpest
+   print's, unclipped by the reel; each print the rest of its own.) Unfiltered once surfaced. */
+.seam-wrap > .band--photography :is(.band-head > *, .band-body) { filter: none; }
+.seam-wrap > .band--photography.is-surfacing :is(.band-head > *, .band-body, .dr-print figure) { filter: blur(calc(var(--coc, 0) * 0.25px)); }
 /* (The card is painted, unseen, while its band waits: its washes' filter is slow to draw, and is not
    left for the moment it appears.) */
 .seam-wrap > .band--chess.is-held .pv-board-wrap { visibility: visible; pointer-events: none; }
@@ -407,6 +413,8 @@ html.gl .band-art { opacity: 0; }
 /* Each print develops when it reaches the middle of the reel (home.js marks it). */
 .js:not(.motion-paused) .dr-print img { filter: brightness(1.9) contrast(0.25) sepia(0.6); transition: filter 1600ms cubic-bezier(0.3, 0, 0.2, 1); }
 .js:not(.motion-paused) .dr-print.is-developed img { filter: none; }
+/* (Developed already as its band surfaces from its transition: no fade by the clock in the hold.) */
+.js:not(.motion-paused) .dr-print.is-focused img { transition: none; }
 
 /* Chess: the board and the live ratings. */
 .ch-band { display: grid; gap: var(--s-5); justify-items: start; }

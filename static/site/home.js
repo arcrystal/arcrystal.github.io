@@ -18,6 +18,7 @@ import { mountSims } from './sims.js';
 import { playChess, loadRatings, layoutStart, layoutBuilt } from './previews.js';
 import { scotchAt, scotchBuilt, startSlots, builtAt } from './scene/staunton.js';
 import { dryEdge } from './scene/ink-drain.js';
+import { bandCoC } from './scene/lens-plan.js';
 
 const TAU = Math.PI * 2;
 const CYCLE_MS = 5000;
@@ -113,6 +114,19 @@ export function mount(main, ctx) {
       const r = Math.min(vw * 0.27, vh * 0.14);
       crystal = [vw * 0.5, heroTop + headH + 24 + r, r];
     }
+    // Photography's band surfaces through the lens (lens-plan.js bandCoC): its heading and each print
+    // with the circle of confusion of its place in the frame, where the band is held at the top of the
+    // screen (r², the frame's corner 1; a print off the screen counts as the corner).
+    const focusOf = (b, r) => {
+      const R2 = (vw / 2) ** 2 + (vh / 2) ** 2;
+      const at = (el, by = el) => {
+        const e = by.getBoundingClientRect(), x = e.left + e.width / 2 - vw / 2, y = e.top - r.top + e.height / 2 - vh / 2;
+        return { el, r2: Math.min(1, (x * x + y * y) / R2), c: -1 };
+      };
+      const head = b.querySelector('.band-head'), body = b.querySelector('.band-body');
+      return { head: head && at(head, head.querySelector('.band-title a') || head), body: body && { el: body, c: -1 },
+        prints: [...b.querySelectorAll('.dr-print')].map(el => at(el)) };
+    };
     sections = bands.map((b, i) => {
       const r = b.getBoundingClientRect();
       // Chess's board, drawn by the scene (scene/board3d.js): its box, from the band's top.
@@ -139,7 +153,8 @@ export function mount(main, ctx) {
         if (b.style.getPropertyValue('--held-shift') !== `${shift}px`) b.style.setProperty('--held-shift', `${shift}px`);
         const span = hold.offsetHeight + shift;
         return { el: b, id: b.dataset.band, style: b.dataset.style, top: wt + span - shift, h: b.offsetHeight, seam: 0,
-          hold: { top: wt, h: span + vh }, stick: { top: wt, span, shift }, card: box, board: boardBox, keep };
+          hold: { top: wt, h: span + vh }, stick: { top: wt, span, shift }, card: box, board: boardBox, keep,
+          focus: b.dataset.style === 'darkroom' ? focusOf(b, r) : null };
       }
       const race = b.querySelector('.r-band-race')?.getBoundingClientRect();
       const raceBox = race ? [race.left, race.top-r.top, race.width, race.height, 0, 0] : null;
@@ -322,12 +337,26 @@ export function mount(main, ctx) {
       // The reel's own viewport only counts once the reel is on screen.
       // (And once its band has surfaced, where the band waits, hidden, under its transition.)
       const band = reel.closest('.band');
-      const start = () => { prints.forEach(p => io.observe(p)); outer.disconnect(); };
+      let started = false;
+      const start = held => {
+        if (started) return;
+        started = true; outer.disconnect();
+        // Surfacing from its transition, the prints on screen are developed already: the lens brings them
+        // into focus (--coc), and nothing fades by the clock inside the hold (site.css .is-focused).
+        if (held) {
+          const R = reel.getBoundingClientRect(), x0 = Math.max(0, R.left), x1 = Math.min(innerWidth, R.right);
+          prints.forEach(p => {
+            const e = p.getBoundingClientRect();
+            if (e.right > x0 && e.left < x1) p.classList.add('is-developed', 'is-focused');
+          });
+        }
+        prints.forEach(p => { if (!p.classList.contains('is-developed')) io.observe(p); });
+      };
       const outer = new IntersectionObserver(entries => {
-        if (entries.some(e => e.isIntersecting) && !band?.classList.contains('is-held')) start();
+        if (entries.some(e => e.isIntersecting) && !band?.classList.contains('is-held')) start(false);
       }, { threshold: 0.35 });
       outer.observe(reel);
-      scope.on(band, 'band:surface', start);
+      scope.on(band, 'band:surface', () => start(true));
       scope.add(() => { io.disconnect(); outer.disconnect(); });
     } else prints.forEach(p => p.classList.add('is-developed'));
     let dragX = null, startLeft = 0;
@@ -526,6 +555,20 @@ export function mount(main, ctx) {
                 c.el.classList.toggle('is-surfacing', sf > 0 && sf < 1);
                 c.el.classList.toggle('is-held', sf <= 0);
               }
+              // (Its circles of confusion, in CSS px, while it surfaces: site.css blurs by a quarter of each,
+              // the disc's spread; none from 1.195, the band's last. The reel clips what it holds, so the
+              // prints share the sharpest one's blur, on the whole body, and each adds the rest of its own,
+              // in quadrature, as Gaussians add.)
+              if (c.focus) {
+                const F = c.focus, P = transitP(p), on = sf > 0 && sf < 1;
+                const set = (f, k) => { k = Math.round(k * 100) / 100; if (k !== f.c) { f.c = k; f.el.style.setProperty('--coc', k.toFixed(2)); } };
+                let lo = Infinity;
+                for (const f of F.prints) { f.k = on ? bandCoC(P, f.r2, vw, vh) : 0; lo = Math.min(lo, f.k); }
+                if (!(lo < Infinity)) lo = 0;
+                if (F.head) set(F.head, on ? bandCoC(P, F.head.r2, vw, vh) : 0);
+                if (F.body) set(F.body, lo);
+                for (const f of F.prints) set(f, Math.sqrt(Math.max(0, f.k * f.k - lo * lo)));
+              }
             }
             if (y + vh <= 0 || y >= vh) return null;
             // (Chess's transition, once whole, is the band itself, its board the tile's own: the band draws
@@ -578,7 +621,7 @@ export function mount(main, ctx) {
   const wantHolds = () => !!scene && root.classList.contains('gl') && !root.classList.contains('motion-paused');
   // Each hold names its transition while it plays, at the foot of the screen, with a thin line
   // for how far it has come: the process (glsl/flight.js) and where it is going.
-  const PROCESS = { cosmos: 'A vortex', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Fire becoming memory', ink: 'Ink finding order' };
+  const PROCESS = { cosmos: 'A vortex', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Circles of confusion', ink: 'Ink finding order' };
   const captions = new Map();   // band index → { el, p }
   function setHolds(on) {
     if (on === holds.size > 0) return;
@@ -587,7 +630,7 @@ export function mount(main, ctx) {
     if (on) {
       bands.forEach((b, i) => {
         if(b.dataset.style==='ink' && root.classList.contains('ink-static'))return;
-        if (!i || bands[i - 1].dataset.style === b.dataset.style || (['glass','ink'].includes(b.dataset.style) && racingReduced.matches)) return;
+        if (!i || bands[i - 1].dataset.style === b.dataset.style || (['glass','ink','darkroom'].includes(b.dataset.style) && racingReduced.matches)) return;
         const el = document.createElement('div');
         el.className = 'seam-hold';
         el.dataset.to = b.dataset.style;
@@ -625,6 +668,7 @@ export function mount(main, ctx) {
           b.classList.remove('is-held', 'is-surfacing', 'is-draining');
           b.style.removeProperty('--dry-edge');
           b.style.removeProperty('--surface');
+          b.querySelectorAll('.band-head, .band-body, .dr-print').forEach(e => e.style.removeProperty('--coc'));
           wrap.before(b);
           wrap.remove();
         } else el.remove();

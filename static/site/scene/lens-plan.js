@@ -24,8 +24,9 @@ export const MIRROR = Object.freeze({
   opal: Object.freeze([0.06, 0.12, 0.2, 0.25, 0.35, 0.85, 0.5]), redOpal: 0.4, tarnOpal: 0.2,
   redTint: Object.freeze([0.7, 0.12, 0.06]), lantern: Object.freeze([1, 0.86, 0.62]), brass: Object.freeze([0.804, 0.647, 0.384]),
   drRed: Object.freeze([0.78, 0.19, 0.16]), drLamp: Object.freeze([1, 0.4, 0.32]),
-  // The lantern's reach on the glass (CSS px) and its idle place (screen fractions).
-  reach: 420, idle: Object.freeze([0.8, 0.9]),
+  // The lantern's reach on the glass (CSS px; at night, as the frame's side, √area, this in an area
+  // px² frame) and its idle place (screen fractions).
+  reach: 420, area: 1425 * 900, idle: Object.freeze([0.8, 0.9]),
 });
 
 // The lens. f: focal length (mm); kv: CSS px a sensor mm on a 900 px screen; petzval: how much wider
@@ -45,16 +46,19 @@ export const LENS = Object.freeze({
   // The lantern rises to the safelight; the room comes up; the units hand over to the room's motes; the
   // window's field is no longer drawn; the band surfaces.
   rise: [0.74, 0.985], room: [0.8, 1.04], settle: [1.04, 1.07], fieldOff: 0.86, surface: [1.08, 1.195],
-  // The lantern's path (screen fractions): from its idle place toward the summits, then up to the
-  // safelight's lamp just above the frame (drCone's).
-  lamp: Object.freeze({ walk: Object.freeze([0.65, 0.7]), top: Object.freeze([0.5, -0.1]) }),
+  // The lantern's path (screen fractions): from its idle place toward the summits, carried on through
+  // the circles (span: so its light moves across them as the page scrolls) and set down as the iris
+  // closes; then up to the safelight's lamp just above the frame (drCone's).
+  lamp: Object.freeze({ walk: Object.freeze([0.65, 0.7]), span: Object.freeze([-0.13, 0.32]), top: Object.freeze([0.5, -0.1]) }),
   // The climbs: group g of CLIMBS starts pooling at t0 + span·g/18 and is done dur later (by 0.985).
   climb: Object.freeze({ t0: 0.755, span: 0.16, dur: 0.07 }),
-  // The pools: start width (px); the safelight's glow (σ a screen width, height) and its lamp's; their
-  // amplitudes (darkroom.js drLight's); how fast a pool widens and how it travels.
+  // The pools: start width (px, a red core's); the safelight's glow (σ a screen width, height) and its
+  // lamp's; their amplitudes (darkroom.js drLight's); how a pool widens (σ = s0·(σ_glow/s0)^(u^grow), so it
+  // stays a tight, bright pool for the first part of its climb), how its light comes up (× min(1, u/swell)²,
+  // as the core it leaves fades) and how it travels.
   pool: Object.freeze({
-    s0: 2, glow: Object.freeze([0.3, 0.4]), lamp: Object.freeze([0.6 / Math.sqrt(28), 0.8 / Math.sqrt(28)]),
-    red: 0.62, lampAmp: 0.3, grow: 2.2, path: 1.6,
+    s0: 5, glow: Object.freeze([0.3, 0.4]), lamp: Object.freeze([0.6 / Math.sqrt(28), 0.8 / Math.sqrt(28)]),
+    red: 0.62, lampAmp: 0.3, grow: 0.75, swell: 0.15, path: 1.6,
   }),
   // The circles frame (P) and how much of it the discs cover.
   at: 0.2, coverage: 0.5,
@@ -73,10 +77,10 @@ export const focusAt = P => 1000 / (1 - 0.5 * S(...LENS.open, P));
 export const exposureAt = P => Math.sqrt(8 / stopAt(Math.min(P, LENS.open[1])));
 export const nightAt = P => S(...LENS.dark, P);
 export const handAt = P => S(...LENS.hand, P);
-// The lantern on the lens's path (screen fractions): from idle toward the summits as the lens opens,
-// held, then up to the safelight's lamp.
+// The lantern on the lens's path (screen fractions): from idle toward the summits as the lens opens and
+// through the circles, held while it stops down, then up to the safelight's lamp.
 export function lampAt(P) {
-  const w = S(...LENS.open, P), r = S(...LENS.rise, P), { idle } = MIRROR, { walk, top } = LENS.lamp;
+  const w = S(...LENS.lamp.span, P), r = S(...LENS.rise, P), { idle } = MIRROR, { walk, top } = LENS.lamp;
   return [mix(mix(idle[0], walk[0], w), top[0], r), mix(mix(idle[1], walk[1], w), top[1], r)];
 }
 // CSS px a sensor mm, for a W×H screen.
@@ -229,7 +233,9 @@ export const climbAt = (P, g) => { const { t0, span, dur } = LENS.climb, t = t0 
 // --- The census: every light source on the window ----------------------------------------------------
 
 // The lantern's light on the glass at (x, y) with the lamp at (lx, ly) (folio.js fgShade's).
-const lightAt = (x, y, lx, ly) => Math.exp(-(((x - lx) ** 2 + (y - ly) ** 2) / MIRROR.reach ** 2));
+// Its reach in a W×H frame at P (folio.js's ns): by day MIRROR.reach, by night as √area.
+export const reachAt = (W, H, P = LENS.at) => MIRROR.reach * mix(1, Math.sqrt(W * H / MIRROR.area), nightAt(P));
+const lightAt = (x, y, lx, ly, reach) => Math.exp(-(((x - lx) ** 2 + (y - ly) ** 2) / reach ** 2));
 const K73 = F(7.3), K31 = F(3.1), T95 = F(0.95), T99 = F(0.99);
 
 // What the window shows at a W×H screen, as sources. world: the plate's heights as the GPU has them
@@ -244,7 +250,7 @@ const K73 = F(7.3), K31 = F(3.1), T95 = F(0.95), T99 = F(0.99);
 //   tarns: the jewels. lantern: its reflection, on the lens's path.
 export function census(W, H, world) {
   const glass = makeGlass(W, H, world), { toPx, kpx, w } = glass;
-  const [lx, ly] = lampAt(LENS.at).map((f, i) => f * (i ? H : W));
+  const [lx, ly] = lampAt(LENS.at).map((f, i) => f * (i ? H : W)), reach = reachAt(W, H);
   const seeds = [];
   for (let by = 0; by * 7 < H; by++) for (let bx = 0; bx * 7 < W; bx++) {
     for (let band = 0; band < 3; band++) for (let glow = 0; glow < 2; glow++) {
@@ -272,7 +278,7 @@ export function census(W, H, world) {
       const len = Math.hypot(x1 - x0, y1 - y0), k = Math.max(1, Math.ceil(len / 3));
       for (let s = 0; s < k; s++) {
         const x = mix(x0, x1, (s + 0.5) / k), y = mix(y0, y1, (s + 0.5) / k);
-        if (x < 0 || y < 0 || x >= W || y >= H || lightAt(x, y, lx, ly) < 0.15) continue;
+        if (x < 0 || y < 0 || x >= W || y >= H || lightAt(x, y, lx, ly, reach) < 0.15) continue;
         crowns.push({ x, y, weight: 2 * w / 7 * len / k });
       }
     }
@@ -290,10 +296,13 @@ export function census(W, H, world) {
 // --- The darkroom's motes, where the units land -------------------------------------------------------
 
 // darkroom.js's glow and lamp bloom, and how much a mote may show over the text (drKeep; keep: the
-// host's measured text box [x, y, w, h], or none for the band's column).
+// host's measured text box [x, y, w, h], or none for the band's column; 'all' for every mote, as the
+// lens plans them: the band's box is not known until it is on screen, so the discs feed every mote and
+// take their light at landing from the live drKeep, which is never more than 1).
 export function glowAt(x, y, W, H) { const dx = (x - W / 2) / (0.6 * W), dy = (y + 0.1 * H) / (0.8 * H); return Math.exp(-2 * (dx * dx + dy * dy)); }
 export function lampGlowAt(x, y, W, H) { const dx = (x - W / 2) / (0.6 * W), dy = (y + 0.1 * H) / (0.8 * H); return Math.exp(-14 * (dx * dx + dy * dy)); }
 export function keepAt(x, y, r, W, H, keep) {
+  if (keep === 'all') return 1;
   if (keep && keep[2] > 0) {
     const dx = Math.max(keep[0] - x, x - keep[0] - keep[2], 0), dy = Math.max(keep[1] - y, y - keep[1] - keep[3], 0);
     return S(16, 48, Math.hypot(dx, dy) - r);
@@ -348,7 +357,7 @@ export const LANDS = Object.freeze({ fades: 0, point: 1, near: 2, glint: 3, pool
 export function select(W, H, cen, opts = {}) {
   const P = LENS.at, kv = kvOf(W, H), z = LENS.z.glass;
   const radius = (x, y, zz = z) => cocAt(P, zz, W, H, r2At(x, y, W, H)) / 2;
-  const [lx, ly] = cen.lamp;
+  const [lx, ly] = cen.lamp, reach = reachAt(W, H);
   const units = [];
   units.push({ kind: KIND.lantern, x: cen.lantern.x, y: cen.lantern.y, z: LENS.z.lantern, weight: 1, glass: -1, g: -1 });
   // Every summit, on screen or off: off it, its circle spills in once wider than its way to the edge,
@@ -358,8 +367,8 @@ export function select(W, H, cen, opts = {}) {
   const fixed = units.length;
   // Seeds and crowns by how bright the lantern makes them (the dusk outside is nearly gone by then).
   const cands = [
-    ...cen.seeds.map(s => ({ kind: KIND.seed, x: s.x, y: s.y, z, weight: s.weight, glass: s.glass, g: -1, r: s.r, score: s.weight * (0.02 + 0.17 * lightAt(s.x, s.y, lx, ly)) })),
-    ...cen.crowns.map(c => ({ kind: KIND.crown, x: c.x, y: c.y, z, weight: c.weight, glass: -1, g: -1, score: c.weight * 0.45 * (0.05 + 0.55 * lightAt(c.x, c.y, lx, ly)) })),
+    ...cen.seeds.map(s => ({ kind: KIND.seed, x: s.x, y: s.y, z, weight: s.weight, glass: s.glass, g: -1, r: s.r, score: s.weight * (0.02 + 0.17 * lightAt(s.x, s.y, lx, ly, reach)) })),
+    ...cen.crowns.map(c => ({ kind: KIND.crown, x: c.x, y: c.y, z, weight: c.weight, glass: -1, g: -1, score: c.weight * 0.45 * (0.05 + 0.55 * lightAt(c.x, c.y, lx, ly, reach)) })),
   ].map((c, i) => ({ ...c, i })).sort((a, b) => b.score - a.score || a.i - b.i);
   const step = opts.step ?? 3, gw = Math.ceil(W / step), gh = Math.ceil(H / step);
   const rad = units.map(u => radius(u.x, u.y, u.z)), crad = cands.map(c => radius(c.x, c.y));
@@ -481,8 +490,12 @@ export function planTexels(sel) {
 // frame, its light growing to its share of the glow; the lantern widens into the lamp's bloom and turns
 // safelight red. Once every climb is done (P ≥ 0.985) the sum is darkroom.js's drLight less its black,
 // exactly: each pool is then the glow itself times its share, and the shares sum to 1.
+// A pool's width (px) toward σ, and its light's share of its glow's, a fraction u of the way.
+export function poolWidth(u, sg) { const { s0, grow } = LENS.pool; return s0 * (sg / s0) ** (u ** grow); }
+export function poolGain(u) { const v = Math.min(1, u / LENS.pool.swell); return u * v * v; }
+
 export function poolsAt(P, x, y, W, H, summits) {
-  const { s0, glow, lamp, red, lampAmp, grow, path } = LENS.pool, [tx, ty] = [LENS.lamp.top[0] * W, LENS.lamp.top[1] * H];
+  const { glow, lamp, red, lampAmp, path } = LENS.pool, [tx, ty] = [LENS.lamp.top[0] * W, LENS.lamp.top[1] * H];
   const gx = glow[0] * W, gy = glow[1] * H, out = [0, 0, 0];
   const add = (a, mx, my, sx, sy, c0, c1, u) => {
     const e = a * Math.exp(-((x - mx) ** 2 / (2 * sx * sx) + (y - my) ** 2 / (2 * sy * sy)));
@@ -491,15 +504,38 @@ export function poolsAt(P, x, y, W, H, summits) {
   for (const s of summits) {
     const u = climbAt(P, s.g);
     if (u <= 0) continue;
-    const k = 1 - (1 - u) ** grow, sx = mix(s0, gx, k), sy = mix(s0, gy, k), m = u ** path;
-    add(red * s.w * (gx * gy) / (sx * sy) * u, mix(s.x, tx, m), mix(s.y, ty, m), sx, sy, MIRROR.redTint, MIRROR.drRed, u);
+    const sx = poolWidth(u, gx), sy = poolWidth(u, gy), m = u ** path;
+    add(red * s.w * (gx * gy) / (sx * sy) * poolGain(u), mix(s.x, tx, m), mix(s.y, ty, m), sx, sy, MIRROR.redTint, MIRROR.drRed, u);
   }
   const u = S(...LENS.rise, P);
   if (u > 0) {
-    const k = 1 - (1 - u) ** grow, lx = lamp[0] * W, ly = lamp[1] * H, sx = mix(s0, lx, k), sy = mix(s0, ly, k), [fx, fy] = lampAt(P);
-    add(lampAmp * (lx * ly) / (sx * sy) * u, fx * W, fy * H, sx, sy, MIRROR.lantern, MIRROR.drLamp, u);
+    const lx = lamp[0] * W, ly = lamp[1] * H, sx = poolWidth(u, lx), sy = poolWidth(u, ly), [fx, fy] = lampAt(P);
+    add(lampAmp * (lx * ly) / (sx * sy) * poolGain(u), fx * W, fy * H, sx, sy, MIRROR.lantern, MIRROR.drLamp, u);
   }
   return out;
+}
+
+// The summits' pools at P as the ground draws them (glsl/lens.js lnPools): the ones under way, two
+// texels each into out (row i: [centre x, y, 1/2σx², 1/2σy²], [light r, g, b, glow]), at screen
+// coordinates (the plan's are the seam region's, from ox, oy); those done are counted in done, their
+// share of the glow, which the ground draws as the glow itself. The lantern's pool the ground works out
+// for itself. With the darkroom's black and the lantern's pool added, the same light as poolsAt.
+export function poolTexels(P, summits, ox, oy, W, H, out) {
+  const { glow, red, path } = LENS.pool, tx = LENS.lamp.top[0] * W, ty = LENS.lamp.top[1] * H;
+  const gx = glow[0] * W, gy = glow[1] * H, c0 = MIRROR.redTint, c1 = MIRROR.drRed;
+  let n = 0, done = 0;
+  for (const s of summits) {
+    const u = climbAt(P, s.g);
+    if (u >= 1) { done += s.w; continue; }
+    if (u <= 0) continue;
+    const sx = poolWidth(u, gx), sy = poolWidth(u, gy), m = u ** path;
+    const a = s.w * (gx * gy) / (sx * sy) * poolGain(u), o = 8 * n++;
+    out[o] = mix(ox + s.x, tx, m); out[o + 1] = mix(oy + s.y, ty, m);
+    out[o + 2] = 1 / (2 * sx * sx); out[o + 3] = 1 / (2 * sy * sy);
+    for (let i = 0; i < 3; i++) out[o + 4 + i] = red * a * mix(c0[i], c1[i], u);
+    out[o + 7] = a;
+  }
+  return { n, done };
 }
 
 // The band's heading and prints surfacing (P 1.08 → 1.195): they sit at the glass's distance, and focus

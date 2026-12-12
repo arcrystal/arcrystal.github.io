@@ -11,7 +11,6 @@ import { SEAMS } from './seams.js';
 import { REACH_LOOK } from './reach.js';
 import { DEW_GLSL } from './dew.js';
 import { PEAKS_GLSL } from './peaks.js';
-import { FIRE_GLSL } from './fire.js';
 import { LENS_GLSL } from './lens.js';
 import { PLUME_GLSL } from './plume.js';
 import { UNMIX_GLSL } from './unmix.js';
@@ -25,5 +24,5 @@ void main() {
 }`;
 
 export function fragment(quality = 5) {
-  return [HEADER, `#define Q ${quality | 0}`, NOISE, COMMON, FLIGHT, INK, GLACIER, COSMOS, FOLIO, DARKROOM, HOUSE, SEAMS, REACH_LOOK, SEAM_TEX, DEW_GLSL, PEAKS_GLSL, FIRE_GLSL, LENS_GLSL, PLUME_GLSL, UNMIX_GLSL, TRANSIT, OPENS, MAIN].join('\n');
+  return [HEADER, `#define Q ${quality | 0}`, NOISE, COMMON, FLIGHT, INK, GLACIER, COSMOS, FOLIO, DARKROOM, HOUSE, SEAMS, REACH_LOOK, SEAM_TEX, DEW_GLSL, PEAKS_GLSL, LENS_GLSL, PLUME_GLSL, UNMIX_GLSL, TRANSIT, OPENS, MAIN].join('\n');
 }

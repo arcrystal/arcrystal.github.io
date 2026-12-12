@@ -309,6 +309,10 @@ test('the lens: f/8, f/1.41, f/32, f/2; focus leaves the glass for the room once
   // The lantern: idle at rest, toward the summits once the lens is open, the safelight's lamp at the end.
   for (const [P, at] of [[-0.2, MIRROR.idle], [0.5, LENS.lamp.walk], [1.2, LENS.lamp.top]]) lampAt(P).forEach((v, i) => near(v, at[i], 1e-12, `the lantern at ${P}`));
   assert.deepEqual([...LENS.lamp.top], [0.5, -0.1], 'darkroom.js drCone\'s lamp');
+  // (Carried on through the circles, so they are never a still frame: at least 100 px of it on desktop.)
+  const [a, b] = [lampAt(LENS.beats.circles[0]), lampAt(LENS.beats.circles[1])];
+  assert.ok(Math.hypot((a[0] - b[0]) * 1440, (a[1] - b[1]) * 900) >= 100, 'the lantern moves through the circles');
+  assert.equal(LENS.lamp.span[1], LENS.close[0], 'set down as the iris closes');
   assert.ok(DARKROOM.includes('vec2 L = R * vec2(0.5, -0.1);'));
 });
 
@@ -328,7 +332,9 @@ test('lens-plan.js imports nothing, and every copy in it is its source\'s', () =
   assert.ok(FOLIO.includes(`const vec3 FG_LANTERN = vec3(${MIRROR.lantern.map(v => (v === 1 ? '1.0' : String(v).replace(/^0/, ''))).join(', ')});`), 'the lantern\'s colour');
   assert.ok(FOLIO.includes('FG_LANTERN * pow(light, 3.0)'), 'the lantern\'s colour, where it lights the glass');
   assert.ok(FOLIO.includes(`const vec3 BRASS = vec3(${MIRROR.brass.join(', ')});`));
-  assert.ok(FOLIO.includes(`float light = exp(-pow(length(px - lamp) / ${MIRROR.reach}.0, 2.0))`), 'the lantern\'s reach');
+  assert.ok(FOLIO.includes(`float light = exp(-pow(length(px - lamp) / (${MIRROR.reach}.0 * ns), 2.0))`), 'the lantern\'s reach');
+  assert.ok(FOLIO.includes('FG_NIGHT_AREA = 1425.0 * 900.0') && MIRROR.area === 1425 * 900 && FOLIO.includes('mix(1.0, sqrt(R.x * R.y / FG_NIGHT_AREA), gNight)'), 'its reach at night');
+  assert.equal(L.reachAt(1425, 900, -0.2), MIRROR.reach); assert.equal(L.reachAt(390, 844), MIRROR.reach * Math.sqrt(390 * 844 / MIRROR.area));
   assert.ok(FOLIO.includes(`vec2 idle = R * vec2(${MIRROR.idle.map(v => String(v).replace(/^0/, '')).join(', ')})`), 'the lantern\'s idle place');
   assert.deepEqual([...MIRROR.drRed], [...PHOTO.scene.red]); assert.deepEqual([...MIRROR.drLamp], [...PHOTO.scene.lamp]);
   // The framing, the bubbles and the came as fgShade draws them.
@@ -548,12 +554,13 @@ test('the thinning: brightest first under the lantern, crowns only where it reac
   const { KIND, LANDS, MIRROR } = L;
   // What the lantern gives a point on the glass, and the plan's priority: a seed by its light through its
   // glass, a crown (thinner, its line along the came) by less.
-  const light = (x, y, [lx, ly]) => Math.exp(-((x - lx) ** 2 + (y - ly) ** 2) / MIRROR.reach ** 2);
-  const score = (c, lamp) => c.kind === KIND.seed ? c.weight * (0.02 + 0.17 * light(c.x, c.y, lamp)) : c.weight * 0.45 * (0.05 + 0.55 * light(c.x, c.y, lamp));
+  const light = (x, y, [lx, ly], r) => Math.exp(-((x - lx) ** 2 + (y - ly) ** 2) / r ** 2);
   for (const [W, H] of SIZES) {
+    const r = L.reachAt(W, H);
+    const score = (c, lamp) => c.kind === KIND.seed ? c.weight * (0.02 + 0.17 * light(c.x, c.y, lamp, r)) : c.weight * 0.45 * (0.05 + 0.55 * light(c.x, c.y, lamp, r));
     const cen = L.census(W, H, world), sel = L.select(W, H, cen), tag = `${W}×${H}`;
     // The came's crowns are sources only where the lantern reaches them, and all the way to that edge.
-    const lit = cen.crowns.map(c => light(c.x, c.y, cen.lamp));
+    const lit = cen.crowns.map(c => light(c.x, c.y, cen.lamp, r));
     assert.ok(cen.crowns.length > 0 && Math.min(...lit) >= 0.15, `${tag}: every crown is lantern-lit`);
     assert.ok(Math.min(...lit) < 0.17, `${tag}: the crowns reach to where the lantern leaves off (${Math.min(...lit)})`);
     // One lead line is one line, however many bands it bounds.
@@ -685,13 +692,15 @@ test('the pools on their way: each a Gaussian centred on its path, carrying its 
   assert.equal(LENS.pool.path, 1.6);
   const S3 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // A Gaussian's peak, its widths from how it falls 3 px out, and so the light it carries, channel by channel.
-  // Its width grows from the summit's 2 px to the glow's as 1 - (1 - u)^2.2.
-  assert.equal(LENS.pool.s0, 2); assert.equal(LENS.pool.grow, 2.2);
+  // Its width grows from a red core's 5 px to the glow's geometrically, as u^0.75 (a tight pool for the
+  // first part of the climb), and its light comes up as u·min(1, u/0.15)² while the core it leaves fades.
+  assert.equal(LENS.pool.s0, 5); assert.equal(LENS.pool.grow, 0.75); assert.equal(LENS.pool.swell, 0.15);
+  const gain = u => u * Math.min(1, u / 0.15) ** 2;
   const measure = (f, mx, my, u, wx, wy) => {
     const p = f(mx, my), d = 3;
     for (const [dx, dy] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) assert.ok(f(mx + dx, my + dy)[0] <= p[0] * (1 + 1e-12), 'the peak is where its path has it');
-    const sx = d / Math.sqrt(2 * Math.log(p[0] / f(mx + d, my)[0])), sy = d / Math.sqrt(2 * Math.log(p[0] / f(mx, my + d)[0])), k = 1 - (1 - u) ** 2.2;
-    near(sx / (2 + (wx - 2) * k), 1, 1e-6, 'its width across'); near(sy / (2 + (wy - 2) * k), 1, 1e-6, 'its width down');
+    const sx = d / Math.sqrt(2 * Math.log(p[0] / f(mx + d, my)[0])), sy = d / Math.sqrt(2 * Math.log(p[0] / f(mx, my + d)[0])), k = u ** 0.75;
+    near(sx / (5 * (wx / 5) ** k), 1, 1e-6, 'its width across'); near(sy / (5 * (wy / 5) ** k), 1, 1e-6, 'its width down');
     return p.map(v => v * 2 * Math.PI * sx * sy);
   };
   const mixc = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
@@ -704,7 +713,7 @@ test('the pools on their way: each a Gaussian centred on its path, carrying its 
         const u = climbAt(P, s.g);
         if (u < 0.05 || u > 0.95) continue;
         const m = u ** 1.6, f = (x, y) => { const a = poolsAt(P, x, y, W, H, [s]), b = poolsAt(P, x, y, W, H, []); return a.map((v, i) => v - b[i]); };
-        const got = measure(f, s.x + (tx - s.x) * m, s.y + (ty - s.y) * m, u, gx, gy), want = mixc(MIRROR.redTint, PHOTO.scene.red, u).map(c => LENS.pool.red * s.w * 2 * Math.PI * gx * gy * u * c);
+        const got = measure(f, s.x + (tx - s.x) * m, s.y + (ty - s.y) * m, u, gx, gy), want = mixc(MIRROR.redTint, PHOTO.scene.red, u).map(c => LENS.pool.red * s.w * 2 * Math.PI * gx * gy * gain(u) * c);
         got.forEach((v, c) => near(v / want[c], 1, 1e-6, `${tag}: ${HIKED[s.order]}'s light at ${P}`));
         seen++;
       }
@@ -712,11 +721,90 @@ test('the pools on their way: each a Gaussian centred on its path, carrying its 
       const u = S3(...LENS.rise, P);
       if (u < 0.05 || u > 0.95) continue;
       const lx = CONE.by[0] / Math.sqrt(2 * CONE.lamp) * W, ly = CONE.by[1] / Math.sqrt(2 * CONE.lamp) * H, [fx, fy] = lampAt(P);
-      const got = measure((x, y) => poolsAt(P, x, y, W, H, []), fx * W, fy * H, u, lx, ly), want = mixc(MIRROR.lantern, PHOTO.scene.lamp, u).map(c => LENS.pool.lampAmp * 2 * Math.PI * lx * ly * u * c);
+      const got = measure((x, y) => poolsAt(P, x, y, W, H, []), fx * W, fy * H, u, lx, ly), want = mixc(MIRROR.lantern, PHOTO.scene.lamp, u).map(c => LENS.pool.lampAmp * 2 * Math.PI * lx * ly * gain(u) * c);
       got.forEach((v, c) => near(v / want[c], 1, 1e-6, `${tag}: the lantern's light at ${P}`));
     }
     assert.ok(seen >= 10, `${tag}: summits measured on their way (${seen})`);
   }
+});
+
+test('the ground draws the plan\'s pools: poolTexels through lnPools, with the lantern\'s, is poolsAt', () => {
+  const { poolTexels, poolsAt, climbAt, glowAt, LENS, MIRROR, S: S3, lampAt } = L;
+  const lens = src('glsl/lens.js');
+  // The shader's lantern pool is poolsAt's: the same width law and the same gain, from the same knots.
+  assert.match(body(lens, 'vec3 lnLampPool('), /float v = min\(1\.0, u \/ LN_SWELL\);/);
+  assert.match(body(lens, 'vec3 lnLampPool('), /sg = LN_S0 \* pow\(l \/ LN_S0, vec2\(pow\(u, LN_GROW\)\)\)/);
+  assert.match(body(lens, 'vec3 lnLampPool('), /\* u \* v \* v \* exp\(-0\.5 \* dot\(d, d\)\) \* mix\(LN_LANTERN, DR_LAMP, u\)/);
+  assert.match(body(lens, 'void lnPools('), /light = uLensPool\.y \* DR_RED \* 0\.62 \* g0;/);
+  assert.match(body(lens, 'void lnPools('), /float g = exp\(-\(d\.x \* d\.x \* t0\.z \+ d\.y \* d\.y \* t0\.w\)\);/);
+  // lnPools and lnLampPool, as the shader works them out, from poolTexels' texels.
+  const ground = (P, x, y, W, H, summits, ox = 0, oy = 0) => {
+    const buf = new Float32Array(8 * Math.max(1, summits.length)), { n, done } = poolTexels(P, summits, ox, oy, W, H, buf);
+    const g0 = glowAt(x, y, W, H), light = MIRROR.drRed.map(c => done * c * LENS.pool.red * g0);
+    let glow = done * g0;
+    for (let i = 0; i < n; i++) {
+      const o = 8 * i, dx = x - buf[o], dy = y - buf[o + 1], g = Math.exp(-(dx * dx * buf[o + 2] + dy * dy * buf[o + 3]));
+      for (let c = 0; c < 3; c++) light[c] += buf[o + 4 + c] * g;
+      glow += buf[o + 7] * g;
+    }
+    const u = S3(...LENS.rise, P);
+    if (u > 0) {
+      const v = Math.min(1, u / LENS.pool.swell), lx = LENS.pool.lamp[0] * W, ly = LENS.pool.lamp[1] * H;
+      const sx = LENS.pool.s0 * (lx / LENS.pool.s0) ** (u ** LENS.pool.grow), sy = LENS.pool.s0 * (ly / LENS.pool.s0) ** (u ** LENS.pool.grow);
+      const [fx, fy] = lampAt(P), d2 = ((x - fx * W) / sx) ** 2 + ((y - fy * H) / sy) ** 2;
+      const e = LENS.pool.lampAmp * (lx * ly) / (sx * sy) * u * v * v * Math.exp(-0.5 * d2);
+      for (let c = 0; c < 3; c++) light[c] += e * (MIRROR.lantern[c] + (MIRROR.drLamp[c] - MIRROR.lantern[c]) * u);
+    }
+    return { light, glow, n, done };
+  };
+  for (const [W, H] of SIZES) {
+    const { summits } = L.census(W, H, world), tag = `${W}×${H}`;
+    // Every share of the glow is a summit's, and they add up to it.
+    near(summits.reduce((a, s) => a + s.w, 0), 1, 1e-12, `${tag}: the shares`);
+    let err = 0, gerr = 0;
+    for (let P = 0.74; P <= 1.08; P += 0.01) {
+      for (let j = 0; j <= 16; j++) for (let i = 0; i <= 16; i++) {
+        const x = i / 16 * W, y = j / 16 * H, got = ground(P, x, y, W, H, summits), want = poolsAt(P, x, y, W, H, summits);
+        for (let c = 0; c < 3; c++) err = Math.max(err, Math.abs(got.light[c] - want[c]) / Math.max(1, Math.abs(want[c])));
+        // The glow (it lights the tray and the dust): each pool carries its share of it, as its light does.
+        let g = 0;
+        for (const s of summits) {
+          const u = climbAt(P, s.g); if (u <= 0) continue;
+          if (u >= 1) { g += s.w * glowAt(x, y, W, H); continue; }
+          const sx = L.poolWidth(u, LENS.pool.glow[0] * W), sy = L.poolWidth(u, LENS.pool.glow[1] * H), m = u ** LENS.pool.path;
+          const mx = s.x + (LENS.lamp.top[0] * W - s.x) * m, my = s.y + (LENS.lamp.top[1] * H - s.y) * m;
+          g += s.w * (LENS.pool.glow[0] * W * LENS.pool.glow[1] * H) / (sx * sy) * L.poolGain(u) * Math.exp(-((x - mx) ** 2 / (2 * sx * sx) + (y - my) ** 2 / (2 * sy * sy)));
+        }
+        gerr = Math.max(gerr, Math.abs(got.glow - g) / Math.max(1, g));
+      }
+      // The plan's summits are the seam region's; each pool leaves from where its summit is on screen
+      // (region 37 px down) and climbs to the screen's lamp.
+      const moved = summits.map(s => ({ ...s, y: s.y + 37 })), x = W / 2, y = H / 3;
+      const a = ground(P, x, y, W, H, summits, 0, 37), b = poolsAt(P, x, y, W, H, moved);
+      for (let c = 0; c < 3; c++) near(a.light[c], b[c], 1e-5, `${tag}: the region's offset at ${P}`);
+    }
+    // (Within float32, relative where a tight pool's peak is above 1: the texels are a float texture's.)
+    assert.ok(err < 1e-5, `${tag}: the ground's pools are poolsAt's (${err})`);
+    assert.ok(gerr < 1e-5, `${tag}: and their glow (${gerr})`);
+    // Done by 0.985: nothing in flight, the whole glow landed.
+    const end = ground(0.985, W / 2, H / 2, W, H, summits);
+    assert.equal(end.n, 0); near(end.done, 1, 1e-12, `${tag}: all landed`);
+  }
+});
+
+test('the gather is wired: pools from the rise to the surface, discs over the room until the settle, nothing after', () => {
+  const transit = src('transit.js'), scene = src('scene.js'), res = src('lens-resources.js');
+  assert.match(transit, /const pool = on && P > LENS\.rise\[0\] && P < LENS\.surface\[0\] \? lens\.pools\(P, s\.region, f\.vpW, f\.vpH\) : null;/);
+  assert.match(transit, /baked: pool \? pool\.tex : null, lensPool: pool \? pool\.head : null/);
+  assert.match(transit, /P > LENS\.dark\[0\] && P < LENS\.settle\[1\]/, 'no disc is drawn after the settle');
+  assert.match(transit, /drawDiscs\(s, f, n, P >= LENS\.fieldOff \? 2 : 1\)/);
+  assert.match(transit, /if \(out === 2\) gl\.blendFunc\(gl\.ONE, gl\.ONE_MINUS_SRC_ALPHA\);/, 'developed discs are laid over the room');
+  assert.match(scene, /gl\.uniform4f\(U\.uLensPool, lp \? lp\[0\] : 0, lp \? lp\[1\] : 0, lp \? lp\[2\] : 0, lp \? lp\[3\] : 0\);/);
+  assert.ok(/'uLensPool'/.test(scene), 'uLensPool is looked up');
+  assert.match(res, /poolTexels\(P, summits, region\[0\], region\[1\], W, H, poolBuf\)/);
+  // The settle ends before the surface: the ground is the darkroom alone from LN_END, with no disc over it.
+  assert.ok(L.LENS.settle[1] < L.LENS.surface[0]);
+  assert.match(src('glsl/lens.js'), /if \(P >= LN_END\) return sceneDarkroom\(px\);/);
 });
 
 test('the band surfaces into focus, the centre first, and is sharp from 1.195', () => {
@@ -731,14 +819,52 @@ test('the band surfaces into focus, the centre first, and is sharp from 1.195', 
   }
 });
 
+test('the page pulls the band\'s focus by bandCoC, unfiltered from 1.195, the reel developed at surface', () => {
+  const home = readFileSync(new URL('../../../static/site/home.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../../../static/site/site.css', import.meta.url), 'utf8');
+  for (const line of [
+    "import { bandCoC } from './scene/lens-plan.js';",
+    "focus: b.dataset.style === 'darkroom' ? focusOf(b, r) : null",
+    'const F = c.focus, P = transitP(p), on = sf > 0 && sf < 1;',
+    'for (const f of F.prints) { f.k = on ? bandCoC(P, f.r2, vw, vh) : 0; lo = Math.min(lo, f.k); }',
+    'if (F.head) set(F.head, on ? bandCoC(P, F.head.r2, vw, vh) : 0);',
+    'if (F.body) set(F.body, lo);',
+    'for (const f of F.prints) set(f, Math.sqrt(Math.max(0, f.k * f.k - lo * lo)));',
+    "b.querySelectorAll('.band-head, .band-body, .dr-print').forEach(e => e.style.removeProperty('--coc'));",
+    "darkroom: 'Circles of confusion'",
+    "scope.on(band, 'band:surface', () => start(true));",
+  ]) assert.ok(home.includes(line), line);
+  assert.ok(home.indexOf('if (c.focus) {') > home.indexOf('if (c.surface !== sf)'), 'after the surface line');
+  assert.ok(css.includes('.seam-wrap > .band--photography :is(.band-head > *, .band-body) { filter: none; }'));
+  assert.ok(css.includes('.seam-wrap > .band--photography.is-surfacing :is(.band-head > *, .band-body, .dr-print figure) { filter: blur(calc(var(--coc, 0) * 0.25px)); }'));
+  assert.ok(css.includes('.js:not(.motion-paused) .dr-print.is-focused img { transition: none; }'));
+  // The centre comes into focus first: at every moment a print's blur grows with its distance from the
+  // centre (so the body's share, the least of them, is the centre's), only falls as P runs on, and is gone
+  // by 1.195.
+  const { bandCoC } = L;
+  for (const [W, H] of SIZES) {
+    let prev = null;
+    for (let P = 1.08; P < 1.2; P += 0.004) {
+      const k = [0, 0.1, 0.4, 0.9].map(r2 => bandCoC(P, r2, W, H));
+      for (let i = 1; i < k.length; i++) assert.ok(k[i] >= k[i - 1] - 1e-12, `outer prints blur more at ${P.toFixed(3)}`);
+      if (prev) k.forEach((x, i) => assert.ok(x <= prev[i] + 1e-12, `focus only pulls in at ${P.toFixed(3)}`));
+      prev = k;
+    }
+    assert.ok(bandCoC(1.08, 0, W, H) > 4, 'blurred as it surfaces');
+    assert.ok(bandCoC(1.16, 0.9, W, H) > bandCoC(1.16, 0, W, H) + 0.5, 'the centre ahead of the edge');
+    for (const r2 of [0, 0.4, 0.9]) assert.equal(bandCoC(1.195, r2, W, H), 0, 'sharp at 1.195');
+  }
+});
+
 // Stage 3: the floor.
 test('the film keeps the blacks black: the window\'s light is clamped at zero before the toe, and the curve only rises', async () => {
   const { LENS_GLSL } = await import('../../../static/site/scene/glsl/lens.js');
   const f = body(LENS_GLSL, 'vec3 lnFilm(');
-  assert.ok(f.indexOf('x = max(x, 0.0);') >= 0 && f.indexOf('x = max(x, 0.0);') < f.indexOf('vec3 toe'), 'clamped before the toe (its other branch has a pole at -TOE)');
+  assert.ok(f.indexOf('x = max(x, 0.0);') >= 0 && f.indexOf('x = max(x, 0.0);') < f.indexOf('vec3 toe'), 'clamped before the toe');
+  assert.ok(f.includes('vec3 toe = x * x * x / (x * x + TOE * TOE);'), 'the toe, as below');
   const K = +f.match(/K = ([\d.]+)/)[1], TOE = +f.match(/TOE = ([\d.]+)/)[1];
   const film = (x0, w) => {
-    const x = Math.max(x0, 0), toe = x * x / (x + TOE), sh = K + (1 - K) * (1 - Math.exp(-(toe - K) / (1 - K)));
+    const x = Math.max(x0, 0), toe = x * x * x / (x * x + TOE * TOE), sh = K + (1 - K) * (1 - Math.exp(-(toe - K) / (1 - K)));
     return x + ((toe < K ? toe : sh) - x) * w;
   };
   for (const w of [0, 0.07, 0.42, 1]) {
@@ -749,6 +875,242 @@ test('the film keeps the blacks black: the window\'s light is clamped at zero be
       assert.ok(y >= prev - 1e-12, `the curve only rises (x ${x}, w ${w})`);
       prev = y;
     }
-    assert.equal(film(-0.0019, w), 0, 'just above the pole it is black');
+    assert.equal(film(-0.0019, w), 0, 'below zero it is black');
+    assert.ok(film(TOE / 4, 1) < TOE / 60, 'under a quarter of TOE it barely registers');
   }
+});
+
+// Stage 4: the discs. The fragment's profile, as the shader has it (the lines it stands in for are
+// pinned), at every aperture and across the frame; fw the pixel's width in CSS px (at 2x). (Before the
+// landing: λ, the mote's shape taking over, is 0 until P 1.)
+async function discProfile() {
+  const { LENS_UNITS } = await import('../../../static/site/scene/glsl/lens.js');
+  const { vs, fs } = LENS_UNITS.lensDiscs;
+  for (const line of [
+    'float se = sqrt(vD.y * vD.y + 0.25 * fw * fw);',
+    'float b = r * (1.0 - p * 0.5 * (1.0 + cos(7.0 * (phi - LN_TH0))));',
+    'float sd = max(d - b, length(vO - vC) - vD.w);',
+    'float sd0 = max(-r * (1.0 - p), length(vC) - vD.w);',
+    'float cov = (1.0 - smoothstep(-2.5 * se, 2.5 * se, sd)) / max(1.0 - smoothstep(-2.5 * se, 2.5 * se, sd0), 1e-3);',
+    'float rho = min(d / max(r, 1e-3), 1.0);',
+    'float dS = cov * (0.8 + 0.2 * (1.0 - rho * rho));',
+    'vec3 I = vCol * dS;',
+  ]) assert.ok(fs.includes(line), `the fragment: ${line}`);
+  for (const line of [
+    'float r = 0.5 * cg, sA = 0.172 * dA;',
+    'float se = sqrt(sA * sA + 0.09 + 0.002 * r * r);',
+    'float rl = sqrt(r2), rb = 1.6 * r + 3.0 * se;',
+    'vC = (1.0 - lam) * (0.6 + 0.6 * r2) * r * rh / max(rl, 1e-4);',
+    'vD = vec4(r, se, (1.0 - lam) * 0.028 * smoothstep(1.4, 16.0, N), rb);',
+    'float h = r + 3.0 * se + 1.5 + 0.3 * r2 * r * (1.0 - lam);',
+    'vec2 cen = v + (star > 0.0 ? vec2(0.0) : 0.3 * rh * rl * r * (1.0 - lam));',
+  ]) assert.ok(vs.includes(line), `the vertex: ${line}`);
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const TH0 = 11 * Math.PI / 180, fw = 0.5;
+  // A disc of radius r at f/N, its source at rh (r̂: 1 at the corner); dA the Airy disc's width there.
+  return (r, N, rh) => {
+    const dA = 2.84 * N / 32, sA = 0.172 * dA, seV = Math.sqrt(sA * sA + 0.09 + 0.002 * r * r);
+    const rl = Math.hypot(rh[0], rh[1]), rb = 1.6 * r + 3 * seV, k = (0.6 + 0.6 * rl * rl) * r / Math.max(rl, 1e-4);
+    const cx = k * rh[0], cy = k * rh[1], p = 0.028 * ss(1.4, 16, N), se = Math.sqrt(seV * seV + 0.25 * fw * fw);
+    const sd0 = Math.max(-r * (1 - p), Math.hypot(cx, cy) - rb), n0 = Math.max(1 - ss(-2.5 * se, 2.5 * se, sd0), 1e-3);
+    const I = (x, y) => {
+      const d = Math.hypot(x, y), phi = Math.atan2(y, x);
+      const b = r * (1 - p * 0.5 * (1 + Math.cos(7 * (phi - TH0))));
+      const sd = Math.max(d - b, Math.hypot(x - cx, y - cy) - rb);
+      const rho = Math.min(d / Math.max(r, 1e-3), 1);
+      return (1 - ss(-2.5 * se, 2.5 * se, sd)) / n0 * (0.8 + 0.2 * (1 - rho * rho));
+    };
+    // The quad the vertex shader draws: its half-size and its centre, from the source.
+    const quad = { h: r + 3 * seV + 1.5 + 0.3 * rl * rl * r, cx: 0.3 * rl * r * rh[0], cy: 0.3 * rl * r * rh[1] };
+    return { I, h: r + 3 * seV + 1.5, p, quad };
+  };
+}
+
+test('a disc falls away from its brightest point in every direction: no rim, at any aperture, anywhere in the frame', async () => {
+  const disc = await discProfile();
+  for (const r of [0.7, 2, 5, 12, 30, 64]) for (const N of [1.414, 2.8, 5.6, 8.5, 16, 32]) for (const rh of [[0, 0], [0.45, -0.2], [-0.8, 0.5], [0.7, 0.7]]) {
+    const { I, h } = disc(r, N, rh), st = Math.max(0.2, h / 80);
+    let mx = -1, ax = 0, ay = 0;
+    for (let y = -h; y <= h; y += st) for (let x = -h; x <= h; x += st) { const v = I(x, y); if (v > mx) { mx = v; ax = x; ay = y; } }
+    assert.ok(mx > 0.5, `lit (r ${r}, N ${N}, r̂ ${rh})`);
+    // The peak itself (the grid's is within a step of it): climb to it.
+    for (let s = st; s > 1e-4; s /= 2) for (let moved = true; moved;) {
+      moved = false;
+      for (const [ex, ey] of [[s, 0], [-s, 0], [0, s], [0, -s]]) { const v = I(ax + ex, ay + ey); if (v > mx) { mx = v; ax += ex; ay += ey; moved = true; } }
+    }
+    for (let a = 0; a < 96; a++) {
+      const dx = Math.cos(a * Math.PI / 48), dy = Math.sin(a * Math.PI / 48);
+      let prev = I(ax, ay);
+      for (let t = st / 2; t < 2.2 * h; t += st / 2) {
+        const v = I(ax + t * dx, ay + t * dy);
+        assert.ok(v <= prev + 1e-3 * mx, `a rim at r ${r}, N ${N}, r̂ ${rh}, ${a * 3.75}° (${v} after ${prev}, ${t} px out)`);
+        prev = v;
+      }
+    }
+  }
+});
+
+test('the quad holds the whole disc: nothing of a cat\'s eye is left lit at its edge, anywhere in the frame', async () => {
+  const disc = await discProfile();
+  for (const r of [2, 12, 30, 45, 64]) for (const N of [1.414, 2.8, 8.5, 32]) for (let a = 0; a < 48; a++) for (const rl of [0.3, 0.7, 1]) {
+    const rh = [rl * Math.cos(a * Math.PI / 24), rl * Math.sin(a * Math.PI / 24)];
+    const { I, quad: q } = disc(r, N, rh), peak = I(0, 0);
+    for (let t = -1; t <= 1; t += 1 / 64) for (const [x, y] of [[t, -1], [t, 1], [-1, t], [1, t]]) {
+      const v = I(q.cx + x * q.h, q.cy + y * q.h);
+      assert.ok(v < 1e-3 * peak, `lit at the quad's edge: ${v / peak} of the peak (r ${r}, f/${N}, r̂ ${rh.map(c => c.toFixed(2))})`);
+    }
+  }
+});
+
+test('the iris keeps the discs round: under 3% out of round while they are 10 px or more across', async () => {
+  const disc = await discProfile();
+  for (const r of [5, 12, 30, 64]) for (const N of [1.414, 4, 8.5, 16, 32]) {
+    const { I, h, p } = disc(r, N, [0, 0]);
+    assert.ok(p <= 0.03, `the blades' sagitta ${p}`);
+    // The half-light contour, by bisection along 360 rays.
+    const half = 0.5 * I(0, 0), radii = [];
+    for (let a = 0; a < 360; a++) {
+      const dx = Math.cos(a * Math.PI / 180), dy = Math.sin(a * Math.PI / 180);
+      let lo = 0, hi = h * 1.5;
+      for (let k = 0; k < 40; k++) { const m = 0.5 * (lo + hi); if (I(m * dx, m * dy) > half) lo = m; else hi = m; }
+      radii.push(lo);
+    }
+    const mean = radii.reduce((a, b) => a + b) / radii.length, out = (Math.max(...radii) - Math.min(...radii)) / mean;
+    assert.ok(out <= 0.03, `${(out * 100).toFixed(2)}% out of round at r ${r}, f/${N}`);
+  }
+});
+
+test('the lantern\'s disc stands where the window\'s lamp is, through the hand-off from the pointer', async () => {
+  const { LENS_UNITS } = await import('../../../static/site/scene/glsl/lens.js');
+  const { FOLIO: FOLIO_GLSL } = await import('../../../static/site/scene/glsl/folio.js');
+  const vs = LENS_UNITS.lensDiscs.vs;
+  const idle = FOLIO_GLSL.match(/vec2 idle = R \* vec2\(\.8, \.9\) \+ vec2\(sin\(T \* \.21\), cos\(T \* \.17\)\) \* 34\.0;/);
+  assert.ok(idle, 'folio idles its lamp so');
+  assert.ok(FOLIO_GLSL.includes('lamp = mix(lamp, gLamp.xy, gLamp.w);'), 'and hands it to the lens by gLamp.w');
+  assert.ok(vs.includes(idle[0].replace('R *', 'uView *').replace(/\bT \*/g, 'uTime *')), 'the discs idle it the same');
+  assert.ok(vs.includes('vec2 lamp = mix(mix(idle, uPointer, uPtrOn), lnLamp(P) * uView, smoothstep(LN_HAND.x, LN_HAND.y, P));'), 'and hand it over on the same knots as gLamp.w');
+  assert.ok(/vec2 src = kind == \d+ \? lamp :/.test(vs), 'the lantern\'s disc at it');
+  const src = readFileSync(new URL('../../../static/site/scene/transit.js', import.meta.url), 'utf8');
+  const draw = src.slice(src.indexOf('function drawDiscs('), src.indexOf('function lensDraw('));
+  assert.ok(draw.includes('gl.uniform2f(U.uPointer, f.ptr.x, f.ptr.y);') && draw.includes('gl.uniform1f(U.uPtrOn, f.ptr.on);'), 'given the scene\'s pointer');
+});
+
+// Stage 6: the click. One light where the click was, through the lens: the cover closes it down and
+// the page's exposure with it; the reveal reopens it into the safelight.
+const S01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+async function clickShaders() {
+  const { LENS_GLSL } = await import('../../../static/site/scene/glsl/lens.js');
+  return { cover: body(LENS_GLSL, 'vec4 lensCover('), reveal: body(LENS_GLSL, 'vec3 lensReveal('), light: body(LENS_GLSL, 'vec3 lnClickLight('), LENS_GLSL };
+}
+
+test('a click into Photography is the lens\'s: its cover and reveal, from the click; the fire\'s path is gone', async () => {
+  const opens = src('glsl/opens.js'), cover = body(opens, 'vec4 cover('), reveal = body(opens, 'vec3 reveal(');
+  assert.ok(cover.includes('return lensCover(px, uPoint, E);'), 'the cover is the lens\'s, at the click');
+  assert.ok(reveal.includes('if (s == 5 && uH < 0.5) return lensReveal(px, uPoint, e);'), 'and the reveal');
+  assert.ok(!/fire(Cover|Reveal)/.test(opens), 'no fire in the click');
+  assert.ok(!src('glsl/index.js').includes('FIRE_GLSL') && !fragment(2).includes('fireCover('), 'the fire\'s ground is no longer built');
+  assert.ok(!src('glsl/units.js').includes('FIRE_UNITS'), 'nor its units');
+  const transit = src('transit.js'), scene = src('scene.js');
+  assert.ok(!/fire-plan|drawFireClick|programs\.embers|RIBBONS|fiery/.test(transit), 'transit.js draws nothing of it');
+  assert.ok(!/STYLE_ID\.darkroom\) \{ s\.origin/.test(scene), 'and the scene prepares no units for the click');
+  // Nothing is made for a click: no plan, no target, no upload.
+  const { cover: c, reveal: r, light } = await clickShaders();
+  for (const f of [c, r, light]) assert.ok(!/texture|texelFetch|uLens|uReach/.test(f), 'analytic');
+});
+
+test('the click\'s cover covers the page by E 0.95, its exposure falling with the stop; the page untouched at the start', async () => {
+  const { cover } = await clickShaders();
+  for (const s of ['float on = smoothstep(0.0, 0.1, E), dz = smoothstep(0.06, 0.42, E);', 'float N = exp2(1.0 + 4.0 * smoothstep(0.42, 0.86, E));',
+    'float a = max(1.0 - (1.0 - 0.4 * dz) * 4.0 / (N * N), smoothstep(0.8, 0.95, E));',
+    'return vec4(drCompose(px, DR_BG, 0.0, 0.0, 0.0) * a + L, max(a, min(1.0, max(L.r, max(L.g, L.b)))));']) assert.ok(cover.includes(s), s);
+  const veil = E => { const dz = S01(0.06, 0.42, E), N = 2 ** (1 + 4 * S01(0.42, 0.86, E)); return Math.max(1 - (1 - 0.4 * dz) * 4 / (N * N), S01(0.8, 0.95, E)); };
+  assert.equal(veil(0), 0, 'the page as it was');
+  let prev = 0;
+  for (let E = 0; E <= 1.04 + 1e-9; E += 0.002) { const a = veil(E); assert.ok(a >= prev - 1e-12, `the veil only thickens (E ${E})`); prev = a; }
+  for (let E = 0.95; E <= 1.04 + 1e-9; E += 0.01) assert.equal(veil(E), 1, `covered at E ${E}`);
+  near(veil(0.86), 1 - 0.6 * 4 / 1024, 1e-9, 'at f/32 the page is as dim as the stop makes it');
+});
+
+test('the click\'s reveal starts where the cover ends, lands on the room\'s own glow and lamp, and is the room from e 0.97', async () => {
+  const { cover, reveal, light, LENS_GLSL } = await clickShaders();
+  assert.ok(reveal.startsWith('vec3 lensReveal(vec2 px, vec2 O, float e) {\n  if (e >= 0.97) return sceneDarkroom(px);'), 'the room itself from 0.97');
+  for (const s of ['float k = smoothstep(0.0, 0.3, e), N = exp2(5.0 - 4.0 * k);', 'float u = smoothstep(0.22, 0.93, e), sh = smoothstep(0.0, 0.3, u);',
+    'vec2 mu = mix(O, LN_TOP * R, u * u * (3.0 - 2.0 * u));', 'vec2 s0 = vec2(0.5 * Rm), sg = s0 * pow(LN_GLOW_S * R / s0, vec2(u)), sl = s0 * pow(LN_LAMP_S * R / s0, vec2(u));',
+    'float g = sh * mix(I / pm, 1.0, u), Gg = exp(-0.5 * dot(dg, dg)), Gl = exp(-0.5 * dot(dl, dl));',
+    'vec3 light = DR_BG + Lt + g * (LN_RED_AMP * DR_RED * Gg + LN_LAMP_AMP * DR_LAMP * Gl);', 'return drCompose(px, light, g * Gg, eR, eR);']) assert.ok(reveal.includes(s), s);
+  assert.ok(reveal.includes('vec3 Lt = (1.0 - sh) * lnClickLight(px, mu, r,'), 'the disc gives way to the pools');
+  assert.ok(cover.includes('vec3 col = mix(LN_LANTERN, LN_ACCENT, smoothstep(0.6, 0.95, E));') && reveal.includes('mix(LN_ACCENT, pc / pm, k)'), 'the accent at the hand-over');
+  assert.ok(light.includes('float t = d / (0.115 * R.y * (1.0 + 0.04 * sin(T * 0.9)));'), 'the sunstar the seam\'s lantern has');
+  // The hand-over: at the cover's end and the reveal's start, the one light is the same light (its radius,
+  // peak, colour, star) over the same black, and the cover is whole. (The bloom has gone with focus.)
+  const c = E => ({ N: 2 ** (1 + 4 * S01(0.42, 0.86, E)), dz: S01(0.06, 0.42, E), col: S01(0.6, 0.95, E), star: S01(8, 16, 2 ** (1 + 4 * S01(0.42, 0.86, E))), bloom: 1 - S01(0.06, 0.42, E) });
+  const r = e => { const k = S01(0, 0.3, e), N = 2 ** (5 - 4 * k); return { N, dz: 1, col: 1 - k, star: S01(8, 16, N), sh: S01(0, 0.3, S01(0.22, 0.93, e)) }; };
+  const ce = c(1.04), r0 = r(0);
+  assert.equal(ce.N, r0.N); assert.equal(ce.dz, r0.dz); assert.equal(ce.col, r0.col); assert.equal(ce.star, r0.star); assert.equal(ce.bloom, 0); assert.equal(r0.sh, 0);
+  // The landing: from e 0.93 the pools are drGlow and drLamp themselves, at the lamp, at full strength.
+  const P = L.LENS.pool;
+  assert.ok(LENS_GLSL.includes(`LN_GLOW_S = vec2(${P.glow.map(x => x.toFixed(5)).join(', ')})`) && LENS_GLSL.includes(`LN_RED_AMP = ${P.red.toFixed(5)}`), 'the glow\'s spread and strength, from the plan');
+  assert.deepEqual(L.LENS.lamp.top, CONE.at, 'risen to the lamp');
+  assert.equal(r(0.93).sh, 1);
+  for (const [W, H] of SIZES) {
+    const m = Math.min(W, H), s0 = 0.5 * 0.09 * m, u = S01(0.22, 0.93, 0.93);
+    const sg = P.glow.map((x, i) => s0 * ((x * [W, H][i]) / s0) ** u), sl = P.lamp.map((x, i) => s0 * ((x * [W, H][i]) / s0) ** u);
+    const mu = [CONE.at[0] * W, CONE.at[1] * H];
+    for (let y = 0; y <= H; y += H / 12) for (let x = 0; x <= W; x += W / 16) {
+      const gg = Math.exp(-0.5 * (((x - mu[0]) / sg[0]) ** 2 + ((y - mu[1]) / sg[1]) ** 2)), gl = Math.exp(-0.5 * (((x - mu[0]) / sl[0]) ** 2 + ((y - mu[1]) / sl[1]) ** 2));
+      near(gg, drAt(x, y, W, H, CONE.glow), 1e-6, `the glow at ${x}, ${y} (${W}×${H})`);
+      near(gl, drAt(x, y, W, H, CONE.lamp), 1e-5, `the lamp at ${x}, ${y} (${W}×${H})`);
+    }
+  }
+});
+
+// Stage 7: the finish.
+const repo = f => readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8');
+
+test('a lost context mid-seam: the lens re-uploads the plan it kept, and the rebuilt transit does not latch plain while it re-links', () => {
+  const transit = src('transit.js'), scene = src('scene.js'), res = src('lens-resources.js');
+  assert.match(scene, /canvas\.addEventListener\('webglcontextrestored', \(\) => \{ compile\(true\); \}\);/);
+  assert.match(scene, /createTransit\(gl, \{ renderWorld, renderPane, coarse, board3d: \(\) => board3d, restored \}\)/);
+  assert.match(transit, /const settling = restored && !whole && f\.now - born < SETTLE_MS;/);
+  assert.match(transit, /tiers\.set\(K\.id, \{ whole, seen: covered \|\| settling \? -Infinity : f\.now \}\);/);
+  assert.match(res, /^let kept = null;$/m, 'the plan outlives the lens that made it');
+  assert.match(res, /kept = \{ k, data, n, s \};/);
+  assert.match(res, /if \(!key && kept\?\.k === k\) \{ asked = k; arrive\(k, kept\.data, kept\.n, kept\.s\); \}/);
+  assert.ok(!/restore\(\) \{/.test(res), 'no unused restore path');
+});
+
+test('reduced motion: Photography\'s band is not held (its seam plays plain) and its click fades', () => {
+  const home = repo('static/site/home.js'), expand = repo('static/site/expand.js');
+  assert.ok(home.includes("(['glass','ink','darkroom'].includes(b.dataset.style) && racingReduced.matches)"), 'no hold under reduced motion');
+  assert.ok(expand.includes("const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;"));
+  assert.ok(expand.includes("if (kind === 'glass' && (reduced || !(scene?.iceClickReady?.() ?? scene?.iceReady?.()))) kind = 'fade';"), 'glass as before');
+  assert.ok(expand.includes("if (kind === 'darkroom' && reduced) kind = 'fade';"), 'the lens\'s click fades');
+  // (Before the scene is asked to run it.)
+  assert.ok(expand.indexOf("if (kind === 'darkroom' && reduced)") < expand.indexOf('const run = scene?.ready'));
+});
+
+test('the lens is what the site says Photography\'s transition is: the algorithms, the share card, the README', () => {
+  const { algorithms } = JSON.parse(repo('science/page/algorithms.json'));
+  const ids = algorithms.map(a => a.id);
+  for (const gone of ['wildfire', 'embers', 'abcflow', 'locking', 'veil', 'seams', 'ripples', 'develop']) assert.ok(!ids.includes(gone), gone);
+  const lens = ['coc', 'bokeh', 'iris', 'exposure', 'climb', 'landing'];
+  assert.equal(new Set(ids).size, ids.length, 'ids unique');
+  const arrival = algorithms.filter(a => a.bands.photography === 'arrival').map(a => a.id);
+  assert.deepEqual(arrival, ['instancing', ...lens], 'Photography\'s arrival, in order');
+  for (const a of algorithms) if (a.bands.photography) assert.doesNotMatch(a.what, /ember|fire|torus|veil/i, a.id);
+  assert.match(algorithms.find(a => a.id === 'instancing').what, /shards and discs/);
+  // What they claim, against the plan: 19 days of climbs, 48 summits, the click's sunstar of 14 rays.
+  assert.equal(L.CLIMBS.length, 19);
+  assert.equal(L.CLIMBS.reduce((s, c) => s + c.peaks.length, 0), 48);
+  assert.match(algorithms.find(a => a.id === 'climb').what, /the 48 were climbed \(nineteen days/);
+  assert.match(algorithms.find(a => a.id === 'iris').what, /fourteen/);
+  // The share card and the homepage say the same.
+  const card = repo('tools/site/og/card.js'), home = repo('static/site/home.js');
+  assert.ok(card.includes("darkroom: 'Circles of confusion'") && home.includes("darkroom: 'Circles of confusion'"));
+  assert.doesNotMatch(card, /Fire becoming memory|fire becoming memory/);
+  assert.ok(card.includes('ART.darkroom = () => {') && !/ART\.darkroom = \(\) => \{[^]*?\n\};/.exec(card)[0].match(/ember|torus|spark/i), 'the card draws discs');
+  const readme = repo('design/README.md');
+  assert.ok(readme.includes('| Photography | **Circles of confusion**'));
+  assert.ok(readme.includes('| Outdoors → Photography | Circles of confusion |'));
+  assert.doesNotMatch(readme, /Fire becoming memory/);
 });

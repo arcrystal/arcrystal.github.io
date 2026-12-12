@@ -18,7 +18,7 @@ export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkr
 const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uOrbitSeconds', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
   'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uFlow', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On', 'uInkAir', 'uPrecipitationP', 'uInkPigmentOnly', 'uInkOpticalSize', 'uInkFocus', 'uBathRoom', 'uB3Geo', 'uB3Eye', 'uDrain',
-  'uLensField', 'uLensAcc', 'uLensTier'];
+  'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool'];
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
 const EFFECT_PX = 6e6;
@@ -72,7 +72,7 @@ function createScene() {
   let time = 7, ptrX = innerWidth * 0.62, ptrY = innerHeight * 0.4, tx = ptrX, ty = ptrY, ptrOn = 0, ptrTarget = 0;
 
   // ---- program ------------------------------------------------------------------------------
-  function compile() {
+  function compile(restored = false) {
     return new Promise(resolve => {
       const ext = gl.getExtension('KHR_parallel_shader_compile');
       const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
@@ -117,7 +117,7 @@ function createScene() {
         gl.viewport(0, 0, 1, 1);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         ready = true;
-        transit = createTransit(gl, { renderWorld, renderPane, coarse, board3d: () => board3d });
+        transit = createTransit(gl, { renderWorld, renderPane, coarse, board3d: () => board3d, restored });
         // Chess's board, in three dimensions (board3d.js): the tile's, and its transition's.
         board3d = createBoard3D(gl, { coarse });
         requestAnimationFrame(() => root.classList.add('gl'));
@@ -128,7 +128,7 @@ function createScene() {
   }
 
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); ready = false; effect?.abort?.(); transit?.dispose(); transit = null; board3d?.dispose(); board3d = null; root.classList.remove('gl'); });
-  canvas.addEventListener('webglcontextrestored', () => { compile(); });
+  canvas.addEventListener('webglcontextrestored', () => { compile(true); });
 
   // ---- input ---------------------------------------------------------------------------------
   addEventListener('pointermove', e => {
@@ -185,6 +185,8 @@ function createScene() {
     gl.uniform1f(U.uPlateOn, transit?.bindPlate() ? 1 : 0);
     gl.uniform1f(U.uIceDetail, iceDetail);
     gl.uniform1f(U.uLensTier, s.lensTier ?? 0);
+    const lp = s.lensPool;
+    gl.uniform4f(U.uLensPool, lp ? lp[0] : 0, lp ? lp[1] : 0, lp ? lp[2] : 0, lp ? lp[3] : 0);
     const c = s.card;
     gl.uniform4f(U.uCard, c ? c[0] : 0, c ? c[1] : 0, c ? c[2] : 0, c ? c[3] : 0);
     gl.uniform1f(U.uCardR, s.cardR ?? 24);
@@ -294,6 +296,9 @@ function createScene() {
     resize();
     const front = effect?.front ? effect.state() : null;
     const behind = !front && effect?.behind ? effect.state() : null;
+    // (A reveal under the page it uncovers keeps clear the text that page's host keeps: the host draws
+    // the same room once the reveal ends, so it lands on that room mote for mote. glsl/darkroom.js drKeep.)
+    if (behind && !behind.keep) behind.keep = keepOf(states, behind.a);
     const list = front ? [front] : behind ? [behind] : states;
     if (!list.length) {
       if (drewLast) { gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); drewLast = false; }
@@ -332,8 +337,6 @@ function createScene() {
           // drops and shards, about the click.
           if (s.mode === 2 && s.a === STYLE_ID.cosmos) { s.origin = O; s.units = transit.prepareEffect(s, info); }
           if (s.mode === 2 && s.a === STYLE_ID.glass) { s.origin = s.point || O; s.units = transit.prepareEffect(s, info); }
-          // Photography's has its embers, lifting from the fire (transit.js).
-          if (s.mode === 2 && s.a === STYLE_ID.darkroom) { s.origin = O; s.units = transit.prepareEffect(s, info); }
         }
       }
       transit.sweep(now);
@@ -410,6 +413,16 @@ function createScene() {
     else if (fast > 300 && iceDetail < 1) { iceDetail = 1; fast = 0; }
   }
 
+  // The text box kept clear by the host of this style that shows most of the screen (hero.js).
+  function keepOf(states, a) {
+    let best = null, most = 0;
+    for (const s of states) {
+      if (s.mode !== 0 || s.a !== a || !s.keep) continue;
+      const shown = Math.min(vpH, s.region[1] + s.region[3]) - Math.max(0, s.region[1]);
+      if (shown > most) { most = shown; best = s.keep; }
+    }
+    return best;
+  }
   function wake() { if (!stopTick) stopTick = onTick(tick); }
   function sleepIfIdle() { if (!hosts.size && !effect && stopTick) { stopTick(); stopTick = null; } }
 

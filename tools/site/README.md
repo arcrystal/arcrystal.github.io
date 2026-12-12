@@ -29,6 +29,9 @@ Google Chrome already on the machine over the DevTools protocol.
 | `ink_material_transfer_audit.mjs` | Measures the surface-to-body packet transfer against the tessellated fold, including centroid, spread, finite receiver acceptance and endpoint support. |
 | `ink_material_growth_audit.mjs` | Reports actual collected-mass growth windows at several quantiles; distinguishes authored timing from the central, most visible growth interval. |
 | `seam_perf.mjs` | Timed seam playback and collection completion; accepts `--passes`, `--secs`, `--cpu`, `--size`, `--dpr` and `--strict`. |
+| `lens_check.mjs` | Outdoors → Photography (or any held seam) measured at moments of its clock P, canvas only and time frozen: luma mean, p95, p99.5 and black share; `--dim` (the longest dim stretch), `--left` (luminance under the band's text), `--edge` (tears), `--landing` (against the settled band), `--probe` (the plate on unit 7) and `--roundtrip` (through Chess and back). |
+| `lens_film.mjs` | A real-time film of a held seam from a script of scrolls and rests in P (`--script "rest -0.2 2; scroll -0.2 1.22 30"`), with the browser's frame timestamps kept; accepts `--size`, `--pointer`, `--hide-text` and `--reduced-motion` (a seam without a hold then plays plain, its P carrying the band's top edge from the foot of the screen to the top). |
+| `lens-common.mjs` | What those two share: opening the homepage, seeking a held seam to P, the unit-7 probe and frame statistics. |
 | `tests/*.test.mjs` | unit tests: `node --test tools/site/tests/*.test.mjs` |
 | `trace_route.py` | traces a Strava route screenshot into a vector polyline (`static/site/route-birkie.json`) |
 | `serve.mjs` | static server close to GitHub Pages: `node tools/site/serve.mjs --port 8100` |

@@ -14,6 +14,9 @@
 //            the band is held, else of its hold) against the median.
 // --landing  mean |Δ| (8-bit) at 1.08, 1.12, 1.17 against 1.22, screen-aligned (the scene draws worlds in
 //            screen coordinates) over the rows both bands cover; 1.3 is the control (both settled ≈ 0).
+//            Gated (< 1) on 8×8 block means: the grain and dither re-roll every frame, so per pixel
+//            (raw) they differ by ≈ 1.3 between any two frames. Motes at the heading's edges differ
+//            too: drKeep follows the text, which has scrolled on by 1.22.
 // --roundtrip  first scroll through Chess (its seam to P 0.6 and past release) and back, then shoot.
 // --rest S  the scene alive (its time running) for S seconds at each --at moment (default 1.22), a frame
 //            every --every ms (on a fixed schedule from the first, at render scale 1): luma per frame, and
@@ -23,6 +26,8 @@
 //            is above L.
 // --page gallery  Photography's own page instead (its hero at the top; implies --rest): the text is the
 //            hero's kicker (05 of 06), title, lede and index, the column their union.
+// --discs   with each --at shot, a second without the instanced draws (the discs): the discs' coverage,
+//            the share of the frame they lift by more than 4 (8-bit luma), and the frame without them.
 // --no-freeze  leave the scene's time running; --show-text  keep the DOM.
 // Before the clock freezes: every band the run shows has arrived (its sheen swept), the scroll velocity
 // home.js smooths has snapped to 0 and the render scale is 1; each shot records the render scale.
@@ -30,7 +35,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { launch, parseSize } from './cdp.mjs';
-import { CLOCK, UNIT7, HIDE_TEXT, openHome, sleep, decode, crop, frameStats, rectLuminance, frameDiff } from './lens-common.mjs';
+import { CLOCK, UNIT7, HIDE_TEXT, openHome, sleep, decode, crop, frameStats, rectLuminance, frameDiff, luma8 } from './lens-common.mjs';
 
 const { values: o } = parseArgs({ options: {
   seam: { type: 'string', default: 'darkroom' },
@@ -45,6 +50,7 @@ const { values: o } = parseArgs({ options: {
   edge: { type: 'boolean', default: false },
   landing: { type: 'boolean', default: false },
   probe: { type: 'boolean', default: false },
+  discs: { type: 'boolean', default: false },
   roundtrip: { type: 'boolean', default: false },
   'no-freeze': { type: 'boolean', default: false },
   'show-text': { type: 'boolean', default: false },
@@ -59,7 +65,10 @@ const gallery = o.page === 'gallery';
 if (gallery && !o.rest) o.rest = '10';
 if (o.rest && (o.dim || o.left || o.edge || o.landing)) { console.error('--rest runs alone: leave out --dim, --left, --edge and --landing'); process.exit(2); }
 const size = parseSize(o.size), style = o.seam;
-const init = [CLOCK, ...(o.probe ? [UNIT7] : [])];
+// --discs: instanced draws skipped while window.__noDiscs is set (in this seam, only the discs are).
+const NODISCS = `(() => { const P = WebGL2RenderingContext.prototype, d = P.drawArraysInstanced;
+  P.drawArraysInstanced = function (...a) { if (window.__noDiscs) return; return d.apply(this, a); }; })();`;
+const init = [CLOCK, ...(o.probe ? [UNIT7] : []), ...(o.discs ? [NODISCS] : [])];
 const out = { seam: style, page: o.page, size: o.size, base: o.base, roundtrip: o.roundtrip, frozen: !o['no-freeze'] && !o.rest, shots: [] };
 if (o.shots) fs.mkdirSync(o.shots, { recursive: true });
 
@@ -160,7 +169,15 @@ try {
   }
   for (const s of o.at.split(',').filter(Boolean)) {
     if (o.rest) break;
-    const { rec } = await shoot(Number(s));
+    const { rec, img } = await shoot(Number(s));
+    if (o.discs) {
+      await page.eval(() => { window.__noDiscs = true; });
+      const { rec: bare, img: b } = await shoot(Number(s), 'bare');
+      await page.eval(() => { window.__noDiscs = false; });
+      let lifted = 0;
+      for (let i = 0; i < img.rgb.length; i += 3) if (luma8(img.rgb, i) - luma8(b.rgb, i) > 4) lifted++;
+      rec.discs = { coverage: +(lifted / (img.w * img.h)).toFixed(4), bare: { mean: bare.mean, p95: bare.p95, black: bare.black } };
+    }
     out.shots.push(rec);
     console.log(`P ${s}`, JSON.stringify(rec));
   }
@@ -184,16 +201,20 @@ try {
     const rows = [];
     for (let k = 0; k <= 113; k++) { const P = +(-0.13 + k * 0.01).toFixed(3); const { rec } = await shoot(P, 'dim'); rows.push({ P, p95: rec.p95, mean: rec.mean, screens: rec.screens }); }
     let best = { len: 0 }, start = null;
+    const runs = [];
     for (let i = 0; i < rows.length; i++) {
       const dim = rows[i].p95 < 110;
       if (dim && start === null) start = i;
       if ((!dim || i === rows.length - 1) && start !== null) {
         const end = dim ? i : i - 1, len = rows[end].screens - rows[start].screens;
-        if (len > best.len) best = { len: +len.toFixed(3), from: rows[start].P, to: rows[end].P };
+        const run = { len: +len.toFixed(3), from: rows[start].P, to: rows[end].P, p95: Math.min(...rows.slice(start, end + 1).map(r => r.p95)) };
+        runs.push(run);
+        if (len > best.len) best = run;
         start = null;
       }
     }
-    out.dim = { rows, longest: best };
+    out.dim = { rows, runs, longest: best };
+    console.log('dim: every stretch with p95 < 110', JSON.stringify(runs));
     console.log('dim: longest stretch with p95 < 110', JSON.stringify(best));
   }
   if (o.left) {
@@ -214,7 +235,10 @@ try {
       // Screen-aligned (worlds are drawn in screen coordinates), over the rows both bands cover.
       const top = Math.max(0, s.info.bandTop ?? 0, ref.info.bandTop ?? 0);
       const bottom = Math.min(s.info.vh, (s.info.bandTop ?? 0) + s.info.bandH, (ref.info.bandTop ?? 0) + ref.info.bandH);
-      const r = { P, against: 1.22, rows: [Math.round(top), Math.round(bottom)], ...frameDiff(s.img, ref.img, 0, s.info.cssW, [top, bottom]) };
+      // raw: per pixel, grain included; box: 8×8 block means (the content; the gate, < 1).
+      const raw = frameDiff(s.img, ref.img, 0, s.info.cssW, [top, bottom]), box = frameDiff(s.img, ref.img, 0, s.info.cssW, [top, bottom], 8);
+      const r = { P, against: 1.22, rows: [Math.round(top), Math.round(bottom)], mean: box.mean, max: box.max, raw };
+      if (P < 1.3 && box.mean >= 1) failed = true;
       out.landing.push(r); console.log('landing', JSON.stringify(r));
     }
   }
