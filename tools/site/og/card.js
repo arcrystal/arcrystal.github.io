@@ -1,6 +1,6 @@
 // The share card for one page, drawn in that page's style: its name in the style's display face,
 // its line, and on the right the process its transition is built on, drawn here in SVG (the maze,
-// the vortex, the supernovae's gas gathered into drops and pulled as shards into Racing's card, the White Mountains leaded into art glass, the window's lights as circles of confusion, ink gathering into the board). The
+// the vortex, the supernovae's gas gathered into drops and pulled as shards into Racing's card, the White Mountains leaded into art glass, Afterimage's two lights over the canal, ink gathering into the board). The
 // homepage gets the crystal, one facet per destination. Everything is seeded, so a card only
 // changes when its words or this file do. Sets <html data-ready> once the fonts are in.
 import { carveMaze } from '/static/site/lerp.js';
@@ -28,7 +28,7 @@ const TYPE = {
 // What each style's transition is made of (the homepage's hold captions say the same).
 const PROCESS = {
   house: 'A maze carved depth-first', cosmos: 'A vortex', glass: 'Stardust, then frost',
-  folio: 'The mountains rise', darkroom: 'Circles of confusion', ink: 'Ink finding order',
+  folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order',
 };
 
 const PAGES = {
@@ -223,44 +223,174 @@ ART.folio = () => {
     <path d="${came}" fill="none" stroke="${C.accent}" stroke-opacity=".22" stroke-width=".7"/></g>`;
 };
 
-// Photography: circles of confusion. Outdoors' window as the lens sees it with its focus slipped past
-// the glass, wide open (glsl/lens.js, the frame at P 0.2): each of the window's lights spread into a
-// soft disc, brightest in its middle and with no rim, on the window's own places (ART.folio's), red at
-// the summits, pale at the tarns, warm at the seed bubbles of the low glass; a little wider toward the
-// corners (Petzval) and cut there to a cat's eye by the barrel; the lantern's reflection the one
-// near-sharp point, the discs brightest round it. Over the darkroom's black.
-ART.darkroom = () => {
-  const r = rng(6), { bands } = GLASS, x0 = 12, z0 = 14, span = 50, sx = 700 / span, X = 520, Y = -50;
-  const px = (x, z) => [X + (x - x0) * sx, Y + (span - (z - z0)) * sx];
-  const world = (u, v) => [x0 + (u - X) / sx, z0 + span - (v - Y) / sx];
-  // The lantern (lens-plan.js lampAt at P 0.2, in the card's frame) and the glass's circle (radius, px).
-  const L = [0.65 * W, 0.7 * H], c0 = 25, cx = W / 2, cy = H / 2, diag = Math.hypot(cx, cy);
-  const lit = (u, v) => 0.3 + 0.7 * Math.exp(-((Math.hypot(u - L[0], v - L[1]) / 430) ** 2));
-  const on = ([u, v]) => u > 500 && u < W + 20 && v > -20 && v < H + 20;
-  const lights = [];
-  for (const q of REDS) { const at = px(q.c[0], q.c[1]); if (on(at)) lights.push({ at, col: '#E4553C', a: 0.95 * Math.min(1, 0.55 + q.h[0] * q.h[1] * 0.35) }); }
-  for (const t of JEWELS) { const at = px(t.p[0], t.p[1]); if (on(at)) lights.push({ at, col: '#CFE6E2', a: 0.7 }); }
-  // The seed bubbles of the low glass, thinned (dart throwing: none nearer than most of a circle)
-  // until the discs cover about half the frame.
-  const near = (u, v, d) => lights.some(({ at }) => Math.hypot(at[0] - u, at[1] - v) < d);
-  for (let tries = 0; tries < 4000 && lights.length < 84; tries++) {
-    const u = 540 + r() * 680, v = r() * H, [x, z] = world(u, v);
-    if (landform(x, z) >= bands[2] || near(u, v, 0.95 * c0)) continue;
-    lights.push({ at: [u, v], col: r() < 0.7 ? '#FFDB9E' : '#E8B872', a: 0.55 + r() * 0.3 });
+// Photography, Afterimage. Load the same photographs and mounting positions
+// as the flight so the suspended screens follow any change to the reel.
+const archive = [];
+if (P.art === 'darkroom') {
+  const [{ monitors }, home] = await Promise.all([import('/static/site/scene/afterimage-vault.js'), html('/')]);
+  const prints = home.querySelectorAll('[data-reel] .dr-print img');
+  for (const [id, x, y, , width, yaw] of monitors) {
+    const image = new Image();
+    image.src = prints[id].src;
+    archive.push({ image, x, y, width, yaw });
   }
-  let clips = '', discs = '';
-  lights.forEach(({ at: [u, v], col, a }, i) => {
-    const r2 = ((u - cx) ** 2 + (v - cy) ** 2) / diag ** 2, rad = c0 * (1 + 0.18 * r2), n = Math.hypot(u - cx, v - cy) || 1;
-    // The barrel: a circle 1.6 of the disc's, its centre outward by 0.6–1.2 of the disc's radius.
-    const d = (0.6 + 0.6 * r2) * rad, bx = u + (u - cx) / n * d, by = v + (v - cy) / n * d;
-    clips += `<clipPath id="b${i}"><circle cx="${f(bx)}" cy="${f(by)}" r="${f(1.6 * rad)}"/></clipPath>`;
-    discs += `<circle cx="${f(u)}" cy="${f(v)}" r="${f(rad)}" fill="url(#d${col.slice(1)})" fill-opacity="${f(Math.min(1, a * lit(u, v)) * 100) / 100}" clip-path="url(#b${i})"/>`;
-  });
-  return `<defs>${fade(500, 720)}${clips}
-    ${[...new Set(lights.map(l => l.col))].map(c => `<radialGradient id="d${c.slice(1)}"><stop offset="0" stop-color="${c}"/><stop offset="0.6" stop-color="${c}" stop-opacity="0.74"/><stop offset="0.93" stop-color="${c}" stop-opacity="0.44"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`).join('')}
-    <radialGradient id="lamp"><stop offset="0" stop-color="#FFF6E6"/><stop offset="0.12" stop-color="#FFDB9E"/><stop offset="0.4" stop-color="#FFDB9E" stop-opacity="0.22"/><stop offset="1" stop-color="#FFDB9E" stop-opacity="0"/></radialGradient></defs>
-  <g mask="url(#fade)"><g style="mix-blend-mode:screen">${discs}</g>
-    <circle cx="${f(L[0])}" cy="${f(L[1])}" r="26" fill="url(#lamp)"/><circle cx="${f(L[0])}" cy="${f(L[1])}" r="3.2" fill="#FFF6E6"/></g>`;
+  await Promise.all(archive.map(({ image }) => image.decode()));
+}
+ART.darkroom = () => {
+  const r = rng(601), cx = 938, horizon = 375;
+  const cyan = '#20DBFF', pink = '#FF247D';
+  const path = (d, stroke, width, alpha = 1) =>
+    `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" opacity="${alpha}"/>`;
+  const dot = (x, y, radius, fill, alpha = 1) =>
+    `<circle cx="${f(x)}" cy="${f(y)}" r="${f(radius)}" fill="${fill}" opacity="${alpha}"/>`;
+  const glint = (x, y, size) => `<path transform="translate(${f(x)} ${f(y)}) scale(${size})" d="M-15 0L-1 -1L0 -9L1 -1L15 0L1 1L0 9L-1 1Z" fill="white"/>`;
+  let stars = '', glints = '';
+  for (let i = 0; i < 780; i++) {
+    const x = 550 + 650 * r(), y = 400 * r();
+    stars += dot(x, y, .35 + r() ** 10 * 1.15, '#D5EEFF', f(.2 + .72 * r()));
+    if (i % 35 === 0) stars += glint(x, y, .21 + .5 * r());
+  }
+  for (let i = 0; i < 450; i++) {
+    const x = r() * 640 - 320, d = r() ** 2;
+    glints += path(`M${f(cx + x)} ${f(horizon + 255 * d)}h${f(2 + 28 * d * r())}`, x < 0 ? cyan : pink, .8, f(.04 + .26 * r()));
+  }
+
+  // The illuminated segments, radial louvers and outer rails sit behind
+  // the wiring. Their reflection is drawn with the city in the canal.
+  const cy = 212, amber = '#FF9A3F';
+  const ring = (radius, col, weight, segments, duty, turn = 0) =>
+    `<circle r="${radius}" fill="none" stroke="${col}" stroke-width="${weight}" pathLength="${segments}" stroke-dasharray="${duty} ${1-duty}" transform="rotate(${turn})"/>`;
+  const halo = ring(128, '#FFE6AF', 2, 12, .94) + ring(137, amber, 13, 112, .68)
+    + ring(145, '#FFE6AF', 3, 24, .91) + ring(155, amber, 2, 5, .76, 8)
+    + ring(158, '#FFD086', 1, 5, .76, 8) + ring(166, amber, 1, 1, 1)
+    + ring(176, '#FFAE58', 7, 96, .83) + ring(183, amber, 1, 6, .62, -14);
+  let cables = '', screens = '';
+  const wire = rng(209);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 24; i++) {
+      const x = f(side * (27 + 122 * wire())), y = f(23 - wire() * 68), w = f(.9 + 4 * wire() ** 3);
+      const d = i < 16
+        ? `M${x} ${y} Q${f(x * 1.4)} ${f(-140 * wire())} ${f(x * (.4 + wire()))} -231`
+        : `M${x} ${y} Q${side * 201} ${f(199 * wire())} ${side * 375} ${f(42 - 262 * wire())}`;
+      cables += path(d, '#060919', w) + path(d, i % 5 ? '#B29275' : amber, .66, i % 5 ? .38 : .9);
+    }
+  }
+  // Recess the photographs in worn metal casings, with a cool/warm
+  // split reflected in the glass on the two sides of the archive.
+  for (const { image, x, y, width, yaw } of archive) {
+    const w = f(16 * width * Math.cos(yaw)), h = f(11.15 * width);
+    const a = -w / 2, b = -h / 2, rim = x < 0 ? cyan : x > 0 ? amber : '#FFE9C2';
+    const face = `x="${a + 3}" y="${b + 3}" width="${w - 6}" height="${h - 6}"`;
+    screens += `<g transform="translate(${f(x*16)} ${f(-y*16)}) skewY(${f(yaw*6)})">
+      <rect x="${a - 1}" y="${b - 1}" width="${w + 2}" height="${h + 2}" rx="3" fill="#060B1B" stroke="${rim}" stroke-opacity=".56"/>
+      <image ${face} href="${image.src}" preserveAspectRatio="xMidYMid slice" opacity="${x===0 && y===0?1:.76}"/>
+      <rect ${face} fill="url(#emulsion)" stroke="${rim}" rx="4" stroke-opacity=".8"/>
+      <rect ${face} fill="url(#scan)"/>${dot(-a - 5,-b - 1,.95,amber)}
+    </g>`;
+  }
+
+  let city = '', reflection = '';
+  for (const side of [-1, 1]) {
+    const col = side < 0 ? cyan : pink;
+    let blocks = '', ripples = '';
+    for (let row = 2; row >= 0; row--) {
+      // Walk towards the lens one tower at a time, projecting the facade
+      // and the inner wall facing the canal at their true depths.
+      for (let z = 148; z > 3.8; ) {
+        const x = 5.6 + row * 4 + r(), w = 2.2 + r() * 1.75;
+        const h = 4 + 7 * r() + row * (1 + 7 * r()), far = 200 / z;
+        z -= 2.1 + 1.4 * r();
+        const near = 200 / z;
+        if (far * x > 410) break;
+        const plane = (u, v, depth = near) => `${f(u * depth)} ${f((2.4 - v) * depth)}`;
+        const wall = (a, b, d, e) => `M${plane(a, 0, d)}L${plane(a, h, d)}L${plane(b, h, e)}L${plane(b, 0, e)}Z`;
+        const top = plane(x, h), tip = plane(x + w * .37, h + .5 + 2.4 * r() ** 2);
+        const tint = r() < .75 ? col : '#A38BFF';
+        const body = wall(x, x, far, near);
+        let panes = '', lamps = '', bars = '';
+        if (near > 3) {
+          for (let y = .32; y < h - .18; y += .32) {
+            if (r() < .15) continue;
+            const light = r() < .28;
+            for (let a = x + .16; a < x + w - .18; a += .3) {
+              if (r() < .71) continue;
+              const d = `M${plane(a, y)}h${f(.17 * near)}`;
+              if (light) lamps += d;
+              else panes += d;
+            }
+            for (let u = .08; u < .95; u += .12) {
+              const q = far + (near - far) * u;
+              if (r() > .52) bars += `M${plane(x, y, q)}L${plane(x, y, q + (near - far) * .072)}`;
+            }
+          }
+        }
+        const key = `b${side}_${row}_${f(z)}`;
+        blocks += `<g id="${key}">
+          <path d="${wall(x, x + w, near, near)}" fill="#04061A"/>
+          <path d="${body}" fill="#060821"/><path d="${body}" fill="${tint}" opacity=".12"/>
+          ${path(`M${plane(x, h, far)}L${top}L${plane(x + w, h)}M${top}L${plane(x, 0)}`, tint, 1.2, .68)}
+          ${path(`M${plane(x + w * .37, h)}L${tip}`, tint, .95, .45)}
+          <circle transform="translate(${tip})" r="1.15" fill="#FFBED5"/>
+          ${path(`M${plane(x, h, far)}L${top}L${plane(x, 0)}`, col, .23 * near, .14)}
+          ${path(`M${plane(x, 2, far)}L${plane(x, 2)}`, col, Math.max(.75, .05 * near), .6)}
+          ${path(`M${plane(x, 2.15, far)}L${plane(x, 2.15)}`, col, Math.max(.55, .02 * near), .48)}
+          ${path(panes, tint, Math.max(.8, .11 * near), .55)}
+          ${path(lamps, '#BACDFB', Math.max(.85, .097 * near), .72)}
+          ${path(bars, tint, Math.max(.9, .09 * near), .85)}
+          ${path(`M${plane(x + .15, h)}L${plane(x + .15, 0)}`, col, near * .13, .54)}
+          ${path(`M${plane(x, 0, far)}L${plane(x, 0)}L${plane(x + w, 0)}`, tint, 1.6, .8)}
+          <path d="${wall(x, x + w, near, near)}${body}" fill="#493375" opacity="${.42 * Math.exp(-near / 10)}"/>
+        </g>`;
+        ripples += `<use href="#${key}" transform="translate(0 ${4.8 * near}) scale(1 -1)"/>`;
+      }
+    }
+    const group = elements => `<g transform="translate(${cx} ${horizon}) scale(${side} 1)">${elements}</g>`;
+    city += group(blocks);
+    reflection += group(ripples);
+  }
+
+  // The two points trail long paths on opposite sides of the canal.
+  const filament = (side, col) => {
+    const tip = 146, y = side < 0 ? -236 : -105;
+    const d = z => `M410 ${163 + z} C257 ${93 + z} ${-158 + z} 68 -40 9 S${257 + z} ${y + 118} ${tip} ${y}`;
+    let hair = '';
+    for (let i = 0; i < 175; i++) {
+      const a = r() * 6.283, dist = 10 + 75 * r() ** 2;
+      const x = tip + Math.cos(a) * dist, h = y + Math.sin(a) * dist;
+      hair += dot(x, h, .33 + .68 * r(), r() < .6 ? col : '#BDDEFA', f(.32 + .51 * r()));
+      if (i % 45 === 0) hair += glint(x, h, .43);
+    }
+    for (let i = 0; i < 18; i++) hair += path(d(f((r() - .5) * 42)), col, f(.35 + r() * .72), f(.23 + .5 * r()));
+    return `<g transform="translate(${cx} ${horizon}) scale(${side} 1)" style="mix-blend-mode:screen">
+      <g filter="url(#bloom)">${path(d(0), col, 21, .79)}${dot(tip, y, 30, col)}</g>
+      ${hair}${path(d(0), col, 4.3)}${path(d(0), '#FFF9FF', 1.5)}
+      ${dot(tip, y, 10, col)}${dot(tip, y, 5, '#FFFFFF')}${glint(tip, y, 1.4)}
+      <path transform="translate(${tip} ${y})" d="M-82 0L0 -1.3L82 0L0 1.3Z" fill="#FFF" opacity=".7"/>
+    </g>`;
+  };
+
+  return `<defs>${fade(550, 775)}
+    <radialGradient id="sky" cx=".6" cy="1" r=".95"><stop stop-color="#CE89BF"/><stop offset=".26" stop-color="#553879"/><stop offset=".74" stop-color="#12153C"/><stop offset="1" stop-color="#050617"/></radialGradient>
+    <radialGradient id="fog"><stop stop-color="#F4DEFF"/><stop offset=".12" stop-color="#D38AFF" stop-opacity=".66"/><stop offset=".4" stop-color="#4852D5" stop-opacity=".3"/><stop offset="1" stop-color="#5E326E" stop-opacity="0"/></radialGradient>
+    <linearGradient id="emulsion" x2="1" y2=".5"><stop stop-color="${cyan}" stop-opacity=".26"/><stop offset=".5" stop-color="#FFF5CE" stop-opacity=".04"/><stop offset="1" stop-color="${amber}" stop-opacity=".21"/></linearGradient>
+    <pattern id="scan" width="2" height="2" patternUnits="userSpaceOnUse"><rect width="2" height="1" fill="#0F1325" opacity=".19"/></pattern>
+    <g id="halo" transform="translate(${cx} ${cy})"><g filter="url(#bloom)">${halo}</g>${halo}</g>
+    <filter id="bloom" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="11"/></filter>
+    <filter id="ripples"><feTurbulence baseFrequency=".007 .39" numOctaves="2" seed="31"/><feDisplacementMap in="SourceGraphic" scale="47" xChannelSelector="R" yChannelSelector="B"/><feGaussianBlur stdDeviation="1 .45"/></filter>
+    <clipPath id="water"><rect y="${horizon}" width="${W}" height="${H - horizon}"/></clipPath>
+    <g id="trails">${filament(-1, cyan)}${filament(1, pink)}</g>
+  </defs>
+  <g mask="url(#fade)">
+    <rect x="500" width="700" height="${horizon}" fill="url(#sky)"/>${stars}
+    <g clip-path="url(#water)"><rect x="470" y="${horizon}" width="730" height="270" fill="#0B0922"/>
+      <g filter="url(#ripples)" opacity=".53">${reflection}<use href="#halo" transform="translate(0 750) scale(1 -1)" opacity=".52"/><use href="#trails" transform="translate(0 885) scale(1 -.84)"/></g>${glints}
+    </g>
+    ${city}
+    <ellipse cx="${cx}" cy="${horizon - 2}" rx="149" ry="134" fill="url(#fog)"/>
+    <use href="#halo"/>
+    <g transform="translate(${cx} ${cy})">${cables}${screens}</g>
+    <use href="#trails"/>
+  </g>`;
 };
 
 // Chess: ink, unmixed. The tile's own tilted board (staunton.js: its camera, and the sprite's pieces turned

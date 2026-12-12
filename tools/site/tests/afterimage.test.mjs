@@ -1,0 +1,272 @@
+// Numerical invariants of the live Outdoors → Photography flight. The
+// lens fallback, release and gallery click are covered by lens.test.mjs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { HELD, HOLD, darkroomEase, darkroomRaw, transitP } from '../../../static/site/lerp.js';
+import { HIKED, TERRAIN } from '../../../static/site/scene/terrain-plan.js';
+import { REDS } from '../../../static/site/scene/glsl/folio.js';
+import { spanOf } from '../../../static/site/scene/lens-plan.js';
+import { MATERIAL, STRIDE, monitors, screenRects, vaultMesh } from '../../../static/site/scene/afterimage-vault.js';
+import { MOUNTAIN, PHOTO_ROUTES } from '../../../static/site/mountain-print.js';
+import { MOUTH, EXIT, SCREEN, DOCK, dock, boreY, flightTime, CONTACT, POWER, LIFT, SAMPLES, circuit, beacons, lightPaths, framing, filmTime } from '../../../static/site/scene/afterimage-plan.js';
+
+const sizes=[[1440,900],[3440,1440],[768,1024],[390,844],[320,940],
+  [844,390],[568,320],[1024,1024],[1119,1000],[1120,1000]];
+const [reveal,duration]=HELD.darkroom;
+const near=(x,y,tol=1e-6)=>assert.ok(Math.abs(x-y)<tol,`${x} ≠ ${y}`);
+
+test('the bank docks before the Photography title surfaces and stays put through release',()=>{
+  assert.equal(flightTime(-.13),0);
+  assert.ok(flightTime(1)<CONTACT && CONTACT<flightTime(reveal));
+  assert.ok(flightTime(reveal)<flightTime(reveal+duration));
+  near(flightTime(reveal+duration),flightTime(1.2));
+  for(const [w,h] of sizes){
+    const end=framing(CONTACT,w,h);
+    for(const p of [reveal,reveal+duration/2,reveal+duration,1.2]){
+      assert.deepEqual(framing(flightTime(p),w,h),end);
+    }
+  }
+});
+
+test('the full window and monitor bank bookend a distance-paced, seekable exposure on both holds',()=>{
+  for(const pin of [HOLD.pin,HOLD.pinTouch]){
+    const a=darkroomRaw(-.13,pin), b=darkroomRaw(reveal,pin);
+    const seek=i=>filmTime(transitP(darkroomEase(a+(b-a)*i/1000,pin)));
+    assert.equal(filmTime(-.17),0);
+    assert.equal(filmTime(1.19),1);
+    const forward=Array.from({length:1001},(_,i)=>seek(i));
+    for(let i=1000;i>=0;i--){
+      assert.equal(forward[i],seek(i));
+      near(forward[i],i/1000,.0013);
+      if(i)assert.ok(forward[i]>forward[i-1]);
+    }
+  }
+});
+
+test('each light starts on a visible summit pane, with the first and last traverses in landscape',()=>{
+  for(const [w,h] of sizes){
+    const positions=beacons(w,h);
+    assert.ok(positions[0][0]<0 && positions[1][0]>0);
+    for(const [j,[x,y]] of positions.entries()){
+      const pos=[x,y].map(c=>c*spanOf(w,h)+TERRAIN.size/2);
+      const panel=REDS.find(r=>r.c.every((v,k)=>Math.abs(v-pos[k])<=r.h[k]));
+      assert.ok(panel);
+      if(w>=h)assert.equal(HIKED[panel.order],j?'Washington':'Lafayette');
+    }
+  }
+});
+
+test('the electrons stay on the copper through the camera tilt and depart from the two terminals',()=>{
+  for(const [w,h] of sizes){
+    const lines=circuit(w,h), path=lightPaths(w,h);
+    for(const {corners,at,distance} of lines){
+      assert.ok(corners.length<=10 && corners.length>6);
+      let length=0;
+      for(let i=1;i<corners.length;i++){
+        const dx=Math.abs(corners[i][0]-corners[i-1][0]),dy=Math.abs(corners[i][1]-corners[i-1][1]);
+        assert.ok(dx<1e-6||dy<1e-6||Math.abs(dx-dy)<1e-6);
+        length+=Math.hypot(dx,dy);
+        at(length/distance).forEach((v,j)=>near(v,corners[i][j]));
+      }
+      near(length,distance);
+    }
+    // Unproject the two sampled lights as the fragment shader does, then
+    // compare with distances on the physical board for every table entry.
+    for(let i=0;i<=LIFT*(SAMPLES-1);i++){
+      const t=i/(SAMPLES-1);
+      const {eye:[x,y,z,f],basis:[c,s,cr,sr],heading:[a,b]}=framing(t,w,h);
+      for(const [j,line] of lines.entries()){
+        const X=path[4*i+2*j],Y=path[4*i+2*j+1];
+        const u=cr*X+sr*Y,v=cr*Y-sr*X;
+        const scale=-y/(v*c+f*s),forward=f*c-v*s;
+        const [px,py]=line.at((t-POWER)/(LIFT-POWER));
+        near((x+scale*(a*u+b*forward))/40,px);
+        near((z+scale*(a*forward-b*u))/40,py);
+      }
+    }
+  }
+});
+
+test('the two trails stay in frame and meet on the lower bezel of the mountain photograph',()=>{
+  for(const [w,h] of sizes){
+    const data=lightPaths(w,h);
+    const [left,top,width,height]=screenRects(w,h)[MOUNTAIN];
+    assert.deepEqual(data,lightPaths(w,h));
+    assert.equal(data.length,4*SAMPLES);
+    beacons(w,h).flat().forEach((v,k)=>near(data[k],v));
+    for(let i=0;i<SAMPLES;i++){
+      const t=i/(SAMPLES-1);
+      const [x,y,u,v]=data.subarray(4*i,4*i+4);
+      assert.ok(Math.max(Math.abs(x),Math.abs(u))<.45*w/h);
+      assert.ok(Math.max(Math.abs(y),Math.abs(v))<.38);
+      if(t<.69)assert.ok(Math.hypot(x-u,y-v)>.04);
+      if(t<CONTACT)assert.ok(x!==u || y!==v);
+      else{
+        near(x,u);near(y,v);
+        near(.5*w+h*x,left+.5*width,.001);
+        near(h*(.5-y),top+height,.01*height);
+      }
+      // The last turn necessarily spans more pixels on a wide bank.
+      if(i>0)for(let j=0;j<4;j++){
+        const limit=t<.615?.012:.017;
+        assert.ok(Math.abs(data[4*i+j]-data[4*i+j-4])<limit);
+      }
+    }
+  }
+});
+
+test('the camera projects the glass 1:1, clears both bridges and descends inside the tunnel',()=>{
+  for(const [w,h] of sizes){
+    const {eye,basis}=framing(0,w,h);
+    const port=dock(w,h);
+    near(eye[1]/eye[3],40);
+    near(basis[1],-1);
+    near(basis[3],0);
+    let z=0;
+    for(let i=0;i<=1000;i++){
+      const {eye:[x,y,depth,f],basis:[c,s,cr,sr],heading:[ch,sh],focus:[a,b,tall,lock]}=framing(i/1000,w,h);
+      assert.equal(tall,Number(port.tall));
+      assert.ok(lock>=0 && lock<=1);
+      near(a,port.x*lock);near(b,port.y*lock);
+      near(c*c+s*s,1);
+      near(cr*cr+sr*sr,1);
+      near(ch*ch+sh*sh,1);
+      assert.ok(Math.abs(x)<2.5 && depth>=z && depth-z<.495);
+      if(depth<MOUTH-6)assert.ok(y>=3.6);
+      if(depth>=MOUTH-.1&&depth<=EXIT+.5){
+        const radius=Math.hypot(x/4.98,(y-boreY(depth))/4.03);
+        assert.ok(radius<.24,'clearance inside the .883 radius collars');
+      }
+      z=depth;
+      // Deck undersides, allowing for skew, gantries and rail depth.
+      if(Math.abs(z-42)<2.5)assert.ok(y<9.05-4);
+      if(Math.abs(z-67.5)<2.5)assert.ok(y<11.1-4);
+      // The view points along the bore before the surface disappears.
+      if(i===495)assert.ok(z>MOUTH && s<-.46);
+      if(i===590)assert.ok(z>EXIT && y<boreY(EXIT));
+      if(z>=EXIT)assert.ok(y<0 && z<SCREEN);
+      if(i>=CONTACT*1000){
+        near(lock,1);near(x,0);near(y,boreY(EXIT));
+        near(sh,0);near(sr,0);near(s,0);
+        near(ch,1);near(cr,1);near(c,1);
+        near(z,DOCK);near(f,port.focal);
+      }
+    }
+  }
+});
+
+
+test('a steady scroll carries a smooth, reversible camera through the floodgate and archive',()=>{
+  for(const pin of [HOLD.pin,HOLD.pinTouch]){
+    const a=darkroomRaw(-.13,pin),b=darkroomRaw(reveal+duration,pin);
+    const [w,h]=pin===HOLD.pin?sizes[0]:sizes[3];
+    const sample=i=>{
+      const t=flightTime(transitP(darkroomEase(a+(b-a)*i/5000,pin)));
+      const {eye,basis,heading,focus}=framing(t,w,h);
+      return [t,...eye,...basis,...heading,...focus];
+    };
+    const frames=Array.from({length:5001},(_,i)=>sample(i));
+    for(let i=5000;i>0;i--){
+      const f=frames[i],g=frames[i-1];
+      assert.deepEqual(sample(i),f);
+      assert.ok(f[0]>g[0]&&f[0]-g[0]<.00026);
+      for(let k=1;k<f.length;k++){
+        if(k===3)assert.ok(f[k]>=g[k]);
+        assert.ok(Math.abs(f[k]-g[k])<(k<4?.11:.005));
+        if(i>1)assert.ok(Math.abs(f[k]-2*g[k]+frames[i-2][k])<(k<4?.001:.0001));
+      }
+    }
+  }
+});
+
+test('the wide archive carries all twelve photographs once, with the mountain on the optical axis',()=>{
+  const {vertices,tunnelEnd}=vaultMesh();
+  assert.deepEqual(vertices,vaultMesh().vertices);
+  assert.ok(vertices.every(Number.isFinite));
+  assert.equal(vertices.length%(STRIDE*3),0);
+  assert.ok(tunnelEnd>0 && tunnelEnd<vertices.length/STRIDE);
+  const screens=[];
+  for(let i=0;i<vertices.length;i+=STRIDE*3){
+    if(vertices[i+5]!==MATERIAL.display)continue;
+    const id=vertices[i+6], [index,x,y,z,w,angle]=monitors.find(m=>m[0]===id);
+    screens[index]=(screens[index]||0)+1;
+    for(let k=i;k<i+STRIDE*3;k+=STRIDE){
+      const [X,Y,Z,u,v]=vertices.subarray(k,k+5);
+      near(X,x+(u-.5)*w*Math.cos(angle),1e-5);
+      near(Y,boreY(EXIT)+y+(v-.5)*w*.696,1e-5);
+      near(Z,z+(u-.5)*w*Math.sin(angle),1e-5);
+    }
+  }
+  assert.deepEqual(screens,PHOTO_ROUTES.map(()=>2));
+  assert.deepEqual(monitors.find(m=>m[0]===MOUNTAIN).slice(1,4),[0,0,SCREEN]);
+});
+
+test('all twelve hit areas line up with the projected glass, stay in view and never overlap',()=>{
+  const meshes=[vaultMesh(false),vaultMesh(true)];
+  for(const [w,h] of sizes){
+    const {eye:[x,y,z,f],focus:[sx,sy,tall]}=framing(flightTime(1.2),w,h);
+    const rects=screenRects(w,h), {vertices}=meshes[tall];
+    const tag=`${w}×${h}`;
+    assert.equal(rects.length,12);
+    assert.equal(tall,Number(w/h<1.12),tag);
+    for(const [id,[left,top,width,height]] of rects.entries()){
+      assert.ok(width>=24 && height>=24,`${tag} small target ${id}`);
+      assert.ok(left>=0 && top>=0 && left+width<=w && top+height<=h,`${tag} clipped ${id}`);
+      for(const [other,[a,b,c,d]] of rects.slice(0,id).entries()){
+        assert.ok(left+width<=a || a+c<=left || top+height<=b || b+d<=top,
+          `${tag} overlap ${id}/${other}`);
+      }
+    }
+    // At lock the camera faces +z with no roll. Project the actual display
+    // triangles as the shader does, including the shift for the title.
+    const counts=rects.map(()=>0);
+    for(let i=0;i<vertices.length;i+=STRIDE){
+      if(vertices[i+5]!==MATERIAL.display)continue;
+      const [X,Y,Z,u,v,,id]=vertices.subarray(i,i+STRIDE);
+      const [left,top,width,height]=rects[id];
+      const scale=f*h/(Z-z);
+      const px=w*.5+h*sx+(X-x)*scale,py=h*(.5-sy)-(Y-y)*scale;
+      assert.ok(Z>z && px>=0 && px<=w && py>=0 && py<=h,`${tag} clipped glass ${id}`);
+      near(px,left+u*width,.001);
+      // The wings toe inward. The rectangular hit area follows the
+      // height at the centre of the trapezoid, within the outer bezel.
+      near(py,top+(1-v)*height,.04*height);
+      counts[id]++;
+    }
+    assert.deepEqual(counts,Array(12).fill(6));
+  }
+});
+
+// Occlusion matters too. Shear along the viewing ray so the test point
+// is (0,0) in every depth slice. The signed areas about that origin
+// give the barycentric weights, including for tilted screens and cables.
+function firstSurface({vertices:v,tunnelEnd},[x,y,z],dx,dy){
+  let depth=Infinity,hit=-1;
+  for(let i=tunnelEnd*STRIDE;i<v.length;i+=3*STRIDE){
+    const j=i+STRIDE,k=j+STRIDE;
+    const a=v[i+2]-z,b=v[j+2]-z,c=v[k+2]-z;
+    if(Math.max(a,b,c)<=0 || Math.min(a,b,c)>=depth)continue;
+    const ax=v[i]-x-a*dx,ay=v[i+1]-y-a*dy;
+    const bx=v[j]-x-b*dx,by=v[j+1]-y-b*dy;
+    const cx=v[k]-x-c*dx,cy=v[k+1]-y-c*dy;
+    const p=bx*cy-by*cx,q=cx*ay-cy*ax,r=ax*by-ay*bx;
+    if(p*q<0 || q*r<0 || r*p<0 || p+q+r===0)continue;
+    const d=(a*p+b*q+c*r)/(p+q+r);
+    if(d>.24 && d<depth){ depth=d;hit=i; }
+  }
+  return hit>=0 && v[hit+5]===MATERIAL.display ? v[hit+6] : null;
+}
+
+test('no scenery blocks the centre or inset corners of any photograph in either bank',()=>{
+  for(const [w,h] of [[1440,900],[390,844]]){
+    const {eye,focus:[sx,sy,tall]}=framing(CONTACT,w,h);
+    const mesh=vaultMesh(tall);
+    for(const [id,[left,top,width,height]] of screenRects(w,h).entries()){
+      for(const u of [.1,.5,.9])for(const v of [.1,.5,.9]){
+        const dx=((left+width*u-w*.5)/h-sx)/eye[3];
+        const dy=(.5-(top+height*v)/h-sy)/eye[3];
+        assert.equal(firstSurface(mesh,eye,dx,dy),id,`${w}×${h} screen ${id} at ${u},${v}`);
+      }
+    }
+  }
+});

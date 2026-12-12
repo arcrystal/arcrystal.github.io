@@ -277,6 +277,8 @@ def footer():
 
 def page(*, title, description, canonical, style, styles, current, page_id, main_attrs, main_html, preload=(), head_extra=''):
     theme = style_of(style)['colors']['bg']
+    if page_id in ('home', 'photography'):
+        styles = [*styles, 'image portfolio/page/lightbox.css']
     return f'''{head(title, description, canonical, theme, styles, preload, head_extra, card=page_id)}
 <body data-page="{page_id}" data-style="{style}">
 <div class="site-loading-screen" id="site-loading" role="dialog" aria-modal="true" aria-labelledby="loading-title" aria-describedby="loading-description">
@@ -788,9 +790,11 @@ def gallery_item(ident):
     src = f'/image%20portfolio/page/img/{ident}-{widths[0]}.webp'
     srcset = ', '.join(f'/image%20portfolio/page/img/{ident}-{w}.webp {w}w' for w in widths)
     content = read('image portfolio/page/content.html')
-    m = re.search(rf'data-caption="([^"]*)" data-alt="([^"]*)"><img src="/image%20portfolio/page/img/{re.escape(ident)}-', content)
-    cap, alt = (html.unescape(m.group(1)), html.unescape(m.group(2))) if m else ('', '')
-    return src, srcset, nw, nh, cap, alt
+    m = re.search(rf'data-src="([^"]+)" data-caption="([^"]*)" data-alt="([^"]*)"><img src="/image%20portfolio/page/img/{re.escape(ident)}-', content)
+    if not m:
+        raise BuildError(f'No gallery photograph for {ident}')
+    full, cap, alt = map(html.unescape, m.groups())
+    return src, srcset, nw, nh, cap, alt, full
 
 
 # ---- homepage -----------------------------------------------------------------------------------
@@ -906,12 +910,22 @@ def band_outdoors(pkg):
 def band_photography(pkg):
     prints = []
     for i, ident in enumerate(pkg.meta['preview']['reel']):
-        src, srcset, w, h, cap, alt = gallery_item(ident)
-        prints.append(f'<li class="dr-print" style="--ar:{w / h:.4f}"><figure><img src="{src}" srcset="{srcset}" sizes="(min-width: 900px) 34vw, 70vw" '
-                      f'width="{w}" height="{h}" alt="{esc(alt)}" loading="lazy" decoding="async"><figcaption><span class="dr-frame">▸ {i + 1:02d}</span> {esc(cap)}</figcaption></figure></li>')
+        src, srcset, w, h, cap, alt, full = gallery_item(ident)
+        prints.append('<li class="dr-print">'
+                      f'<a href="{esc(full)}" data-lightbox-item data-caption="{esc(cap)}" data-alt="{esc(alt)}" aria-label="View {esc(alt or cap)}">'
+                      f'<figure><img src="{src}" srcset="{srcset}" sizes="(min-width: 900px) 34vw, 70vw" '
+                      f'width="{w}" height="{h}" alt="{esc(alt)}" loading="lazy" decoding="async"><figcaption><span class="dr-frame">▸ {i + 1:02d}</span> {esc(cap)}</figcaption></figure></a></li>')
     return f'''    <div class="band-body dr-band">
-      <ol class="dr-reel" role="list" data-reel tabindex="0" aria-label="Twelve photographs; scroll sideways">{"".join(prints)}</ol>
+      <ol class="dr-reel" role="list" data-reel aria-label="Twelve photographs">{"".join(prints)}</ol>
     </div>'''
+
+
+def home_lightbox(pkg):
+    """Use the album's native dialog outside the sticky band, without duplicating gallery IDs."""
+    dialog = re.search(r'<dialog class="mt-lightbox".*?</dialog>', pkg.content, re.S)
+    if not dialog:
+        raise BuildError('Missing Photography viewer')
+    return re.sub(r' id="[^"]+"', '', dialog.group())
 
 
 def band_chess(pkg):
@@ -956,7 +970,8 @@ def home_page(packages):
 {read('chess/page/pieces.svg').strip().replace('<svg ', '<svg aria-hidden="true" ', 1)}
 <div class="bands" data-bands>
 {bands}
-</div>'''
+</div>
+{home_lightbox(packages['photography'])}'''
     return page(title='Alex Crystal', description=HOME_DESCRIPTION, canonical='/', style='house', styles=[],
                 current='home', page_id='home', main_attrs='', main_html=main_html, head_extra=person_ld())
 
@@ -1050,7 +1065,7 @@ def hero(pkg):
     index = ''.join(f'<li><a href="{esc(h)}">{esc(t)}</a></li>' for h, t in pkg.meta['index'])
     crystal = f'<div class="d-hero-crystal" aria-hidden="true">{crystal_svg()}</div>' if pkg.style == 'house' else ''
     if pkg.meta.get('heroPrint'):
-        src, srcset, w, h, cap, alt = gallery_item(pkg.meta['heroPrint'])
+        src, srcset, w, h, cap, alt, _ = gallery_item(pkg.meta['heroPrint'])
         crystal = (f'<figure class="d-hero-print"><img src="{src}" srcset="{srcset}" sizes="(min-width: 900px) 46vw, 90vw" width="{w}" height="{h}" '
                    f'alt="{esc(alt)}" decoding="async" fetchpriority="high"><figcaption>{esc(cap)}</figcaption></figure>')
     return f'''<header class="d-hero" data-hero>

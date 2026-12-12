@@ -537,11 +537,3 @@ export function poolTexels(P, summits, ox, oy, W, H, out) {
   }
   return { n, done };
 }
-
-// The band's heading and prints surfacing (P 1.08 → 1.195): they sit at the glass's distance, and focus
-// comes back from the room to them at f/2, the centre first (r2: the print's place, the corner being 1).
-// The circle of confusion (CSS px); 0 from 1.195.
-export function bandCoC(P, r2, W, H) {
-  const u = S(LENS.surface[0], LENS.surface[1] - 0.025 * (1 - r2), P), s = 1 / mix(1 / LENS.z.room, 1 / LENS.z.glass, u);
-  return u >= 1 ? 0 : coc(LENS.z.glass, s, 2, kvOf(W, H), r2);
-}

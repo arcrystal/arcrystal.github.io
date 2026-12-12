@@ -26,7 +26,7 @@ function waterUnder(x,y,cam,aspect){
   if(f<=0||f>=1)return null;
   return waterXZ(x,y,cam,aspect);
 }
-// Decode the same local exposures as the horizontal reel independently of
+// Decode the same local exposures as the monitor wall independently of
 // lazy DOM visibility. One atlas borrows the airborne target until the dive.
 // Clamp samples to texel centres inside each cell to keep adjacent dyes apart.
 function printAtlas(prints, {width,height}){
@@ -362,10 +362,10 @@ export function createLivingInk(gl,coarse,programs){
     gl.useProgram(p);gl.bindVertexArray(null);
     bind(9,gl.TEXTURE_2D,air.textures[0],U.uPhoto);
     gl.uniform2f(U.uAtlas,atlas.columns,atlas.rows);
-    gl.uniform4fv(U.uRects,photo.rects);gl.uniform4fv(U.uPose,photo.pose);
-    gl.uniform4fv(U.uPrint,photo.rect);gl.uniform4fv(U.uGallery,photo.gallery);
+    gl.uniform4fv(U.uRects,photo.rects);gl.uniform3fv(U.uPose,photo.pose);
+    gl.uniform4fv(U.uPrint,photo.rect);
     gl.uniform2f(U.uScreen,w,h);gl.uniform1f(U.uPixelRatio,gl.drawingBufferWidth/w);
-    gl.uniform1f(U.uProgress,P);gl.uniform1f(U.uRain,rain);gl.uniform1f(U.uOpacity,photo.opacity);
+    gl.uniform1f(U.uProgress,P);gl.uniform1f(U.uRain,rain);gl.uniform1f(U.uOpacity,photo.transfer);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform1i(U.uSurfaceRipples,5);
     if(P>-.146 && P<.49){gl.uniform1i(U.uPaper,2);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(SNOW_COLUMNS+1),16*SNOW_ROWS);}

@@ -9,7 +9,7 @@ const vec4s=values=>values.map(row=>'vec4('+row.map(v=>v.toFixed(6)).join(',')+'
 const field = /* glsl */`
 uniform vec4 uPrint,uRects[${PHOTO_ROUTES.length}];
 uniform vec2 uScreen,uAtlas;
-uniform vec4 uPose[${PHOTO_ROUTES.length}];
+uniform vec3 uPose[${PHOTO_ROUTES.length}];
 uniform float uProgress,uRain;
 uniform sampler2D uPhoto;
 const int mountain=${MOUNTAIN};
@@ -99,8 +99,8 @@ void main(){
    float lip=mix(stream.z,stream.w,.5+.093*sin(seed));
    vec2 mouth=mounted(lane,vec2(lip,1.));
    // The back row flows around the shoulders of the nearer prints.
-   if(lane!=mountain)mouth.x+=.071*uPose[lane].w*uScreen.x;
-   float z=lane==mountain?.296:.30+.06*uPose[lane].w+.044*mix(sin(float(lane)*2.3),sin(.83*seed),smoothstep(.0,.12,uProgress));
+   if(lane!=mountain)mouth.x+=.071*uPose[lane].z*uScreen.x;
+   float z=lane==mountain?.296:.30+.06*uPose[lane].z+.044*mix(sin(float(lane)*2.3),sin(.83*seed),smoothstep(.0,.12,uProgress));
    vec2 pool=vec2(tankRayPoint(vec2(mouth.x/uScreen.x,.5),z,waterCamera(0.),uScreen.x/uScreen.y).x,z);
    vec2 water=screenPoint(pool,cam),delta=inlet.xy-pool;
    if(uPaper==6){
@@ -152,7 +152,7 @@ void main(){
        float fall=clamp((s-1.)/(airEnd-1.),0.,1.);
        vec2 poolPos=water+vec2((x-lip)*.64*rect.z,0.);
        pos=mix(pos,poolPos,fall);
-       pos.x+=rect.z*.087*sin(3.14159*fall)*(roll+.55*sin(fall*4.+3.*u)+uPose[lane].w);
+       pos.x+=rect.z*.087*sin(3.14159*fall)*(roll+.55*sin(fall*4.+3.*u)+uPose[lane].z);
        if(s>airEnd){
          float t=clamp((s-airEnd)/.69,0.,1.);
          pos=screenPoint(course(pool,delta,t,seed),cam);
@@ -179,7 +179,6 @@ precision highp int;
 ${field}
 uniform float uOpacity,uPixelRatio;
 uniform sampler2D uVeinFolds;
-uniform vec4 uGallery;
 uniform int uPaper;
 in vec2 local,donor;
 in vec4 sheet;
@@ -216,20 +215,13 @@ void main(){
    vec3 c=mix(photo,ink,wet);
    o=vec4(c*alpha,alpha);return;
  }
- // Cover the reel before its DOM opacity drops. Beyond the reel's clip
- // the photographs emerge into the darkroom on the take-over curve.
  float take=uOpacity;
- if(take<1.){
-   vec2 px=vec2(gl_FragCoord.x/uPixelRatio,uScreen.y-gl_FragCoord.y/uPixelRatio);
-   vec2 inside=min(px-uGallery.xy,uGallery.zw-px);
-   take=mix(take,1.,smoothstep(0.,1.,min(inside.x,inside.y)));
- }
  if(uPaper==1){
    vec2 size=uRects[lane].zw;
    vec2 margin=min(local,1.-local)*size;
    float edge=min(margin.x,margin.y);
    float damp=smoothstep(releaseAt(lane)-.009,releaseAt(lane)+.076,uProgress+.025*local.y);
-   float width=mix(8.,clamp(.034*min(size.x,size.y),2.,5.),smoothstep(-.20,-.09,uProgress));
+   float width=mix(1.4,clamp(.034*min(size.x,size.y),2.,5.),smoothstep(-.19,-.09,uProgress));
    float rim=smoothstep(-.7,.7,edge+width)*(1.-smoothstep(-.4,.4,edge));
    float shadow=.23*exp(-.012*max(0.,-edge-width)*max(0.,-edge-width))*float(edge<0.);
    float glint=.5+.5*cos(7.*local.x+16.*damp+float(lane));
@@ -256,14 +248,6 @@ void main(){
    o=vec4(shine*crest*a,(crest+.14*wave)*a);return;
  }
  vec3 color=texture(uPhoto,atlasUV(lane,donor)).rgb;
- if(uPose[lane].z>0. && uProgress<-.088){
-   // Keep the undeveloped prints' brightness, contrast and sepia through
-   // the hand-off. Their latent colours arrive as the two arcs settle.
-   float tone=uPose[lane].z*(1.-smoothstep(-.191,-.088,uProgress));
-   vec3 b=(clamp(color*(1.+.9*tone),0.,1.)-.5)*(1.-.75*tone)+.5;
-   mat3 sepia=mat3(.393,.349,.272,.769,.686,.534,.189,.168,.131);
-   color=mix(b,sepia*b,.6*tone);
- }
  float lum=luminance(color);
  vec3 chess=mix(vec3(.026,.032,.038),vec3(.89,.88,.82),pearl);
  if(uPaper>=2){

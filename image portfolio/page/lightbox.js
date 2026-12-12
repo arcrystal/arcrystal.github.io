@@ -6,14 +6,14 @@
 import { announcement, counter, groupMembers, isPlainClick, keyAction, neighbours, step, swipe } from './lightbox-core.js';
 
 export function createLightbox(root, scope) {
-  const dialog = root.querySelector('#photoLightbox');
+  const dialog = root.querySelector('dialog.mt-lightbox');
   const links = [...root.querySelectorAll('[data-lightbox-item]')];
   if (!dialog || typeof dialog.showModal !== 'function' || !links.length) return { close() {} };
 
-  const image = dialog.querySelector('#lightboxImage');
-  const caption = dialog.querySelector('#lightboxCaption');
-  const count = dialog.querySelector('#lightboxCount');
-  const status = dialog.querySelector('#lightboxStatus');
+  const image = dialog.querySelector('.mt-lb-figure img');
+  const caption = dialog.querySelector('.mt-lb-figure figcaption');
+  const count = dialog.querySelector('.mt-lb-count');
+  const status = dialog.querySelector('[role="status"]');
   const prevButton = dialog.querySelector('[data-lightbox-prev]');
   const nextButton = dialog.querySelector('[data-lightbox-next]');
   const closeButton = dialog.querySelector('[data-lightbox-close]');
@@ -93,6 +93,8 @@ export function createLightbox(root, scope) {
   });
   scope.on(stage, 'pointercancel', () => { start = null; });
   scope.on(dialog, 'close', () => {
+    // Native close events are queued. A fast reopen already has a new image.
+    if (dialog.open) return;
     ticket += 1;
     image.removeAttribute('src');
     delete dialog.dataset.loading;

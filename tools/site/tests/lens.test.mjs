@@ -1,4 +1,6 @@
-// Outdoors → Photography ("Circles of confusion"). Stage 0: Outdoors' plate stays on unit 7 for every
+// Outdoors → Photography. Both Afterimage and its Circles of confusion fallback
+// use the window and pacing table. The lens also draws
+// the separate Photography click. Stage 0: Outdoors' plate stays on unit 7 for every
 // draw that reads it. Chess's ink binds its own textures to unit 7 (ink-material.js) from its first bake
 // while the page is idle; the plate read through that unit tore the art-glass window along straight rows.
 // Stage 1: Photography's one palette (photo-palette.js) and the darkroom the lens lands on.
@@ -237,7 +239,7 @@ const CONE = (() => {
 const drAt = (x, y, W, H, k) => { const dx = (x - CONE.at[0] * W) / (CONE.by[0] * W), dy = (y - CONE.at[1] * H) / (CONE.by[1] * H); return Math.exp(-(dx * dx + dy * dy) * k); };
 
 test('the hold: every beat gets its share of the screens on both pins, and the lead-in shows only the rest', () => {
-  assert.equal(HOLD.by.darkroom.pin, 4.4, 'the hold is as long as it was');
+  assert.equal(HOLD.by.darkroom.pin, 4.4, 'the hold ends on the monitors');
   assert.deepEqual(HELD.darkroom, [1.08, 0.115]);
   // Screens a beat, desktop and touch: the lead-in gives way so the rest stays a screen.
   const want = { [HOLD.pin]: [0.99, 0.75, 1.29, 1.24, 1.09, 2.04, 0.40, 0.85], [HOLD.pinTouch]: [0.99, 0.39, 0.66, 0.63, 0.56, 1.04, 0.20, 0.43] };
@@ -807,53 +809,22 @@ test('the gather is wired: pools from the rise to the surface, discs over the ro
   assert.match(src('glsl/lens.js'), /if \(P >= LN_END\) return sceneDarkroom\(px\);/);
 });
 
-test('the band surfaces into focus, the centre first, and is sharp from 1.195', () => {
-  const { bandCoC, coc, kvOf, LENS } = L;
-  for (const [W, H] of SIZES) {
-    near(bandCoC(LENS.surface[0], 0, W, H), coc(LENS.z.glass, LENS.z.room, 2, kvOf(W, H)), 1e-9, 'it surfaces as blurred as the room makes the glass');
-    for (const r2 of [0, 0.3, 1]) {
-      for (const P of [1.195, 1.2]) assert.equal(bandCoC(P, r2, W, H), 0);
-      for (let P = 1.08; P < 1.2; P += 0.001) assert.ok(bandCoC(P + 0.001, r2, W, H) <= bandCoC(P, r2, W, H) + 1e-12, 'focus only comes in');
-    }
-    for (let P = 1.08; P < 1.2; P += 0.005) assert.ok(bandCoC(P, 0, W, H) <= bandCoC(P, 1, W, H), 'the centre first');
-  }
-});
-
-test('the page pulls the band\'s focus by bandCoC, unfiltered from 1.195, the reel developed at surface', () => {
-  const home = readFileSync(new URL('../../../static/site/home.js', import.meta.url), 'utf8');
-  const css = readFileSync(new URL('../../../static/site/site.css', import.meta.url), 'utf8');
-  for (const line of [
-    "import { bandCoC } from './scene/lens-plan.js';",
-    "focus: b.dataset.style === 'darkroom' ? focusOf(b, r) : null",
-    'const F = c.focus, P = transitP(p), on = sf > 0 && sf < 1;',
-    'for (const f of F.prints) { f.k = on ? bandCoC(P, f.r2, vw, vh) : 0; lo = Math.min(lo, f.k); }',
-    'if (F.head) set(F.head, on ? bandCoC(P, F.head.r2, vw, vh) : 0);',
-    'if (F.body) set(F.body, lo);',
-    'for (const f of F.prints) set(f, Math.sqrt(Math.max(0, f.k * f.k - lo * lo)));',
-    "b.querySelectorAll('.band-head, .band-body, .dr-print').forEach(e => e.style.removeProperty('--coc'));",
-    "darkroom: 'Circles of confusion'",
-    "scope.on(band, 'band:surface', () => start(true));",
-  ]) assert.ok(home.includes(line), line);
-  assert.ok(home.indexOf('if (c.focus) {') > home.indexOf('if (c.surface !== sf)'), 'after the surface line');
-  assert.ok(css.includes('.seam-wrap > .band--photography :is(.band-head > *, .band-body) { filter: none; }'));
-  assert.ok(css.includes('.seam-wrap > .band--photography.is-surfacing :is(.band-head > *, .band-body, .dr-print figure) { filter: blur(calc(var(--coc, 0) * 0.25px)); }'));
-  assert.ok(css.includes('.js:not(.motion-paused) .dr-print.is-focused img { transition: none; }'));
-  // The centre comes into focus first: at every moment a print's blur grows with its distance from the
-  // centre (so the body's share, the least of them, is the centre's), only falls as P runs on, and is gone
-  // by 1.195.
-  const { bandCoC } = L;
-  for (const [W, H] of SIZES) {
-    let prev = null;
-    for (let P = 1.08; P < 1.2; P += 0.004) {
-      const k = [0, 0.1, 0.4, 0.9].map(r2 => bandCoC(P, r2, W, H));
-      for (let i = 1; i < k.length; i++) assert.ok(k[i] >= k[i - 1] - 1e-12, `outer prints blur more at ${P.toFixed(3)}`);
-      if (prev) k.forEach((x, i) => assert.ok(x <= prev[i] + 1e-12, `focus only pulls in at ${P.toFixed(3)}`));
-      prev = k;
-    }
-    assert.ok(bandCoC(1.08, 0, W, H) > 4, 'blurred as it surfaces');
-    assert.ok(bandCoC(1.16, 0.9, W, H) > bandCoC(1.16, 0, W, H) + 0.5, 'the centre ahead of the edge');
-    for (const r2 of [0, 0.4, 0.9]) assert.equal(bandCoC(1.195, r2, W, H), 0, 'sharp at 1.195');
-  }
+test('the monitor bank is the live Photography section and all twelve images are real links', () => {
+  const home = repo('static/site/home.js'), css = repo('static/site/site.css');
+  const html = repo('index.html');
+  const band = html.split('id="band-photography"')[1].split('</section>')[0];
+  const photos = [...band.matchAll(/<a href="([^"]+)" data-lightbox-item [^>]+><figure><img src="([^"]+)"/g)];
+  assert.equal(photos.length, 12);
+  for (const i of [1, 2]) assert.equal(new Set(photos.map(m => m[i])).size, 12);
+  assert.equal((html.match(/<dialog class="mt-lightbox"/g) || []).length, 1);
+  assert.match(home, /createLightbox\(main, scope\)/);
+  assert.match(home, /screenRects\(width, height\)/);
+  assert.doesNotMatch(home, /reel\.scrollLeft|bandCoC/);
+  assert.match(css, /\.gl \.has-archive \.dr-print img \{ opacity: 0; \}/);
+  const transit = src('transit.js');
+  const live = transit.indexOf('afterimage.draw(s, f, P)');
+  assert.ok(live >= 0 && live < transit.indexOf('if (P >= LENS.surface[0])'), 'only the fallback leaves the cavern');
+  assert.ok(transit.includes("s.archive?.classList.remove('has-archive')"), 'fallback restores the HTML photographs');
 });
 
 // Stage 3: the floor.
@@ -1089,28 +1060,45 @@ test('reduced motion: Photography\'s band is not held (its seam plays plain) and
   assert.ok(expand.indexOf("if (kind === 'darkroom' && reduced)") < expand.indexOf('const run = scene?.ready'));
 });
 
-test('the lens is what the site says Photography\'s transition is: the algorithms, the share card, the README', () => {
+test('Afterimage leads the Photography notes and card, with lens optics for the click and fallback', () => {
   const { algorithms } = JSON.parse(repo('science/page/algorithms.json'));
   const ids = algorithms.map(a => a.id);
   for (const gone of ['wildfire', 'embers', 'abcflow', 'locking', 'veil', 'seams', 'ripples', 'develop']) assert.ok(!ids.includes(gone), gone);
-  const lens = ['coc', 'bokeh', 'iris', 'exposure', 'climb', 'landing'];
+  const film = ['afterimage', 'light-trails', 'monitor-bank'];
   assert.equal(new Set(ids).size, ids.length, 'ids unique');
   const arrival = algorithms.filter(a => a.bands.photography === 'arrival').map(a => a.id);
-  assert.deepEqual(arrival, ['instancing', ...lens], 'Photography\'s arrival, in order');
+  assert.deepEqual(arrival, ['instancing', ...film, 'iris'], 'scroll and click');
+  const entry = id => algorithms.find(a => a.id === id);
+  assert.match(entry('afterimage').what, /motherboard.*rail bridges/);
+  assert.match(entry('monitor-bank').what, /twelve monitors/);
+  assert.match(entry('light-trails').what, /spline/);
+  assert.match(entry('monitor-bank').what, /projection.*link.*glass/);
+  assert.match(entry('coc').what, /plane of focus/i);
+  assert.match(entry('iris').where, /Clicking/);
+  // The Science catalogue also documents the fallback. Its separate
+  // mechanism should not be mistaken for another stage of the flight.
+  for (const id of ['coc', 'bokeh', 'exposure', 'climb', 'landing']) {
+    assert.equal(entry(id).where, 'Photography’s alternate lens effect');
+    assert.equal(entry(id).bands.photography, undefined);
+  }
   for (const a of algorithms) if (a.bands.photography) assert.doesNotMatch(a.what, /ember|fire|torus|veil/i, a.id);
   assert.match(algorithms.find(a => a.id === 'instancing').what, /shards and discs|shard or disc/);
   // What they claim, against the plan: 19 days of climbs, 48 summits, the click's sunstar of 14 rays.
   assert.equal(L.CLIMBS.length, 19);
   assert.equal(L.CLIMBS.reduce((s, c) => s + c.peaks.length, 0), 48);
-  assert.match(algorithms.find(a => a.id === 'climb').what, /the 48 were climbed \(nineteen days/);
-  assert.match(algorithms.find(a => a.id === 'iris').what, /fourteen/);
+  assert.match(entry('climb').what, /48 summits.*nineteen waves/);
+  assert.match(entry('iris').what, /seven-bladed.*fourteen/);
   // The share card and the homepage say the same.
   const card = repo('tools/site/og/card.js'), home = repo('static/site/home.js');
-  assert.ok(card.includes("darkroom: 'Circles of confusion'") && home.includes("darkroom: 'Circles of confusion'"));
+  assert.ok(card.includes("darkroom: 'Afterimage'") && home.includes("darkroom: 'Afterimage'"));
   assert.doesNotMatch(card, /Fire becoming memory|fire becoming memory/);
-  assert.ok(card.includes('ART.darkroom = () => {') && !/ART\.darkroom = \(\) => \{[^]*?\n\};/.exec(card)[0].match(/ember|torus|spark/i), 'the card draws discs');
+  const art = body(card, 'ART.darkroom = () => {');
+  assert.match(art, /id="emulsion"/);
+  assert.match(art, /filament\(-1, cyan\).*filament\(1, pink\)/);
+  assert.match(art, /url\(#ripples\)/);
   const readme = repo('design/README.md');
-  assert.ok(readme.includes('| Photography | **Circles of confusion**'));
-  assert.ok(readme.includes('| Outdoors → Photography | Circles of confusion |'));
+  assert.ok(readme.includes('| Photography | **Afterimage**'));
+  assert.ok(readme.includes('| Outdoors → Photography | Afterimage |'));
+  assert.ok(readme.includes('**Circles of confusion** WebGL fallback'));
   assert.doesNotMatch(readme, /Fire becoming memory/);
 });

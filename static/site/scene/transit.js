@@ -21,6 +21,7 @@ import { createDewResources } from './dew-resources.js';
 import { createTerrainResources } from './terrain-resources.js';
 import { makeLead } from './lead-plan.js';
 import { CAMERA } from './ink-tank.js';
+import { createAfterimage, AFTERIMAGE_JOBS } from './afterimage.js';
 import { createLens } from './lens-resources.js';
 import { LENS } from './lens-plan.js';
 import { createLivingInk } from './living-ink.js';
@@ -41,7 +42,7 @@ const KINDS = {
   '0-3': { id: 'cubes', units: ['cubes:back', 'flow', 'cubes:front'], plan: true, mips: true },   // About Me → Science: a vortex
   '3-2': { id: 'dew', units: ['fieldlines', 'drops', 'shards'], mips: true, mipsA: true },   // Science → Racing: remnants, gravity's spots, cold from the card, the vacuum
   '2-4': { id: 'peaks', units: [], live: true },                     // Racing → Outdoors: paint into the White Mountains into art glass
-  '4-5': { id: 'lens', units: ['lensDiscs'], live: true },           // Outdoors → Photography: circles of confusion
+  '4-5': { id: 'lens', units: ['lensDiscs'], live: true },           // Outdoors → Photography: Afterimage with a thin-lens fallback
   '5-1': { id: 'unmix', units: [], live: true },                     // Photography → Chess: ink, unmixed
 };
 // Cell sizes in CSS px (fine pointer, touch).
@@ -72,6 +73,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   };
   const programs = {};
   const opening = createOpening(gl, programs, renderPane);
+  const afterimage = createAfterimage(gl, programs, renderPane, coarse);
   const vortex = createVortex(gl, programs, coarse);
   const snaps = new Map();
 
@@ -125,6 +127,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   const jobs = [
     ...OPENING_JOBS,
     ...VORTEX_JOBS,
+    ...AFTERIMAGE_JOBS,
     ...Object.entries(UNIT_PROGRAMS).map(([name, def]) => ({ name, vs: def.vs, fs: def.fs, def })),
     { name: 'mountainPrint', vs: PRINT_VERTEX, fs: PRINT_FRAGMENT },
     { name: 'inkImpact', vs: INK_IMPACT_VERTEX, fs: INK_IMPACT_FRAGMENT },
@@ -177,6 +180,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   const kindOf = s => KINDS[`${s.a}-${s.b}`] || null;
   const tiers = new Map();   // a seam's kind → how it is playing: { whole, seen } (prepare)
   function usable(K) {
+    if (K.id === 'lens' && afterimage.ready()) return true;
     if (K.id === 'unmix' && (liquid.fallback() || !inkFits())) return false;
     for (const u of K.units) if (!programs[u.split(':')[0]]) return false;
     return true;
@@ -354,7 +358,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     terrain.request(w, h);
   });
 
-  // Outdoors → Photography (glsl/lens.js): the lens's plan (lens-plan.js, from Outdoors' plate, built in
+  // Fallback for Outdoors → Photography (glsl/lens.js): the lens's plan (lens-plan.js, from Outdoors' plate, built in
   // lens-worker.js) and the window's field, which the ground gathers through the aperture. Asked for
   // ahead, for this screen, once the plate has arrived.
   const lens = createLens(gl, { terrain, later, coarse });
@@ -368,8 +372,8 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   // the hold, the first frame waits for them all (on a phone, 5 s at P −0.13).
   (function warmLens() {
     later(() => {
-      if (gl.isContextLost() || lens.failed() || programs.lensDiscs === null) return;
-      if (!programs.lensDiscs) { warmLens(); return; }
+      if (gl.isContextLost() || afterimage.ready() || lens.failed() || programs.lensDiscs === null) return;
+      if (!programs.lensDiscs || AFTERIMAGE_JOBS.some(j => programs[j.name] === undefined)) { warmLens(); return; }
       const t = texture(2, 2, lens.tier ? gl.RGBA16F : gl.RGBA8, gl.RGBA, lens.tier ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE), fb = target(t);
       renderPane({ mode: 9, a: 4, b: 5, region: [0, 0, 1, 1], clip: null, h: 0, e: 0, vel: 0, lensTier: lens.tier + 1 }, fb, 2, 2);
       gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D);
@@ -542,18 +546,20 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const linked = jobs.filter(j => programs[j.name] !== undefined).length;
       const compiled = linked === jobs.length;
       if (!compiled) return { stage: 'light', ready: false, percent: 4 + (home ? 10 : 94) * linked / jobs.length };
-      if(home) { opening.warm(); vortex.warm(); }
+      if(home) { opening.warm(); vortex.warm(); afterimage.warm(); }
       const inkWater = ['inkImpact','inkRipple','inkEmerge','inkTile'];
       if(home && !liquid.fallback() && inkWater.some(name=>programs[name]===null))
         liquid.prepare(w,h,inkB.box,board3d?.());
-      const failed = jobs.some(j => !programs[j.name] && !OPENING_JOBS.includes(j) && !VORTEX_JOBS.includes(j) && j.name !== 'mountainPrint' && j.name !== 'inkFinish' &&
+      const failed = jobs.some(j => !programs[j.name] && !OPENING_JOBS.includes(j) && !VORTEX_JOBS.includes(j) &&
+        !AFTERIMAGE_JOBS.includes(j) && !(j.name === 'lensDiscs' && afterimage.ready()) &&
+        j.name !== 'mountainPrint' && j.name !== 'inkFinish' &&
         !(home && liquid.fallback() && inkWater.includes(j.name)));
       if (!home || failed) return { stage: 'ready', ready: !failed, failed };
       if (liquid.failed() || terrain.failed() || dew.failed(w, h)) return { stage: 'ready', ready: false, failed: true };
       if (!dew.ready(w, h)) return { stage: 'motion', ready: false, percent: 14 + .79 * dew.percent(w, h) };
       terrain.request(w, h);
-      // (Not the lens's plan: until it is in, Outdoors → Photography plays plain. Asked for here, though,
-      // at this screen's size, so it is in by the time the seam is reached.)
+      // Keep the compact lens plan on standby for allocation failures.
+      // Afterimage can start without waiting for this worker.
       if (terrain.ready(w, h)) lens.ready(w, h);
       const finished = Number(terrain.ready(w, h)) + Number(inkFits());
       const ready = finished === 2;
@@ -580,7 +586,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     // The board for a click into Chess: where it stands, and its ink (null until drawn).
     inkClick: (W, H) => (inkB.mask ? { box: inkB.at || inkBox(W, H), mask: inkB.mask } : null),
     inkBoard(box, W, H) { if (box) { inkB.box = box; inkB.W = W; inkB.H = H; } },
-    dispose() { opening.dispose(); vortex.dispose(); document.removeEventListener('dew:card', updateCard); liquid.dispose(); dew.dispose(); terrain.dispose(); lens.dispose(); snaps.forEach(dropSnap); snaps.clear(); plans.forEach(p=>gl.deleteTexture(p.t)); if (lead) gl.deleteTexture(lead.t); lead = null; },
+    dispose() { opening.dispose(); vortex.dispose(); afterimage.dispose(); document.removeEventListener('dew:card', updateCard); liquid.dispose(); dew.dispose(); terrain.dispose(); lens.dispose(); snaps.forEach(dropSnap); snaps.clear(); plans.forEach(p=>gl.deleteTexture(p.t)); if (lead) gl.deleteTexture(lead.t); lead = null; },
     // What a click's cover reads (opens.js), made once per click from its origin O and far corner:
     // the maze (house), the lead's run (Outdoors); null for processes computed on the fly.
     bakeEffect(style, O, far, w, h) {
@@ -600,7 +606,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       // is at an end of its hold or has been off the screen: what it needs coming in mid-way must not
       // change it in front of the visitor.
       const was = tiers.get(K.id), fresh = !was || f.now - was.seen > 400 || !(s.p > 0.02 && s.p < 0.98);
-      const can = usable(K) && (K.id !== 'lens' || lens.ready(w, h));
+      const can = usable(K) && (K.id !== 'lens' || afterimage.ready() || lens.ready(w, h));
       // A resize or WebGL restoration can finish preparing mid-hold. Ink
       // already latches its explicit static fallback in the renderer. Once
       // the live cache is ready, sample this scroll position immediately.
@@ -614,7 +620,13 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const settling = restored && !whole && f.now - born < SETTLE_MS;
       tiers.set(K.id, { whole, seen: covered || settling ? -Infinity : f.now });
       if (!whole) return false;
-      if (K.id === 'unmix') return unmixPass(s, f);
+      if (K.id === 'unmix') {
+        const ready = unmixPass(s, f);
+        // All the passes prepare before drawing. Skip the hidden archive
+        // when the full-screen ink layer has taken the prints.
+        f.inkCoversArchive = ready && liquid.printAir && s.photo.transfer === 1;
+        return ready;
+      }
       if (K.live) return true;
       // The dew is seen through drops and frost: its worlds' snapshots can be coarser on big screens.
       const ts = (K.id === 'dew' ? (w > 1800 ? 0.36 : coarse ? 0.45 : 0.5) : coarse || w > 1800 ? 0.5 : 0.6) * Math.max(0.5, f.scale);
@@ -671,7 +683,24 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const snap = K.live ? null : snaps.get(K.id);
       if (!snap && !K.live) return false;
       const [, , w, h] = s.region;
-      if (K.id === 'lens') return lensDraw(s, f, drawGround, restore);
+      if (K.id === 'lens') {
+        const P = transitP(s.p);
+        // The last camera pose stays on the canvas as the band scrolls
+        // away. Only hide the HTML stills after drawing a real wall.
+        if (f.inkCoversArchive) return true;
+        if (P <= LENS.open[0]) return drawGround({ ...s, mode: 0, a: 4, e: 0 });
+        if (afterimage.ready()) {
+          const drew = afterimage.draw(s, f, P);
+          restore();
+          if (drew) {
+            s.archive?.classList.toggle('has-archive', true);
+            return true;
+          }
+        }
+        s.archive?.classList.remove('has-archive');
+        if (P >= LENS.surface[0]) return drawGround({ ...s, mode: 0, a: 5, e: 0 });
+        return lensDraw(s, f, drawGround, restore);
+      }
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, snap?.tex[0] ?? null);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, snap?.tex[1] ?? null);
       // Keep the permutation fixed through a quality change. The storm
@@ -722,7 +751,16 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
           groundState.inkFinish=programs.inkFinish;
           groundState.bathPixels=[bw,bh];
         }
+        // Keep the room behind the screens as the prints lift into the
+        // ink pass. The paper and its background take over together.
+        const transfer=liquid.printAir && s.photo.transfer<1;
+        if(transfer){
+          gl.enable(gl.BLEND);
+          gl.blendColor(0,0,0,s.photo.transfer);
+          gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);
+        }
         const drewU=drawGround(groundState);
+        if(transfer)gl.disable(gl.BLEND);
         if (drewU && liquid.printAir) {
           liquid.drawPrint(s.photo, P, w, h);
           restore();
@@ -847,6 +885,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       opening.sweep(now);
       vortex.sweep(now);
       lens.sweep(now);
+      afterimage.sweep(now);
       for (const [id, snap] of snaps) if (now - snap.used > 4000) { dropSnap(snap); snaps.delete(id); }
     },
   };

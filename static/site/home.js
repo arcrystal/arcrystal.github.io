@@ -22,7 +22,9 @@ import { scotchAt, scotchBuilt, startSlots, builtAt } from './scene/staunton.js'
 import { dryEdge } from './scene/ink-drain.js';
 import { trappistLayout } from './scene/trappist-layout.js';
 import { IGNITION, orbitPulse, stormRelease, waveDistance } from './scene/vortex-plan.js';
-import { bandCoC } from './scene/lens-plan.js';
+import { createLightbox } from '/image%20portfolio/page/lightbox.js';
+import { screenRects } from './scene/afterimage-vault.js';
+import { dock } from './scene/afterimage-plan.js';
 
 const TAU = Math.PI * 2;
 const CYCLE_MS = 5000;
@@ -66,7 +68,36 @@ export function mount(main, ctx) {
     play.hidden = false;
     scope.on(play, 'click', () => { if (raf) { stop(); return; } last = 0; carry = 0; set(true); raf = requestAnimationFrame(step); });
     for (const type of ['wheel', 'touchstart', 'keydown']) scope.on(window, type, e => { if (e.target !== play) stop(); }, { passive: true });
+    // A click on the monitors should keep the wall in place behind the viewer.
+    scope.on(main, 'click', e => { if (e.target.closest('[data-lightbox-item]')) stop(); });
     scope.add(stop);
+  }
+
+  // The wall stays in the cavern. Project its fronts once per resize for
+  // the links, still images and the next transition's launch positions.
+  const reel = main.querySelector('[data-reel]');
+  const archive = reel.closest('.band');
+  const frames = [...reel.querySelectorAll('.dr-print')];
+  const print = mountainPrint(reel);
+  if (print) scope.add(print.release);
+  createLightbox(main, scope);
+  let wallWidth, wallHeight, titleExit;
+  function placeScreens(width, height) {
+    if (width === wallWidth && height === wallHeight) return;
+    wallWidth = width;
+    wallHeight = height;
+    archive.classList.add('has-wall');
+    const { tall } = dock(width, height);
+    archive.classList.toggle('tall-wall', tall);
+    archive.style.setProperty('--wall-h', height + 'px');
+    const boxes = screenRects(width, height);
+    const top = Math.min(...boxes.map(r => r[1]));
+    archive.style.setProperty('--wall-top', top + 'px');
+    titleExit = tall ? Math.min(.135 * height, Math.max(24, (top - headH - 100) * .55)) : .157 * height;
+    frames.forEach((frame, i) => {
+      const [left, top, w, h] = boxes[i];
+      Object.assign(frame.style, { left: left + 'px', top: top + 'px', width: w + 'px', height: h + 'px' });
+    });
   }
 
   // ---- layout, measured on resize -------------------------------------------------------------
@@ -132,6 +163,7 @@ export function mount(main, ctx) {
     // with a reserved scrollbar gutter this can be narrower than clientWidth
     // on the root element.
     vw = main.clientWidth; vh = innerHeight; headH = header?.offsetHeight || 64;
+    placeScreens(vw, vh);
     if (!holdVh || vw !== holdVw || Math.abs(vh - holdVh) > 140) { holdVh = vh; holdVw = vw; }
     const pin = coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin;
     cover.size(holdVh, pin === HOLD.pinTouch);
@@ -145,19 +177,6 @@ export function mount(main, ctx) {
     const sy = scrollY;
     const hr = hero.getBoundingClientRect();
     heroTop = hr.top + sy; heroH = hr.height;
-    // Photography's band surfaces through the lens (lens-plan.js bandCoC): its heading and each print
-    // with the circle of confusion of its place in the frame, where the band is held at the top of the
-    // screen (r², the frame's corner 1; a print off the screen counts as the corner).
-    const focusOf = (b, r) => {
-      const R2 = (vw / 2) ** 2 + (vh / 2) ** 2;
-      const at = (el, by = el) => {
-        const e = by.getBoundingClientRect(), x = e.left + e.width / 2 - vw / 2, y = e.top - r.top + e.height / 2 - vh / 2;
-        return { el, r2: Math.min(1, (x * x + y * y) / R2), c: -1 };
-      };
-      const head = b.querySelector('.band-head'), body = b.querySelector('.band-body');
-      return { head: head && at(head, head.querySelector('.band-title a') || head), body: body && { el: body, c: -1 },
-        prints: [...b.querySelectorAll('.dr-print')].map(el => at(el)) };
-    };
     sections = bands.map((b, i) => {
       const r = b.getBoundingClientRect();
       if (b.dataset.style === 'cosmos') {
@@ -194,8 +213,7 @@ export function mount(main, ctx) {
         if (b.style.getPropertyValue('--held-shift') !== `${shift}px`) b.style.setProperty('--held-shift', `${shift}px`);
         const span = hold.offsetHeight + shift;
         return { el: b, id: b.dataset.band, style: b.dataset.style, top: wt + span - shift, h: b.offsetHeight, seam: 0,
-          hold: { top: wt, h: span + vh }, stick: { top: wt, span, shift }, card: box, board: boardBox, keep,
-          focus: b.dataset.style === 'darkroom' ? focusOf(b, r) : null };
+          hold: { top: wt, h: span + vh }, stick: { top: wt, span, shift }, card: box, board: boardBox, keep };
       }
       const race = b.querySelector('.r-band-race')?.getBoundingClientRect();
       const raceBox = race ? [race.left, race.top-r.top, race.width, race.height, 0, 0] : null;
@@ -374,48 +392,6 @@ export function mount(main, ctx) {
     scope.add(() => stopPeek?.());
   }
 
-  // Photography: each print develops when it reaches the middle of the reel; a mouse can drag it.
-  const reel = main.querySelector('[data-reel]');
-  const print = mountainPrint(reel);
-  if (print) scope.add(print.release);
-  if (reel) {
-    const prints = [...reel.querySelectorAll('.dr-print')];
-    if ('IntersectionObserver' in window && !motion.paused) {
-      const io = new IntersectionObserver(entries => entries.forEach(e => {
-        if (e.isIntersecting) { e.target.classList.add('is-developed'); io.unobserve(e.target); }
-      }), { root: reel, rootMargin: '0px -22% 0px -22%', threshold: 0.5 });
-      // The reel's own viewport only counts once the reel is on screen.
-      // (And once its band has surfaced, where the band waits, hidden, under its transition.)
-      const band = reel.closest('.band');
-      let started = false;
-      const start = held => {
-        if (started) return;
-        started = true; outer.disconnect();
-        // Surfacing from its transition, the prints on screen are developed already: the lens brings them
-        // into focus (--coc), and nothing fades by the clock inside the hold (site.css .is-focused).
-        if (held) {
-          const R = reel.getBoundingClientRect(), x0 = Math.max(0, R.left), x1 = Math.min(innerWidth, R.right);
-          prints.forEach(p => {
-            const e = p.getBoundingClientRect();
-            if (e.right > x0 && e.left < x1) p.classList.add('is-developed', 'is-focused');
-          });
-        }
-        prints.forEach(p => { if (!p.classList.contains('is-developed')) io.observe(p); });
-      };
-      const outer = new IntersectionObserver(entries => {
-        if (entries.some(e => e.isIntersecting) && !band?.classList.contains('is-held')) start(false);
-      }, { threshold: 0.35 });
-      outer.observe(reel);
-      scope.on(band, 'band:surface', () => start(true));
-      scope.add(() => { io.disconnect(); outer.disconnect(); });
-    } else prints.forEach(p => p.classList.add('is-developed'));
-    let dragX = null, startLeft = 0;
-    scope.on(reel, 'pointerdown', e => { if (e.pointerType !== 'mouse') return; dragX = e.clientX; startLeft = reel.scrollLeft; });
-    scope.on(window, 'pointermove', e => { if (dragX !== null) reel.scrollLeft = startLeft - (e.clientX - dragX); });
-    scope.on(window, 'pointerup', () => { dragX = null; });
-    scope.on(reel, 'dragstart', e => e.preventDefault());
-  }
-
   // Chess: the Scotch plays while the band is in view; the ratings are read once. Where the band waits
   // under the transition that builds its board (the starting position), the board is laid out at the
   // start, still, and the game begins once the band has surfaced: its first frame is the one built.
@@ -499,6 +475,10 @@ export function mount(main, ctx) {
           const pin=coarse.matches||vw<700?HOLD.pinTouch:HOLD.pin,L=holdFor('folio',pin);
           const raw=holdAt(sy,s.hold.top,s.hold.h,vh,L.leadIn,L.leadOut).p;
           style=transitP(easeFor('folio',pin)(raw))<.86?'glass':'folio';
+        }else if(s.style==='darkroom'){
+          // The lit emulsion sweeps directly behind the navigation.
+          style='darkroom';
+          filterOverhead=true;
         }else if(s.style==='ink'){
           const pin=coarse.matches||vw<700?HOLD.pinTouch:HOLD.pin,L=holdFor('ink',pin);
           const raw=holdAt(sy,s.hold.top,s.hold.h,vh,L.leadIn,L.leadOut).p;
@@ -645,26 +625,23 @@ export function mount(main, ctx) {
                 c.el.classList.toggle('is-surfacing', sf > 0 && sf < 1);
                 c.el.classList.toggle('is-held', sf <= 0);
               }
-              // (Its circles of confusion, in CSS px, while it surfaces: site.css blurs by a quarter of each,
-              // the disc's spread; none from 1.195, the band's last. The reel clips what it holds, so the
-              // prints share the sharpest one's blur, on the whole body, and each adds the rest of its own,
-              // in quadrature, as Gaussians add.)
-              if (c.focus) {
-                const F = c.focus, P = transitP(p), on = sf > 0 && sf < 1;
-                const set = (f, k) => { k = Math.round(k * 100) / 100; if (k !== f.c) { f.c = k; f.el.style.setProperty('--coc', k.toFixed(2)); } };
-                let lo = Infinity;
-                for (const f of F.prints) { f.k = on ? bandCoC(P, f.r2, vw, vh) : 0; lo = Math.min(lo, f.k); }
-                if (!(lo < Infinity)) lo = 0;
-                if (F.head) set(F.head, on ? bandCoC(P, F.head.r2, vw, vh) : 0);
-                if (F.body) set(F.body, lo);
-                for (const f of F.prints) set(f, Math.sqrt(Math.max(0, f.k * f.k - lo * lo)));
+              if (c.el === archive) {
+                // Clear the header sooner when the title sits above the bank.
+                const remain = smoothstep(1 + y / titleExit);
+                if (c.remain !== remain) {
+                  c.remain = remain;
+                  archive.style.setProperty('--wall-title', remain.toFixed(3));
+                  archive.style.setProperty('--wall-info', smoothstep(1 + y / 28).toFixed(3));
+                }
               }
             }
             if (y + vh <= 0 || y >= vh) return null;
+            // During the lead-in the camera still covers the foot of the screen.
+            if (c.style === 'ink' && raw === 0 && archive.classList.contains('has-archive')) return null;
             // The live game draws the whole board after the transition.
             if (c.style === 'ink' && c.stick && raw >= 1) return null;
             // (A held band's pictures are decoded while its transition plays, not as it surfaces.)
-            if (c.stick && !c.warm) { c.warm = true; [...c.el.querySelectorAll('img')].slice(0, 6).forEach(img => img.decode?.().catch(() => {})); }
+            if (c.stick && !c.warm) { c.warm = true; [...c.el.querySelectorAll('img')].slice(0, c.el === archive ? frames.length : 6).forEach(img => img.decode?.().catch(() => {})); }
             const cap = captions.get(i);
             if (cap && Math.abs(cap.p - raw) > 0.002) {
               cap.p = raw;
@@ -691,6 +668,7 @@ export function mount(main, ctx) {
             const clipY = photo && raw > 0 ? 0 : science && raw < 1 ? Math.max(0, y) : y;
             // Drawn on the whole screen as if held; the strip's place on screen (clip) reveals it.
             return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, board, photo, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
+              archive: c.el === archive ? archive : null, inkHold: !!sections[i + 1]?.hold,
               revealInk: board ? revealInk : null, p, h: 1 - p, vel: clamp(vel, -3, 3), keep: darkKeep(a, c) };
           }
           if (!c.seam) return null;
@@ -712,7 +690,7 @@ export function mount(main, ctx) {
   const wantHolds = () => !!scene && root.classList.contains('gl') && !root.classList.contains('motion-paused');
   // Each hold names its transition while it plays, at the foot of the screen, with a thin line
   // for how far it has come: the process (glsl/flight.js) and where it is going.
-  const PROCESS = { cosmos: 'A vortex', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Circles of confusion', ink: 'Ink finding order' };
+  const PROCESS = { cosmos: 'A vortex', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order' };
   const captions = new Map();   // band index → { el, p }
   function setHolds(on) {
     const flight = on && !racingReduced.matches && scene.openingReady();
@@ -774,7 +752,9 @@ export function mount(main, ctx) {
           b.classList.remove('is-held', 'is-surfacing', 'is-draining');
           b.style.removeProperty('--dry-edge');
           b.style.removeProperty('--surface');
-          b.querySelectorAll('.band-head, .band-body, .dr-print').forEach(e => e.style.removeProperty('--coc'));
+          b.classList.remove('has-archive');
+          b.style.removeProperty('--wall-title');
+          b.style.removeProperty('--wall-info');
           wrap.before(b);
           wrap.remove();
         } else el.remove();
@@ -784,6 +764,12 @@ export function mount(main, ctx) {
     }
     measure();
     if (inside) scrollTo({top: heroTop + heroH, behavior:'instant'});
+    else if (on && anchor === archive && archive.classList.contains('is-in')) {
+      // The visible wall belongs at the end of the new spacer. Restoring
+      // the sticky element's top would rewind to the Outdoors window.
+      const wall = sections[bands.indexOf(archive)];
+      scrollTo({ top: wall.top - Math.min(0, before), behavior: 'instant' });
+    }
     else if (anchor && !onCover) scrollBy(0, anchor.getBoundingClientRect().top - before);
   }
   setHolds(wantHolds());

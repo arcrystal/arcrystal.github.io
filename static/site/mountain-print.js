@@ -1,4 +1,4 @@
-// The order is the actual reel order. Each interval of a divided exposure
+// Indices match the twelve monitor links. Each interval of a divided exposure
 // feeds one inlet, including the fold of p33 tracked underwater by ink-ridge.
 import { HOLD, smoothstep } from './lerp.js';
 import { CAMERA } from './scene/ink-tank.js';
@@ -11,7 +11,7 @@ export function printSources(reel) {
   return prints.length === PHOTO_ROUTES.length && prints[MOUNTAIN].src.includes('/p33-') ? prints : null;
 }
 
-// Weave the reel across shallow arcs, like two (three in portrait)
+// Weave the prints across shallow arcs, like two (three in portrait)
 // staggered drying lines. Keep the lower edge clear of the bath reflection.
 export function printLayout(width, height, aspects) {
   const rows = width < height ? 3 : 2, columns = aspects.length / rows;
@@ -32,21 +32,13 @@ export function printLayout(width, height, aspects) {
   });
 }
 
-// The reveal may still be midway through its CSS filter transition when
-// the visitor scrolls into the hold. Carry exactly that amount of sepia.
-function undeveloped(img) {
-  if (!img.closest('.dr-print').classList.contains('is-developed')) return 1;
-  const reveal = img.getAnimations?.().find(a => a.transitionProperty === 'filter');
-  return reveal ? 1 - reveal.effect.getComputedTiming().progress : 0;
-}
-
 export function mountainPrint(reel) {
   const prints = printSources(reel);
   if (!prints) return null;
   const aspects = prints.map(img => +img.getAttribute('width') / +img.getAttribute('height'));
   let layout, W, H, saved = null, missed = false;
   const rects = new Float32Array(prints.length * 4);
-  const pose = new Float32Array(prints.length * 4);
+  const pose = new Float32Array(prints.length * 3);
   const mountain = rects.subarray(MOUNTAIN * 4, MOUNTAIN * 4 + 4);
 
   function release() {
@@ -54,8 +46,6 @@ export function mountainPrint(reel) {
     if (!saved) return;
     reel.classList.remove('is-spilling');
     reel.style.removeProperty('--reel-ink');
-    // The actual reel stays in the document and retains keyboard focus.
-    if (reel.scrollLeft !== saved.scroll) reel.scrollLeft = saved.scroll;
     saved = null;
   }
 
@@ -76,46 +66,34 @@ export function mountainPrint(reel) {
     // Also handles landing underwater from a direct seek, without DOM reads.
     if (P >= CAMERA.end) return { rect: layout[MOUNTAIN].rect, submerged: true };
     if (!saved) {
-      const view = reel.getBoundingClientRect();
       const travel = HOLD.leadIn * H - distance;
       const entry = prints.map(img => {
         const r = img.getBoundingClientRect();
         return [r.left, r.top + travel, r.width, r.height];
       });
       if (entry.some(r => !r[2] || !r[3])) return null;
-      saved = { scroll: reel.scrollLeft, entry,
-        developing: prints.map(undeveloped),
-        gallery: [view.left, view.top + travel, view.right, view.bottom + travel] };
+      saved = entry;
       reel.classList.add('is-spilling');
     }
-    // While the DOM and GL prints overlap, follow the same scroll delta.
-    // Only once the transfer is opaque do the prints leave their clip.
+    // Follow the wall exactly until each print covers its monitor.
+    // Then lift them into the two or three drying lines above the water.
     const take = smoothstep((P + .2) / .009);
     const scroll = Math.min(.072 * H, HOLD.leadIn * H - distance);
     reel.style.setProperty('--reel-ink', String(1 - take));
+    const t = smoothstep((P + .191) / .106);
+    const lift = 1 - (1 - t) ** 2;
     for (let i = 0; i < prints.length; i++) {
-      const [x, y, w, h] = saved.entry[i];
+      const [x, y, w, h] = saved[i];
       const { rect: [left, top, tw, th], tilt, lane } = layout[i];
-      // Prints outside the reel's clip already have a head start in the
-      // wings, so the last print never hurtles across eleven others.
-      const outside = Math.max(0, x - W, -x - w);
-      const gap = .19 * W * outside / (outside + .8 * W);
-      const from = outside ? (x > W ? W + gap : -w - gap) : x;
-      const t = smoothstep((P + .191) / (.106 + .018 * Math.min(1, outside / (2.5 * W))));
-      const lift = 1 - (1 - t) ** 2;
-      const glide = outside ? (x < 0 ? lift : t + .55 * t * (1 - t)) : t;
-      rects[i*4] = from + (left - from) * glide;
+      rects[i*4] = x + (left - x) * t;
       rects[i*4+1] = y - scroll + (top - y + scroll) * lift;
       rects[i*4+2] = w + (tw - w) * lift;
       rects[i*4+3] = h + (th - h) * lift;
-      pose[i*4] = aspects[i];
-      pose[i*4+1] = tilt * t;
-      pose[i*4+2] = saved.developing[i];
-      pose[i*4+3] = lane;
+      pose[i*3] = aspects[i];
+      pose[i*3+1] = tilt * t;
+      pose[i*3+2] = lane;
     }
-    const [l,t,r,b] = saved.gallery;
-    return { rect: mountain, rects, pose, gallery: [l,t-scroll,r,b-scroll],
-      opacity: smoothstep((P + .191) / .015) };
+    return { rect: mountain, rects, pose, transfer: take };
   }
   return { update, release };
 }

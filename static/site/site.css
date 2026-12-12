@@ -252,6 +252,8 @@ html.gl .band-art { opacity: 0; }
    of the screen while the hold passes, fading in and out with its progress (--p, 0..1), with a
    thin line for how far it has come. A dark frosted pill, so it reads on every world. */
 .seam-hold { position: relative; }
+/* The spacer lies over the sticky reel even at release. Let clicks and drags through. */
+.seam-hold[data-to="darkroom"] { pointer-events: none; }
 /* Racing and Photography surface in place (home.js wraps each with its hold): the band waits at the
    top of the screen under the transition, hidden, and its content condenses to sharp as the transition
    ends (--surface 0 → 1); then the page scrolls on. */
@@ -285,12 +287,12 @@ html.gl .band-art { opacity: 0; }
   opacity: 1; filter: none;
 }
 .seam-wrap > .band--chess .pv-board-wrap { opacity: clamp(0.002, calc(var(--surface, 1) * 5 - 4), 1); will-change: opacity; }
-/* Photography's band surfaces through the lens: the heading and each print sharpen on the same focus
-   pull, each by its own circle of confusion (--coc, CSS px, home.js: lens-plan.js bandCoC), the centre
-   first. A disc that wide spreads light as a Gaussian of a quarter of it. (The body carries the sharpest
-   print's, unclipped by the reel; each print the rest of its own.) Unfiltered once surfaced. */
-.seam-wrap > .band--photography :is(.band-head > *, .band-body) { filter: none; }
-.seam-wrap > .band--photography.is-surfacing :is(.band-head > *, .band-body, .dr-print figure) { filter: blur(calc(var(--coc, 0) * 0.25px)); }
+/* The camera has already landed. Only the heading surfaces here. */
+.seam-wrap > .band--photography .band-head > * { filter: none; }
+.seam-wrap > .band--photography .band-info { opacity: clamp(0, calc(var(--surface, 1) * 3 - 2), var(--wall-info, 1)); }
+.seam-wrap > .band--photography .band-body { filter: none; opacity: 1; }
+.seam-wrap > .band--photography:not(.has-archive) .band-body { opacity: var(--surface, 1); }
+
 /* (The card is painted, unseen, while its band waits: its washes' filter is slow to draw, and is not
    left for the moment it appears.) */
 .seam-wrap > .band--chess.is-held .pv-board-wrap { visibility: visible; pointer-events: none; }
@@ -508,23 +510,70 @@ html.gl .band-art { opacity: 0; }
 .o-band-ultra { margin-top: var(--s-5); color: var(--c-fg-mute); font-size: var(--t-body); }
 .o-band-ultra b { color: var(--c-fg); }
 
-/* Photography: a reel of prints. */
+/* Photography. Real image links over the projected monitor faces. The
+   still version uses the same arrangement, with a grid before JS loads. */
+.band--photography { --ph-light: #ffd79b; }
 .band--photography .band-inner { grid-template-columns: minmax(0, 1fr); }
-.dr-band { margin-right: calc(-1 * var(--gutter)); }
-.dr-reel { display: flex; gap: clamp(14px, 2vw, 28px); margin: 0; padding: 4px var(--gutter) 22px 2px; list-style: none; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: #C7302A transparent; cursor: grab; }
-.dr-reel.is-spilling { opacity: var(--reel-ink, 1); pointer-events: none; }
-.dr-reel:active { cursor: grabbing; }
-.dr-reel:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 4px; }
-.dr-print { flex: none; height: clamp(220px, 36svh, 420px); aspect-ratio: var(--ar); scroll-snap-align: center; }
-.dr-print figure { height: 100%; margin: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
-.dr-print img { width: 100%; height: 100%; object-fit: cover; background: #F2EEE6; box-shadow: 0 0 0 8px #F2EEE6, 0 30px 60px -24px rgb(0 0 0 / 0.8); }
-.dr-print figcaption { margin-top: 8px; font-size: var(--t-label); color: var(--c-fg-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dr-frame { font-family: var(--font-mono); color: var(--c-accent); margin-right: 6px; }
-/* Each print develops when it reaches the middle of the reel (home.js marks it). */
-.js:not(.motion-paused) .dr-print img { filter: brightness(1.9) contrast(0.25) sepia(0.6); transition: filter 1600ms cubic-bezier(0.3, 0, 0.2, 1); }
-.js:not(.motion-paused) .dr-print.is-developed img { filter: none; }
-/* (Developed already as its band surfaces from its transition: no fade by the clock in the hold.) */
-.js:not(.motion-paused) .dr-print.is-focused img { transition: none; }
+.band--photography.has-wall { min-height: var(--wall-h); height: var(--wall-h); padding: 0; }
+.has-wall .band-head {
+  position: absolute; z-index: 1; left: 4.5%; width: 30%; top: 52%; transform: translateY(-50%);
+  gap: clamp(8px, 1.45vh, 20px); opacity: var(--wall-title, 1); color: #fff5e4;
+  text-shadow: 0 2px 12px #040710, 0 1px 36px #050917;
+}
+.band.has-wall[data-style="darkroom"] .band-n { color: var(--ph-light); }
+.has-wall .band-title { font-size: min(4.6vw, 6.7rem); }
+.has-wall .band-title a::after { display: none; }
+.has-wall .band-title a:hover { color: var(--ph-light); }
+.has-wall .band-line { text-wrap: balance; color: #e7dee0; font-size: clamp(.94rem, 1.46vw, 1.48rem); }
+.has-wall .band-cta a { color: var(--ph-light); padding-block: .4em; margin: 0; }
+.has-wall .band-info { color: var(--ph-light); border-color: #ffd79b70; }
+.has-wall.tall-wall .band-head {
+  top: var(--header-h); height: calc(var(--wall-top) - var(--header-h)); transform: none;
+  width: 90%; left: 5%; justify-items: center; align-content: center; text-align: center;
+  gap: clamp(4px, 1vh, 12px);
+}
+.tall-wall .band-title { font-size: min(11vw, 6vh, 4.7rem); }
+.tall-wall .band-line { font-size: clamp(.9rem, 2.05vh, 1.26rem); }
+@media (max-height: 769px) {
+  .tall-wall .band-n { display: none; }
+  .tall-wall .band-head { gap: 4px; }
+}
+@media (max-height: 620px) {
+  .has-wall .band-n { display: none; }
+  .has-wall .band-line { font-size: .86rem; line-height: 1.24; }
+  .has-wall .band-cta a { font-size: .85rem; }
+  .has-wall:not(.tall-wall) .band-head { top: 55%; }
+}
+@media (max-height: 520px) {
+  .tall-wall .band-line { display: none; }
+}
+.dr-reel { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.dr-print { position: relative; aspect-ratio: 1.5; min-width: 0; }
+.has-wall :is(.dr-band, .dr-reel) { position: absolute; inset: 0; pointer-events: none; }
+.has-wall .dr-print { position: absolute; }
+.dr-print a { display: block; height: 100%; pointer-events: auto; cursor: zoom-in; text-decoration: none; border-radius: 5%; }
+.dr-print figure { height: 100%; margin: 0; }
+.dr-print img { width: 100%; height: 100%; object-fit: cover; border: 3px solid #242024; border-radius: 5%;
+  box-shadow: 0 0 0 1px #bf935a, 0 5px 20px #02041299, 0 0 28px #ffac6026; }
+.gl .has-archive .dr-print img { opacity: 0; }
+.dr-print figcaption {
+  position: absolute; bottom: calc(100% + 7px); left: 50%; transform: translateX(-50%); width: max-content;
+  max-width: min(15rem, 142%); overflow-wrap: anywhere; font-size: .8rem; line-height: 1.35; color: #fff4df; background: #080d18ed;
+  border: 1px solid #ffd79b66; padding: 7px 10px; border-radius: 4px; opacity: 0; pointer-events: none;
+}
+.dr-frame { font-family: var(--font-mono); color: var(--ph-light); margin-right: 4px; }
+.has-wall .dr-reel { overflow: clip; }
+.tall-wall .dr-print figcaption { max-width: min(15rem, 132%); }
+.dr-print:focus-within { z-index: 2; }
+.dr-print a:focus-visible { outline: 2px solid var(--ph-light); outline-offset: 2px; }
+.dr-print a:focus-visible figcaption { opacity: 1; }
+@media (hover: hover) {
+  .dr-print:hover { z-index: 2; }
+  .dr-print a:hover { box-shadow: 0 0 0 1px #fff4cd, 0 0 22px #ffb84f77, inset 0 0 18px #ffe69c40; }
+  .dr-print a:hover figcaption { opacity: 1; }
+}
+.dr-reel.is-spilling { opacity: var(--reel-ink, 1); }
+.dr-reel.is-spilling a, .has-wall:has(.is-spilling) :is(.band-head, .band-info) { pointer-events: none; }
 
 /* Chess: the board and the live ratings. */
 .ch-band { display: grid; gap: var(--s-5); justify-items: start; }
