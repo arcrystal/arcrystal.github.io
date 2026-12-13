@@ -1,6 +1,6 @@
 // Click to expand. Plugs into the router as travel / beforeSwap / afterSwap / status:
 //   The scene (scene/scene.js) draws the effect where WebGL is ready; effects.js stands in otherwise.
-//   1. A click on a phrase of the homepage's sentence (the effect starts from the crystal), a band,
+//   1. A click on a frame on the homepage reel, a band,
 //      a next-page card or any link to a destination starts the fetch and, at the same time, the
 //      destination style's effect from the element's rectangle.
 //   2. The router swaps the page in once the effect covers the viewport (beforeSwap).
@@ -75,8 +75,8 @@ export function createExpand({ motion }) {
     if (kind === 'glass' && (reduced || !(scene?.iceClickReady?.() ?? scene?.iceReady?.()))) kind = 'fade';
     // (Into Photography, the lens's click, a light defocused, stopped down and reopened, fades too.)
     if (kind === 'darkroom' && reduced) kind = 'fade';
-    if (kind === 'random' && reduced) kind = 'fade';
-    const run = scene?.ready && kind !== 'fade' && kind !== 'random'
+    if (kind === 'sandbox' && reduced) kind = 'fade';
+    const run = scene?.ready && kind !== 'fade' && kind !== 'sandbox'
       ? scene.open(kind, { rect, point: at, from, to, cardR })
       : open(kind, { rect, point: at, vw, vh, from, to });
     current = run;

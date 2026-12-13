@@ -64,7 +64,7 @@ const vec3 INK_BLACK = vec3(0.110, 0.102, 0.090);
 const vec3 INK_INDIGO = vec3(0.184, 0.290, 0.420);
 `;
 
-// ---- Random → Science, and a click into Science: cubes in a vortex --------------------------------
+// ---- About Me → Science, and a click into Science: cubes in a vortex --------------------------------
 // Which cube an instance is, where it leaves and where it lands, and its flight u; false when it is
 // not in flight. A seam's: one a cell, as planned (lerp.js vortexPlan, in uReach: the cell it lands
 // on, when it leaves, and, at that cell, when it lands). A click's: out of the axis between the click
@@ -469,7 +469,7 @@ void main() {
   o = vec4(vCol * g, 0.0);
 }`;
 
-// The vortex's body (Random → Science): flow lines on a perpetual loop, from wide at its base at
+// The vortex's body (About Me → Science): flow lines on a perpetual loop, from wide at its base at
 // the foot of the screen, in and up the core, quickening and stretching, to its top (flight.js
 // vortexBand), where they spray out. They run on the clock, so the vortex keeps turning while the page
 // is still, and reach as high as the seam has grown it: one vortex from base to top, never in pieces.

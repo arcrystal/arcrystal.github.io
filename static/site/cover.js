@@ -25,7 +25,7 @@ export function createCover(hero, about, header, scope) {
       spacer.setAttribute('aria-hidden','true');
       cap = document.createElement('p');
       cap.className = 'seam-cap';
-      cap.innerHTML = '<span class="seam-cap-k">Palace of Hours</span> <span aria-hidden="true">→</span> <span class="seam-cap-to">About Me</span><i></i>';
+      cap.innerHTML = '<span class="seam-cap-k">Seven views</span> <span aria-hidden="true">→</span> <span class="seam-cap-to">About Me</span><i></i>';
       spacer.append(cap);
       hero.after(spacer);
     } else {

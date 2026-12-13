@@ -8,7 +8,7 @@ import path from 'node:path';
 import { launch, REPO_ROOT } from './cdp.mjs';
 import { createServer } from './serve.mjs';
 
-export const CARDS = ['home', 'about', 'random', 'science', 'racing', 'outdoors', 'photography', 'chess', 'resume', 'timeline'];
+export const CARDS = ['home', 'about', 'science', 'racing', 'outdoors', 'photography', 'chess', 'sandbox', 'resume', 'timeline'];
 const OUT = path.join(REPO_ROOT, 'static', 'og');
 const want = process.argv.slice(2);
 for (const id of want) if (!CARDS.includes(id)) throw new Error(`unknown card "${id}" (cards: ${CARDS.join(', ')})`);

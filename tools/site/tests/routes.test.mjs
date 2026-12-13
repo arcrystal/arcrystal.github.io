@@ -168,7 +168,7 @@ test('the site registry routes every page to itself', () => {
     assert.equal(route.page, place.page);
     assert.match(route.url, /^\/[^ ]*$/, 'canonical URLs are %20-encoded');
   }
-  for (const page of ['home', 'about', 'random', 'science', 'racing', 'outdoors', 'photography', 'chess', 'resume']) assert.ok(real.hasPage(page), page);
+  for (const page of ['home', 'about', 'science', 'racing', 'outdoors', 'photography', 'chess', 'sandbox', 'resume']) assert.ok(real.hasPage(page), page);
   assert.equal(real.routeOf('/coding%20projects/BirkieAnalysis/birkie.html', HOME), null, 'standalone apps are never routed');
   // Pages that moved are plain redirects, never routed; each has its forwarding file.
   for (const r of registry.redirects) {
@@ -180,9 +180,9 @@ test('the site registry routes every page to itself', () => {
   }
 });
 
-test('the destination numbers, Next links and primary navigation follow one loop through Random', () => {
+test('the destination numbers, Next links and primary navigation follow one loop through Sandbox', () => {
   const registry = JSON.parse(readFileSync(`${ROOT}static/site/destinations.json`, 'utf8'));
-  const ids = ['about', 'random', 'science', 'racing', 'outdoors', 'photography', 'chess'];
+  const ids = ['about', 'science', 'racing', 'outdoors', 'photography', 'chess', 'sandbox'];
   assert.deepEqual(registry.destinations.map(d => d.id), ids);
   assert.deepEqual(registry.nav, [...ids, 'resume', 'contact']);
   for (const [i, d] of registry.destinations.entries()) {
@@ -190,8 +190,8 @@ test('the destination numbers, Next links and primary navigation follow one loop
     assert.equal(d.next, ids[(i + 1) % ids.length]);
   }
   const routes = createRoutes(registry);
-  for (const url of ['/random/', '/random', '/random/index.html']) {
-    assert.equal(routes.routeOf(url, HOME).page, 'random');
-    assert.equal(routes.routeOf(url, HOME).url, '/random/');
+  for (const url of ['/sandbox/', '/sandbox', '/sandbox/index.html']) {
+    assert.equal(routes.routeOf(url, HOME).page, 'sandbox');
+    assert.equal(routes.routeOf(url, HOME).url, '/sandbox/');
   }
 });

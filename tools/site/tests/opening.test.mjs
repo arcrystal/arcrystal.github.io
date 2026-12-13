@@ -1,38 +1,38 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openingScreens, openingProgress, openingPose, palaceView } from '../../../static/site/scene/opening-plan.js';
-import { palaceMesh } from '../../../static/site/scene/palace-mesh.js';
+import { openingScreens, openingProgress, openingPose, reelView, slideAngle, slideRadius, slideSize } from '../../../static/site/scene/opening-plan.js';
 
-test('the flight keeps the sun above the pool, advances smoothly and retraces the same view', () => {
+test('the reel starts on the actual cover, turns smoothly and retraces every pose', () => {
   for (const [w,h] of [[1440,900],[390,844],[2200,900],[844,390]]) {
-    const path = [];
-    for (let i=302; i<=893; i++) {
-      const view = palaceView(i/1000,w,h);
-      const { eye:[x,y,z,horizon], lens:[focal,squeeze,sx,sy], radius } = view;
-      assert.ok(Math.abs(x) < .58 && y >= .689 && y < 1.54);
-      assert.ok(radius > 0 && sy > radius && sy + radius < horizon && horizon < h);
-      assert.ok(sx > radius && sx + radius < w && focal > 0 && squeeze > 0);
-      if (path.length) {
-        const prev = path.at(-1).eye;
-        assert.ok(z-prev[2] > .062 && z-prev[2] < .093);
-        assert.ok(Math.abs(x-prev[0]) < .011 && Math.abs(y-prev[1]) < .006);
+    const dial=[.75*w,.48*h,Math.min(.195*w,.33*h,316)];
+    const path=[];
+    for(let i=0;i<=267;i++){
+      const pose=reelView(i/1000,w,h,dial);
+      const [x,y,zoom,turn]=pose;
+      assert.ok(pose.every(Number.isFinite));
+      if(i===0) assert.deepEqual([x,y,zoom],[dial[0],dial[1],dial[2]/500]);
+      if(i>0){
+        const prev=path.at(-1);
+        assert.ok(zoom>=prev[2] && zoom/prev[2]<1.04);
+        assert.ok(turn<=prev[3] && prev[3]-turn<.019);
+        assert.ok(Math.abs(x-prev[0])<.005*w);
       }
-      path.push(view);
+      path.push(pose);
     }
-    for (let i=893; i>=302; i--) assert.deepEqual(palaceView(i/1000,w,h), path[i-302]);
+    for(let i=267;i>=0;i--) assert.deepEqual(reelView(i/1000,w,h,dial),path[i]);
   }
 });
 
-test('the instanced palace has complete draw ranges, valid normals and no geometry below the mirror', () => {
-  const { vertices, bay, sides, courtyard } = palaceMesh();
-  for (const count of [bay,sides,courtyard]) assert.ok(count > 0 && count % 6 === 0);
-  assert.equal(vertices.length, 9*(bay+sides+courtyard));
-  assert.ok(vertices.every(Number.isFinite));
-  for (let i=0; i<vertices.length; i+=9) {
-    assert.ok(vertices[i+1] >= 0);
-    assert.ok(Math.abs(Math.hypot(vertices[i+3],vertices[i+4],vertices[i+5])-1) < 1e-6);
-    const material = vertices[i+8];
-    assert.ok(Number.isInteger(material) && material >= 0 && material <= 8);
+test('the selected slide stays centred through magnification and covers every viewport at the splice', () => {
+  for (const [w,h] of [[1440,900],[390,844],[2200,900],[844,390],[320,568]]) {
+    const dial=[.5*w,.24*h,Math.min(.31*w,.165*h)];
+    for(let i=187;i<=267;i++){
+      const [x,y,zoom,turn]=reelView(i/1000,w,h,dial);
+      assert.equal(turn,-slideAngle);
+      assert.ok(Math.abs(x-w/2)<1e-6);
+      assert.ok(Math.abs(y-slideRadius*zoom-h/2)<1e-6);
+      if(i===267) assert.ok(slideSize[0]*zoom>w && slideSize[1]*zoom>h);
+    }
   }
 });
 

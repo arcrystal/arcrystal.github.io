@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Styles for the site builder, the homepage and tools/site/contrast.mjs. Each style has page colours and a WebGL scene id. Random prints its own layers on the same paper scene as House.",
+  "about": "Styles for the site builder, the homepage and tools/site/contrast.mjs. Each style has page colours and a WebGL scene id. Sandbox prints its own layers on the same paper scene as House.",
   "order": [
     "house",
     "ink",
@@ -8,7 +8,7 @@
     "cosmos",
     "folio",
     "darkroom",
-    "random"
+    "sandbox"
   ],
   "styles": {
     "house": {
@@ -101,7 +101,7 @@
       },
       "scene": 5
     },
-    "random": {
+    "sandbox": {
       "name": "Boston in Print",
       "scheme": "light",
       "colors": {

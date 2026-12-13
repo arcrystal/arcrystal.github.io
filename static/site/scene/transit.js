@@ -41,7 +41,7 @@ import { SPOTS, FREEZE, CLICK } from './dew-plan.js';
 // lower world's snapshot is mipmapped, to be read blurred; mipsA: the upper world's too. live: both
 // worlds are drawn live where they show, so no snapshots are kept.
 const KINDS = {
-  '0-3': { id: 'cubes', units: ['cubes:back', 'flow', 'cubes:front'], plan: true, mips: true },   // Random → Science: a vortex
+  '0-3': { id: 'cubes', units: ['cubes:back', 'flow', 'cubes:front'], plan: true, mips: true },   // About Me → Science: a vortex
   '3-2': { id: 'dew', units: ['fieldlines', 'drops', 'shards'], mips: true, mipsA: true },   // Science → Racing: remnants, gravity's spots, cold from the card, the vacuum
   '2-4': { id: 'peaks', units: [], live: true },                     // Racing → Outdoors: paint into the White Mountains into art glass
   '4-5': { id: 'lens', units: ['lensDiscs'], live: true },           // Outdoors → Photography: Afterimage with a thin-lens fallback

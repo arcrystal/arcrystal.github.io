@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1800" height="1800" viewBox="-500 -500 1000 1000">
+  <defs>
+    <linearGradient id="stock" x2=".38" y2="1">
+      <stop stop-color="#fef9e7"/><stop offset=".55" stop-color="#fbf3dc"/><stop offset="1" stop-color="#e1d8c0"/>
+    </linearGradient>
+    <pattern id="dots" width="4" height="4" patternTransform="rotate(26)" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.05" fill="#e84118"/>
+    </pattern>
+    <g id="slide">
+      <rect x="-122" y="-466" width="244" height="188" rx="10" fill="#fffef3" />
+      <rect x="-122" y="-468" width="244" height="188" rx="10" fill="#aaa287" />
+      <rect x="-116" y="-461" width="232" height="175" rx="6" fill="#242321" />
+      <path d="M-86-480H86M-28-270H28" fill="none" stroke="#bd4531" stroke-width="2"/>
+      <path d="M-7-263L0-253 7-263Z" fill="#cd3c22"/>
+      <g transform="rotate(-25.714286)">
+        <rect x="-18" y="-448" width="36" height="59" rx="6" fill="#fffdf4"/>
+        <rect x="-18" y="-450" width="36" height="59" rx="6" fill="#7e7766"/>
+        <rect x="-16" y="-443" width="32" height="52" rx="5" fill="#d9d6d0"/>
+        <path d="M-10-464H10M0-474V-454" stroke="#192b32" stroke-width="2"/>
+        <path d="M-6-302H6L0-316Z" fill="#192b32"/>
+      </g>
+    </g>
+    <clipPath id="stamp"><circle r="218"/></clipPath>
+    <path id="label" d="M-226 0a226 226 0 0 1 452 0"/>
+    <path id="caption" d="M-240 0a240 240 0 0 0 480 0"/>
+    <path id="spruce" d="M0 0l-2-22-22 4 12-11-10 2 14-19-9 3 11-20-7 4 9-19-5 3L0-105l8 29-5-3 10 21-8-6 12 23-9-5 13 19-11-4 15 16-22-6L2 0Z"/>
+  </defs>
+  <circle r="495" cy="4" fill="#968f7d"/>
+  <circle r="495" fill="url(#stock)" stroke="#ccc5b1" stroke-width="2"/>
+  <circle r="489" fill="none" stroke="#fffef3" stroke-width="3"/>
+  <g fill="#1b3039" font-family="Courier New, monospace" font-size="32" font-weight="bold" text-anchor="middle">
+    <g transform="rotate(25.714286)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>01</tspan></text></g>
+    <g transform="rotate(77.142857)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>02</tspan></text></g>
+    <g transform="rotate(128.571429)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>03</tspan></text></g>
+    <g transform="rotate(180)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>04</tspan></text></g>
+    <g transform="rotate(231.428571)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>05</tspan></text></g>
+    <g transform="rotate(282.857143)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>06</tspan></text></g>
+    <g transform="rotate(334.285714)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>07</tspan></text></g>
+  </g>
+  <g stroke="#ca3a1c" fill="none">
+    <circle r="249" stroke-width="4"/><circle r="220" stroke-width="2"/>
+    <path d="M-245 0h22M223 0h22M-243 8h17M226 8h17" stroke-width="3"/>
+  </g>
+  <g font-weight="bold" font-family="Arial, sans-serif" text-anchor="middle" fill="#b93218" font-size="18" letter-spacing="4">
+    <text><textPath xlink:href="#label" startOffset="50%">A. CRYSTAL  •  IN COLOR</textPath></text>
+    <text><textPath xlink:href="#caption" startOffset="50%">2024   —   2026</textPath></text>
+  </g>
+  <g clip-path="url(#stamp)">
+    <rect x="-220" y="-220" width="440" height="440" fill="#ffefc7"/>
+    <path d="M-230-220H230V-48H-230Z" fill="url(#dots)" opacity=".7"/>
+    <circle cx="70" cy="-93" r="80" fill="#e6491e"/>
+    <path d="M-230-30L-190-61-139-74-90-67-35-82 40-43 87-53 128-89 155-90 202-132 240-92V20H-230Z" fill="#da5726"/>
+    <path d="M-230-10L-198-82-175-85-144-128-126-122-103-169-80-147-70-151-42-116-10-85 25-78 117-31 167-63 222-72V46H-230Z" fill="#234651"/>
+    <path d="M-198-82l23-3 31-43 18 6 23-47-12 49 8 21-25-7-26 40-1-24-45 55zM-103-169l23 22 10-4 28 35 32 31 35 7 92 47-68-13-28-20 9 11-52-14-38-54-4 22-9-27-9-3zM-92-104l17 15-9 5 32 35-55-22z" fill="#fff4d4"/>
+    <path d="M-220-28L-188-52-129-39-106-42-66-24-34-18 12-41 47-53 81-45 98-48 143-73 171-62 222-86V142H-230Z" fill="#548d8b"/>
+    <path d="M-221 46l94-41 34 4 48-17 33 3 91 44 141-12v180h-441" fill="#102f39"/>
+    <path d="M-225 27L-165 6-120 5-80-14-49-9 0-13 60-3 95-6 143-25 190-33 230-64V198H-221Z" fill="#102f39"/>
+    <path d="M-79-2L90 1 29 11 59 14 80 24 26 31-3 38-62 43-44 27-98 27-10 17Z" fill="#f6be66"/>
+    <path d="M-34 17H72M-45 32H-6M-81 25H7" stroke="#102f39" stroke-width="3"/>
+    <g fill="#102f39">
+      <use xlink:href="#spruce" transform="translate(158 40) scale(1.45)"/>
+      <use xlink:href="#spruce" transform="translate(203 36) scale(1.6)"/>
+      <use xlink:href="#spruce" transform="translate(125 34) scale(.8)"/>
+      <use xlink:href="#spruce" transform="translate(-198 36) scale(1.08)"/>
+      <use xlink:href="#spruce" transform="translate(-157 34) scale(.8)"/>
+      <use xlink:href="#spruce" transform="translate(-178 34) scale(.63)"/>
+      <rect x="-230" y="53" width="460" height="168"/>
+    </g>
+    <g transform="rotate(-7 0 118)" fill="none" stroke="#fff2ce" stroke-linejoin="round" stroke-linecap="round">
+      <!-- Hand-lettered '7 views'. The exit strokes join at the baseline. -->
+      <path d="M-147 79Q-122 79-78 72Q-121 119-132 157M-151 119L-101 116" stroke-width="14"/>
+      <path d="M-66 116q18-26 11 1c-9 51 13 22 31-14q7-13 1-11c-7 1-10 27 23 15l-15 30q-6 17 29-5c43-30 16-40 4-20s-3 54 41 7l10-17c-29 56-3 47 15 9-14 38 13 34 28-3q3-11-3-6-11 18 19 5l16-13q-13 8-5 26c7 18-13 25-22 14q7 17 48-9" stroke-width="10"/>
+      <path d="M8 85l5-6" stroke-width="12"/>
+      <path d="M-67 166Q27 146 110 160" stroke="#ed5521" stroke-width="7"/>
+    </g>
+  </g>
+  <circle r="34" fill="#fbefd0"/><circle r="24" fill="#6d614d"/><circle cy="5" r="22" fill="#d9d6d0"/>
+</svg>

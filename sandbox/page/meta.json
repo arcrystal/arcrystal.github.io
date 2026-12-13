@@ -1,0 +1,13 @@
+{
+  "docTitle": "Sandbox — Alex Crystal",
+  "description": "Turn my ideas into prints. Mix colors, change the background, and play with an underground stadium, a rubber-tired train and a route of your own.",
+  "line": "A place to play with ideas.",
+  "lede": "I keep my what-ifs here. Pick one and try it your way.",
+  "index": [
+    ["#the-cave", "The Cave"],
+    ["#the-el", "The El"],
+    ["#line-lab", "Line lab"]
+  ],
+  "preview": {},
+  "module": "page.js"
+}

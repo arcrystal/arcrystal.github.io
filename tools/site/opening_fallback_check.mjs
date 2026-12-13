@@ -89,15 +89,14 @@ async function checkPlayAndPause(page) {
 }
 
 async function checkNavigation(page) {
-  // Aim midway through each sector. Its preview must select the matching
-  // phrase even though the sentence and menu have different orders.
+  // Each frame and its preview must lead to the same destination.
   const dial = await page.eval(() => {
     if (!matchMedia('(hover:hover) and (pointer:fine)').matches) return null;
     const r = document.querySelector('[data-crystal]').getBoundingClientRect();
     return { x:r.x + r.width/2, y:r.y + r.height/2, radius:.32*r.width };
   });
   if (dial) {
-    const worlds = ['about','random','science','racing','outdoors','photography','chess'];
+    const worlds = ['about','science','racing','outdoors','photography','chess','sandbox'];
     for (const [i,world] of worlds.entries()) {
       const a = 2*Math.PI*(i+.5)/worlds.length;
       await page.mouse(dial.x+dial.radius*Math.sin(a),dial.y-dial.radius*Math.cos(a));
@@ -106,7 +105,7 @@ async function checkNavigation(page) {
         const ph = document.querySelector('.ph.is-on');
         return ph && document.querySelector('[data-fact-t]').textContent === ph.dataset.fact && ph.dataset.world;
       });
-      assert.equal(preview,world,'Dial preview for ' + world);
+      assert.equal(preview,world,'Reel preview for ' + world);
       assert.equal((await page.eval(state)).glError,0);
     }
     await page.mouse(1,1);
@@ -155,7 +154,7 @@ async function run(browser, mode) {
     if (mode === 'shader') assert.ok(initial.rejected > 0, 'Opening shader failure was not injected');
     if (animated || mode === 'shader') {
       assert.ok(initial.gl, 'Global renderer lost');
-      assert.equal(initial.holds.join(), 'random,cosmos,glass,folio,darkroom,ink', 'Affected a later hold');
+      assert.equal(initial.holds.join(), 'cosmos,glass,folio,darkroom,ink,sandbox', 'Affected a later hold');
     }
     if (mode === 'pause') await checkPlayAndPause(page);
     if (mode === 'navigation') await checkNavigation(page);

@@ -1,7 +1,7 @@
 // The share card for one page, drawn in that page's style: its name in the style's display face,
 // its line, and on the right the process its transition is built on, drawn here in SVG (the maze,
 // the vortex, the supernovae's gas gathered into drops and pulled as shards into Racing's card, the White Mountains leaded into art glass, Afterimage's two lights over the canal, ink gathering into the board). The
-// homepage gets the crystal, one facet per destination. Everything is seeded, so a card only
+// homepage gets its picture reel. Everything is seeded, so a card only
 // changes when its words or this file do. Sets <html data-ready> once the fonts are in.
 import { carveMaze } from '/static/site/lerp.js';
 import { makeDewPlan, radiusAt, liveAt } from '/static/site/scene/dew-plan.js';
@@ -19,7 +19,7 @@ const [reg, { styles }] = await Promise.all([json('/static/site/destinations.jso
 // The faces each style sets its titles in (static/site/styles/*.css), sized for the card.
 const TYPE = {
   house: { display: "'DM Sans'", weight: 700, track: '-0.045em', label: "'DM Sans'", size: 128 },
-  random: { display: "'DM Sans'", weight: 970, track: '-0.065em', label: "'DM Sans'", size: 123 },
+  sandbox: { display: "'DM Sans'", weight: 970, track: '-0.065em', label: "'DM Sans'", size: 112 },
   ink: { display: "'Shippori Mincho'", weight: 800, track: '0em', label: "'DM Sans'", size: 118 },
   glass: { display: "'DM Sans'", weight: 720, track: '-0.055em', label: "'JetBrains Mono'", size: 134 },
   cosmos: { display: "'Unbounded'", weight: 600, track: '-0.03em', label: "'JetBrains Mono'", size: 96, upper: true },
@@ -28,7 +28,7 @@ const TYPE = {
 };
 // What each style's transition is made of (the homepage's hold captions say the same).
 const PROCESS = {
-  random: 'Above and below',
+  sandbox: 'Above and below',
   house: 'A maze carved depth-first', cosmos: 'A vortex', glass: 'Stardust, then frost',
   folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order',
 };
@@ -64,11 +64,11 @@ const fade = (from = 520, to = 780) => `<linearGradient id="fadeG" x1="${from}" 
 // ---- the processes ----
 const ART = {};
 
-// Random. Print the live cutaway on the right. The diagram on the left
+// Sandbox. Print the live cutaway on the right. The diagram on the left
 // joins the vermilion stripe on the train exactly at the edge of the print.
 async function bostonPoster(canvas) {
-  const [city, cave] = await Promise.all([
-    import('/static/site/scene/random-city.js'), import('/static/site/scene/random-cave.js'),
+  const [city, {createPress}] = await Promise.all([
+    import('/static/site/scene/sandbox-city.js'), import('/static/site/scene/sandbox.js'),
   ]);
   canvas.width = W * 2;
   canvas.height = H * 2;
@@ -87,10 +87,9 @@ async function bostonPoster(canvas) {
   city.train(ctx);
   ctx.restore();
   ctx.translate(0, 900);
-  cave.cavern(ctx);
-  cave.ballpark(ctx);
-  cave.lamps(ctx, 1);
-  cave.foreground(ctx);
+  const press = createPress();
+  press.cave(ctx,1,1,0);
+  press.release();
   ctx.restore();
   ctx.strokeStyle = '#e54828';
   ctx.lineWidth = 9;
@@ -651,28 +650,22 @@ ART.timeline = () => {
     <g fill="${C.mute}" font-family="DM Sans" font-size="16" font-weight="500">${ticks}</g></g>`;
 };
 
-// The homepage: the crystal, one facet per destination, each running from its style's ground to its
-// accent.
-ART.crystal = () => {
-  const cx = 945, cy = 315, R = 232;
-  const vx = i => cx + Math.cos(-Math.PI / 2 + i * Math.PI / 3) * R, vy = i => cy + Math.sin(-Math.PI / 2 + i * Math.PI / 3) * R;
-  let facets = '', grads = '';
-  reg.destinations.forEach((d, i) => {
-    const c = styles[d.style].colors, from = d.style === 'house' ? c.accent3 : c.bg;
-    const mx = (vx(i) + vx(i + 1)) / 2, my = (vy(i) + vy(i + 1)) / 2;
-    grads += `<linearGradient id="fa${i}" x1="${cx}" y1="${cy}" x2="${f(mx)}" y2="${f(my)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${c.accent}"/></linearGradient>`;
-    facets += `<path d="M${cx} ${cy}L${f(vx(i))} ${f(vy(i))}L${f(vx(i + 1))} ${f(vy(i + 1))}Z" fill="url(#fa${i})"/>`;
-  });
-  let edges = '';
-  for (let i = 0; i < 6; i++) edges += `M${cx} ${cy}L${f(vx(i))} ${f(vy(i))}`;
-  return `<defs>${grads}<linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.32"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
-  ${facets}<polygon points="${Array.from({ length: 6 }, (_, i) => `${f(vx(i))},${f(vy(i))}`).join(' ')}" fill="url(#sheen)" stroke="${C.ink}" stroke-opacity="0.85" stroke-width="2"/>
-  <path d="${edges}" stroke="#fff" stroke-opacity="0.55" stroke-width="1.2"/>`;
-};
+// Reuse the printed face and photo windows, including the generator's
+// real frame crops. Wait for all eight layers before taking the screenshot.
+if (id === 'home') {
+  const reel = (await html('/')).querySelector('[data-crystal] .crystal-still');
+  await Promise.all([...reel.querySelectorAll('image')].map(layer => {
+    const image = new Image();
+    image.src = layer.getAttribute('href');
+    return image.decode();
+  }));
+  ART.crystal = () => `<g transform="translate(930 315) scale(.48)" style="filter:drop-shadow(8px 16px 15px #33241042)">${reel.innerHTML}</g>`;
+}
 
 // ---- the card ----
 const card = document.getElementById('card');
-if (P.art === 'random') card.classList.add('boston');
+if (id === 'home') card.style.setProperty('--measure','550px');
+if (P.art === 'sandbox') card.classList.add('boston');
 const vars = {
   '--bg': C.bg, '--bg-clear': hexA(C.bg, 0), '--ink': C.ink, '--mute': C.mute, '--accent': C.accent,
   '--display': T.display, '--weight': T.weight, '--track': T.track, '--label': T.label, '--size': `${T.size}px`,
@@ -685,12 +678,12 @@ const kicker = P.kicker || (P.style === 'house' ? 'Alex Crystal' : `Alex Crystal
 const foot = id === 'home'
   ? `<ul class="dests">${reg.destinations.map(d => `<li style="--dot:${styles[d.style].colors.accent}">${esc(d.title)}</li>`).join('')}</ul>`
   : `<span>arcrystal.github.io</span>${P.art === 'timeline' ? '' : `<i></i><span>Transition · <b>${esc(PROCESS[P.style])}</b></span>`}`;
-const art = P.art === 'random'
+const art = P.art === 'sandbox'
   ? '<canvas class="art" aria-hidden="true"></canvas>'
   : `<svg class="art" viewBox="0 0 ${W} ${H}" aria-hidden="true">${ART[P.art]()}</svg>`;
 card.innerHTML = `${art}<div class="scrim"></div>
   <div class="text"><p class="kicker">${kicker}</p><h1 class="title">${esc(P.title)}</h1><p class="line">${esc(line)}</p><div class="foot">${foot}</div></div>`;
-if (P.art === 'random') await bostonPoster(card.querySelector('canvas'));
+if (P.art === 'sandbox') await bostonPoster(card.querySelector('canvas'));
 
 const faces = [`${T.italic ? 'italic ' : ''}${T.weight} 100px ${T.display}`, `500 15px ${T.label}`, "400 27px 'DM Sans'", "600 15px 'DM Sans'", "15px 'JetBrains Mono'"];
 await Promise.all(faces.map(s => document.fonts.load(s, `${P.title}${line}`)));

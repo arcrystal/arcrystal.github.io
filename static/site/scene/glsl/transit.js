@@ -12,7 +12,7 @@ vec3 texB(vec2 q) { return texture(uTexB, tUV(q)).rgb; }
 // condensation for Racing, the mountains rising for Outdoors, circles of confusion for Photography, ink
 // finding order for Chess. P = transitP(p); uH is p itself.
 
-// Random → Science. A vortex stands on the foot of the screen and grows up it (flight.js
+// About Me → Science. A vortex stands on the foot of the screen and grows up it (flight.js
 // vortexBand), gathering the page into cubes behind its top and throwing them down and out to build
 // Science from the bottom corners, upward and inward (lerp.js vortexPlan, in uReach, a texel a cell:
 // when its own cube leaves, when the cube bound for it lands). A cell is paper until its cube leaves,

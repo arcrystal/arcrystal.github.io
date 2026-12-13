@@ -1,4 +1,4 @@
-/* The site frame: header, the homepage (the sentence, the dial and the bands), the scene canvas,
+/* The site frame: header, the homepage (the cover, the reel and the bands), the scene canvas,
    destination heroes, the next-page card, contact, footer, the expand overlay and print. Colours
    come from the style tokens (styles/*.css); a band sets its own style with data-style. On the
    homepage the header takes the ink of the band under it (--l-ink, home.js). */
@@ -107,44 +107,37 @@ html[data-scrolled] body:not([data-page="home"]) .site-header {
 @media (min-width: 1100px) { .menu-toggle { display: none; } }
 @media (max-width: 520px) { html:not(.motion-paused) .motion-toggle { display: none; } }
 
-/* ---- Homepage hero: the sentence is the menu ------------------------------------------------- */
+/* ---- Homepage hero: a reel of seven photographs ------------------------------------------------- */
 
 .hero { position: relative; min-height: 100svh; display: grid; align-items: center; padding: calc(var(--header-h) + 4svh) 0 max(134px, 15svh); }
 .hero-inner { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(20px, 3.6svh, 48px); pointer-events: none; }
 .hero-inner > * { max-width: min(49vw, 680px); pointer-events: auto; }
 .cover-name {
-  font-size: min(9.4vw, 9.4rem); font-weight: 520; line-height: 1.02; letter-spacing: -.078em;
-  margin: 0 0 0 -.055em; max-width: max-content; white-space: nowrap; word-spacing: .06em;
+  font-size: min(9.4vw, 9.4rem); font-weight: 520; line-height: 1.02; letter-spacing: -.065em;
+  margin: 0 0 0 -.055em; max-width: max-content; white-space: nowrap; word-spacing: .045em;
 }
 .hero-sentence {
   font-size: clamp(1.15rem, .73rem + 1.04vw, 1.78rem); font-weight: 430; line-height: 1.48; letter-spacing: -.024em;
-  text-wrap: pretty; max-width: min(44vw, 600px);
+  text-wrap: pretty; max-width: min(42vw, 570px);
 }
-/* Each phrase carries its world's colour as a highlighter that rises from the baseline. */
+/* The holes and photos use the same 1000-unit square as reel.svg. */
+.crystal { position: absolute; left: min(75%, calc(50% + 384px)); top: 48%; width: min(66svh, 39vw, 632px); aspect-ratio:1; translate: -50% -50%; }
+.crystal-still { width: 100%; height: auto; filter: drop-shadow(5px 10px 8px #3324102b) drop-shadow(0 1px 1px #33241030); }
+html.gl .has-dial .crystal-still { opacity: 0; }
 .ph {
-  --ph: #D9D4CA;
-  color: inherit; text-decoration: none; border-radius: 0.12em;
-  background: linear-gradient(var(--ph), var(--ph)) 0 100% / 100% 0.1em no-repeat;
-  box-decoration-break: clone; -webkit-box-decoration-break: clone;
-  transition: background-size 380ms var(--ease-out), color 380ms;
+  position: absolute; left: 39.1%; top: 4.5%; width: 21.8%; height: 16.3%;
+  transform-origin: 50% 279.14%; rotate: calc((var(--frame) + .5) * 1turn / 7);
 }
-.ph[data-to="random"] { --ph: #FFCF58; }
-.ph[data-to="cosmos"] { --ph: #A9E6E0; }
-.ph[data-to="glass"] { --ph: #A8DAFF; }
-.ph[data-to="folio"] { --ph: #DCC08A; }
-.ph[data-to="darkroom"] { --ph: #F2A49C; }
-.ph[data-to="ink"] { --ph: #AFC0D4; }
-.ph:hover, .ph:focus-visible, .ph.is-on { background-size: 100% 0.92em; }
-.ph:focus-visible { outline: 2px solid var(--c-fg); outline-offset: 3px; }
-.hero-fact { display: flex; align-items: baseline; gap: 12px; min-height: 3em; font-size: .94rem; color: var(--c-fg-mute); }
-.hero-fact-k { flex: none; font-family: var(--font-label); font-weight: 600; font-size: .72rem; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-fg); }
-[data-fact-t] { transition: opacity 220ms linear; }
-.hero-fact.is-swapping [data-fact-t] { opacity: 0; }
-/* The dial also has a static, motion-free rendering. */
-.crystal { position: absolute; left: min(75%, calc(50% + 384px)); top: 48%; width: min(66svh, 39vw, 632px); translate: -50% -50%; pointer-events: none; transition: opacity 600ms linear; }
-.crystal-still { width: 100%; height: auto; filter: drop-shadow(16px 26px 30px rgb(20 20 22 / 0.18)); }
-html.gl .has-dial .crystal { opacity: 0; }
-.hero.is-sector { cursor: pointer; }
+.ph:focus-visible { outline: 3px solid #bc3921; outline-offset: 4px; }
+.hero-fact {
+  position: absolute; left: 50%; translate: -50% 0; top: calc(100% + 1.5rem);
+  width: min(100%, 32rem); text-align: center; font-size:.92rem; color:var(--c-fg-mute);
+  opacity:var(--cover,1); transition:opacity .14s; pointer-events:none;
+}
+.hero-fact-k { font-weight: 700; color:var(--c-fg); margin-right:.45rem; }
+.hero-fact.is-swapping { opacity:0; }
+.hero.is-sector { cursor:pointer; }
+.hero.departing .crystal { pointer-events:none; }
 .hero-cue { position: absolute; left: 50%; bottom: 22px; translate: -50% 0; display: grid; justify-items: center; gap: 8px; font-size: var(--t-label); letter-spacing: 0.16em; text-transform: uppercase; color: var(--c-fg-mute); }
 .hero-cue i { width: 1px; height: 36px; background: linear-gradient(currentColor, transparent); transform-origin: top; }
 .js:not(.motion-paused) .hero-cue i { animation: cue 2.2s var(--ease-in-out) infinite; }
@@ -156,13 +149,13 @@ html.gl .has-dial .crystal { opacity: 0; }
 .hero-play-icon { width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 8px; border-color: transparent transparent transparent currentColor; }
 .hero-play.is-playing .hero-play-icon { width: 8px; height: 10px; border: 0; border-inline: 2.5px solid currentColor; }
 @media (max-width: 899px) and (orientation: portrait) {
-  .hero { --cut: min(62vw, 33svh); padding: calc(var(--header-h) + var(--cut) + 42px) 0 146px; }
+  .hero { --cut: min(73vw, 37svh); padding: calc(var(--header-h) + var(--cut) + 72px) 0 146px; }
   .crystal { left: 50%; top: calc(var(--header-h) + 12px + var(--cut) / 2); width: var(--cut); }
   .hero-inner { gap: clamp(12px, 2vh, 24px); justify-items: center; text-align: center; }
   .hero-inner > * { max-width: min(100%, 570px); }
   .cover-name { font-size: min(16vw, 10svh); }
   .hero-sentence { font-size: clamp(1rem, 2.05svh, 1.45rem); line-height: 1.4; text-wrap: balance; }
-  .hero-fact { justify-content: center; font-size: .82rem; display: block; }
+  .hero-fact { top: calc(100% + .75rem); width:90vw; font-size:.8rem; }
   .hero-fact-k { margin-right: 6px; font-size: .66rem; }
 }
 @media (max-height: 700px) {
@@ -171,10 +164,10 @@ html.gl .has-dial .crystal { opacity: 0; }
   .hero-cue { bottom: 5px; }
   .hero-cue i { height: 11px; }
   .hero-play.control:not(.is-playing) { bottom: 44px; padding: 8px 16px; }
-  .hero-fact { min-height: 3.2em; }
+  .hero-fact { font-size:.75rem; top:calc(100% + .5rem); }
 }
 @media (orientation: portrait) and (max-height: 630px) {
-  .hero { --cut: min(58vw, 26svh); padding-block: calc(var(--header-h) + var(--cut) + 26px) 68px; }
+  .hero { --cut: min(58vw, 26svh); padding-block: calc(var(--header-h) + var(--cut) + 56px) 68px; }
   .hero-inner { gap: 10px; }
   .hero-cue { display: none; }
   .hero-play.control:not(.is-playing) { bottom: 12px; }
@@ -182,7 +175,7 @@ html.gl .has-dial .crystal { opacity: 0; }
 @media (orientation: landscape) and (max-height: 540px) {
   .hero { padding-block: calc(var(--header-h) + 8px) 64px; }
   .hero-inner { gap: 10px; }
-  .hero-fact { font-size: .75rem; min-height: 3em; }
+  .hero-fact { width:42vw; font-size:.73rem; }
   .hero-sentence { font-size: 1rem; line-height: 1.32; max-width: 50vw; }
   .cover-name { font-size: min(8vw, 16svh); }
   .hero-play.control:not(.is-playing) { bottom: 14px; }
@@ -254,8 +247,9 @@ html.gl .band-art { opacity: 0; }
    of the screen while the hold passes, fading in and out with its progress (--p, 0..1), with a
    thin line for how far it has come. A dark frosted pill, so it reads on every world. */
 .seam-hold { position: relative; }
-/* The spacer lies over the sticky reel even at release. Let clicks and drags through. */
-.seam-hold[data-to="darkroom"] { pointer-events: none; }
+/* A spacer can lie over the sticky section at release. Leave the links,
+   photo prints and board beneath it interactive. */
+.seam-wrap > .seam-hold { pointer-events: none; }
 /* Racing and Photography surface in place (home.js wraps each with its hold): the band waits at the
    top of the screen under the transition, hidden, and its content condenses to sharp as the transition
    ends (--surface 0 → 1); then the page scrolls on. */
@@ -692,7 +686,7 @@ html.gl .d-hero-art, html.gl .d-next-art { opacity: 0; }
   a { color: inherit; }
 }
 
-/* The cover's flight over the pool. Only the type rides up, leaving the fixed
+/* The cover reel. Only the type rides up, leaving the fixed
    playback control and the accessible About Me target in normal flow. */
 .hero-inner { opacity: var(--cover,1); translate: 0 var(--cover-drift,0); }
 .hero-cue, .hero-play:not(.is-playing) {
@@ -709,8 +703,8 @@ html.gl .d-hero-art, html.gl .d-next-art { opacity: 0; }
   .hero:has(.hero-play.is-playing) + [data-opening] .seam-cap > span:not(.seam-cap-k) { display: none; }
 }
 .site-header[data-prism] {
-  color: #fff; text-shadow: 0 1px 4px #2b091d;
-  background: linear-gradient(#210717d4, #21071796 70%, transparent);
+  color: #fff; text-shadow: 0 1px 4px #0f171e;
+  background: linear-gradient(#0e181fde, #0e181f87 70%, transparent);
 }
 @media (max-width: 1099px) {
   .site-header[data-prism] .site-nav { text-shadow: none; }

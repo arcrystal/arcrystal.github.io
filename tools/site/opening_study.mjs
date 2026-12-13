@@ -25,6 +25,7 @@ fs.mkdirSync(o.out, { recursive: true });
 
 // Only the generated About markup and its style sheets. This preserves the
 // actual map coordinates and word wrapping without starting the site shell.
+const reel = fs.readFileSync(path.join(REPO_ROOT, "index.html"), "utf8").match(/<svg class="crystal-still"[\s\S]*?<\/svg>/)[0];
 const about = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8')
   .match(/<section class="band band--about[\s\S]*?<\/section>/)?.[0];
 if (!about) throw Error('Missing About band');
@@ -35,7 +36,7 @@ const html = `<!doctype html><html class="js gl"><meta charset="utf-8">
 <link rel="stylesheet" href="/static/site/site.css">
 <link rel="stylesheet" href="/static/site/styles/house.css">
 <style>html.js { overflow:hidden; scrollbar-gutter:auto } canvas { position:fixed; inset:0; width:100%; height:100% }</style>
-<body data-style="house"><canvas></canvas>${about}</body></html>`;
+<body data-style="house"><canvas></canvas><div hidden data-crystal>${reel}</div>${about}</body></html>`;
 
 async function mount(baseTime) {
   const [{ createOpening, OPENING_JOBS }, { openingPose, openingScreens }] = await Promise.all([
@@ -71,6 +72,7 @@ async function mount(baseTime) {
     programs[name] = { p, U };
   }
   const renderer = createOpening(gl, programs);
+  await renderer.prepare();
   const band = document.querySelector('#band-about'), map = band.querySelector('.pm-strip');
   band.classList.add('from-cover', 'is-in');
   await document.fonts.ready;

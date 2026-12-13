@@ -1,5 +1,7 @@
 // A pocket diagram, not a street atlas. The diagonal cut of the Back Bay
 // blocks, river and crooked downtown lanes are separate printing plates.
+import { ease, mix } from './sandbox-plan.js';
+
 const ink = '#10343c', stock = '#fff0cb', red = '#e54828', gold = '#ffcf58';
 
 export function disc(g, x, y, r, color) {
@@ -29,6 +31,37 @@ function roads(g, path, width, color) {
 function land(g, path, fill) {
   g.fillStyle = fill;
   g.fill(new Path2D(path));
+}
+
+// The board continues over the edge of the page as an impression in
+// indigo. The ranks turn to the bearing of Back Bay and break into the
+// same three narrow lots as the diagram below. Each file opens slightly
+// later than its neighbour, following the direction of the train.
+export function cityBlocks(g,p) {
+  if(p>=.137) return;
+  const turn=ease(p,.006,.096);
+  g.save();
+  g.rotate(-.26);
+  g.translate(-765,96);
+  g.rotate(.26*(1-turn));
+  g.scale(mix(116/89,1,turn),mix(116/96,1,turn));
+  g.translate(765,-96);
+  g.fillStyle='#2f4a6b';
+  for(let x=-25;x<=21;x++) {
+    const delay=.033*ease(x,-16,7);
+    const split=ease(p-delay,.012,.063);
+    const opacity=.42*(1-ease(p-delay,.018,.104));
+    if(!opacity) continue;
+    const w=mix(89,76,split), h=mix(32,25,split);
+    for(let y=-13;y<=14;y++) {
+      if((x+y)%2===0) continue;
+      const i=x*89+(y%3)*6*split, j=y*96;
+      g.globalAlpha=opacity;
+      if(!split) g.fillRect(i,j,w,96);
+      else for(let n=0;n<3;n++) g.fillRect(i,j+n*mix(32,30,split),w,h);
+    }
+  }
+  g.restore();
 }
 
 // (0, 0) is the punch. All other coordinates on the diagram refer to it.

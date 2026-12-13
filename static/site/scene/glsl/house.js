@@ -46,23 +46,23 @@ vec3 bostonRoom(vec2 px) {
 
 vec3 sceneRoom(int k, vec2 px) {
   if (k == 0) return aboutWorld(px);
-  if (k == 1) return bostonRoom(px);
-  if (k == 2) return sceneCosmos(px);
-  if (k == 3) return sceneGlacier(px);
-  if (k == 4) return sceneFolio(px);
-  if (k == 5) return sceneDarkroom(px);
-  return sceneInk(px);
+  if (k == 1) return sceneCosmos(px);
+  if (k == 2) return sceneGlacier(px);
+  if (k == 3) return sceneFolio(px);
+  if (k == 4) return sceneDarkroom(px);
+  if (k == 5) return sceneInk(px);
+  return bostonRoom(px);
 }
 
 // Where each sector looks into its world: a point that shows it at its best.
 vec2 roomFocus(int k) {
   if (k == 0) return R * vec2(0.5, 0.6);
-  if (k == 1) return R * .5;
-  if (k == 2) return R * vec2(0.74, 0.34);
-  if (k == 3) return R * vec2(0.5, 0.42);
-  if (k == 4) return R * vec2(0.14, 0.78);
-  if (k == 5) return R * vec2(0.5, 0.82);
-  return R * vec2(0.62, 0.6);
+  if (k == 1) return R * vec2(0.74, 0.34);
+  if (k == 2) return R * vec2(0.5, 0.42);
+  if (k == 3) return R * vec2(0.14, 0.78);
+  if (k == 4) return R * vec2(0.5, 0.82);
+  if (k == 5) return R * vec2(0.62, 0.6);
+  return R * .5;
 }
 
 vec3 sceneHouse(vec2 px) { return housePaper(px); }

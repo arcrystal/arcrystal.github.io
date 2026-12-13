@@ -270,8 +270,8 @@ function folio({ rect, point, vw, vh }) {
 
 // A ticket punch. Three concentric station rings run out from the link,
 // then peel upwards as strips of stock in the new print.
-function random({ point, vw, vh }) {
-  const el = overlay('random');
+function sandbox({ point, vw, vh }) {
+  const el = overlay('sandbox');
   const x = point?.x ?? vw/2, y = point?.y ?? vh/2;
   const r = Math.ceil(Math.hypot(Math.max(x,vw-x), Math.max(y,vh-y)))+4;
   const layers = ['#10343c','#ffcf58','#e54828','#fff0cb'].map(color => {
@@ -323,7 +323,7 @@ function close({ from, vw, vh }) {
   });
 }
 
-export const EFFECTS = { random, ink, glass, cosmos, folio, darkroom, fade, close };
+export const EFFECTS = { sandbox, ink, glass, cosmos, folio, darkroom, fade, close };
 
 export function open(kind, opts) {
   return (EFFECTS[kind] || fade)(opts);

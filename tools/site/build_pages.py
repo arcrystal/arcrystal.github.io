@@ -42,9 +42,8 @@ GITHUB = 'https://github.com/arcrystal'
 LINKEDIN = 'https://linkedin.com/in/alex-crystal-326b5a175/'
 RESUME = '/resume/resume.html'
 SHELL = f'{SITE_DIR}/shell.js'
-HOME_DESCRIPTION = ('Alex Crystal — generative AI engineer at MITRE, Nordic ski racer and runner, hiker of all 48 New '
-                    'Hampshire 4,000-footers, photographer and chess player.')
-
+COVER_LINE = 'This is a collection of things I’m into. I use the space between them to play with motion and visual effects.'
+HOME_DESCRIPTION = f'Alex Crystal — {COVER_LINE}'
 
 esc = html.escape
 
@@ -426,101 +425,18 @@ def letters(text):
     return f'<span class="sr-only">{esc(text)}</span><span class="tt" aria-hidden="true" style="--n:{max(i, 1)}">{" ".join(words)}</span>'
 
 
-def crystal_svg():
-    """Front elevation of the brass astrolabe before WebGL loads and without it."""
-    def repeat(name, count, degrees=360):
-        return ''.join(f'<use href="#dial-{name}" transform="rotate({degrees * i / count:g})"/>' for i in range(count))
-
-    # Each hour spans 30 degrees. Reuse a single set of engravings and a
-    # single pierced lobe so the tiny details stay sharp at every size.
-    return f'''<svg class="crystal-still" viewBox="-300 -300 600 600" aria-hidden="true">
-<defs>
-  <linearGradient id="dial-brass" x1="0" y1=".15" x2="1" y2=".83">
-    <stop stop-color="#9b5626"/><stop offset=".13" stop-color="#efbc69"/>
-    <stop offset=".26" stop-color="#fff2b9"/><stop offset=".4" stop-color="#dba14c"/>
-    <stop offset=".55" stop-color="#ad5d24"/><stop offset=".69" stop-color="#ffdb87"/>
-    <stop offset=".83" stop-color="#c67c38"/><stop offset="1" stop-color="#673114"/>
-  </linearGradient>
-  <linearGradient id="dial-bevel" href="#dial-brass" x1="1" y1=".8" x2=".1" y2=".13"/>
-  <linearGradient id="dial-polish" href="#dial-brass" x1=".23" y1="0" x2=".65" y2="1"/>
-  <radialGradient id="dial-wine" cx=".36" cy=".2" r=".76">
-    <stop stop-color="#2b0716"/><stop offset=".39" stop-color="#7d2028"/>
-    <stop offset=".78" stop-color="#370d1a"/><stop offset="1" stop-color="#200817"/>
-  </radialGradient>
-  <radialGradient id="dial-ivory" cx=".58" cy=".59" r=".59">
-    <stop stop-color="#fff9ec"/><stop offset=".78" stop-color="#f5ead7"/><stop offset="1" stop-color="#b78b66"/>
-  </radialGradient>
-  <radialGradient id="dial-sun" cx=".43" cy=".39" r=".81">
-    <stop stop-color="#fffde5"/><stop offset=".32" stop-color="#ffe392"/>
-    <stop offset=".73" stop-color="#ffae37"/><stop offset=".94" stop-color="#cc5b14"/>
-    <stop offset="1" stop-color="#ffc967"/>
-  </radialGradient>
-  <g id="dial-minute">
-    <path d="M0-279v12" stroke-width="1.8"/>
-    <path d="M0-279v7" transform="rotate(3)"/>
-    <path d="M0-279v4" transform="rotate(1.5)"/>
-    <path d="M0-279v4" transform="rotate(4.5)"/>
-  </g>
-  <g id="dial-hour">
-    <g stroke="#582e16" stroke-width=".9">{repeat('minute', 5, 30)}</g>
-    <path d="M-3-280H3L0-264Z" fill="#531f13"/>
-    <path d="M0-257Q3-242 15-239Q3-237 0-221Q-3-237-15-239Q-3-242 0-257Z" fill="#ffedae"/>
-    <path d="M0-257V-239H15Q3-242 0-257ZM0-239V-221Q-3-237-15-239Z" fill="#b86d2d"/>
-    <path d="M-6-247A10 10 0 1 0 6-247M-60-231Q-35-237-10-239M10-239Q35-237 60-231M-60-231Q-40-230-24-228M24-228Q40-230 60-231"
-          fill="none" stroke="#fce4a6" stroke-width=".9"/>
-    <g fill="#ffd587">
-      <circle cy="-239" r="3" transform="rotate(15)"/>
-      <circle cy="-239" r="1.2" transform="rotate(9)"/><circle cy="-239" r="1.2" transform="rotate(-9)"/>
-    </g>
-  </g>
-  <g id="dial-lobe">
-    <path d="M0-206C-16-181-52-173-42-134S-11-97 0-49C11-97 32-95 42-134S16-181 0-206Z"/>
-    <path d="M0-206V-173C8-154 30-143 19-130C9-118-6-136 8-138M0-173C-8-154-30-143-19-130C-9-118 6-136-8-138M0-107C0-117-36-116-28-144S0-162 0-187C0-162 20-172 28-144S0-117 0-107"/>
-    <path d="M0-107Q8-91 23-86Q8-82 0-59Q-8-82-23-86Q-8-91 0-107Z"/>
-    <path transform="rotate(15)" d="M0-206V-153M0-198Q-25-180 0-163Q25-180 0-198Z"/>
-  </g>
-  <g id="dial-piercing" fill="none" stroke-linejoin="round" stroke-linecap="round">{repeat('lobe', 12)}</g>
-  <g id="dial-ray" fill="url(#dial-polish)" stroke="#8c4820" stroke-width=".8">
-    <path d="M-5-43L0-81 5-43Z"/><path d="M-4-43L0-63 4-43Z" transform="rotate(7.5)"/>
-  </g>
-  <path id="dial-hand" fill-rule="evenodd" d="M0-274L9-216 7-153 13-32 8 179C8 203 22 207 14 224L0 254-14 224C-22 207-8 203-8 179L-13-32-7-153-9-216Z
-    M0-230L3-205 2-94H-2L-3-205Z M0 205A10 10 0 1 0 0 225A10 10 0 1 0 0 205Z"/>
-</defs>
-<circle cy="2" r="297" fill="#522912"/>
-<circle r="296" fill="url(#dial-brass)" stroke="#9e5b2a" stroke-width="2"/>
-<g fill="none">
-  <circle r="288" stroke="url(#dial-bevel)" stroke-width="8"/>
-  <circle r="288" stroke="#562911" stroke-width="3.7" stroke-dasharray="1.2 3.827"/>
-  <circle r="281" stroke="#743815" stroke-width="1.5"/>
-  <circle r="264" stroke="#813c18" stroke-width="1.5"/>
-</g>
-<circle r="258" fill="url(#dial-wine)" stroke="url(#dial-bevel)" stroke-width="6"/>
-<circle r="239" fill="none" stroke="#c58945" stroke-width="38" stroke-dasharray=".7 3.471" opacity=".21"/>
-{repeat('hour', 12)}
-<circle r="222" fill="none" stroke="#edbf78" stroke-width=".8"/>
-<circle r="255" fill="none" stroke="#f6cf85" stroke-width=".8"/>
-<circle r="218" fill="url(#dial-brass)" stroke="#efbe71" stroke-width="1.8"/>
-<circle r="208" fill="url(#dial-ivory)" stroke="url(#dial-bevel)" stroke-width="6"/>
-<g fill="none" stroke="#76391b">
-  <circle r="200" stroke-width="3" stroke-dasharray="1.2 4.036"/>
-  <circle r="152" stroke-width=".9" opacity=".5"/>
-  <circle r="109" stroke-width="1.4" opacity=".7"/>
-</g>
-<use href="#dial-piercing" stroke="#582510" stroke-width="7" opacity=".2" x="1" y="3"/>
-<use href="#dial-piercing" stroke="#78391a" stroke-width="4.6"/>
-<use href="#dial-piercing" stroke="url(#dial-polish)" stroke-width="3.2" y="-.5"/>
-<use href="#dial-piercing" stroke="#fff6c9" stroke-width=".85" y="-1.4"/>
-{repeat('ray', 24)}
-<use href="#dial-hand" transform="translate(4 7) rotate(52)" fill="#361211" stroke="#361211" stroke-width="4" opacity=".3"/>
-<g transform="rotate(52)">
-  <use href="#dial-hand" fill="url(#dial-polish)" stroke="#632e13" stroke-width="3"/>
-  <use href="#dial-hand" fill="none" stroke="#ffeab0" stroke-width="1.5" transform="translate(-.4 -.6)"/>
-  <path d="M0 40V192M0-268V-233" stroke="#944818" stroke-width="2"/>
-</g>
-<circle r="49" fill="url(#dial-brass)" stroke="#773314" stroke-width="2"/>
-<circle r="42" fill="#4f0e18" stroke="url(#dial-bevel)" stroke-width="4"/>
-<circle r="35" fill="url(#dial-sun)" stroke="#fada86" stroke-width="2"/>
-</svg>'''
+def reel_svg():
+    """One set of slides for the static print, the moving reel and the share card."""
+    photos = ['p04', 'p38', 'p30', 'p33', 't-ha-giang', 'p55', 'p24']
+    if len(photos) != len(DESTS):
+        raise BuildError('Choose a slide for each destination')
+    stock = versioned('static/site/scene/data/reel.svg')
+    slides = ''.join(
+        f'<image transform="rotate({(i+.5)*360/len(photos):.6f})" x="-109" y="-455" width="218" height="163" '
+        f'preserveAspectRatio="xMidYMid slice" href="/image%20portfolio/page/img/{key}-960.webp"/>'
+        for i, key in enumerate(photos))
+    return (f'<svg class="crystal-still" viewBox="-500 -500 1000 1000" aria-hidden="true">'
+            f'<image x="-500" y="-500" width="1000" height="1000" href="{stock}"/>{slides}</svg>')
 
 
 # ---- generated pieces (real data only) -------------------------------------------------------------
@@ -799,18 +715,16 @@ def gallery_item(ident):
 
 # ---- homepage -----------------------------------------------------------------------------------
 
-# The sentence: each phrase opens a destination; the fact under it changes with the phrase.
-SENTENCE = 'I’m a {about}. I {racing}, have stood on {outdoors}, {photography}, {science}, {chess}, and {random}.'
-PHRASES = {
-    'about': ('generative AI engineer at MITRE', 'Language systems, knowledge graphs, and a map of 224 moments in AI'),
-    'random': ('redesign Boston in my head', 'An underground stadium for the Stalactites and an elevated train on rubber tires'),
-    'racing': ('race on skis and on foot', '2:28:49.04 at the American Birkebeiner, Feb 21, 2026'),
-    'outdoors': ('all 48 of New Hampshire’s 4,000‑footers', '48 of 48, finished Aug 1, 2026 on the Presidential Traverse'),
-    'photography': ('photograph the places I go', '56 photographs from Patagonia, Japan, Vietnam and home'),
-    'science': ('chase the strange corners of science', 'Seven Earth-sized worlds circle TRAPPIST-1, 40 light-years away'),
-    'chess': ('play the Scotch', 'The Scotch, the Réti and the O’Kelly Sicilian'),
+# The seven frames are also direct links. A label appears on hover, focus or first tap.
+REEL_NOTES = {
+    'about': 'My work and the AI Power Map',
+    'science': 'Seven worlds around TRAPPIST-1',
+    'racing': 'Skiing the American Birkebeiner',
+    'outdoors': 'All 48 of New Hampshire’s 4,000-footers',
+    'photography': 'Patagonia, Japan, Vietnam and home',
+    'chess': 'The Scotch, the Réti and the O’Kelly Sicilian',
+    'sandbox': 'The Cave, the El and a line of your own',
 }
-HOME_FACT = ('Lately', 'Finished all 48 of New Hampshire’s 4,000-footers on Aug 1, 2026')
 
 
 ALGO_ROLES = (('world', 'Its world'), ('piece', 'Its live piece'), ('arrival', 'Arriving here'))
@@ -875,9 +789,9 @@ def band_about(pkg):
     </div>'''
 
 
-def band_random(pkg):
+def band_sandbox(pkg):
     # The cutaway fills .band-art, outside the text grid.
-    return f'    <p class="sr-only">{esc(PHRASES[pkg.id][1])}.</p>'
+    return f'    <p class="sr-only">{esc(REEL_NOTES[pkg.id])}.</p>'
 
 
 def band_science(pkg):
@@ -947,25 +861,26 @@ def band_chess(pkg):
     </div>'''
 
 
-BANDS = {'about': band_about, 'random': band_random, 'science': band_science, 'racing': band_racing, 'outdoors': band_outdoors,
+BANDS = {'about': band_about, 'sandbox': band_sandbox, 'science': band_science, 'racing': band_racing, 'outdoors': band_outdoors,
          'photography': band_photography, 'chess': band_chess}
 
 
 def home_page(packages):
-    links = {}
-    for d in DESTS:
-        text, fact = PHRASES[d['id']]
-        links[d['id']] = (f'<a class="ph" href="{d["url"]}" data-world="{d["id"]}" data-to="{d["style"]}" data-fact="{esc(fact)}" '
-                          f'data-fact-k="{esc(d["title"])}" data-expand>{esc(text)}</a>')
-    sentence = SENTENCE.format(**links)
+    slides = ''.join(
+        f'<a class="ph" style="--frame:{i}" href="{d["url"]}" data-world="{d["id"]}" data-to="{d["style"]}" '
+        f'data-fact="{esc(REEL_NOTES[d["id"]])}" data-fact-k="{esc(d["title"])}" data-expand>'
+        f'<span class="sr-only">{esc(d["title"])}</span></a>' for i, d in enumerate(DESTS))
     bands = sims_ready('\n'.join(band(packages[d['id']], BANDS[d['id']](packages[d['id']])) for d in DESTS))
     main_html = f'''<section class="hero" aria-labelledby="home-title" data-home-hero>
   <div class="wrap hero-inner">
     <h1 class="cover-name" id="home-title">Alex Crystal</h1>
-    <p class="hero-sentence">{sentence}</p>
-    <p class="hero-fact" data-fact aria-live="polite"><span class="hero-fact-k" data-fact-k>{esc(HOME_FACT[0])}</span> <span data-fact-t>{esc(HOME_FACT[1])}</span></p>
+    <p class="hero-sentence">{esc(COVER_LINE)}</p>
   </div>
-  <div class="crystal" data-crystal aria-hidden="true">{crystal_svg()}</div>
+  <div class="crystal" data-crystal>
+    {reel_svg()}
+    {slides}
+    <p class="hero-fact" data-fact><span class="hero-fact-k" data-fact-k></span> <span data-fact-t></span></p>
+  </div>
   <button type="button" class="control hero-play" data-autoscroll aria-pressed="false" hidden><span class="hero-play-icon" aria-hidden="true"></span><span data-autoscroll-label>Play the page</span></button>
   <p class="hero-cue" aria-hidden="true"><span>Scroll</span><i></i></p>
 </section>
@@ -1069,7 +984,7 @@ def art_of(style):
 def hero(pkg):
     reg = pkg.reg
     index = ''.join(f'<li><a href="{esc(h)}">{esc(t)}</a></li>' for h, t in pkg.meta['index'])
-    crystal = f'<div class="d-hero-crystal" aria-hidden="true">{crystal_svg()}</div>' if pkg.style == 'house' else ''
+    crystal = f'<div class="d-hero-crystal" aria-hidden="true">{reel_svg()}</div>' if pkg.style == 'house' else ''
     if pkg.meta.get('heroPrint'):
         src, srcset, w, h, cap, alt, _ = gallery_item(pkg.meta['heroPrint'])
         crystal = (f'<figure class="d-hero-print"><img src="{src}" srcset="{srcset}" sizes="(min-width: 900px) 46vw, 90vw" width="{w}" height="{h}" '
