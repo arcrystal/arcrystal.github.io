@@ -109,13 +109,19 @@ vec3 headLight(vec3 p,vec3 view,inout float tau,vec4 params,float turn,float sus
    wallPoint=mix(position,mid+ray*(axis.y-mid.z+camber),shaft);
   }
   vec3 material=smokeFlow(wallPoint,vDrop,params,turn,uAspect);
-  float resolved=smokeOptics(material,seed,lod).x;
+  vec2 study=smokeOptics(material,seed,lod);
+  float resolved=study.x;
   float coarse=smokeOptics(material,seed,coarseLod).x;
   float fine=resolved-coarse;
   // A thin, partly occupied ray resolves the water gaps between lamellae.
   // At larger depth every fine fold lies in front of more milk or carbon.
-  float fringe=1.75*fine;
+  // The second channel is the folded volume's own dye. Transparent
+  // troughs open between its rolling crests as the feed leaves the jet.
+  float strand=smoothstep(-.21,.46,study.y+.18*fine);
+  float ribbon=strand*(1.-shaft)*suspension;
+  float fringe=1.25*fine;
   tau*=exp2(fringe*suspension*(1.-smoothstep(.72,2.8,tau)));
+  tau*=mix(1.,mix(.17,1.,strand),suspension*(1.-shaft));
   vec3 upstream=wallPoint+L*.19*width/metric;
   vec3 upstreamFlow=smokeFlow(upstream,vDrop,params,turn,uAspect);
   float occluder=smokeOptics(upstreamFlow,seed,coarseLod).x;
@@ -124,16 +130,18 @@ vec3 headLight(vec3 p,vec3 view,inout float tau,vec4 params,float turn,float sus
   float up=clamp(.50+.50*dot(N,L),0.,1.);
   float diffuse=.045+.46*pow(shadow,.80)+.48*up;
   float thin=exp(-.52*tau);
-  vec3 carbon=vec3(.002,.005,.008)+vec3(.033,.045,.054)*diffuse;
-  carbon+=vec3(.035,.046,.051)*up*(.18+.82*thin);
-  vec3 milk=vec3(.068,.111,.125)+vec3(.73,.80,.78)*diffuse;
+  vec3 carbon=vec3(.002,.004,.012)+vec3(.012,.022,.050)*diffuse;
+  carbon+=vec3(.031,.064,.092)*up*(.18+.82*thin);
+  vec3 milk=vec3(.068,.112,.17)+vec3(.88,.81,.68)*diffuse;
   // Integrate the resolved bulk along the ray. Its fine residual is sampled
   // once at the absorption centroid; repeating it on the sparse Z lattice
   // creates visible combs and dark slats as a filament crosses a slice.
   // Overlapping plies scatter one another's light. The broad bank still
   // turns toward the window, but a deep stack cannot flash a fine glint.
-  float shaftLight=1.37*fold+mix(.40,1.12,thin)*fine+.70*localLight;
+  float shaftLight=.95*fold+mix(.28,.83,thin)*fine+.81*localLight;
   vec3 cloud=mix(carbon,milk,vHeadWhite)*exp2(shaftLight*(1.-lip));
+  cloud+=mix(vec3(.09,.16,.20),vec3(.36,.33,.27),vHeadWhite)
+         *ribbon*ribbon*up*shadow*(.34+.66*thin);
   if(lip>.001){
    vec3 window=normalize(vec3(-.71,-.34,.61));
    float face=clamp(.23+.77*dot(N,window),0.,1.);
@@ -203,17 +211,19 @@ vec3 headLight(vec3 p,vec3 view,inout float tau,vec4 params,float turn,float sus
   color=mix(color,cloud,.85*suspension);
  }
  // The extra water in front of a distant plume softens both pigments.
- float veil=.22*(1.-smoothstep(.08,.8,p.z))*(1.-smoothstep(.18,.45,vHeadPhase));
- return inkDisplay(mix(color,vec3(.044,.115,.15),veil));
+ float veil=.11*(1.-smoothstep(.08,.8,p.z))*(1.-smoothstep(.18,.45,vHeadPhase));
+ return inkDisplay(mix(color,vec3(.019,.058,.12),veil));
 }
 ${INK_INTAKE_BOUNDS}
 ${INK_MUSHROOM}
 // Withdrawing a pigment fraction changes its optical depth. A short,
 // dense curl can therefore hold its edge as a thinner veil clears.
-vec4 receivingLayer(vec4 layer,float gathering){
- if(layer.a<=.00001||gathering>=1.)return layer;
- float alpha=1.-pow(max(.0002,1.-layer.a),gathering);
- return vec4(layer.rgb*(alpha/layer.a),alpha);
+vec4 receivingLayer(vec3 rgb,float tau,float gathering){
+ // Integrate the withdrawn fraction before the opacity saturates. Diffuse
+ // columns scatter less than folds where several streamlines converge.
+ float scatter=mix(.14,.67,smoothstep(.09,1.4,tau));
+ float alpha=1.-exp(-gathering*scatter*tau);
+ return vec4(rgb*alpha,alpha);
 }
 void main(){
  vec2 uv=gl_FragCoord.xy/uSize;
@@ -228,7 +238,10 @@ void main(){
   split=(surface-atZero)/(.60-.13*view.y);
  }
  vec4 frontCloud;
- vec4 cloud=mushroomCloud(uv,vCloud,inkJetSource[vDrop].z,born*dilution*sqrt(vCloudMass),split,frontCloud,visibleFold);
+ // The transported plies and the analytic cap overlap during handoff.
+ // Take their optical budget from the same source as the heads divide.
+ float source=born*dilution*sqrt(vCloudMass)*(1.-.68*gathering);
+ vec4 cloud=mushroomCloud(uv,vCloud,inkJetSource[vDrop].z,source,split,solid,frontCloud,visibleFold);
  visibleFold*=1.-solid;
  rear=cloud;front=frontCloud;
  if(gathering<=.0001)return;
@@ -287,12 +300,11 @@ void main(){
  rear=vec4(0);front=vec4(0);
  if(rearWeight>.00001){
   vec3 rgb=headLight(rearPoint/rearWeight,headView(uv),rearTau,params,turn,suspension,lod,coarseLod,transport);
-  float alpha=1.-exp(-rearTau);rear=vec4(rgb*alpha,alpha);
+  rear=receivingLayer(rgb,rearTau,gathering);
  }
  if(frontWeight>.00001){
   vec3 rgb=headLight(frontPoint/frontWeight,headView(uv),frontTau,params,turn,suspension,lod,coarseLod,transport);
-  float alpha=1.-exp(-frontTau);front=vec4(rgb*alpha,alpha);
+  front=receivingLayer(rgb,frontTau,gathering);
  }
- rear=receivingLayer(rear,gathering);front=receivingLayer(front,gathering);
  rear+=cloud*(1.-rear.a);front+=frontCloud*(1.-front.a);
 }`;

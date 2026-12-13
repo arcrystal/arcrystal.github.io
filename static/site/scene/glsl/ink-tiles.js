@@ -48,6 +48,7 @@ out vec2 vLocal, vBoardUv;
 out float vPerimeter, vLevel, vFace;
 flat out vec4 vFinish;
 flat out vec2 vCell,vFilm;
+flat out float vFooting;
 void main(){
  float mass=aFeed.x,flight=aState.z;
  if(aState.x<=0. || aFilm.y>=1.){gl_Position=vec4(3.,3.,3.,1.);return;}
@@ -100,6 +101,7 @@ void main(){
  // The membrane first peels from a real parcel. The far end of each
  // sheet reaches the base first. The tail follows the feeding vortex.
  bool footing=aFilm.w>0.;
+ vFooting=footing?1.:0.;
  float coupling=abs(aFilm.w)*smoothstep(.018,.83,mass);
  vec2 bank=vec2(local.x*aBasis.w+height*aBasis.z,
                 height*aBasis.w-local.x*aBasis.z);
@@ -135,7 +137,9 @@ void main(){
  // The inside leaf opens ahead of its mate and slides into the
  // middle ranks. The footing only releases to seat the final corners.
  if(footing)travel=smoothstep(.96,1.,flight);
- vec2 screen=mix(wet.xy,landed,travel);
+ // Let the underleaf open down its own file before sharing the
+ // horizontal contraction. It should not fly across a neighbouring pawn.
+ vec2 screen=mix(wet.xy,landed,vec2(footing?travel:smoothstep(.32,1.,travel),travel));
  gl_Position=clipAt(vec3(screen,mix(wet.z,.079+.025*planeHeight,travel)));
  // Final square coordinates follow the material from its source. A fiber
  // which settles into one dark pore stays attached to that pore in flight.
@@ -153,6 +157,7 @@ in vec2 vLocal,vBoardUv;
 in float vPerimeter,vLevel,vFace;
 flat in vec4 vFinish;
 flat in vec2 vCell,vFilm;
+flat in float vFooting;
 uniform sampler2D uBoard,uFolds;
 uniform float uPhase;
 out vec4 o;
@@ -228,6 +233,12 @@ void main(){
  liquid=mix(liquid,grain,flight*(.13+.27*spread));
  liquid*=1.-.32*centerMass*smoothstep(.54,.97,mass);
  liquid+=vec3(.87,.96,1.)*(glint+.045*(tooth-.5)+.17*bead);
+ // The reflected underleaf is thin until it opens toward the centre
+ // of the board. Keep the unbound lip translucent as it takes its seat.
+ float open=mix(.27+.73*smoothstep(.08,.87,flight),1.,vFooting);
+ alpha*=open*smoothstep(.21,.80,mass);
+ float rail=exp(-abs(vPerimeter-.966)*42.)*(1.-cure);
+ liquid+=vec3(.57,.83,.88)*rail*(.30+.14*silver);
  float foot=vFace>1.5?mix(.62,.93,vLevel):(vFace>.5?.78:1.);
  vec3 color=mix(liquid*foot,grain,localCure);
  if(alpha<.012)discard;

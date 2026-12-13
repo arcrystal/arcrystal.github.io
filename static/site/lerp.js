@@ -72,7 +72,7 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 // scale on the pin; leadIn, leadOut). A negative leadOut finishes before the next band enters.
 export const HOLD = {
   pin: 1.75, pinTouch: 0.9, leadIn: 0.95, leadOut: 0.2,
-  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 6.04 } },
+  by: { random: { pin: 3.8, leadIn: .9 }, cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 6.04 } },
 };
 // Racing's, Photography's and Chess's bands surface in place inside their transitions (home.js wraps
 // each with its hold): the hold ends, and the band scrolls on, at the transition's very end. HELD: the P
@@ -81,7 +81,7 @@ export const GLASS_RELEASE = 1.2;
 // (Chess's page dries from the back as its water drains away behind the board: scene/ink-drain.js.)
 export const PRINT_CLEAR = Object.freeze([1.08, 1.17]);
 export const INK_CLEAR = Object.freeze([1.04, 1.196]);
-export const HELD = Object.freeze({ glass: [1.08, 0.10], darkroom: [PRINT_CLEAR[0], PRINT_CLEAR[1] - PRINT_CLEAR[0]], ink: [INK_CLEAR[0], INK_CLEAR[1] - INK_CLEAR[0]] });
+export const HELD = Object.freeze({ random: [.99, .175], glass: [1.08, 0.10], darkroom: [PRINT_CLEAR[0], PRINT_CLEAR[1] - PRINT_CLEAR[0]], ink: [INK_CLEAR[0], INK_CLEAR[1] - INK_CLEAR[0]] });
 export const holdFor = (style, pin = HOLD.pin) => {
   const h = { pin: 1, leadIn: HOLD.leadIn, leadOut: HOLD.leadOut, ...HOLD.by[style] };
   if (style === 'cosmos' && pin !== HOLD.pin) h.pin = cosmosPacing(pin).pin;
@@ -299,6 +299,8 @@ export function inkScrollFollower(){
 }
 const inkTouchEase=raw=>inkEase(raw,HOLD.pinTouch);
 export function easeFor(style,pin=HOLD.pin) {
+  // The Boston print has a separate camera curve for each moving layer.
+  if (style === 'random') return clamp01;
   if (style === 'cosmos') return pin === HOLD.pin ? cosmosEase : pin === HOLD.pinTouch ? cosmosTouchEase : raw => cosmosEase(raw, pin);
   if(style==='ink')return pin===HOLD.pinTouch?inkTouchEase:pin===HOLD.pin?inkEase:raw=>inkEase(raw,pin);
   if (style === 'folio') return pin === HOLD.pin ? folioEase : pin === HOLD.pinTouch ? folioTouchEase : raw => folioEase(raw, pin);

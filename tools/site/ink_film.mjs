@@ -60,7 +60,7 @@ try {
     await p.eval(async(selection)=>{
       const [piece,tile]=selection.split(',');
       const {getScene}=await import('/static/site/scene/scene.js');
-      const {inkScreenPoint}=await import('/static/site/scene/ink-assembly.js');
+      const {inkScreenPoint,inkAssemblyBox}=await import('/static/site/scene/ink-assembly.js');
       const {materialPoses}=await import('/static/site/scene/ink-material-plan.js');
       const scene=getScene(),sites=scene.inkState().sites;
       const index=sites.findIndex(s=>'abcdefgh'[s.piece.file]+s.piece.rank===piece);
@@ -75,7 +75,7 @@ try {
           const center=state.tiles?.centers?.[square];
           if(Number.isFinite(P)){
             const v=canvas.getBoundingClientRect(),b=board.getBoundingClientRect();
-            const [pose]=materialPoses({sites:[sites[index]]},P,v.width,v.height,[b.x,b.y,b.width,b.height]);
+            const [pose]=materialPoses({sites:[sites[index]]},P,v.width,v.height,inkAssemblyBox(P,v.width,v.height,[b.x,b.y,b.width,b.height]));
             const [x,y]=inkScreenPoint(P,v.width,v.height,pose.x,pose.y);
             const tile=center?{...center}:null;
             if(tile){

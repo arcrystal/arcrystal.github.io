@@ -161,7 +161,7 @@ try {
    await sleep(6500);
    const draws=await page.eval(()=>window.__transitionDraws);
    await sleep(500);
-   assert.ok(await page.eval(()=>document.querySelectorAll('.seam-hold').length===5 && scrollY>0));
+   assert.ok(await page.eval(()=>document.querySelectorAll('.seam-hold').length===6 && scrollY>0));
    assert.ok(await page.eval(()=>window.__transitionDraws)>draws,'the transition keeps drawing after 90 slow frames');
  }
  let inkProbe;

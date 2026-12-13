@@ -205,7 +205,7 @@ try {
     console.log('Opening', o.size, hold.screens.toFixed(3), 'screens', hold.seconds.toFixed(2), 's');
     if (hold.scrollY > 1) errors.push('The opening skipped the front page');
     if (Math.abs(hold.screens - (hold.touch ? 3.9 : 6)) > .005) errors.push('Unexpected travel');
-    if (hold.holds.join() !== 'cosmos,glass,folio,darkroom,ink') errors.push('Unexpected later holds');
+    if (hold.holds.join() !== 'random,cosmos,glass,folio,darkroom,ink') errors.push('Unexpected later holds');
     if (hold.ticks !== 224) errors.push('AI Power Map tick count changed');
     const rewind = async () => {
       await page.eval(() => window.openingCheck.seek(0));

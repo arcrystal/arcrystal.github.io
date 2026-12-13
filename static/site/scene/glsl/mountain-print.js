@@ -33,7 +33,8 @@ float releaseAt(int i){
 }
 float luminance(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 `;
-export const SNOW_COLUMNS=22, SNOW_ROWS=60;
+// Put more of the mesh along the fall, where the longest arcs occur.
+export const SNOW_COLUMNS=18, SNOW_ROWS=80;
 export const MELT_COLUMNS=12, MELT_ROWS=72;
 
 export const PRINT_VERTEX=/* glsl */`#version 300 es
@@ -69,6 +70,12 @@ vec2 course(vec2 start,vec2 delta,float t,float seed){
  float curl=(.21+.10*sin(seed))*(1.+.4*cos(4.*t+seed));
  return start+t*delta+sin(3.14159*t)*curl*vec2(-delta.y,delta.x);
 }
+// The cross-current has a common rhythm, with a different phase in each
+// stream. Displacement vanishes at the lip and the physical contact point.
+float drift(float t,float seed){
+ float bow=sin(3.14159*t);
+ return bow*(.36+.64*bow)*sin((4.35+.36*cos(seed))*t+seed-15.*uProgress);
+}
 void main(){
  vec4 cam=waterCamera(uProgress);
  vec2 sink=vec2(0.,(.60-cam.x-.5*cam.y-.105*cam.w)*uScreen.y);
@@ -83,6 +90,14 @@ void main(){
    float meniscus=exp(-9.*abs(station-3.))*(1.-cam.w);
    image.x+=.0032*sin(23.*local.y+9.*uRain)*meniscus;
    pos=vec2(image.x,1.-image.y)*uScreen;
+   if(uPaper==4){
+     // Keep p33's snow seam inside its left pour as the two halves part.
+     // Return to the original 3D path before the seam crosses the pool.
+     float lip=origin.y+uPrint.w;
+     float drop=clamp((pos.y-lip)/max(1.,screenPoint(vec2(.5,.296),cam).y-lip),0.,1.);
+     float together=smoothstep(-.026,.085,uProgress)*(1.-smoothstep(1.63,2.18,station));
+     pos.x=mix(pos.x,origin.x+uPrint.z*(.25+.022*local.x+.052*drift(drop,0.)),together);
+   }
    sheet=vec4(local.x,station,image.z,cam.w);
  }else if(uPaper==1){
    lane=gl_InstanceID;
@@ -133,39 +148,45 @@ void main(){
      float divide=.5+.088*sin(5.*v+float(lane))+.028*cos(13.*v+float(lane));
      vec2 src=vec2(mix(stream.z==.5?divide:0.,stream.w==.5?divide:1.,u),v);
      donor=(src-.5)*crop(lane)+.5;
-     vec3 pigment=textureLod(uPhoto,atlasUV(lane,donor),0.).rgb;
-     float lum=luminance(pigment);
-     // Bright edges bead first. Adjacent fibres run at different speeds,
-     // drawing the actual colour boundaries out into curtains of liquid.
-     float fold=sin(14.*u+2.4*sin(6.*v+seed))+.53*sin(34.*u-5.*v+seed);
-     float roll=sin(15.*v+3.*u+seed)+.41*cos(32.*v-5.*u);
-     float delay=.082*(1.-v)+.014*fold+.008*roll-.015*lum;
-     float age=max(0.,uProgress-onset-delay);
-     float slide=(22.+1.6*sin(seed)+1.8*fold+2.*lum)*age*age/(1.+1.8*age);
-     float s=v+slide,wet=smoothstep(0.,.24,slide);
-     float gather=(1.-exp(-4.*slide))*(.34+.66*smoothstep(.48,1.40,s));
-     float x=mix(src.x,lip+(.24+.08*sin(6.*v+seed))*(src.x-lip),gather)
-       +(.033*roll+.018*fold)*gather;
-     pos=mounted(lane,vec2(x,min(s,1.)))+sink;
-     const float airEnd=1.35;
-     if(s>1.){
-       float fall=clamp((s-1.)/(airEnd-1.),0.,1.);
-       vec2 poolPos=water+vec2((x-lip)*.64*rect.z,0.);
-       pos=mix(pos,poolPos,fall);
-       pos.x+=rect.z*.087*sin(3.14159*fall)*(roll+.55*sin(fall*4.+3.*u)+uPose[lane].z);
+     // A whole cross-section accelerates together. Pull the centre of
+     // the leading drop ahead of its shoulders and round the trailing cap.
+     // Pixel brightness shades the liquid without tearing its silhouette.
+     float age=max(0.,uProgress-onset-.082*(1.-v)+.006);
+     float slide=(23.+1.5*sin(seed))*age*age/(1.+1.8*age);
+     float wet=smoothstep(0.,.22,slide);
+     float side=2.*u-1.,cap=1.-sqrt(max(0.,1.-side*side));
+     float nose=(.053-.103*cap)*smoothstep(.75,1.,v);
+     float tail=(.12*cap+.047*side*sin(seed+15.*uProgress))*(1.-smoothstep(.0,.32,v));
+     float s=v+slide+(nose+tail)*smoothstep(.0,.14,slide);
+     float roll=sin(7.*v+seed+2.*s)+.31*sin(12.*s+seed);
+     float neck=(1.-exp(-8.*slide))*(.42+.58*smoothstep(.16,1.17,s));
+     float width=mix(1.,.117+.043*roll,neck);
+     width*=1.-.78*smoothstep(.54,1.08,slide)*(1.-smoothstep(.0,.22,v));
+     float x=lip+(src.x-lip)*width;
+     const float lipStart=1.,airEnd=1.35;
+     pos=mounted(lane,vec2(x,min(s,lipStart)))+sink;
+     float bend=smoothstep(.40,airEnd,s)*wet;
+     pos.x+=bend*(water.x-mounted(lane,vec2(lip,1.)).x)
+           +rect.z*neck*(1.-bend)*(.078*roll+.033*sin(4.*s+seed));
+     if(s>lipStart){
+       // Match the speed on both sides of the lip, even on tall screens.
+       float fall=clamp((s-lipStart)/(airEnd-lipStart),0.,1.);
+       float slope=min(1.6,(airEnd-lipStart)*rect.w/max(1.,water.y-pos.y));
+       float drop=fall*mix(slope,1.,fall);
+       float reach=clamp(.074*(water.y-pos.y),.052*rect.z,.19*rect.z);
+       pos.x+=reach*drift(drop,seed);
+       pos.y=mix(pos.y,water.y,drop);
        if(s>airEnd){
          float t=clamp((s-airEnd)/.69,0.,1.);
-         pos=screenPoint(course(pool,delta,t,seed),cam);
-         pos.x+=(poolPos.x-water.x)*(1.-smoothstep(0.,1.,t));
-         pos.y+=.013*uScreen.y*sin(3.14159*t)*roll;
+         pos=screenPoint(course(pool,delta,t,seed),cam)+vec2((x-lip)*rect.z,0.);
        }
      }
      local=grid;sheet=vec4(roll,s,wet,water.y-pos.y);
      if(uPaper==2){
        float d=max(0.,water.y-pos.y)/uScreen.y;
-       float swell=sin(97.*d+9.*uProgress+.012*pos.x)+.52*sin(183.*d-11.*uProgress);
-       pos.y=water.y+(.76*d+.0085*swell)*uScreen.y;
-       pos.x+=uScreen.y*.01*(sin(140.*d+9.*uRain)+.45*sin(238.*d-21.*uRain));
+       float swell=sin(97.*d+9.*uProgress+.012*pos.x)+.37*sin(183.*d-11.*uProgress);
+       pos.y=water.y+(.76*d+.0031*swell)*uScreen.y;
+       pos.x+=uScreen.y*.005*(sin(140.*d+9.*uRain)+.36*sin(238.*d-21.*uRain));
      }
    }
  }
@@ -252,33 +273,35 @@ void main(){
  vec3 chess=mix(vec3(.026,.032,.038),vec3(.89,.88,.82),pearl);
  if(uPaper>=2){
    float roll=sheet.x,s=sheet.y,wet=sheet.z;
-   float ridge=.5+.5*sin(roll*2.6+8.*local.x+donor.y*12.);
-   float fibre=sin(67.*local.x+3.2*sin(9.*local.y+roll))+.48*sin(121.*local.x-11.*local.y);
-   // Retain the exposure above the water. In the pool the same streaks
-   // acquire the optical density of their own ivory or carbon inlet.
-   vec3 c=mix(color,chess*(.71+.38*lum),smoothstep(1.04,1.54,s));
-   c*=1.+wet*(.16*(ridge-.5)+.035*fibre);
-   c+=wet*.12*pow(ridge,6.)*vec3(.83,.96,1.);
-   vec2 dx=dFdx(donor)/crop(lane),dy=dFdy(donor)/crop(lane);
-   vec2 size=uRects[lane].zw*uPixelRatio;
-   float dye=clamp(abs(dx.x*dy.y-dx.y*dy.x)*size.x*size.y,.035,4.);
-   float fringe=min(local.x,1.-local.x);
-   float boundary=smoothstep(-.008,.043+.022*sin(18.*local.y+float(lane)),fringe);
-   float mist=(1.-boundary)*wet;
-   float depth=dye*(2.65+.70*ridge+.42*fibre);
-   float coverage=mix(1.,1.-exp(-depth),wet*.82);
-   float fold=lane==mountain?ridgeCoverage(donor):0.;
-   // Raking light catches the descending wet line, then breaks into
-   // narrow silver filaments on the curled edges as the sheet stretches.
-   float bead=1.-smoothstep(.004,.026,abs(uProgress-releaseAt(lane)-.082*(1.-local.y)+.006*fibre));
-   float glint=pow(.5+.5*sin(16.*local.x+2.*fibre+roll*4.),9.);
-   c+=vec3(1.,.88,.66)*(.19*bead*(.42+.58*ridge)+wet*glint*(.086+.29*mist));
-   float a=take*(1.-fold)*(1.-smoothstep(1.40,1.96,s))*coverage*(1.-mist*(.63+.22*sin(roll*5.)));
+   // Let the emulsion develop into its own carbon or ivory before the
+   // exposure stretches. A little of the donor colour stays in the neck.
+   float tint=wet*(.35+.65*smoothstep(.31,1.26,s));
+   float x=2.*local.x-1.,crossing=x+.23*(1.-x*x)*roll;
+   float ridge=.5+.5*sin(6.*crossing+1.9*sin(8.*local.y+float(lane)));
+   vec3 c=mix(color,chess*(.83+.26*lum),tint);
+   c*=1.+wet*(.18*(ridge-.5)-.19*x*x);
+   // A broad reflected strip and a fine opposite rim travel down each
+   // curved stream. Widen highlights to a pixel in the thinnest threads.
+   float pixel=clamp(fwidth(x),1./(uRects[lane].z*uPixelRatio),.36);
+   float band=(crossing+.53)/(.094+pixel);
+   float rim=(crossing-.81)/(.042+pixel);
+   float gleam=sin(12.*crossing+3.1*roll+7.*s);
+   float light=(.34*exp(-band*band)+.54*exp(-rim*rim))*(.82+.18*roll)
+              +.11*pow(max(0.,gleam),6.)*(1.-smoothstep(.12,.36,pixel));
+   float bead=1.-smoothstep(.0,.022,abs(uProgress-releaseAt(lane)-.082*(1.-local.y)+.006));
+   c+=vec3(1.,.89,.71)*(.17*bead*(.45+.55*ridge)+wet*light*.72);
+   c+=vec3(.66,.84,.97)*wet*(.08*pow(ridge,5.)+.12*pow(abs(x),6.));
+   float edge=smoothstep(0.,.032+pixel,1.-abs(x));
+   float ends=smoothstep(0.,clamp(fwidth(local.y),.002,.10),min(local.y,1.-local.y));
+   float coverage=mix(1.,edge*ends*(.71+.18*ridge+.11*abs(x)),wet);
+   float fold=lane==mountain?ridgeCoverage(donor)*(1.-wet):0.;
+   // Hand off at contact. The surface film carries the same pigment onward.
+   float a=take*(1.-fold)*(1.-smoothstep(1.34,1.46,s))*coverage;
    if(uPaper==2){
      float d=sheet.w/uScreen.y;
      float calm=1.-smoothstep(-.018,.086,uProgress);
-     a*=.28*smoothstep(-.146,-.074,uProgress)*smoothstep(0.,.025,d)*exp(-(7.-4.*calm)*max(d,0.))
-       *(.77+.23*cos(202.*d+6.*uRain+.017*gl_FragCoord.x));
+     a*=.23*smoothstep(-.146,-.074,uProgress)*smoothstep(0.,.025,d)*exp(-(7.-4.*calm)*max(d,0.))
+       *(.76+.24*cos(202.*d+6.*uRain+.017*gl_FragCoord.x));
      c=mix(c,vec3(lum)*vec3(.96,.92,.88),.40*calm);
    }
    o=vec4(c*a,a);return;
@@ -288,10 +311,12 @@ void main(){
  float pigment=mix(1.-smoothstep(.16,.65,lum),smoothstep(.20,.72,lum),pearl);
  float ridge=sin(6.*x+1.9*sin(14.*sheet.w+2.5*float(lane))+.75*sin(31.*sheet.w-2.*x)+sheet.z);
  float minor=sin(15.*x-7.*sheet.w+ridge);
- vec3 c=mix(color,chess*(.78+.36*lum),.67+.33*smoothstep(.0,.41,t));
- c*=1.+.105*ridge+.028*minor;
+ // The film diffuses fine grain. Keep broad tonal bands from the print
+ // without stretching individual bright pixels into isolated white hairs.
+ vec3 c=mix(color,chess*(.87+.18*lum),.83+.17*smoothstep(.0,.41,t));
+ c*=1.+.13*ridge+.028*minor;
  c+=vec3(.108,.123,.121)*pow(max(0.,ridge),8.)*(.43+.57*pigment);
- float a=(1.-smoothstep(.58,1.,abs(x)))*support*mix(.36,1.,pigment);
+ float a=(1.-smoothstep(.58,1.,abs(x)))*support*mix(.50,.88,pigment);
  a*=.73*(1.-smoothstep(.75,1.,t))*(1.-smoothstep(${CAMERA.start},${CAMERA.end},uProgress));
  o=vec4(c*a,a);
 }`;

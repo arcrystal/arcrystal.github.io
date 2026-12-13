@@ -61,26 +61,26 @@ vec4 shoulderBank(vec3 p,float az,float orbit,float turn,vec3 salt,float lod,vec
   float yy=.01+.21*cos(cycle)+.048*cos(2.*mark);
   vec3 local=vec3(dot(p.xz,radial)-rr,p.y-yy,dot(p.xz,tangent));
   float size=.975+.145*sin(2.*mark)+.058*cos(cycle);
-  vec4 lobe=cloudEllipsoid(local,vec3(.395,.415,.48)*size);
+  vec4 lobe=cloudEllipsoid(local,vec3(.33,.36,.52)*size);
   // The swollen face pushes a smaller roll ahead of it. A second, tucked
   // roll trails on the other side. Their centres travel *over* the main
   // shoulder. The recess between them belongs to the same moving bank.
   vec2 roll=vec2(sin(cycle+.82),cos(cycle+.82));
-  vec2 lead=.35*roll,trail=mat2(.14,.99,-.99,.14)*roll*.32;
-  vec4 a=cloudEllipsoid(local-size*vec3(lead,.12),size*vec3(.29,.30,.35));
-  vec4 b=cloudEllipsoid(local-size*vec3(trail,-.20),size*vec3(.235,.265,.31));
+  vec2 lead=.29*roll,trail=mat2(.14,.99,-.99,.14)*roll*.255;
+  vec4 a=cloudEllipsoid(local-size*vec3(lead,.12),size*vec3(.205,.23,.39));
+  vec4 b=cloudEllipsoid(local-size*vec3(trail,-.20),size*vec3(.18,.20,.32));
   float tuck=1.-smoothstep(.045,.43,abs(lobe.w-a.w));
-  lobe=joinBillows(lobe,a,.14);
+  lobe=joinBillows(lobe,a,.27);
   tuck=max(tuck,.78*(1.-smoothstep(.035,.38,abs(lobe.w-b.w))));
-  lobe=joinBillows(lobe,b,.15);
+  lobe=joinBillows(lobe,b,.26);
   if(lobe.w<.76 && lobe.w>-.94){
    vec4 furrows=lobeFurrows(local,cycle,mark,lod,drift);
    float exposed=smoothstep(-.94,-.45,lobe.w);
-   // Displace the actual extinction boundary, not just its highlight.
-   // A crest extends roughly one third of a small lobe radius.
-   lobe.w-=.46*exposed*(furrows.w-.24);
-   lobe.xyz-=.39*exposed*furrows.xyz;
-   tuck=max(tuck,.56*exposed*(1.-smoothstep(.09,.38,furrows.w)));
+   // A small ripple rides on a long unbroken shoulder. Keep the
+   // silhouette and the light on its surface in phase as it turns.
+   lobe.w-=.15*exposed*(furrows.w-.24);
+   lobe.xyz-=.15*exposed*furrows.xyz;
+   tuck=max(tuck,.23*exposed*(1.-smoothstep(.09,.38,furrows.w)));
   }
   vec2 n=radial*lobe.x+tangent*lobe.z;
   lobe.xyz=vec3(n.x,lobe.y,n.y);
@@ -125,12 +125,13 @@ vec2 cloudSample(vec3 source,float turn,vec3 salt,float inlet,float opened,float
  // Low-frequency displacement travels in the same rolled chart as the
  // emulsion. Small photographic features modulate thickness and light;
  // they never independently move the silhouette.
- vec3 pos=q+.115*grain;
+ vec3 pos=q+.075*grain;
  float r=length(pos.xz);
  vec2 radial=pos.xz/max(r,.015);
  float saddle=.052*sin(2.*materialAz+salt.y);
  vec2 section=vec2(r-rr,pos.y+.045+saddle);
- vec2 crossN=section/max(.018,length(section));
+ float span=length(section);
+ vec2 crossN=section/max(.018,span);
  // The thick middle bows ahead. Its skirt doubles back around the
  // shoulders, leaving a concave collar of clear water above the margin.
  vec4 dome=cloudEllipsoid(pos-vec3(0,.245,0),vec3(.77,.47,.78));
@@ -148,31 +149,36 @@ vec2 cloudSample(vec3 source,float turn,vec3 salt,float inlet,float opened,float
  // depths. Bright water can show through those edges into the dark recess.
  vec4 paper=textureLod(uInkEddies,.82*label+.13*grain.brg+salt.yzx,lod*.48)-.5;
  float ruffle=.55*paper.r+.30*paper.g+.15*paper.b;
- float border=head.w+.20*ruffle+.053*grain.g;
- float surface=1.-smoothstep(-.12,.16,border);
+ float border=head.w+.10*ruffle+.036*grain.g;
+ float surface=1.-smoothstep(-.11,.10,border);
  float skin=smoothstep(-.69,-.075,border);
  float lobeShare=smoothstep(-.11,.22,mantle.w-lobe.w);
  float pocket=mix(.68*junction,overlap,lobeShare);
  float meridian=atan(section.y,section.x+.00001);
- float phase=meridian+turn+cloudHand(salt)*materialAz+.33*sin(2.*materialAz+salt.z);
- float rollBand=smoothstep(.38,.73,r)*smoothstep(.12,.35,length(section));
- float backFold=(.5-.5*cos(2.*phase))*rollBand;
+ // A vein winds around the rim and doubles back through the meridian.
+ // Vary the pitch across its thickness, so the outer edge trails the
+ // inner curl. Both ends lose contrast before the axis is singular.
+ float phase=meridian+turn+cloudHand(salt)*materialAz+.33*sin(2.*materialAz+salt.z)-4.1*span;
+ float rollBand=smoothstep(.25,.62,r)*smoothstep(.06,.25,span);
+ vec2 spiral=vec2(cos(2.*phase),sin(2.*phase));
+ float crest=smoothstep(.32,.99,spiral.x)*rollBand;
+ float backFold=(.5-.5*spiral.x)*rollBand;
  vec2 dye=textureLod(uInkFolds,ply+salt.xz,lod+.56).gb-.5;
  float gauze=smoothstep(-.28,.31,paper.a+.23*grain.b);
- float membrane=.67+1.09*gauze;
- float lamina=exp2(.49*dye.x+.15*dye.y);
- float ink=surface*mix(1.18,2.35*membrane,skin)*lamina*(1.-.12*backFold);
- float veil=exp(-40.*(border-.09)*(border-.09))*.37*gauze;
+ float membrane=.74+.61*gauze;
+ float lamina=exp2(.32*dye.x+.09*dye.y);
+ float ink=surface*mix(.68,2.45*membrane,skin)*lamina*(1.+.55*crest-.77*backFold);
+ float veil=exp(-72.*(border-.07)*(border-.07))*.21*gauze;
  ink+=veil;
  float deep=max(0.,-head.w);
  vec3 across=vec3(-radial.x*crossN.y,crossN.x,-radial.y*crossN.y);
- vec3 normal=normalize(head.xyz+.15*rollBand*sin(2.*phase)*across+skin*(.21*paper.gbr+.09*grain)+vec3(.00001));
+ vec3 normal=normalize(head.xyz+.77*rollBand*spiral.y*across+skin*(.15*paper.gbr+.07*grain)+vec3(.00001));
  // The normal, thickness beneath this surface and the shielding where
  // shoulders meet give one stable key and a cool reflected fill. No
  // second evaluation of the cloud is needed for the optical shadow.
  float lambert=dot(normal,window);
- float light=.47+.51*lambert+.12*max(0.,normal.z)-.215*pocket*(.48+.52*skin)
-            -.047*backFold-.14*min(1.,deep)+skin*(.12*dye.y+.032*dye.x+.12*ruffle);
+ float light=.42+.48*lambert+.12*max(0.,normal.z)-.18*pocket*(.48+.52*skin)
+            +.24*crest-.135*backFold-.14*min(1.,deep)+skin*(.085*dye.y+.03*dye.x+.09*ruffle);
  light+=veil*.24;
  float total=ink+stemDensity;
  return vec2(total,(ink*light+stemDensity*stemLight)/max(.0001,total));
@@ -334,15 +340,19 @@ vec4 cloudVoxel(vec3 p,vec3 lower,int n,vec2 texSize){
  vec2 next=(vec2(cloudTile(vDrop,clamp(z+1,0,n-1),uCapCells,int(texSize.x)))+grid.xy+1.5)/texSize;
  return mix(texture(uCloudVolume,at),texture(uCloudVolume,next),fract(grid.z));
 }
-vec4 cloudPigment(float transmission,float lightSum,float z,float relief){
- float opacity=1.-transmission;
- if(opacity<.001)return vec4(0);
- float light=clamp(lightSum/opacity+relief,.025,1.14);
- vec3 charcoal=mix(vec3(.019,.031,.043),vec3(.47,.52,.55),pow(light,1.91));
- vec3 milk=mix(vec3(.14,.22,.26),vec3(.98,.97,.93),smoothstep(.20,.99,light));
- float haze=.39*(1.-smoothstep(.06,.82,z));
- vec3 rgb=mix(mix(charcoal,milk,vHeadWhite),vec3(.14,.33,.39),haze);
- return vec4(rgb*opacity,opacity);
+vec3 cloudPigment(float opacity,float light,float z){
+ light=clamp(light,.025,1.14);
+ // A grazing chord catches the window through the outermost ply. The
+ // glint is lost in the thick central column and in the distant jets.
+ float edge=4.*(1.-opacity)*opacity;
+ float grazing=edge*edge*(.24+.76*smoothstep(.20,.8,light));
+ vec3 charcoal=vec3(.015,.027,.068)+vec3(.26,.39,.49)*pow(light,2.20);
+ vec3 milk=mix(vec3(.19,.29,.39),vec3(.99,.963,.88),smoothstep(.12,1.06,light));
+ vec3 rgb=mix(charcoal,milk,vHeadWhite);
+ rgb+=mix(vec3(.38,.48,.49),vec3(.16,.18,.20),vHeadWhite)*grazing;
+ float haze=.28*(1.-smoothstep(.06,.82,z));
+ rgb=mix(min(rgb,vec3(1)),vec3(.11,.22,.32),haze);
+ return rgb;
 }
 
 // The first optical depth carries the visible dye. Integrate its chart
@@ -355,13 +365,13 @@ float facingRelief(vec3 moments,float weight,float lod,out vec3 chart){
  // Resolve the plies between the voxel-sized billow and the finer
  // display grain. Subtract the broad exposure so a rolled chart cannot
  // paint a bright stripe over an entire shaded lobe.
- float mip=max(1.35+lod,log2(1.+56.*spread));
+ float mip=max(1.05+lod,log2(1.+45.*spread));
  vec2 fold=textureLod(uInkFolds,chart.xy,mip).gb;
  vec2 broad=textureLod(uInkFolds,chart.xy,mip+2.1).gb;
- float relief=dot(fold-broad,vec2(.19,.26))+.030*(broad.y-.5);
- return clamp(relief,-.072,.078)/(1.+5.5*spread);
+ float relief=dot(fold-broad,vec2(.34,.52))+.052*(broad.y-.5);
+ return clamp(relief,-.125,.142)/(1.+6.*spread);
 }
-vec4 mushroomCloud(vec2 uv,vec4 frame,float seed,float share,float split,out vec4 nearInk,out vec4 facing){
+vec4 mushroomCloud(vec2 uv,vec4 frame,float seed,float share,float split,float solid,out vec4 nearInk,out vec4 facing){
  nearInk=vec4(0);facing=vec4(0);
  if(frame.z<.003||share<=.0001||min(vCloudPull.z,vCloudPull.w)>=1.)return vec4(0);
  float radius=frame.z,depth=frame.w,inlet=vCloudSpan.x;
@@ -455,7 +465,9 @@ vec4 mushroomCloud(vec2 uv,vec4 frame,float seed,float share,float split,out vec
   bool visibleSkin=transmission[layer]>.48;
   vec4 field=cloudVoxel(source,lower,cells,texSize);
   if(field.x<=.002)continue;
-  float density=field.x,light=field.y/field.x;
+  // The trilinear footprint of one far voxel can be much larger than
+  // the strip of clear water between two neighbouring plumes.
+  float density=field.x*smoothstep(0.,.43,field.x),light=field.y/field.x;
   if(taking){
    float crest=exp(-65.*front*front)*(.30+.70*smoothstep(-.7,.69,dot(along,vec2(-.79,.61))));
    light+=.155*crest-.046*exp(-92.*(front+.16)*(front+.16));
@@ -478,7 +490,20 @@ vec4 mushroomCloud(vec2 uv,vec4 frame,float seed,float share,float split,out vec
  vec2 opacity=1.-transmission;
  relief*=smoothstep(vec2(.008),vec2(.34),opacity);
  facing=vec4(backChart,1.)*opacity.x*smoothstep(.02,.29,opacity.x);
- nearInk=cloudPigment(transmission.y,lightSum.y,frame.y,relief.y);
- return cloudPigment(transmission.x,lightSum.x,frame.y,relief.x);
+ // A translucent tendril divides the viewing chord but does not expose
+ // two new water-facing surfaces. Recover a single incident light and
+ // grazing width through a thin divider. Preserve each side's coverage.
+ vec2 light=lightSum/max(opacity,vec2(.0001))+relief;
+ vec2 width=opacity;
+ if(min(opacity.x,opacity.y)>0. && solid<.68){
+  float clear=1.-smoothstep(.02,.68,solid);
+  float total=opacity.y+transmission.y*opacity.x;
+  float sharedLight=mix(light.x,light.y,opacity.y/total);
+  light=mix(light,vec2(sharedLight),clear);
+  width=mix(width,vec2(total),clear);
+ }
+ if(opacity.y>.001)nearInk=vec4(cloudPigment(width.y,light.y,frame.y),1.)*opacity.y;
+ if(opacity.x<.001)return vec4(0);
+ return vec4(cloudPigment(width.x,light.x,frame.y),1.)*opacity.x;
 }
 `;

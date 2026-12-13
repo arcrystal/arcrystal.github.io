@@ -268,6 +268,28 @@ function folio({ rect, point, vw, vh }) {
 
 // ---- A plain fade in the target style (house pages, reduced motion, history steps) ------------
 
+// A ticket punch. Three concentric station rings run out from the link,
+// then peel upwards as strips of stock in the new print.
+function random({ point, vw, vh }) {
+  const el = overlay('random');
+  const x = point?.x ?? vw/2, y = point?.y ?? vh/2;
+  const r = Math.ceil(Math.hypot(Math.max(x,vw-x), Math.max(y,vh-y)))+4;
+  const layers = ['#10343c','#ffcf58','#e54828','#fff0cb'].map(color => {
+    const node = div('xp-plate',el);
+    Object.assign(node.style, {position:'absolute',inset:0,background:color,clipPath:'circle(0)'});
+    return node;
+  });
+  return makeRun(el, {
+    cover: play => Promise.all(layers.map((node,i) => play(node, [
+      {clipPath: `circle(0px at ${x}px ${y}px)`},
+      {clipPath: `circle(${r}px at ${x}px ${y}px)`},
+    ],{duration:540,delay:55*i,easing:'cubic-bezier(.52,0,.22,1)'}))),
+    reveal: play => Promise.all(layers.map((node,i) => play(node, [
+      {transform:'translateY(0)'}, {transform:'translateY(-101%)'},
+    ],{duration:520,delay:(3-i)*49,easing:'cubic-bezier(.61,0,.2,1)'}))),
+  });
+}
+
 function fade({ to }) {
   const el = overlay(to || 'house');
   el.style.background = 'var(--c-bg)';
@@ -301,7 +323,7 @@ function close({ from, vw, vh }) {
   });
 }
 
-export const EFFECTS = { ink, glass, cosmos, folio, darkroom, fade, close };
+export const EFFECTS = { random, ink, glass, cosmos, folio, darkroom, fade, close };
 
 export function open(kind, opts) {
   return (EFFECTS[kind] || fade)(opts);

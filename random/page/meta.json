@@ -1,0 +1,12 @@
+{
+  "docTitle": "Random — Alex Crystal",
+  "description": "Two ideas for Boston. An underground ballpark called The Cave, home of the Stalactites, and an elevated subway that runs on rubber tires.",
+  "line": "Two ideas for Boston.",
+  "lede": "Two things I’d build in Boston, given a very patient city council.",
+  "index": [
+    ["#the-cave", "The Cave"],
+    ["#the-el", "The rubber-tired El"]
+  ],
+  "preview": {},
+  "module": "page.js"
+}

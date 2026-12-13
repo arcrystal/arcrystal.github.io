@@ -1159,6 +1159,17 @@ void main(){
   vec3 glint=vec3(.54,.76,.84)*(.13+.87*catchLight)*(1.-.76*nv);
   c=(c*dryWeight+wet*wetWeight+glint*lipWeight+smokeLight)/max(weight,.00001);
  }
+ // A band of skylight climbs each silhouette with the incoming ink.
+ // The crest runs on the receiver clock so it picks out the collars,
+ // crenellations and mane in sequence. Leave no extra light at contact.
+ float glaze=smoothstep(.18,.8,uMassFraction)*(1.-smoothstep(.22,.87,flight));
+ float band=(uMaterialP-start)/(full-start);
+ float highlight=q.y/uModel.z+.20*q.x+.11*q.z-2.45*(band-.58);
+ float rim=1.-clamp(dot(n,-rd),0.,1.);
+ float line=exp(-abs(highlight)*26.)+.30*exp(-highlight*highlight*38.);
+ float sideLight=smoothstep(-.52,.86,dot(n,normalize(vec3(-.55,.75,.32))));
+ vec3 tint=black?vec3(.30,.68,.85):vec3(.97,.75,.47);
+ c+=glaze*tint*((.022+.11*sideLight)*rim*rim+line*(.055+.43*rim+.21*sideLight));
  c=inkDisplay(c);
  o=vec4(c*alpha,alpha);gl_FragDepth=1.-clamp(uModel.w+.021*dot(p,-fwd),.01,.98);
 }`;

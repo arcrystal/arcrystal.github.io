@@ -92,6 +92,7 @@ html[data-scrolled] body:not([data-page="home"]) .site-header {
 @media (max-width: 1099px) {
   html.js .site-nav {
     position: fixed; inset: var(--header-h) 0 auto; padding: var(--s-5) var(--gutter) var(--s-6);
+    max-height: calc(100dvh - var(--header-h)); overflow-y: auto;
     background: var(--c-bg); color: var(--c-fg); box-shadow: 0 20px 40px -20px rgb(0 0 0 / 0.35);
     visibility: hidden; opacity: 0; transform: translateY(-8px);
     transition: opacity var(--d-short), transform var(--d-short) var(--ease-out), visibility 0s var(--d-short);
@@ -127,6 +128,7 @@ html[data-scrolled] body:not([data-page="home"]) .site-header {
   box-decoration-break: clone; -webkit-box-decoration-break: clone;
   transition: background-size 380ms var(--ease-out), color 380ms;
 }
+.ph[data-to="random"] { --ph: #FFCF58; }
 .ph[data-to="cosmos"] { --ph: #A9E6E0; }
 .ph[data-to="glass"] { --ph: #A8DAFF; }
 .ph[data-to="folio"] { --ph: #DCC08A; }

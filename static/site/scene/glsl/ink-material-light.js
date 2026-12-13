@@ -45,7 +45,14 @@ layout(location=1)out vec4 front;
 ${INK_MATERIAL_OPTICS}
 float column(vec2 p,float z){return dot(texture(uDensity,vec3(p,z)).rg,vec2(1.));}
 vec2 phaseColumns(vec4 matter){return clamp(matter.ba/max(matter.rg,vec2(1e-7)),vec2(0),vec2(1));}
-vec2 opticalColumns(vec4 matter){vec2 phase=phaseColumns(matter);return matter.rg*vec2(freeInkExtinction(phase.r),freeInkExtinction(phase.g));}
+vec2 opticalColumns(vec4 matter){
+ vec2 phase=phaseColumns(matter);
+ vec2 tau=matter.rg*vec2(freeInkExtinction(phase.r),freeInkExtinction(phase.g));
+ // The outer plies occupy several depth planes. Keep a diffuse plane
+ // transmissive so that stacked wakes do not become a wall of grey.
+ // Evaluate each pigment separately for both the light and view rays.
+ return tau*(.18+.52*smoothstep(vec2(.06),vec2(1.25),tau));
+}
 float opticalColumn(vec2 p,float z){return dot(opticalColumns(texture(uDensity,vec3(p,z))),vec2(1));}
 void main(){
  vec2 uv=gl_FragCoord.xy/uSize,texel=1./vec2(textureSize(uDensity,0).xy);
@@ -80,12 +87,12 @@ void main(){
     +.08*opticalColumn(uv+lightStep*13.,min(layer+1.,float(uLayerCount-1)));
   float transmission=exp(-shade*mix(.4,.1454545,ivory));
   float thin=exp(-tau*.42),diffuse=.28+.72*facing;
-  vec3 charcoal=vec3(.014,.021,.027)*(.55+.45*diffuse);
-  vec3 silver=vec3(.46,.57,.62);
+  vec3 charcoal=vec3(.005,.009,.024)*(.55+.45*diffuse);
+  vec3 silver=vec3(.28,.46,.62);
   // Brilliance stays at the density's own folds. The head remains dark;
   // light does not introduce a separate screen-filling mist layer.
   charcoal+=silver*rim*(.10+.40*facing)*(.22+.78*thin)*(.40+.60*transmission);
-  vec3 pearl=vec3(.72,.76,.75)*(.42+.58*diffuse)*(.46+.54*transmission);
+  vec3 pearl=vec3(.88,.82,.70)*(.42+.58*diffuse)*(.46+.54*transmission);
   pearl+=vec3(.30,.32,.31)*rim*(.25+.45*facing);
   vec3 color=mix(charcoal,pearl,ivory);
   vec3 halfLight=normalize(lamp+vec3(0,0,1));

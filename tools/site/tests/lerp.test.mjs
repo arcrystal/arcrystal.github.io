@@ -32,14 +32,11 @@ test('OKLab reference points and the mix', () => {
 });
 
 test('every style has the six colours and a scene id', () => {
-  const ids = new Set();
+  assert.deepEqual(order, Object.keys(styles));
   for (const id of order) {
     for (const key of ['bg', 'surface', 'ink', 'mute', 'accent', 'rule']) assert.ok(styles[id].colors[key], `${id}.${key}`);
     assert.ok(Number.isInteger(styles[id].scene));
-    ids.add(styles[id].scene);
   }
-  assert.equal(ids.size, order.length);
-  assert.equal(styles.house.scene, 0);
 });
 
 test('approach is independent of frame rate', () => {
@@ -63,9 +60,9 @@ test('a seam\'s edge stays inside the seam and moves with the meeting line', () 
   for (let h = 0; h < 1; h += 0.05) assert.ok(seamAt(h + 0.05) > seamAt(h));
 });
 
-test('the six styles: house, the four destination worlds and the two new ones, in scene order', () => {
-  assert.deepEqual(order, ['house', 'ink', 'glass', 'cosmos', 'folio', 'darkroom']);
-  assert.deepEqual(order.map(id => styles[id].scene), [0, 1, 2, 3, 4, 5]);
+test('the WebGL worlds retain their scene IDs and Random uses the House paper under its print', () => {
+  assert.deepEqual(order, ['house', 'ink', 'glass', 'cosmos', 'folio', 'darkroom', 'random']);
+  assert.deepEqual(order.map(id => styles[id].scene), [0, 1, 2, 3, 4, 5, 0]);
 });
 
 test('eases', () => {

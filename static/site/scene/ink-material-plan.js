@@ -2,7 +2,7 @@ import { turnInkWake } from './ink-wake.js';
 import { cloudContacts } from './ink-cloud-contact.js';
 // A finite, reversible material history. Only this worker preparation evolves;
 // display frames sample the same parcels in either direction.
-import { INK_ASSEMBLY, assemblyTravel } from './ink-assembly.js';
+import { INK_ASSEMBLY, assemblyTravel, rankTravel } from './ink-assembly.js';
 import * as chess from './staunton.js';
 import { TILE_RESERVE, TILE_SCHEDULES, TILE_FLOW_SPAN, tileTransfer } from './ink-tiles-plan.js';
 import { INK_MATERIAL_APPROACH, INK_FREE_PLUNGE, INK_MIN_APPROACH, materialApproachStart, INK_ROLL_RADIAL_REACH, INK_ROLL_AXIAL_REACH } from './ink-material-config.js';
@@ -65,67 +65,32 @@ export function materialSites(aspect){
     const plume=PLUMES.find(d=>d.file===s.piece.x+3.5&&d.white===Number(!s.piece.black));
     s.plume=plume.id;
     s.formStart=schedule.start;
-    s.formEnd=schedule.depart-.005;
+    s.formEnd=Math.min(schedule.start+.173,schedule.depart-.005);
     s.formPeak=s.formEnd-.026;s.birth=s.formEnd;s.duration=.012;
     pieceLanding(s);
     s.seed=TAU*rng();s.axis=norm([.24+.5*rng(),.3+.3*rng(),.65+.3*rng()]);
-    // Spread the plumes into a shallow fan. The leading pair reads in
-    // open water beneath the smaller answering crests. Keep the pawn
-    // streams above their own side of the fan, clear of the footings.
-    const pawn=chess.TYPES[s.piece.type]==='P', file=s.piece.file;
-    const portrait=1-smooth(.57,1.35,aspect);
-    const near=s.piece.black===(file<4), side=file<4?-1:1;
-    const height=plume.plunge*(pawn?.48:.79);
-    const center=projectTank(plume.x,height,plume.z,CAMERA.below,aspect);
-    const lane=(file+.5)/8, fan=Math.abs(lane-.5);
-    s.size=Math.min(s.size,pawn?.110:.163);
-    if(!pawn&&near)s.size=[.188,.178,.172,.194][schedule.wave];
-    if(i===0)s.size=.238;
-    // Offset the pairs on both sides of the leading knight's channel.
-    // The lighter files approach low and the darker files take the high
-    // side, parting the streams as they meet over the board.
-    const step=(file%2===0?1:-1)*side;
-    const outer=fan>.35;
-    const y=pawn?(s.piece.black?.783:.625):(near?.242:.454);
-    const crest=(pawn?-.014:.084)*fan+step*mix(.013, pawn?.039:.048,portrait);
-    s.y=y+crest+.055*(center[1]-y);
-    s.x=clamp(mix(lane,center[0],.065)+side*(s.piece.black?-.023:.018)/Math.max(1,aspect),.095,.905);
-    // Keep both mane silhouettes in open water. The second knights
-    // follow a little higher, one plume to either side of the leaders.
-    if(schedule.wave===0){
-      if(!pawn){
-        s.x=.5+side*(near?.254:.332);
-        s.y=near?.258:.486;
-      }else{
-        s.x=.5+side*(s.piece.black?.24:.251);
-        s.y=s.piece.black?.758:.608;
-      }
-    }else if(outer){
-      s.y+=near?.006:.034;
-    }
-    s.z=mix(center[2],near?.584:.37,.52);
-    s.turn=(near?-.17:.20)*side;
-    if(i===0)s.turn=-.18;
-    s.arc=side*(pawn?.036:.064);
-  }
-  // Collectors in adjacent columns must remain legible where the projected
-  // volumes overlap. The destination file is independent of the screen order.
-  const sx=Math.max(1,aspect),sy=Math.min(1,aspect);
-  for(let pass=0;pass<12;pass++)for(let i=0;i<sites.length;i++)for(let j=0;j<i;j++){
-    const s=sites[i],t=sites[j],dx=(s.x-t.x)*sx,dy=(s.y-t.y)/sy;
-    const distance=Math.max(1e-4,Math.hypot(dx,dy)),gap=.515*(s.size+t.size)-distance;
-    if(gap<=0)continue;
-    const x=.34*gap*dx/(sx*distance),y=.34*gap*dy*sy/distance;
-    s.x=clamp(s.x+x,.055+s.size*.3/sx,.945-s.size*.3/sx);s.y=clamp(s.y+y,.105,.865);
-    t.x=clamp(t.x-x,.055+t.size*.3/sx,.945-t.size*.3/sx);t.y=clamp(t.y-y,.105,.865);
-  }
-  // The tangent plane under an outer rook is wider than its stem.
-  // Reserve the full tilted square, including the lens excursion, after
-  // collision resolution so it cannot be pushed out of the portrait.
-  for(const s of sites){
-    const width=s.size/chess.TALL[chess.TYPES[s.piece.type]]/sx;
-    const pad=.036+.55*width;
-    s.x=clamp(s.x,pad,1-pad);
+    // Two banks of ink face one another across a clear channel. Each file
+    // keeps its place in both colours. Perspective draws the inner ranks
+    // closer together so the open water already suggests the board.
+    const {file,black,type}=s.piece,kind=chess.TYPES[type],pawn=kind==='P';
+    const portrait=1-smooth(.56,1.38,aspect);
+    const side=black?1:-1, wing=(file-3.5)/3.5;
+    const bow=wing*wing;
+    const spacing=mix(.108,.097,portrait);
+    const step=file%2===0?1:-1;
+    const base=pawn?.089:.260;
+    const rise=(pawn?.035:.065)*(.35-bow);
+    // On a narrow screen the alternating files open vertically, preserving
+    // room for the wider plinths without miniaturising the two knights.
+    const stagger=portrait*step*side*(pawn?.024:.028);
+    s.x=.5+(file-3.5)*spacing*(pawn?.94:1.);
+    s.y=.497+side*(base+rise+portrait*(pawn?.025:.017))+stagger;
+    const scale=pawn?.122:kind==='N'?.177:kind==='R'?.151:.148;
+    const width=Math.min(scale*Math.min(1,1/aspect),mix(.108*(pawn?.75:.91),pawn?.094:.110,portrait));
+    s.size=width*Math.max(1,aspect)*chess.TALL[kind];
+    s.z=(pawn?.37:.55)+.055*bow+.022*step;
+    s.turn=wing*(pawn?.070:.12);
+    s.arc=wing*(pawn?.023:.042);
   }
   return sites;
 }
@@ -169,7 +134,7 @@ function arrangeMaterialPatches(groups){
 // A rising fold winds around the turned pieces and follows the neck out to
 // the muzzle of the horse. Schedule by pigment as well as distance. A broad
 // foot gets enough time to pool, and a sparse finial still gets a last turn.
-function feedSculpture(group,site){
+function feedSculpture(group,site,mobile){
   const type=site.piece.type,tall=chess.TALL[chess.TYPES[type]];
   const span=site.formEnd-site.formStart;
   const folds=group.map(n=>{
@@ -190,7 +155,9 @@ function feedSculpture(group,site){
   let mass=0;
   for(const {n,station} of folds){
     const quantile=(mass+.5*(n.mass-first.n.mass))/(total-.5*(first.n.mass+last.n.mass));
-    const rank=clamp(mix((station-first.station)/(last.station-first.station),quantile,.58));
+    const order=clamp(mix((station-first.station)/(last.station-first.station),quantile,.58));
+    // With fewer parcels per piece give the foot and crown more separation.
+    const rank=mobile?mix(order,materialEase(order),.30):order;
     // Let the last splash finish its own dive before drawing it in. All
     // intakes close on the scheduled beat, even in the very first wave.
     n.capture=Math.max(site.formStart+span*.60*rank,n.hit+INK_FREE_PLUNGE+INK_MIN_APPROACH);
@@ -417,7 +384,7 @@ function makeNodes(aspect,mobile,sites){
     for(const n of group){
       n.center=center;n.targetTank=figureToTank(site,aspect,n.target);
     }
-    feedSculpture(group,site);
+    feedSculpture(group,site,mobile);
   });
   // Each chart is packed contiguously in row-major order. The renderer can
   // reconstruct a bounded 4x4 neighbourhood directly from u/v spacing, so
@@ -627,7 +594,7 @@ function pointAt(n,site,P,aspect,drift,collected,contacts){
   const tall=chess.TALL[chess.TYPES[site.piece.type]];
   // The leading edge already enters the guide as its tail is turning in
   // from the plume. This gives a short final intake a continuous trajectory.
-  const flow=ease(n.capture-.054,n.arrive,P);
+  const flow=ease(n.capture-.049,n.arrive,P);
   const [tx,ty,tz]=flow>=1?n.target:sampleAnatomyStream(n.stream,flow),h=ty/tall+.5;
   const winding=smoke*(1.8*(h-.5)+.37*Math.sin(5.4*h+site.seed));
   const c=Math.cos(winding),s=Math.sin(winding);
@@ -637,14 +604,14 @@ function pointAt(n,site,P,aspect,drift,collected,contacts){
     ty*(1+.13*smoke)+smoke*.065*(tx*Math.sin(7*h)+tz),
     skirt*(s*tx+c*tz)+smoke*tall*.042*Math.sin(5*h+site.seed)];
   const dest=figureToTank(site,aspect,local);
-  const angle=n.intakeAngle+(1-sweep)*1.46*Math.PI;
+  const angle=n.intakeAngle+(1-sweep)*1.20*Math.PI;
   // An attached curved approach shares its destination and zero end tangent
   // with the dense body. The spiral amplitude vanishes smoothly at contact.
   const axis=site.axis,rad=norm([axis[1],-axis[0],.13]),cross=[axis[1]*rad[2]-axis[2]*rad[1],axis[2]*rad[0]-axis[0]*rad[2],axis[0]*rad[1]-axis[1]*rad[0]];
   // Even when an intake passes directly through the receiving point it
   // still has a finite width. A rounded separation keeps that crossing C1.
   const separation=Math.hypot(core[0]-dest[0],core[1]-dest[1],core[2]-dest[2],.026);
-  const reach=(.026+.21*separation)*Math.sin(Math.PI*gather);
+  const reach=(.023+.125*separation)*Math.sin(Math.PI*gather);
   const pos=core.map((x,c)=>mix(x,dest[c],gather)+reach*(rad[c]*Math.cos(angle)+cross[c]*Math.sin(angle)));
   const cohesion=clamp(.14*ease(.08,.25,age)+.86*joined),strain=(1-cohesion)*(.35+.55*Math.abs(Math.sin(roll+4*n.v)));
   return [...pos,cohesion,strain];
@@ -965,11 +932,13 @@ export function materialPoses(meta,P,W,H,box,camera=chess.frameCamera(box[2]/box
     // Part the ranks around the diagonal to the board. Both ends of
     // these arcs inherit the zero velocity and acceleration of the clock.
     const bow=4*glide*(1-glide)*lift;
-    const arcY=piece.black?.087:-.052;
+    const cross=rankTravel(P,s.depart,contact);
+    const pawn=piece.rank===7||piece.rank===2;
+    const arcY=(piece.black?1:-1)*(pawn?-.028:.025);
     // As the current recedes the pair turns away from the viewer. Move
     // through depth before the lateral crossing to keep the lanes clear.
-    const retreat=glide+.235*Math.sin(Math.PI*glide);
-    return {x:mix(s.x*W,targetX,glide)+s.arc*bow,
+    const retreat=1-(1-glide)*(1-cross);
+    return {x:mix(s.x*W,targetX,cross)+s.arc*4*cross*(1-cross)*lift,
       y:mix(s.y*H,targetY,glide)+arcY*bow+settle,
       pixels:mix(s.size*Math.min(W,H)/tall,focal/depth,retreat),tall,slot:s.slot,type:piece.type,black:piece.black,
       fill:0,set:ease(s.formEnd-.02,s.formEnd,P),spin:piece.spin+s.turn*(1-glide),roll:s.turn*.45*(1-glide),

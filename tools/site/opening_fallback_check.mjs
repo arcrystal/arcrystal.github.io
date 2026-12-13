@@ -83,7 +83,7 @@ async function checkPlayAndPause(page) {
   await page.eval(() => document.querySelector('[data-motion-toggle]').click());
   await page.waitFor(() => document.querySelectorAll('[data-opening]').length === 1);
   const resumed = await page.eval(state);
-  assert.ok(!resumed.paused && resumed.holds.length === 5, 'Motion on did not restore the holds');
+  assert.ok(!resumed.paused && resumed.holds.length === 6, 'Motion on did not restore the holds');
   await page.eval(seek);
   await page.waitFor(atPose);
 }
@@ -97,7 +97,7 @@ async function checkNavigation(page) {
     return { x:r.x + r.width/2, y:r.y + r.height/2, radius:.32*r.width };
   });
   if (dial) {
-    const worlds = ['about','science','racing','outdoors','photography','chess'];
+    const worlds = ['about','random','science','racing','outdoors','photography','chess'];
     for (const [i,world] of worlds.entries()) {
       const a = 2*Math.PI*(i+.5)/worlds.length;
       await page.mouse(dial.x+dial.radius*Math.sin(a),dial.y-dial.radius*Math.cos(a));
@@ -155,7 +155,7 @@ async function run(browser, mode) {
     if (mode === 'shader') assert.ok(initial.rejected > 0, 'Opening shader failure was not injected');
     if (animated || mode === 'shader') {
       assert.ok(initial.gl, 'Global renderer lost');
-      assert.equal(initial.holds.join(), 'cosmos,glass,folio,darkroom,ink', 'Affected a later hold');
+      assert.equal(initial.holds.join(), 'random,cosmos,glass,folio,darkroom,ink', 'Affected a later hold');
     }
     if (mode === 'pause') await checkPlayAndPause(page);
     if (mode === 'navigation') await checkNavigation(page);

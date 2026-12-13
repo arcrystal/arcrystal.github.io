@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {PLUMES, CLEAR} from '../../../static/site/scene/ink-tank.js';
 import {frameCamera,project} from '../../../static/site/scene/staunton.js';
-import {INK_ASSEMBLY,inkLens,inkScreenPoint} from '../../../static/site/scene/ink-assembly.js';
+import {INK_ASSEMBLY,inkLens,inkScreenPoint,inkAssemblyBox,rankTravel} from '../../../static/site/scene/ink-assembly.js';
 import {materialSites,materialPoses,sampleInkMaterial} from '../../../static/site/scene/ink-material-plan.js';
 import {footingFrame,createInkTiles, TILE_INSTANCE_BYTES, TILE_INSTANCE_STRIDE as stride} from '../../../static/site/scene/ink-tiles.js';
 import {
@@ -179,7 +179,9 @@ test('every suspended pair shares the moving plinth through contact and the lens
         const screenX=box[0]+(.5+.5*target[0])*box[2];
         const screenY=h-box[1]-(.5-.5*target[1])*box[3];
         const lift=Math.min(w,h,Math.hypot(screenX-site.x*w,screenY-site.y*h));
-        near(pose.x,(1-flight)*site.x*w+flight*screenX+site.arc*4*flight*(1-flight)*lift,1e-8);
+        const cross=rankTravel(P,timing.depart,timing.contact);
+        near(pose.x,(1-cross)*site.x*w+cross*screenX+site.arc*4*cross*(1-cross)*lift,1e-8);
+        near(pose.elev,.28+(camera.elev-.28)*flight,1e-8);
         assert.ok(foot.y<pose.y);
         assert.ok(Math.abs(foot.x-pose.x)<.17*pose.pixels,'the plinth is under the base');
         if(i===24){
@@ -199,4 +201,49 @@ test('every suspended pair shares the moving plinth through contact and the lens
       }
     }
   }
+});
+
+test('the four facing ranks keep a clear lane for every file, including on ultrawide screens',()=>{
+  for(const [w,h,box] of [
+    [1440,900,[559,182,562,469]], [390,844,[20,396,350,292]],
+    [1024,900,[481,266,500,416]], [2180,900,[1160,222,588,490]], [844,390,[377,57,346,288]],
+  ]){
+    const sites=materialSites(w/h),camera=frameCamera(box[2]/box[3]);
+    const at=P=>materialPoses({sites},P,w,h,inkAssemblyBox(P,w,h,box),camera).sort((a,b)=>a.slot-b.slot);
+    // Check the entire plinth at peak magnification, including the
+    // outer rooks. A visible centre alone can still leave a clipped foot.
+    for(const pose of at(.736)){
+      const x=inkScreenPoint(.736,w,h,pose.x,pose.y)[0];
+      const half=inkLens(.736)[2]*pose.pixels*.55;
+      assert.ok(Math.min(x,w-x)>half+(w<h?.04:.02)*w,'margin beside the suspended plinth');
+    }
+    const faces=at(.85);
+    for(let file=0;file<8;file++){
+      const [back,black,white,front]=[0,8,16,24].map(i=>faces[file+i]);
+      assert.ok(back.y>black.y&&black.y>white.y&&white.y>front.y);
+      assert.ok(black.y-white.y>.5*(black.pixels+white.pixels),'clear water between the armies');
+    }
+    for(let step=850;step<=1100;step++){
+      const poses=at(step/1000);
+      for(let i=1;i<poses.length;i++)if(i%8){
+        const a=poses[i-1],b=poses[i];
+        assert.ok(b.x-a.x>.40*(a.pixels+b.pixels),`file crowding at ${w}x${h}, step ${step}, slot ${i}`);
+      }
+    }
+  }
+});
+
+test('tracking the approaching set retains perspective and returns to the live box before the drain',()=>{
+  const box=[755,242,548,457],frame=P=>inkAssemblyBox(P,1440,900,box);
+  const centre=frame(.895);
+  near(centre[0]+centre[2]/2,720,1e-9);
+  near(centre[1]+centre[3]/2,450,1e-9);
+  const sweep=Array.from({length:161},(_,i)=>frame(.89+i*.001));
+  for(let i=1;i<sweep.length;i++){
+    assert.ok(sweep[i][0]>=sweep[i-1][0]);
+    assert.deepEqual(sweep[i].slice(2),box.slice(2));
+  }
+  assert.deepEqual(frame(CLEAR[0]),box);
+  for(let i=sweep.length-1;i>=0;i--)assert.deepEqual(frame(.89+i*.001),sweep[i]);
+  assert.ok(TILE_LAST_DOCK<1.10,'the front rim is complete before the waterline reaches it');
 });

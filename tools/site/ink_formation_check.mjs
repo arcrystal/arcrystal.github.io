@@ -34,7 +34,7 @@ try{
   await page.waitFor(async()=>(await import('/static/site/scene/scene.js')).getScene()?.inkReady(),{timeout:60000});
   const setup=await page.eval(async()=>{
     const L=await import('/static/site/lerp.js');
-    const {inkScreenPoint,inkLens}=await import('/static/site/scene/ink-assembly.js');
+    const {inkScreenPoint,inkLens,inkAssemblyBox}=await import('/static/site/scene/ink-assembly.js');
     const {materialPoses}=await import('/static/site/scene/ink-material-plan.js');
     const {TYPES}=await import('/static/site/scene/staunton.js');
     const scene=(await import('/static/site/scene/scene.js')).getScene();
@@ -54,7 +54,7 @@ try{
     window.__formationState=()=>{
       const s=scene.inkState(),v=canvas.getBoundingClientRect();
       const board=document.querySelector('.band[data-style="ink"] .pv-board-wrap').getBoundingClientRect();
-      const box=[board.left,board.top,board.width,board.height],P=s.clock?.anchor;
+      const P=s.clock?.anchor,box=inkAssemblyBox(P,v.width,v.height,[board.left,board.top,board.width,board.height]);
       if(!Number.isFinite(P)||s.collectedFractions?.length!==32||!s.collectedFractions.every(Number.isFinite))throw Error('Material clock or mass ledger unavailable');
       const zoom=inkLens(P)[2];
       const poses=materialPoses({sites:s.sites},P,v.width,v.height,box).map((p,id)=>{

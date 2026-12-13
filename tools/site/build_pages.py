@@ -7,7 +7,7 @@
 
 Sources:
 - static/site/destinations.json: order, titles, URLs, styles, numbers and next links.
-- static/site/styles.json: the six styles (names, page colours, scene ids).
+- static/site/styles.json: names, page colours and scene ids.
 - Each destination's package, <dir>/page/: meta.json (copy, on-page index, module, stylesheets,
   old fragment ids, homepage band data) and content.html (the page body: no <html>, <head>,
   <body>, <main>, <h1> or <script>). Markers in content.html are filled here (generated()): the
@@ -17,7 +17,7 @@ Sources:
 
 Every page: head (title, description, canonical, social preview, stylesheets with content hashes,
 an import map that versions every module), the header, <main>, the contact section and footer.
-The homepage is a sentence whose phrases open the six destinations, with the brass dial beside it,
+The homepage is an introduction whose phrases open the destinations, with the brass dial beside it,
 then one band per destination in its own style (static/site/home.js joins them with the scene's
 seams). A destination page is a hero in its style, its content and a card for the next
 destination. Without JavaScript every page is complete. Old URLs in the registry's redirects get a
@@ -800,11 +800,12 @@ def gallery_item(ident):
 # ---- homepage -----------------------------------------------------------------------------------
 
 # The sentence: each phrase opens a destination; the fact under it changes with the phrase.
-SENTENCE = 'I’m a {about}. I {racing}, have stood on {outdoors}, {photography}, {science}, and {chess}.'
+SENTENCE = 'I’m a {about}. I {racing}, have stood on {outdoors}, {photography}, {science}, {chess}, and {random}.'
 PHRASES = {
     'about': ('generative AI engineer at MITRE', 'Language systems, knowledge graphs, and a map of 224 moments in AI'),
+    'random': ('redesign Boston in my head', 'An underground stadium for the Stalactites and an elevated train on rubber tires'),
     'racing': ('race on skis and on foot', '2:28:49.04 at the American Birkebeiner, Feb 21, 2026'),
-    'outdoors': ('all 48 of New Hampshire’s 4,000-footers', '48 of 48, finished Aug 1, 2026 on the Presidential Traverse'),
+    'outdoors': ('all 48 of New Hampshire’s 4,000‑footers', '48 of 48, finished Aug 1, 2026 on the Presidential Traverse'),
     'photography': ('photograph the places I go', '56 photographs from Patagonia, Japan, Vietnam and home'),
     'science': ('chase the strange corners of science', 'Seven Earth-sized worlds circle TRAPPIST-1, 40 light-years away'),
     'chess': ('play the Scotch', 'The Scotch, the Réti and the O’Kelly Sicilian'),
@@ -874,6 +875,11 @@ def band_about(pkg):
     </div>'''
 
 
+def band_random(pkg):
+    # The cutaway fills .band-art, outside the text grid.
+    return f'    <p class="sr-only">{esc(PHRASES[pkg.id][1])}.</p>'
+
+
 def band_science(pkg):
     chapters = ''.join(f'<li><a href="{pkg.reg["url"]}{h}">{esc(t)}</a></li>' for t, h in pkg.meta['preview']['chapters'])
     return f'''    <div class="band-body sx-band">
@@ -941,7 +947,7 @@ def band_chess(pkg):
     </div>'''
 
 
-BANDS = {'about': band_about, 'science': band_science, 'racing': band_racing, 'outdoors': band_outdoors,
+BANDS = {'about': band_about, 'random': band_random, 'science': band_science, 'racing': band_racing, 'outdoors': band_outdoors,
          'photography': band_photography, 'chess': band_chess}
 
 
@@ -993,7 +999,7 @@ def person_ld():
 
 
 def sitemap():
-    """Every page of the site, for search engines: the homepage, the six destinations, the résumé and
+    """Every page of the site, for search engines: the homepage, the destinations, the résumé and
     the AI Power Map. Redirects are left out."""
     urls = ['/'] + [d['url'] for d in DESTS] + ['/resume/resume.html', '/ai-timeline/']
     rows = ''.join(f'  <url><loc>{SITE}{u}</loc></url>\n' for u in urls)

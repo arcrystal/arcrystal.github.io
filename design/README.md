@@ -1,26 +1,26 @@
-# The Palace of Hours and six destinations
+# The Palace of Hours and seven destinations
 
-The cover pairs Alex's name with an interactive brass dial. The phrases beneath the name and six
-sectors of the dial are the menu. Below come six bands, one per destination, each in its
-own style and each with one piece that shows something true. One WebGL canvas draws every style's
-world, the dial, the seams where two bands meet and the click-to-expand effects, all from code:
-there are no renders, no video and no 3D models. Photographs are real photographs. Without WebGL
+The cover pairs Alex's name with an interactive brass dial. The phrases beneath the name and seven
+sectors of the dial are the menu. Below come seven bands, one per destination, each in its
+own style. A WebGL canvas draws the dial and the worlds behind the pages. Random layers its
+Boston print over the paper world using Canvas 2D. The artwork and transitions run from code. Photographs are real photographs. Without WebGL
 (or on a software renderer), the CSS and SVG art stands in.
 
 | # | Destination | Style | Palette | Type | World (scene) | The band's piece |
 | --- | --- | --- | --- | --- | --- | --- |
 | 01 | About Me | **House** | paper `#F4F2EE`, ink `#141416` | DM Sans | Paper | The role, three threads, three things built, and a strip of the AI Power Map's 224 moments you can read along |
-| 02 | Science | **Liquid Cosmos** | Hubble's narrowband gold and teal (`static/site/scene/palette.js`, one source for the page, the sky and the transition): navy `#04080F`, `#EAF3F3`, teal `#3FDCD2`, gold `#F5B451`, cream `#F1DCAE` | Unbounded, JetBrains Mono | A nebula and stars; liquid-chrome drops with a gold-and-teal oxide sheen; instrument brackets tracking them | TRAPPIST-1 live, with its transit light curve |
-| 03 | Racing | **Glacier** | ice `#E8F0F6`, `#0A1E2C`, glacier blue `#1767C2`, mint `#2BD9A8` | DM Sans | Caustic light through ice, contours, snow | The Birkie drawn at race pace while the clock runs to 2:28:49.04 |
-| 04 | Outdoors | **Naturalist's Folio** | forest `#0F1913`, parchment `#EEE4CE`, brass `#CDA562` | Cormorant | The White Mountains as a Frank Lloyd Wright art-glass window at dusk, with a lantern | The 48 as an engraved skyline, lit in the order climbed |
-| 05 | Photography | **Darkroom** | black `#0B0A09`, print white `#F2EEE6`, safelight `#E5483F` | DM Sans 300, JetBrains Mono | A red safelight, the tray's ripples and glints, dust in the beam (the nearest out of focus) | Twelve prints on two sweeping rows, three in portrait. Select a print to open its photograph |
-| 06 | Chess | **Ink & Mist** | paper `#F3EEE3`, ink `#1C1A17`, indigo `#2F4A6B` | Shippori Mincho | Ink-wash ridges and mist, with no cultural motifs | The Scotch playing on a brushed board, live ratings |
+| 02 | Random | **Boston in Print** | cream `#FFF0CB`, petrol `#10343C`, vermilion `#E54828` | DM Sans and JetBrains Mono | Paper | An elevated train and an underground ballpark in one vertical cut through Boston |
+| 03 | Science | **Liquid Cosmos** | Hubble's narrowband gold and teal (`static/site/scene/palette.js`, one source for the page, the sky and the transition): navy `#04080F`, `#EAF3F3`, teal `#3FDCD2`, gold `#F5B451`, cream `#F1DCAE` | Unbounded, JetBrains Mono | A nebula and stars; liquid-chrome drops with a gold-and-teal oxide sheen; instrument brackets tracking them | TRAPPIST-1 live, with its transit light curve |
+| 04 | Racing | **Glacier** | ice `#E8F0F6`, `#0A1E2C`, glacier blue `#1767C2`, mint `#2BD9A8` | DM Sans | Caustic light through ice, contours, snow | The Birkie drawn at race pace while the clock runs to 2:28:49.04 |
+| 05 | Outdoors | **Naturalist's Folio** | forest `#0F1913`, parchment `#EEE4CE`, brass `#CDA562` | Cormorant | The White Mountains as a Frank Lloyd Wright art-glass window at dusk, with a lantern | The 48 as an engraved skyline, lit in the order climbed |
+| 06 | Photography | **Darkroom** | black `#0B0A09`, print white `#F2EEE6`, safelight `#E5483F` | DM Sans 300, JetBrains Mono | A red safelight, the tray's ripples and glints, dust in the beam (the nearest out of focus) | Twelve prints on two sweeping rows, three in portrait. Select a print to open its photograph |
+| 07 | Chess | **Ink & Mist** | paper `#F3EEE3`, ink `#1C1A17`, indigo `#2F4A6B` | Shippori Mincho | Ink-wash ridges and mist, with no cultural motifs | The Scotch playing on a brushed board, live ratings |
 
 ## The hero
 
 > I'm a **generative AI engineer at MITRE**. I **race on skis and on foot**, have stood
 > on **all 48 of New Hampshire's 4,000-footers**, **photograph the places I go**, **chase the strange
-> corners of science**, and **play the Scotch**.
+> corners of science**, **play the Scotch**, and **redesign Boston in my head**.
 
 - **Pointing at a phrase** or a sector of the dial shows a preview inside the ring and changes the fact beneath the sentence. Keyboard focus works too.
 - **Clicking a phrase** expands into the page from the dial.
@@ -52,13 +52,14 @@ click through to the page (`flight.js` and each process's plan hold the maths, `
 | Destination | Process |
 | --- | --- |
 | About Me, Résumé, Contact | **A maze carved by depth-first backtracking** from the click (a random spanning tree, carved on the CPU by `carveMaze` in `lerp.js`): corridors open down long winding passages and back out of dead ends, inked at their walls, and last the walls fill with paper; the ink fades in reverse order. |
-| Science | **The storm that builds the stars.** A ring of wind rises from the foot of About Me. Cubes lift out of the paper and tumble in five swarms around a narrow copper core. A golden current lights their edges as they turn. The wind throws the cubes outward to build the night sky, lighting the stars as they land. The funnel spins down into a disk. A blue star ignites at the centre, sending a wave of light across Science and into the seven orbits. On a click, the funnel grows from the link and its cubes build the new page. |
+| Random | **Above and below**. Follow a line across a pocket map. The station opens onto an elevated train. Drop through the street to The Cave and catch a foul ball. A click punches out three rings of colour and peels them away to uncover the page. |
+| Science | **The storm that builds the stars.** A ring of wind rises from the foot of Random. Cubes lift out of the paper and tumble in five swarms around a narrow copper core. A golden current lights their edges as they turn. The wind throws the cubes outward to build the night sky, lighting the stars as they land. The funnel spins down into a disk. A blue star ignites at the centre, sending a wave of light across Science and into the seven orbits. On a click, the funnel grows from the link and its cubes build the new page. |
 | Racing | **Stardust, then frost**: one story, out and in and out and in. Seven of Science's giants end (four on a phone), spread so each remnant has room of its own and only the outer fringes of neighbours cross, red supergiants as well as blue (red ones are type II-P progenitors). Each breaks out in a flash that swells rather than pops (the ⁵⁶Ni → ⁵⁶Co light curve, a light echo, the gas flaring in [O III] then glowing in Hα) and leaves a spherical remnant, free then Sedov–Taylor: a shell seen through, limb-brightened by integrating along the line of sight, its gas in wisps of three-dimensional turbulence front and back, Rayleigh–Taylor fingers on its inner edge, teal ejecta knots within, a thin rim at the forward shock, a dark cavity where it swept the gas up. Gold and teal throughout (Science's palette). Then gravity's spots: the cooled gas breaks into clumps about a Jeans length apart (closer where dense), each cell of gas visibly falling in on itself (uniform free fall), the lanes between going dark, each snapping into a glowing lens drop of its gas's colour; Science's stars condense into beads (the plan repeats the sky's hash). A held moment: the windshield of jewels. Five nearby droplets fracture and collapse into a dark centre. The rest fall along worker-integrated gravitational trajectories into a deeply inclined accretion disc, with faster inner orbits and a shared Schwarzschild lens table. A measured collection event releases one wave that writes eight white-lined lanes; a second emerald wave unfolds the infield. The camera lifts and the same circular lane family grows straightaways, cooling into terracotta and settling into the measured artwork tile. Three quiet traveling glints remain. The longer hold preserves early supernova/dew scroll distances. Equations, explicit approximations and reproducible numerical/visual checks are in [accretion.md](accretion.md). A click plays the same story about the click in two and a half seconds: a star dies at the click and its light races out as a ring, lighting the remnants' gas over the old page; the gas falls into drops, the cold spreads from the click, and the click draws every shard in (a point sink: r = r₀√(1 − t/T)); Racing's night is left and the light gathers at the click, a new star, which once the page has changed goes out as the ring of dawn the new page opens behind. |
 | Outdoors | **The mountains rise** as Racing’s white ice becomes a primed canvas. Wet pigment splashes and spreads along the valleys and ridgelines until the brushstrokes resolve into forest and granite. A single flight climbs out of Franconia Notch, banks around Lafayette as the snow arrives, crosses the Pemi in the spring thaw and looks past the Twins toward Mount Washington in summer. As the view lifts to the north-up map, water catches the light, gold contours climb the slopes and the Pemi Loop and the 48 appear. The lines straighten into the window’s came. The last sunlight crosses the glass and the summits glow red in the order climbed. A click sends molten lead out from the point of contact along the same came. |
 | Photography | **Afterimage** begins with amber light travelling along the lead seams of the stained glass. Two currents leave the summit panes. Copper tracks grow across the window, and the mountain contours inside each new socket give way to a photograph developing from its centre. Copper traces rise into rooftops along a canal. The camera banks under two railway bridges, past air cars and figures in orange doorways half hidden by blue fog. A floodgate leads to a factory city in a cavern. The tiny sensor on the board reappears as a giant mechanical eye. It follows the lights, turns to the viewer and opens onto a red negative of the mountain surrounded by the other eleven photographs. The two lights meet beneath the mountain photograph. The prints lift from the glass in pairs and regain their colors as the safelight fills the room. A click plays a shorter exposure in which a single light contracts to a fourteen-point star and opens into the safelight. |
 | Chess | **Living ink** spills from all twelve photographs in two sweeping rows, three on portrait screens. Sixteen submerged plumes supply the entire chess set. The camera follows the first dark fold into the b8 knight. Knights, rooks, bishops and royalty travel home in overlapping waves, accompanied by their pawns. Each piece rides its own square as a second sheet opens into the interior of the same file. The last sunlight travels across the wet seams and the water recedes to reveal the live Scotch Game. |
 
-**Clicks** (a menu item, a band, a phrase, a next-page card) cover in 1.3 s and reveal in 1.2 s.
+**Clicks** (a menu item, a band, a phrase, a next-page card) usually cover in 1.3 s and reveal in 1.2 s. The ticket punch into Random takes about 1.4 s in total.
 Escape or a click skips to the end. **History steps** roll fog in and out in the destination's
 colours (0.9 s each); **back to the homepage** still folds the page into its band.
 
@@ -71,8 +72,8 @@ Science lists every algorithm on the site, by field (`#algorithms`). Both come f
 
 With motion on, each seam has a stretch of page of its own, its **hold** (`home.js`, `HOLD` in
 `lerp.js`). The renderer draws a full screen from the start. Scrolling reveals it from the
-foot of the screen over the first 0.95 screens of travel. Science starts to scroll in
-with 0.75 screens left, while Outdoors enters with 0.06 screens left. Racing, Photography
+foot of the screen over the first 0.95 screens of travel (0.9 for Random). Science starts to scroll in
+with 0.75 screens left, while Outdoors enters with 0.06 screens left. Random, Racing, Photography
 and Chess wait in place under their transitions and surface as the holds end (`HELD`).
 Each transition has its own pacing curve (`cosmosEase`, `glassEase`, `folioEase`,
 `darkroomEase` and `inkEase`).
@@ -95,13 +96,23 @@ Each transition has its own pacing curve (`cosmosEase`, `glassEase`, `folioEase`
 
 | From → to | Process | Units | Transit |
 | --- | --- | --- | --- |
-| About Me → Science | a rising vortex | One cube per cell. At full detail, 4,000 on a 1440 × 900 desktop and 684 on a 390 × 844 phone. | The seeded landing order builds the bottom corners first, then works upward and inward. Each cube carries paper on one face and a tile of the blurred cosmos on the opposite face. The wave from the centre of the disk reveals the live sky. |
+| About Me → Random | Above and below | A diagram, seven illustrated layers, lamps and a stitched ball | The camera position and the train, lamps, pitch and poster all follow the same scroll fraction. The station opens as an iris. The last frame becomes the linked poster. |
+| Random → Science | a rising vortex | One cube per cell. At full detail, 4,000 on a 1440 × 900 desktop and 684 on a 390 × 844 phone. | The seeded landing order builds the bottom corners first, then works upward and inward. Each cube carries paper on one face and a tile of the blurred cosmos on the opposite face. The wave from the centre of the disk reveals the live sky. |
 | Science → Racing | spherical remnants, gravity’s spots gathering gas into drops, freezing and cleavage, dense eight-lane circulation, the track settling into Racing’s tile | worker-prepared drops and shards; six texels per shard (material, entry controls, lane, phase and clocks), instanced shards and short ribbons, analytic stadium geometry shared with the resting surface and generated SVG; reduced-resolution gas and incremental uploads retained | Supernovae and remnants, Jeans instability, free fall, freezing and cleavage; artistic cubic capture and arc-length circulation. Deterministic from scroll progress, including reversal. |
 | Racing → Outdoors | paint into four seasons in the White Mountains, then art glass | none. A worker decodes the local USGS elevation and water grids and plans the splashes and camera together | Each ray meets the same surface in every season. Snow and foliage follow elevation and exposure. The low flight lasts four screens on desktop and 2.5 on touch. The ascent ends directly above the original stained glass. |
 | Outdoors → Photography | Afterimage | The lights start on Lafayette and Washington, with visible substitute peaks for narrow screens. The glass and the motherboard share one projection. A coverage mask keeps the unetched glass sharp. Only the etching gains scroll distance, with 1.47 additional screens on desktop and 0.756 on phones. They follow the copper by distance, then lift from the terminals onto cubic Hermite splines. The city and its reflection share instanced geometry. The floodgate, bore, rock, hanging city and monitor bank share a static mesh. A moving shutter sits in front of the bank at the same depth as the factory machinery. The flight uses a coarse painted surface while the window and developed prints retain their original resolution. A texture atlas holds the twelve photographs. | At `P = 0.925` the camera has settled and each sheet begins on its projected glass face. At `P = 1.17` the real links take over on the same curved rows that open Chess. These links also work when motion or WebGL is unavailable. |
 | Photography → Chess | Living ink | All 128 finite drops feed sixteen spreading ink blooms at three depths. A worker prepares 8,192 desktop / 4,096 phone fixed-mass parcels at 96 times. Instanced surfaces and bounded volumes render the history through all 32 pieces. A separate pigment ledger drives their 64 squares. | Rolled heads and trailing curtains enter the rising perspective pool. Matching pigment follows spiral approaches into independently growing bodies; mass controls volume and anatomical guidance. The camera settles as short plumes begin their descent. Ink keeps falling while the camera holds, and scrolling onward brings the plumes into collection. The same water plane falls back past the board, uncovering the actual tile. |
 
-Each band's world also sweeps a prismatic sheen across itself once, the first time it scrolls in.
+Each WebGL world also sweeps a prismatic sheen across itself once, the first time it scrolls in.
+
+### Boston in Print
+
+`static/site/scene/random.js` prepares the ink layers as the previous band approaches and drops
+the buffers a screen away. `random-plan.js` places the train at y = 600 and the cut through
+the street at y = 900. The final print is also the masthead of `/random/`. The two essays let
+readers play a pitch or dispatch the train. Paused and reduced motion show the completed prints.
+Run `node tools/site/random_check.mjs` to compare forward and reverse pixels, test both controls
+and verify Back restores the finished poster.
 
 ## How it works
 
@@ -155,7 +166,7 @@ Each band's world also sweeps a prismatic sheen across itself once, the first ti
   - **Performance.** Measured in headless Chrome on an M1 Max at DPR 2.
     - Scrolling the whole page both ways (about 30 s each way at 1440×900): 4,048 frames, none over
       20 ms, no long tasks, full resolution. At 2880×1800, 3 of 8,051 frames over 20 ms.
-    - Each of the six click transitions at 1440×900 and 2560×1440: at most one frame over 20 ms (the
+    - Each of the original six click transitions at 1440×900 and 2560×1440: at most one frame over 20 ms (the
       page swap). During a click the buffer is capped at about 6 megapixels.
     - Living ink is measured separately with actual elapsed GPU queries (`ink-material-check.mjs`) and animation-frame cadence (`seam_perf.mjs --seam ink`); these numbers are not interchangeable. The loader warms the material, body and water passes before first entry. Resource accounting includes every ink-owned target. At rest Chess draws the existing board texture. Current recordings and measurements are in `scene-shots/ink-material`.
     - `tools/site/seam_shots.mjs` photographs a seam at chosen moments of its clock.
@@ -274,10 +285,14 @@ both ends of the fold contract toward their own parcels as gathering begins.
 The pigment then travels with the two receivers.
 
 In `ink-assembly.js` the b and g files lead, a and h establish the edges,
-c and f follow, and d and e close the position. A gentle push into the
-lead column ends before the first contact. The moving tangent plane of a
-piece’s base carries two folded sheets. The interior sheet peels off
-first. The supporting sheet shares the piece’s glide all the way to
+c and f follow, and d and e close the position. The two sides gather in
+facing arcs under moving pools of light. A band of light climbs the wet
+carvings. Each pair begins to turn in depth on its own clock. The files
+then draw together on a shared horizontal clock, keeping the knights clear
+of the bishops on wide screens. The camera follows the formation from the
+middle of the pool to the live board before the drain opens.
+The moving tangent plane of a piece’s base carries two folded sheets.
+The interior sheet peels off first, opening down its own file. The supporting sheet shares the piece’s glide all the way to
 contact, then the piece settles vertically as its square absorbs the
 last drops. The same projection drives the film and formation checks.
 Each plume belongs to one file and pigment. Its two receivers are the back-rank

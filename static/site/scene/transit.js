@@ -25,6 +25,7 @@ import { EXPOSE } from './afterimage-plan.js';
 import { createAfterimage, AFTERIMAGE_JOBS } from './afterimage.js';
 import { createLens } from './lens-resources.js';
 import { LENS } from './lens-plan.js';
+import { inkAssemblyBox } from './ink-assembly.js';
 import { createLivingInk } from './living-ink.js';
 import { INK_TILE_VERTEX, INK_TILE_FRAGMENT } from './glsl/ink-tiles.js';
 import { INK_FINISH_FS } from './glsl/ink-pigment-resolve.js';
@@ -40,7 +41,7 @@ import { SPOTS, FREEZE, CLICK } from './dew-plan.js';
 // lower world's snapshot is mipmapped, to be read blurred; mipsA: the upper world's too. live: both
 // worlds are drawn live where they show, so no snapshots are kept.
 const KINDS = {
-  '0-3': { id: 'cubes', units: ['cubes:back', 'flow', 'cubes:front'], plan: true, mips: true },   // About Me → Science: a vortex
+  '0-3': { id: 'cubes', units: ['cubes:back', 'flow', 'cubes:front'], plan: true, mips: true },   // Random → Science: a vortex
   '3-2': { id: 'dew', units: ['fieldlines', 'drops', 'shards'], mips: true, mipsA: true },   // Science → Racing: remnants, gravity's spots, cold from the card, the vacuum
   '2-4': { id: 'peaks', units: [], live: true },                     // Racing → Outdoors: paint into the White Mountains into art glass
   '4-5': { id: 'lens', units: ['lensDiscs'], live: true },           // Outdoors → Photography: Afterimage with a thin-lens fallback
@@ -491,7 +492,9 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     liquid.prepare(W,H,inkB.box,b3);
   }
   function unmixPass(s,f) {
-    return liquid.draw(transitP(s.p),s.region[2],s.region[3],s.board?.rect || inkB.box,f.now*.001,board3d?.(),s);
+    const P=transitP(s.p),[,,w,h]=s.region;
+    s.inkBox=inkAssemblyBox(P,w,h,s.board?.rect || inkB.box);
+    return liquid.draw(P,w,h,s.inkBox,f.now*.001,board3d?.(),s);
   }
 
   let frame = 0;
@@ -623,9 +626,9 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       if (!whole) return false;
       if (K.id === 'unmix') {
         const ready = unmixPass(s, f);
-        // All the passes prepare before drawing. Skip the hidden archive
-        // when the full-screen ink layer has taken the prints.
-        f.inkCoversArchive = ready && liquid.printAir && s.photo.transfer === 1;
+        // Both sides draw the same darkroom during the print exchange.
+        // One opaque pass covers it from the first frame of the spill.
+        f.inkCoversArchive = ready && liquid.printAir;
         return ready;
       }
       if (K.live) return true;
@@ -732,7 +735,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
         bind.forEach(([u, t]) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); });
         gl.activeTexture(gl.TEXTURE0);
         // (The drain, in the board's own world: ink-drain.js.)
-        const box = s.board?.rect ?? inkB.box, drain = box ? drainUniforms(transitP(s.p ?? 0), box, w, h) : null;
+        const box = s.inkBox ?? s.board?.rect ?? inkB.box, drain = box ? drainUniforms(transitP(s.p ?? 0), box, w, h) : null;
         const groundState = { ...s, mode: 8, h: s.p ?? 0, iceReady: true, b3box: box, b3on: on, precipitationP: liquid.precipitationP, printAir: liquid.printAir, pigmentOnly: liquid.pigmentOnly, inkDetail: Boolean(chart),
           b3eye: box ? boxCamera(box).eye : null, drain: drain ?? undefined };
         // Once submerged, reuse the airborne layer for the chamber and its
@@ -754,16 +757,10 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
           groundState.inkFinish=programs.inkFinish;
           groundState.bathPixels=[bw,bh];
         }
-        // Keep the room behind the screens as the prints lift into the
-        // ink pass. The paper and its background take over together.
-        const transfer=liquid.printAir && s.photo.transfer<1;
-        if(transfer){
-          gl.enable(gl.BLEND);
-          gl.blendColor(0,0,0,s.photo.transfer);
-          gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE_MINUS_CONSTANT_ALPHA);
-        }
+        // Crossfade just the paper (uOpacity and --reel-ink). Blending
+        // two copies of the identical room forces a separate pipeline for
+        // the entire scene shader on the first few frames of this seam.
         const drewU=drawGround(groundState);
-        if(transfer)gl.disable(gl.BLEND);
         if (drewU && liquid.printAir) {
           liquid.drawPrint(s.photo, P, w, h);
           restore();

@@ -1,4 +1,4 @@
-/* Shared tokens, fonts and base rules. Every page loads this first. The six styles
+/* Shared tokens, fonts and base rules. Every page loads this first. The seven styles
    (styles/*.css) set the colour tokens and type families on [data-style]; page stylesheets only
    use these names, so a page re-themes by changing its style. */
 

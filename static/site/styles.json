@@ -1,13 +1,14 @@
 {
   "version": 1,
-  "about": "The six styles of the site: five destination styles and the neutral house style (About Me, the homepage, the résumé). colors are the page tokens; scene is the style's id in the WebGL scene (static/site/scene). Read by the builder (theme-color, inline data), the homepage and tools/site/contrast.mjs.",
+  "about": "Styles for the site builder, the homepage and tools/site/contrast.mjs. Each style has page colours and a WebGL scene id. Random prints its own layers on the same paper scene as House.",
   "order": [
     "house",
     "ink",
     "glass",
     "cosmos",
     "folio",
-    "darkroom"
+    "darkroom",
+    "random"
   ],
   "styles": {
     "house": {
@@ -99,6 +100,21 @@
         "rule": "#F2EEE624"
       },
       "scene": 5
+    },
+    "random": {
+      "name": "Boston in Print",
+      "scheme": "light",
+      "colors": {
+        "bg": "#FFF0CB",
+        "surface": "#FFF8E5",
+        "ink": "#10343C",
+        "mute": "#415957",
+        "accent": "#B33218",
+        "accent2": "#247973",
+        "accent3": "#FFCF58",
+        "rule": "#10343C40"
+      },
+      "scene": 0
     }
   },
   "contrast": [

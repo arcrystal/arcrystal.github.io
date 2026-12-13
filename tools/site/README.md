@@ -54,7 +54,7 @@ A destination's package is `<dir>/page/`:
 - the page's own CSS and JS
 
 The registry, `static/site/destinations.json`, gives the order, URLs and the style of each page.
-`design/README.md` describes the six destinations and their styles, the sentence and the dial, the seams, and how the homepage and the scene work.
+`design/README.md` describes the seven destinations and their styles, the sentence and the dial, the seams, and how the homepage and the scene work.
 
 Racing’s gravitational finale: `node tools/site/accretion_check.mjs /tmp/accretion-numerics.json` runs production-size timestep refinement and accounting checks. `node tools/site/accretion_movie.mjs --size 1440x900 --out /tmp/accretion-movies` records slow forward/reverse sequences and a contact sheet. See [the physical and artistic model](../../design/accretion.md).
 

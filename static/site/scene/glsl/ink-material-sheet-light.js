@@ -8,7 +8,7 @@ import { MEMBRANE_PROFILE_GLSL } from '../ink-material-membrane.js';
 
 // Keep the splat's conservative raster bounds tied to the material's
 // actual optical gain. The dye channels are centered 8-bit samples.
-const mistGain={dense:3.9,ridge:.81,pocket:1.65,grain:.39};
+const mistGain={dense:2.05,ridge:.53,pocket:1.85,grain:.21};
 export const MIST_ALPHA_CUTOFF=.0006;
 export const MIST_MAX_GAIN=Math.ceil(1.01*2**(.5*mistGain.dense+mistGain.ridge+mistGain.pocket+.5*mistGain.grain));
 // A cell of the transported membrane owns a fixed share of one parcel.
@@ -113,15 +113,15 @@ void scatterMist(){
  float face=.5+.5*dot(vNormal,L);
  float ply=textureGrad(uInkFolds,chart+vec2(-.026,.018),gx,gy).g-.5;
  float relief=clamp(2.8*(ply-layer)-1.15*ridge,-.76,.71);
- vec3 milk=vec3(.11,.16,.18)+vec3(.48,.53,.51)*(.26+.59*sqrt(light)+.15*face);
+ vec3 milk=vec3(.085,.139,.18)+vec3(.65,.59,.47)*(.26+.59*sqrt(light)+.15*face);
  // Near a tangency both shoulders contribute through the packet depth.
  // Their light crosses continuously as the turning curl presents its back.
  float orientation=2.*smoothstep(-.24,.24,dot(vNormal,V))-1.;
  float key=(.28+.72*smoothstep(-.40,.75,orientation*dot(vNormal,L)))*(.32+.68*sqrt(light));
  float shoulder=smoothstep(.026,.24,.53*ply+.47*layer-.40*other);
  float silver=key*(.55*smoothstep(-.008,.23,ply-layer+.28*other)+.83*shoulder);
- vec3 carbon=vec3(.0018,.0041,.006)+vec3(.014,.021,.023)*key
-            +vec3(.25,.28,.28)*silver*(.66+.34*exp(-.48*tau));
+ vec3 carbon=vec3(.0018,.0041,.012)+vec3(.009,.018,.032)*key
+            +vec3(.13,.22,.30)*silver*(.66+.34*exp(-.48*tau));
  vec3 shade=inkDisplay(mix(carbon,milk,vWhite)*exp2(relief-.58*dense-.23*(1.-light)));
  vec4 ink=vec4(shade*alpha,alpha);
  if(uNoReceiver){rear=ink;return;}
@@ -186,15 +186,19 @@ void main(){
   float oblique=texture(uInkFolds,chart*vec2(1.8,1.24)+vec2(.11*coord.y,.32)).g-.5;
   float carried=mix(.76*study.g+.24*oblique,study.r,collecting);
   filaments=(1.-collecting)*smoothstep(.015,.26,max(study.g,oblique-.06));
-  float d=coord.x-seam-.19*carried;
-  float exposed=(1.-.65*collecting)*smoothstep(.04,.38,coord.y);
-  edgeLight=exp(-d*d/.011)*(1.+.56*carried)*exposed;
-  pocketShadow=exp(-(d+.16)*(d+.16)/.016)*exposed;
+  float d=coord.x-seam-.12*carried;
+  float exposed=(1.-.34*collecting)*smoothstep(.04,.38,coord.y);
+  float vein=exp(-d*d/.009);
+  edgeLight=vein*(1.+.38*carried)*exposed;
+  pocketShadow=exp(-(d+.14)*(d+.14)/.014)*exposed;
   folds=mix(folds,carried,.82+.18*collecting);
   // Transmission varies across the folds of the same material membrane;
   // the thinnest veils show the water through several overlapping plies.
-  float sheetOptics=exp2(suspension*(3.35*folds+.48*filaments+.83*edgeLight-.48*pocketShadow));
-  tau*=mix(1.+1.45*folds*suspension,sheetOptics,donor);
+  // Leave the shoulder concentrated along its curved seam while the
+  // flanks thin out. Each sheet retains a distinct luminous leading edge.
+  float sheetOptics=exp2(suspension*(1.82*folds+.30*filaments+.75*edgeLight-.59*pocketShadow));
+  tau*=mix(1.+1.10*folds*suspension,sheetOptics,donor);
+  tau*=mix(1.,.24+.91*vein,suspension);
  }
  float alpha=1.-exp(-min(16.,tau));
  // At grazing incidence the projected film may cover only a fraction
@@ -206,8 +210,10 @@ void main(){
  float fringeWidth=mix(4.2,2.4,filaments);
  float grazing=smoothstep(.008+.045*(1.-filaments),.34,nv)
                *smoothstep(0.,fringeWidth,nv/facingPixel);
- float coverage=inversesqrt(1.+72.*dot(footprint,footprint))*mix(1.,grazing,suspension);
- alpha*=mix(1.,coverage,donor);
+ // A drawn-out sheet can become subpixel even after the stem closes.
+ // Keep integrating the footprint until the last ply has been deposited.
+ float coverage=inversesqrt(1.+96.*dot(footprint,footprint))*mix(1.,grazing,suspension);
+ alpha*=coverage;
  // Transmission can only reduce this alpha. Avoid a shadow march for
  // fragments whose final coverage is already below the discard threshold.
  if(alpha<.0001)discard;
@@ -225,15 +231,15 @@ void main(){
  // A smoky veil scatters light from both sides. Its broad scattered lobe
  // avoids a specular outline on membranes seen almost exactly edge-on.
  float light=.24+.47*sqrt(shadow)+.29*abs(nl);
- vec3 carbon=vec3(.002,.005,.008)+vec3(.010,.018,.022)*light;
- vec3 milk=vec3(.06,.13,.16)+vec3(.53,.61,.61)*light;
- color=mix(color,mix(carbon,milk,vWhite),suspension*.86)*exp2(1.65*folds*suspension);
+ vec3 carbon=vec3(.002,.004,.011)+vec3(.008,.019,.042)*light;
+ vec3 milk=vec3(.06,.13,.19)+vec3(.75,.65,.47)*light;
+ color=mix(color,mix(carbon,milk,vWhite),suspension*.86)*exp2(1.13*folds*suspension);
  // Grazing side light picks out just one turning crease. The cupped
  // reverse holds a soft shadow even in milk, exposing its thickness.
  float key=(.26+.74*abs(nl))*(.36+.64*smoothstep(.04,.52,nv));
  color*=exp2(-.92*pocketShadow*suspension);
- color+=mix(vec3(.13,.19,.20),vec3(.33,.38,.36),vWhite)
-        *(.30*edgeLight+.77*filaments)*key*suspension*(.35+.65*sqrt(shadow));
+ color+=mix(vec3(.13,.21,.29),vec3(.41,.39,.34),vWhite)
+        *(.75*edgeLight+.38*filaments)*key*suspension*(.35+.65*sqrt(shadow));
  // Carbon keeps a dark hollow. Only the crease turning toward the side
  // light picks up the cool silver reflection from the surface.
  float facingWindow=smoothstep(-.22,.74,nl)*(.28+.72*sqrt(shadow));

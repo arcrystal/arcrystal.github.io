@@ -179,7 +179,7 @@ export function createInkTiles(gl, programs) {
       const baseY=data[j+17]+plateScale*(yLocal*data[j+21]-ly*data[j+20]);
       const spanX=free[0]*viewportW-baseX,spanY=free[1]*viewportH-baseY;
       const eddy=.19*Math.sin(seed+coupling*4.6)*4*coupling*(1-coupling)*data[j+18]/Math.max(1,Math.hypot(spanX,spanY));
-      const x=mix(mix(free[0]*viewportW,baseX,coupling)-spanY*eddy,landingX,join);
+      const x=mix(mix(free[0]*viewportW,baseX,coupling)-spanY*eddy,landingX,footing?join:smooth(.32,1,join));
       const y=mix(mix((1-free[1])*viewportH,viewportH-baseY,coupling)-spanX*eddy,landingY,join);
       return {square,plume:plume.id,donor:seeds[square]?.donor,white:plume.white,x,y,flight,spread,cure};
     });

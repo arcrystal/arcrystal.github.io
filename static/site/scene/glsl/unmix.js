@@ -91,7 +91,7 @@ float umBack(vec2 uv,vec4 cam,float phase){
 }
 // An analytically differentiated small wave spectrum on the plane. Its high
 // frequencies run across the long swell and are filtered at grazing angles.
-vec2 umSwell(vec2 p,float phase){
+vec2 umSwell(vec2 p,float phase,float rows){
   // More wind shear along the short dimension of each crest, with two
   // nonparallel capillary trains crossing the primary swell.
   float tide=4.2*p.x+11.4*p.y+.37*phase;
@@ -100,35 +100,33 @@ vec2 umSwell(vec2 p,float phase){
   float glimmer=-29.2*p.x+157.4*p.y-1.06*phase+1.7*sin(fine);
   // A projected pixel covers more of the back surface. Taper its capillary
   // spectrum there, and on small drawing buffers.
-  float filterFine=smoothstep(170.,570.,uRegion.w*(.54+.46*p.y));
+  float filterFine=smoothstep(110.,410.,rows);
   return vec2(.015,.028)*cos(tide)+vec2(-.010,.017)*cos(crosswave)
-    +vec2(.0041,.016)*cos(fine)+filterFine*vec2(-.0022,.0082)*cos(glimmer);
-
+    +smoothstep(33.,135.,rows)*vec2(.0041,.016)*cos(fine)+filterFine*vec2(-.0022,.0082)*cos(glimmer);
 }
-// The two lamps the waves catch: a broad warm one and a long silver one broken by fine crests; only a
-// few facets align with it. warm: the first's colour (the safelight; white once the lights are on).
-vec3 umGlints(vec3 N,vec3 V,vec2 p,vec2 slope,float farDistance,vec3 warm,float silver){
-  float softCosine=max(dot(N,normalize(V+normalize(vec3(-.24,.32,-.89)))),0.);
-  vec3 c=warm*pow(softCosine,43.);
-  vec3 H=normalize(V+normalize(vec3(.14,.49,-.87)));
-  float broaden=.48+.4*noise(p*vec2(6.8,14.));
-  vec2 specSlope=H.xz/max(.10,H.y)+slope;
-  float gloss=exp(-dot(specSlope*vec2(7.3,38.),specSlope*vec2(7.3,38.)))*broaden;
-  return c+vec3(.23,.237,.23)*silver*gloss*(.47+.53*farDistance);
-}
-vec3 umReflection(vec3 r,vec2 plane,float rough,float lights){
-  // Intersect the reflected ray with the surrounding room. Translating the
-  // intersection from each patch on the water gives the distant lights their
-  // correct parallax. The photographic plate is in top-down image coordinates.
-  vec2 wall=vec2(plane.x-.5,0.)+r.xy*(1.02+.46*(1.-plane.y))/max(.22,-r.z);
-  vec2 look=clamp(vec2(.50+.57*wall.x,.92-.85*wall.y),.003,.997);
-  vec3 incident=textureLod(uBathRoom,look,1.1+5.*rough+.65*plane.y).rgb;
-  // When the darkroom's lights come on (the water returning) its red lamps turn white lamps; its dark
-  // walls stay dark: the brighter a patch, the more it takes the white of its brightest channel.
-  float m=max(max(incident.r,incident.g),incident.b);
-  vec3 lit=mix(vec3(dot(incident,vec3(.2126,.7152,.0722)))*1.1,vec3(m)*vec3(1.,.98,.95)*1.25,smoothstep(.35,.7,m));
-  incident=mix(incident,lit,lights);
-  return mix(vec3(.055,.069,.076),vec3(.066),lights)+1.65*incident;
+// The darkroom plate has no mip chain. Keep only its subdued ambient colour
+// inside the wall, then let the rising daylight replace it before the drain.
+// The window itself has a soft halo and a slender, broken core in ray space.
+vec3 umReflection(vec3 r,vec2 plane,vec2 p,float daylight){
+  vec3 ambient=mix(vec3(.068,.083,.125),vec3(.36,.434,.48),daylight);
+  if(daylight<1.){
+    vec2 wall=vec2(plane.x-.5,0.)+r.xy*(1.02+.46*(1.-plane.y))/max(.22,-r.z);
+    vec2 look=vec2(.50+.57*wall.x,.92-.85*wall.y);
+    vec2 margin=min(look,1.-look);
+    float plate=smoothstep(.0,.16,min(margin.x,margin.y));
+    ambient+=textureLod(uBathRoom,look,0.).rgb*(.17*plate*(1.-daylight));
+  }
+  float breaks=noise(p*vec2(12.,23.)+3.*r.xy);
+  vec2 key=r.xy-vec2(-.105,.414);
+  float halo=exp(-dot(key*vec2(35.,22.),key));
+  float silver=exp(-dot(key*vec2(136.,830.),key))*(.25+.75*breaks);
+  // A cooler side light just grazes the foreground, tracing the impacts
+  // on the shadow side of the tray before the camera goes under.
+  vec2 side=r.xy-vec2(.151,.61+.044*(breaks-.5));
+  float skim=exp(-dot(side*vec2(93.,493.),side))*(.34+.66*breaks);
+  vec3 lamp=mix(vec3(.63,.296,.185),vec3(.276,.25,.194),daylight);
+  return ambient+lamp*halo+vec3(1.,.937,.814)*silver*mix(.95,.39,daylight)
+    +vec3(.409,.601,.762)*skim*(1.-.72*daylight);
 }
 // Transmission samples the world under the tank at the displaced ray. On
 // the return journey this includes the actual wood, moving pieces and paper.
@@ -180,7 +178,7 @@ vec2 umSeen(vec2 px, vec3 rd) {
 // The underside reflects grazing daylight. Ripples spread from the same
 // sixteen tank positions that feed the columns, in surface coordinates.
 const vec3 umInlets[16]=vec3[16](${PLUMES.map(s=>'vec3('+[s.x,s.z,s.hit].map(f).join(',')+')').join(',')});
-vec3 umSilverSurface(vec2 plane,float phase,float P,float aspect){
+vec3 umSilverSurface(vec2 plane,float phase,float P,float aspect,float rows){
  vec2 p=plane*vec2(aspect,1.);
  // Crossed travelling waves wrinkle the underside in two directions. The
  // gradient of their height field tilts each reflected patch of daylight.
@@ -189,32 +187,33 @@ vec3 umSilverSurface(vec2 plane,float phase,float P,float aspect){
  float roll=6.28318*noise(p*4.1+drift);
  float a=dot(p,vec2(36.,17.))+1.78*sin(roll)+t;
  float b=dot(p,vec2(-21.,32.))+2.3*cos(roll+.43)-.81*t;
- vec2 slope=umSwell(p,phase)*1.35+vec2(.100,.047)*cos(a)+vec2(-.059,.090)*cos(b);
+ vec2 slope=umSwell(p,phase,rows)*1.23+vec2(.069,.033)*cos(a)+vec2(-.041,.063)*cos(b);
+ float resolved=smoothstep(48.,160.,rows);
  for(int i=0;i<16;i++){
   vec2 delta=(plane-umInlets[i].xy)*vec2(aspect,1.);
   float radius2=dot(delta,delta);
   if(radius2<.18*.18 && P>umInlets[i].z){
    float d=sqrt(radius2);
    float envelope=(1.-smoothstep(.018,.18,d))*smoothstep(0.,.018,P-umInlets[i].z);
-   slope+=delta/max(.004,d)*(.058*envelope*cos(155.*d-phase*1.3+float(i)));
+   slope+=delta/max(.004,d)*(.056*resolved*envelope*cos(155.*d-phase*1.3+float(i)));
   }
  }
  vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
  vec3 V=normalize(vec3((.47-plane.x)*.43,.11+.34*plane.y,.92));
  vec3 R=reflect(-V,N);
- float sky=smoothstep(-.24,.48,R.y+.36*slope.x);
- vec2 reflected=p*vec2(7.2,5.)+R.xz*2.+drift;
- float overcast=noise(reflected);
- float facets=noise(1.9*reflected+vec2(b*.018,a*.015));
- // The window is off to the left. Only breaks in the small ripples catch
- // its bright reflection; the upper water stays dark between those facets.
- float windowX=plane.x-.27+.16*R.x;
- float windowLight=.48+.52*exp(-3.7*windowX*windowX);
- float capillary=noise(p*vec2(74.,51.)+3.*R.xz+drift);
- float sheen=smoothstep(.48,.85,overcast+.30*(facets-.5))*(.28+.72*sky);
- float glint=smoothstep(.57,.83,.55*facets+.45*capillary+.18*sheen)*sky;
- return mix(vec3(.045,.16,.20),vec3(.235,.405,.445),sky)
-  +windowLight*(vec3(.31,.335,.32)*sheen+vec3(.36,.36,.33)*glint);
+ // Follow the same left-hand window from below. The narrowest crests
+ // dissolve into the broad shaft as the ceiling recedes into the distance.
+ float sky=smoothstep(-.18,.56,R.y+.24*slope.x);
+ vec2 reflected=p*vec2(5.2,6.4)+R.xy*1.23+drift;
+ float veil=noise(reflected);
+ float facets=noise(2.35*reflected+vec2(b*.018,a*.015));
+ float windowX=plane.x-.29+.22*R.x;
+ float windowLight=.21+.79*exp(-6.1*windowX*windowX);
+ float crest=R.y-.414+.24*(veil-.5);
+ float halo=exp(-19.*crest*crest)*(.29+.71*veil);
+ float glint=exp(-mix(149.,413.,resolved)*crest*crest)*smoothstep(.29,.85,facets);
+ vec3 sea=mix(vec3(.035,.112,.17),vec3(.192,.392,.456),sky);
+ return sea+windowLight*(vec3(.27,.345,.344)*halo+vec3(.545,.53,.462)*glint);
 }
 // The wet mesh owns the cell all the way through absorption. The frame
 // and the water can already meet its edges as soon as its outline is full.
@@ -278,6 +277,10 @@ vec3 umFill(vec2 uv,vec2 px,float P,bool returning,out vec3 surface,out float un
   float exposure=smoothstep(0.,.078,P)*(1.-smoothstep(UM_LAST.x,UM_LAST.y,P));
   float shortSide=min(uRegion.z,uRegion.w),aa=max(1./uRegion.w,.0005);
   vec2 plane=waterXZ(uv,cam,uRegion.z/uRegion.w);
+  // Differentiate the tank's projection in depth. A wave at the back
+  // occupies far fewer rows during the dive than it does on the open tray.
+  float w=tankW(plane.y,cam);
+  float projectedRows=uRegion.w*cam.y*(1.+tankK(cam))/(w*w);
   // Where the water stands: below the far contact line, and (returning) where the falling plane is still
   // over what this pixel sees (ink-drain.js): crowns, then bodies, then the board come out of it ahead of
   // the line. One signed distance (uv, > 0 in the water) for the edge and its lines; on the page the far
@@ -300,12 +303,14 @@ vec3 umFill(vec2 uv,vec2 px,float P,bool returning,out vec3 surface,out float un
     float slope=length(vec2(dFdx(depth),dFdy(depth))),rows=length(vec2(dFdx(uv.y),dFdy(uv.y)));
     object=seen.x>-UM_SLAB+.004;
     // (Close above the near meniscus the camera is at the glass: the water stands there, whatever is under it.)
-    float glass=smoothstep(.03,.0,uv.y-near);
+    float glass=1.-smoothstep(.0,.03,uv.y-near);
     float planeEdge=depth/max(slope,1e-5)*rows;
-    if(object)edge=min(edge,max(planeEdge,glass*.01));
+    // Preserve the negative distance on uncovered crowns. Clamping to zero
+    // would leave them half submerged and covered by the contact highlight.
+    if(object)edge=min(edge,mix(planeEdge,max(planeEdge,.01),glass));
     // Only where the depth is smooth across the pixel does its zero line get the contact line; across a
     // silhouette it is a plain step.
-    lineAt=object?smoothstep(.07,.025,fwidth(depth)):1.;
+    lineAt=object?1.-smoothstep(.025,.07,fwidth(depth)):1.;
     // Under a thin film the world shows almost as it is, and bends little.
     shallow=object?1.-exp(-max(depth,0.)/.3):1.;
   }
@@ -313,11 +318,14 @@ vec3 umFill(vec2 uv,vec2 px,float P,bool returning,out vec3 surface,out float un
   underwater=smoothstep(-.012,.018,distanceUnder)*smoothstep(.015,.37,cam.w);
   float throughUnder=exp(-max(0.,distanceUnder)*16.)*.22*(1.-smoothstep(.94,1.,cam.w));
   float chamber=inkWaterImmersion(P);
+  // The tank projection clamps outside the free surface. Bound its reflected
+  // underside at both lips so no last row is stretched up the dry wall.
+  float ceiling=chamber*water*(1.-smoothstep(-.003,.022,distanceUnder));
   surface=vec3(0);
   // In full immersion the silver underside below supplies the entire
   // ceiling. Those pixels can skip both darkroom samples and the upper
   // surface lighting that would otherwise be completely overwritten.
-  bool silverCeiling=chamber==1. && distanceUnder<.012;
+  bool silverCeiling=ceiling==1.;
   if(!silverCeiling && (underwater<.999 || throughUnder>.001)){
     // Above the far contact line, the dry world: the darkroom; on the way back, Chess's, its page under
     // the safelight until the lights come on, a dark wet line along the water's edge.
@@ -328,8 +336,11 @@ vec3 umFill(vec2 uv,vec2 px,float P,bool returning,out vec3 surface,out float un
       // (fixed to what it lies on); and a dark wet line along the water's edge.
       float above=object?-depth:-distanceToWall*6.;
       float wet=exp(-max(above,0.)/.35)*(.75+.25*noise(px*.045+vec2(0.,depth*7.)))*exposure;
-      dry*=mix(UM_SAFE,vec3(1.),fill)*(1.-.16*wet)*(1.-.35*lineAt*exp(-abs(distanceToWall+.0012)/max(aa,.0006))*exposure);
-      dry+=vec3(.035,.035,.034)*wet*(.5+.5*sin(px.y*.9+noise(px*.02)*6.))*fill;
+      dry*=mix(UM_SAFE,vec3(1.),fill)*(1.-.117*wet)*(1.-.14*lineAt*exp(-abs(distanceToWall+.0012)/max(aa,.0006))*exposure);
+      dry+=vec3(.032,.030,.025)*wet*noise(px*vec2(.014,.092))*fill;
+    }else{
+      // Haze over the far end cools the last of the red safelight.
+      dry=mix(dry,vec3(.052,.109,.161),.86*smoothstep(.13,.88,cam.w));
     }
     if(water<=.001){
       surface=dry;
@@ -337,7 +348,7 @@ vec3 umFill(vec2 uv,vec2 px,float P,bool returning,out vec3 surface,out float un
       vec4 waves=texture(uReach,uv);
       vec2 impact=vec2(waves.r-waves.g,waves.b-waves.a);
       vec2 p=plane*vec2(clamp(uRegion.z/uRegion.w,.65,2.2),1.);
-      vec2 swell=umSwell(p,phase);
+      vec2 swell=umSwell(p,phase,projectedRows);
       // A replayed impact perturbs the local normal and the transmitted ray.
       // Breaking its crest into small highlights prevents dark concentric rims.
       vec2 slope=swell+vec2(.27,.31)*impact;
@@ -346,29 +357,32 @@ vec3 umFill(vec2 uv,vec2 px,float P,bool returning,out vec3 surface,out float un
       vec3 refl=reflect(-V,N);
       float cosine=clamp(dot(V,N),0.,1.);
       float fresnel=.0204+.9796*pow(1.-cosine,5.);
-      vec2 offset=(swell*vec2(28.,-34.)+impact*vec2(62.,-52.))*shortSide/800.*water*exposure*shallow;
+      vec2 bend=swell*vec2(28.,-34.)+impact*vec2(62.,-52.);
+      // Soften the most violent refraction around emerging crowns. A
+      // trough cannot pull a distant square across a piece's silhouette.
+      bend*=mix(1.,inversesqrt(3.8+.235*dot(bend,bend)),reveal);
+      vec2 offset=bend*shortSide/800.*water*exposure*shallow;
       vec3 refracted=umSubstrate(px+offset,uv+offset*vec2(1.,-1.)/uRegion.zw,P,reveal,true);
       float farDistance=1.-plane.y;
-      vec3 body=vec3(.070,.092,.104)+refracted*vec3(.51,.39,.37);
-      body=mix(body,vec3(.159,.165,.166),.37*farDistance*farDistance);
+      vec3 body=vec3(.042,.071,.113)+refracted*vec3(.46,.35,.39);
+      body=mix(body,vec3(.126,.165,.209),.38*farDistance*farDistance);
       // The submerged squares and pieces receive the tank's overhead light.
       // Keep their transmitted contrast as the camera catches the reflection.
-      vec3 transmission=mix(vec3(.50,.59,.63),vec3(.73,.76,.77),fill);
-      vec3 wetBoard=refracted*transmission+vec3(.030,.049,.052);
+      vec3 transmission=mix(vec3(.53,.62,.68),vec3(.84,.871,.895),fill);
+      // At the near lip the backlit paper warms both sides of the line.
+      float nearLight=smoothstep(.48,1.,plane.y)*smoothstep(.03,.42,cam.w);
+      transmission=mix(transmission,vec3(.801,.782,.763),.76*nearLight);
+      vec3 wetBoard=refracted*transmission+vec3(.019,.032,.042);
       body=mix(body,wetBoard,reveal);
-      float rough=.095+.14*noise(p*vec2(4.2,7.3));
-      vec3 environment=umReflection(refl,plane,rough,highlights);
-      // The dark substrate and lit room give small Fresnel reflections high
-      // contrast. Below the far edge the actual water has a double contact line.
-      vec3 top=body*(1.-fresnel)+environment*(fresnel+.115);
-      // A thin film over a crown, a collar or the board: the thing itself, a little darker, glossy.
-      if(returning && object)top=mix(refracted*mix(UM_SAFE,vec3(1.),fill)*.8+environment*(fresnel*.6+.03),top,shallow);
-      // The overhead safelight produces a broad weak warmth. A second long
-      // silver source is broken by fine crests; only a few facets align with it.
-      top+=umGlints(N,V,p,slope,farDistance,mix(vec3(.155,.097,.082),vec3(.155),highlights),1.+.3*highlights);
-      top*=1.-.32*lineAt*exp(-abs(distanceToWall-.0025)/.0024);
-      top+=mix(vec3(.39,.32,.26),vec3(.39),highlights)*lineAt*exp(-abs(distanceToWall-.0009)/max(.00065,aa))*(.69+.31*cos(plane.x*8.));
-      surface=mix(returning?dry:refracted,top,water*exposure);
+      vec3 environment=umReflection(refl,plane,p,max(smoothstep(0.,1.,cam.w),reveal));
+      vec3 top=mix(body,environment,fresnel)+environment*mix(.088,.026,reveal);
+      // At zero thickness the film inherits the colour of the dry object.
+      // The contact line catches a slender, interrupted thread of ivory.
+      if(returning && object)top=mix(dry,top,shallow);
+      float thread=.31+.69*noise(vec2(plane.x*35.,phase*.42));
+      top*=1.-.116*lineAt*exp(-abs(distanceToWall-.0025)/.0024);
+      top+=mix(vec3(.174,.139,.113),vec3(.186,.179,.158),highlights)*lineAt*exp(-abs(distanceToWall-.0009)/max(.00065,aa))*thread;
+      surface=mix(dry,top,water*exposure);
     }
   }
   // Keep most of the plunging pigment behind the reflecting water. When the
@@ -382,33 +396,54 @@ vec3 umFill(vec2 uv,vec2 px,float P,bool returning,out vec3 surface,out float un
   // while the cooler unlit water gives the ivory folds room to remain visible.
   // Its exposure follows the camera immersion, not a second pigment fade.
   float depthUnder=max(0.,distanceUnder);
-  float overhead=exp(-2.7*depthUnder);
-  float rays=uv.x*7.1+depthUnder*.52+sin(uv.x*11.3+phase*.09)*.32;
+  // The two soft pools follow the knight files inward. The cool key
+  // silhouettes carbon and falls off before it reaches the ivory rank.
+  float gather=smoothstep(.685,.986,P);
+  float track=uv.x-.5;
+  float overhead=exp(-3.6*depthUnder);
+  float rays=uv.x*6.1+depthUnder*.71+sin(uv.x*12.3+phase*.085)*.26;
   float shafts=pow(.5+.5*cos(5.5*rays+1.24*sin(9.2*rays)),4.);
-  vec3 deepWater=mix(vec3(.040,.236,.310),vec3(.232,.481,.532),overhead);
-  deepWater+=vec3(.045,.083,.091)*shafts*exp(-3.7*depthUnder);
-  deepWater*=.86+.14*cos(3.*(uv.x-.26));
-  // The window moves over the emerging forms. Its soft focus travels
-  // from the leading knight across the pool to the kings. Let the same
-  // column of light open into daylight through the waterline reversal.
-  float sweep=smoothstep(.653,.790,P)*(1.-smoothstep(.961,1.104,P));
-  float beam=uv.x-.214+.29*(uv.y-.345)-.412*smoothstep(.794,1.045,P);
-  float caustic=sin(beam*46.+.52*sin(61.*beam+phase*.57)-1.2*depthUnder);
-  float fan=exp(-beam*beam*23.)*(.82+.16*caustic+.12*shafts);
-  deepWater*=1.-sweep*(.30-.24*fan);
-  deepWater+=vec3(.183,.285,.279)*sweep*fan*exp(-1.35*depthUnder);
-  float exposureUnder=mix(.80,1.,chamber)*(1.-smoothstep(.943,1.119,P));
+  float beam=track+.18*(uv.y-.49);
+  float path=abs(beam)-.29*(1.-gather);
+  float caustic=sin(beam*47.+.64*sin(52.*beam+phase*.54)-1.3*depthUnder);
+  float fan=exp(-path*path*31.)*(.86+.090*caustic+.11*shafts);
+  float rake=exp(-2.1*depthUnder);
+  vec3 deepWater=mix(vec3(.029,.097,.160),vec3(.18,.377,.438),overhead);
+  deepWater+=vec3(.067,.135,.138)*shafts*rake;
+  deepWater+=vec3(.14,.285,.28)*fan*rake;
+  float room=exp(-4.8*track*track-6.*(uv.y-.55)*(uv.y-.55));
+  deepWater+=vec3(.015,.105,.093)*room;
+  // Tiny airborne bubbles left by the falling ink. Advect the sampling
+  // plane so each point keeps its size and trajectory on reverse scroll.
+  if(chamber>.002){
+    float drift=.023*phase+1.45*P;
+    vec2 field=uv*uRegion.zw/shortSide;
+    field.x+=.033*sin(4.1*field.y+drift)+.052*gather*track;
+    field.y-=drift;
+    field*=17.;
+    vec2 cell=floor(field);
+    float seed=hash(cell);
+    vec2 center=.19+.62*vec2(seed,hash(cell+16.3));
+    float r=length(fract(field)-center);
+    float size=.019+.012*seed;
+    float bead=exp(-r*r/(size*size))+.11*exp(-r*r*122.);
+    float sparkle=smoothstep(.64,1.,seed)*(.38+.62*fan)*(.73+.27*caustic);
+    deepWater+=vec3(.59,.84,.86)*sparkle*bead*chamber;
+  }
+  // Dusk lifts as the centre files interlock. Leave enough blue behind
+  // the last ivory pieces for their edges to read until the set is down.
+  float exposureUnder=mix(.80,1.,chamber)*(1.-smoothstep(.974,1.121,P));
   bath=mix(bath,deepWater,exposureUnder);
   float ceilingGlow=exp(-4.7*max(.03,distanceUnder));
   bath+=(1.-chamber)*mix(vec3(.19,.049,.025),vec3(.19,.186,.18),highlights)*ceilingGlow;
-  if(chamber>.001 && distanceUnder<.012){
-    vec3 mirror=umSilverSurface(plane,phase,uPrecipitationP,uRegion.z/uRegion.w);
-    surface=mix(surface,mirror,chamber);
-    bath=mix(bath,mirror,chamber*(1.-smoothstep(-.003,.012,distanceUnder)));
+  if(ceiling>.001){
+    vec3 mirror=umSilverSurface(plane,phase,uPrecipitationP,uRegion.z/uRegion.w,projectedRows);
+    surface=mix(surface,mirror,ceiling);
+    bath=mix(bath,mirror,ceiling);
   }
   bath=mix(bath,surface,throughUnder);
-  lip=exp(-abs(distanceUnder)/.0025)*smoothstep(.04,.51,cam.w);
-  lip*=mix(1.,.44+.20*umSurfaceChop(uv.x,phase),chamber);
+  lip=exp(-abs(distanceUnder)/max(.0019,aa))*smoothstep(.04,.51,cam.w);
+  lip*=.13+.45*noise(vec2(uv.x*23.+.21*phase,phase*.27));
   return bath;
 }
 vec3 umOverPigment(vec3 col,vec2 uv,float pigmentThrough,float pigmentGrey){
@@ -438,7 +473,7 @@ vec3 groundUnmix(vec2 q, vec2 px, float P) {
   vec3 surface;
   float underwater,pigmentThrough,lip;
   vec3 bath=umFill(uv,px,P,returning,surface,underwater,pigmentThrough,lip);
-  vec3 lipColour=mix(vec3(.52,.41,.34),vec3(.52,.51,.49),returning?uDrain.w:0.);
+  vec3 lipColour=mix(vec3(.47,.40,.319),vec3(.342,.328,.283),returning?uDrain.w:0.);
   if(returning && underwater<=.001)return surface+lipColour*lip;
   // Keep the wet board and the last flying figures on the underwater side
   // of the meniscus. On the free surface the same figures are seen in
