@@ -10,14 +10,11 @@ import { onTick, motion } from '../lib/util.js';
 import { inkLens } from './ink-assembly.js';
 import { CAMERA as INK_CAMERA } from './ink-tank.js';
 import { transitP } from '../lerp.js';
-import { VERTEX, fragment } from './glsl/index.js';
-import { createTransit } from './transit.js';
-import { createBoard3D } from './board3d.js';
 import { startSlots } from './staunton.js';
 import { inkFineDisplay, INK_UHD_PIXELS } from './ink-material-layout.js';
 import { CLOUD_GATHER_END } from './ink-material-config.js';
 
-export const STYLE_ID = { house: 0, sandbox: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkroom: 5 };
+export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkroom: 5 };
 const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uOrbitSeconds', 'uStorm', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
   'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uFlow', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On', 'uInkAir', 'uPrintAir', 'uPrecipitationP', 'uInkPigmentOnly', 'uInkDetail', 'uInkWaterCache', 'uInkLens', 'uBathRoom', 'uB3Geo', 'uB3Eye', 'uDrain',
@@ -25,6 +22,7 @@ const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uOrbitSeconds', 'uStorm', 'uMode', '
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
 const EFFECT_PX = 6e6;
+const OPENING_PX = 3e6;
 // Science → Racing's pane is wet glass and frost, soft by nature: on big screens it draws at no more
 // than about 2.2 megapixels while its seam is in play.
 const DEW_PX = 2.2e6, DEW_PX_BIG = 1.85e6;
@@ -53,6 +51,17 @@ function createScene() {
   if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(renderer)) { root.classList.add('no-gl'); return null; }
   document.body.prepend(canvas);
 
+  // Leave the shader sources and simulation planners off the CSS path.
+  // Fetch in parallel with mounting the page, including on a cold visit.
+  const modules = Promise.all([
+    import('./glsl/index.js'), import('./transit.js'), import('./board3d.js'),
+  ]).catch(error => {
+    console.warn('Scene modules unavailable, keeping the CSS art.', error);
+    root.classList.add('no-gl');
+    canvas.remove();
+    return null;
+  });
+
   const coarse = matchMedia('(pointer: coarse)').matches;
   const textureLimit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   const quality = coarse || innerWidth < 900 ? 4 : 5;
@@ -75,7 +84,10 @@ function createScene() {
   let time = 7, ptrX = innerWidth * 0.62, ptrY = innerHeight * 0.4, tx = ptrX, ty = ptrY, ptrOn = 0, ptrTarget = 0;
 
   // ---- program ------------------------------------------------------------------------------
-  function compile(restored = false) {
+  async function compile(restored = false) {
+    const sources = await modules;
+    if (!sources || gl.isContextLost()) return false;
+    const [{ VERTEX, fragment }, { createTransit }, { createBoard3D }] = sources;
     return new Promise(resolve => {
       const ext = gl.getExtension('KHR_parallel_shader_compile');
       const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
@@ -143,12 +155,16 @@ function createScene() {
 
   // ---- drawing --------------------------------------------------------------------------------
   let dewSeam = false,inkSeam=false,focusInk=false,largeInk=false,inkScale=1;
-  function resize() {
+  function resize(opening) {
     const w = vpW, h = vpH;
     const fineInk = inkSeam && inkFineDisplay(coarse || w < 700, textureLimit, navigator.deviceMemory);
     const detail = fineInk && (focusInk || w*h*(devicePixelRatio || 1)**2 >= 2560*1440);
     if (largeInk !== detail) { slow = fast = slowShare = 0; largeInk = detail; }
     let d = Math.min(devicePixelRatio || 1, w < 900 ? 1.25 : 1.5) * scale;
+    // Limit the lake's ray work on large displays. Keep the still reel,
+    // live previews and the final subpixel marks at the normal resolution.
+    if (opening?.phase > .104 && opening.phase < .846)
+      d = Math.min(d,scale*Math.sqrt(OPENING_PX/Math.max(1,w*h)));
     // A click's transition is all motion: on big screens it draws at no more than about 6 megapixels.
     if (effect) d = Math.min(d, Math.sqrt(EFFECT_PX / Math.max(1, w * h)));
     // Very large screens (over 2.5 M CSS px) a little lower still: the dew is right at a frame there.
@@ -162,6 +178,7 @@ function createScene() {
         textureLimit / Math.max(1,w,h),Math.sqrt(pixels / Math.max(1,w*h))) : Math.min(d, Math.sqrt(2e6 / Math.max(1,w*h)));
     }
     if (w === cssW && h === cssH && d === dpr) return;
+    still = null;
     cssW = w; cssH = h; dpr = d;
     canvas.width = Math.max(1, Math.round(w * d));
     canvas.height = Math.max(1, Math.round(h * d));
@@ -294,7 +311,7 @@ function createScene() {
     gl.enable(gl.SCISSOR_TEST);
   }
 
-  let openingState = null;
+  let openingState = null, still = null;
   function tick(dt) {
     const paused = motion.paused;
     if (!paused) time += dt;
@@ -314,13 +331,26 @@ function createScene() {
     dewSeam = effect ? !!effect.racing : states.some(s => s.mode === 6 && s.p > 0 && s.p < 1 && ((s.a === STYLE_ID.cosmos && s.b === STYLE_ID.glass) || (s.a === STYLE_ID.glass && s.b === STYLE_ID.folio)));
     inkSeam=!effect&&states.some(s=>s.mode===6&&s.a===STYLE_ID.darkroom&&s.b===STYLE_ID.ink);
     focusInk=inkSeam&&states.some(s=>s.mode===6&&s.b===STYLE_ID.ink&&transitP(s.p)>INK_CAMERA.end&&transitP(s.p)<CLOUD_GATHER_END);
-    resize();
+    resize(!effect && states[0]?.opening);
     const front = effect?.front ? effect.state() : null;
     const behind = !front && effect?.behind ? effect.state() : null;
     // (A reveal under the page it uncovers keeps clear the text that page's host keeps: the host draws
     // the same room once the reveal ends, so it lands on that room mote for mote. glsl/darkroom.js drKeep.)
     if (behind && !behind.keep) behind.keep = keepOf(states, behind.a);
     const list = front ? [front] : behind ? [behind] : states;
+    // The bare reel and fallback paper have no time input. The cover reuses
+    // their poses until a scroll or measurement. Keep running the hosts,
+    // touch tour and cleanup while retaining the last presented frame.
+    const hero = !effect && list.length === 1 && list[0].mode === 7 ? list[0] : null;
+    const reel = hero?.opening;
+    const reusable = hero && (!reel || (!paused && (reel.phase >= .095 || hero.hover < 0))) &&
+      !root.classList.contains('site-loading') && transit.canHoldFrame();
+    if (reusable && still === hero) {
+      transit.sweep(performance.now(), !!reel);
+      adapt(dt, false);
+      return;
+    }
+    still = null;
     if (!list.length) {
       if (drewLast) { gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); drewLast = false; }
       return;
@@ -342,8 +372,11 @@ function createScene() {
     if (info) {
       // Resizing may retire the previous ink textures. Do that before a seam
       // selects its textures, so a frame cannot sample a retired allocation.
-      if (inkBoardBox) transit.inkBoard(inkBoardBox, cssW, cssH);
+      transit.inkBoard(inkBoardBox, cssW, cssH);
       transit.bake(cssW, cssH);
+      // The loader is opaque until the reveal. Keep preparing the passes
+      // without repainting the hidden full-screen cover on every tick.
+      if (hero && root.classList.contains('site-loading') && !root.classList.contains('visuals-ready')) return;
       for (const u of [0, 1, 2, 5, 14, 15]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
       gl.activeTexture(gl.TEXTURE0);
       for (const s of list) {
@@ -391,12 +424,14 @@ function createScene() {
         const drawn = transit.opening.draw(s, info);
         restoreMain();
         if (drawn) {
+          if (reusable) still = hero;
           openingState = { active:true, p:s.opening.p, strip:s.opening.strip, marks:s.opening.marks.length/4 };
           drewLast = true;
           continue;
         }
       }
       const drew = s.transit ? transit.draw(s, info, drawGround, restoreMain) : draw(s);
+      if (reusable && !reel && drew) still = hero;
       if (drew && s.units) { transit.drawEffect(s, info); restoreMain(); }
       if (drew && s.boardOk && (s.board.alpha ?? 1) > 0) boards.push(s);
       drewLast = drew || drewLast;
@@ -601,7 +636,11 @@ function createScene() {
     boardDrawn: () => !!board3d?.drawn,
     // Where Chess's board waits during its transition (CSS px [x, y, w, h] on the screen): its fluid is baked for
     // it; and the scroll at which that transition begins (document px), so the bake is in by then.
-    setInkBoard(box) { inkBoardBox = box; },
+    setInkBoard(box) {
+      inkBoardBox = box;
+      transit?.inkBoard(box, vpW, vpH);
+      still = null;
+    },
     // Whether that fluid is baked (for the tools).
     inkReady: () => !!transit?.inkReady(),
     printReady: () => !!transit?.printReady(),

@@ -2,13 +2,9 @@
 // to uncovered anatomy; their mass, colour, source and owner never change.
 import { materialAnatomyField } from './ink-material-anatomy.js';
 import { TALL,TYPES } from './staunton.js';
-export const BODY_KERNEL_EXTENT_SCALE=1.18;
-export const HEAD_KERNEL_SAMPLING=Object.freeze({desktop:.5,mobile:.5});
-export const HEAD_FRAME_EDGE=.94,HEAD_SHARE_EDGE=.95;
-export const HEAD_KERNEL_AXES=Object.freeze([.78,1.8,1.32]);
-export const HEAD_KERNEL_SHEARS=Object.freeze([.48,.26,.36]);
-export const HEAD_KERNEL_SUPPORT=3.68;
-export const headKernelSampling=(mobile,cells)=>HEAD_KERNEL_SAMPLING[mobile?'mobile':'desktop']*Math.min(1,cells/16);
+import { BODY_KERNEL_EXTENT_SCALE } from './ink-material-config.js';
+export { BODY_KERNEL_EXTENT_SCALE, HEAD_KERNEL_SAMPLING, HEAD_FRAME_EDGE, HEAD_SHARE_EDGE,
+  HEAD_KERNEL_AXES, HEAD_KERNEL_SHEARS, HEAD_KERNEL_SUPPORT, headKernelSampling } from './ink-material-config.js';
 const candidates=new Map();
 const weights=f=>[(1-f)**3/6,(4-6*f*f+3*f*f*f)/6,(1+3*f+3*f*f-3*f*f*f)/6,f*f*f/6];
 const mix=(a,b,t)=>a+(b-a)*t;

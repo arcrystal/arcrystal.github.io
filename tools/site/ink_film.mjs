@@ -61,7 +61,7 @@ try {
       const [piece,tile]=selection.split(',');
       const {getScene}=await import('/static/site/scene/scene.js');
       const {inkScreenPoint,inkAssemblyBox}=await import('/static/site/scene/ink-assembly.js');
-      const {materialPoses}=await import('/static/site/scene/ink-material-plan.js');
+      const {materialPoses}=await import('/static/site/scene/ink-material-sampling.js');
       const scene=getScene(),sites=scene.inkState().sites;
       const index=sites.findIndex(s=>'abcdefgh'[s.piece.file]+s.piece.rank===piece);
       if(index<0)throw Error('No forming piece on '+piece);

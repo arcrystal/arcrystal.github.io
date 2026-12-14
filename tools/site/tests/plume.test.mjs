@@ -87,22 +87,22 @@ test('the water leaves by height: crowns first, back to front, tallest first, th
   assert.ok(LANDED.by < DRAIN.last[0], 'landed before the water leaves the page');
 });
 
-test('Chess shortens assembly while retaining both water landmarks and a reversible hold', () => {
+test('the camera follows the last ribbons of paint and leaves time for individual arrivals before the drain', () => {
   assert.ok(U.clear[1]<1.2);
   near(HELD.ink[0],U.clear[0],1e-12,'the type can appear from the first dry row');
   near(HELD.ink[0]+HELD.ink[1],U.clear[1],1e-12,'the game starts when the sheen has dried');
-  const old=[[.416,.4475095854],[.53,.5404670178]];
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
     const hold=holdFor('ink',pin),before=3.75*pin+hold.leadIn,after=hold.pin*pin+hold.leadIn;
     assert.equal(hold.leadOut,0);
-    const extra=old.map(([P,raw])=>inkRaw(P,pin)*after - raw*before);
     const seconds=(a,b)=>(inkRaw(b,pin)-inkRaw(a,pin))*after/.6;
     const desktop=pin===HOLD.pin;
-    near(seconds(-.2,1.2),desktop?20:11,1e-8,'entire hold, including the lead');
-    near(seconds(.90,1.04),desktop?2.4:1.35,.001,'board travel before drain');
+    near(seconds(-.2,1.2),desktop?24.31:13.98,.02,'entire hold, including the lead');
+    const dive=seconds(CAMERA.start,CAMERA.end),roll=seconds(CAMERA.end,.69);
+    near(dive,desktop?3.85:2.16,.03,'camera in motion during the last pours');
+    near(roll,desktop?2.795:1.61,.03,'free roll');
+    near(seconds(.90,1.04),desktop?3.22:1.96,.001,'board travel before drain');
     near(seconds(1.04,1.2),desktop?4.86631:2.57028,.001,'drain and release');
-    near(extra[0],0,1e-5,'opening waterline');
-    near(extra[1],0,1e-5,'camera starts going under');
+    near(inkRaw(.32,pin)*after,.3623735141*before,1e-5,'original print release');
     const playback=easeFor('ink',pin);
     for(let i=1400;i>=0;i--){
       const P=i*.001-.2;
@@ -111,9 +111,25 @@ test('Chess shortens assembly while retaining both water landmarks and a reversi
   }
 });
 
+test('the visible waterline cruises through the pour at a bounded speed',()=>{
+  for(const pin of [HOLD.pin,HOLD.pinTouch]){
+    const edge=P=>projectTank(.5,0,1,tankCamera(P),1.6)[1];
+    const speeds=[];
+    for(let P=CAMERA.start;P<CAMERA.end;P+=.001){
+      const y=edge(P);
+      if(y<.08||y>.67)continue;
+      const dt=(screens(P+.001,pin)-screens(P,pin))/.6;
+      speeds.push((edge(P+.001)-y)/dt);
+    }
+    assert.ok(speeds.length>100,'long glide in the central field of view');
+    assert.ok(Math.max(...speeds)<(pin===HOLD.pin?.38:.67),'no rush through the surface');
+    assert.ok(Math.max(...speeds)<1.45*Math.min(...speeds));
+  }
+});
+
 test('Play Page keeps a steady tempo through formation and the last rows of water',()=>{
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
-    for(const P of [.53,.69,.90,.933,1.04,1.085]){
+    for(const P of [.32,CAMERA.start,.555,.60,.69,.90,.933,1.04,1.085]){
       const dt=.00001;
       const before=(screens(P,pin)-screens(P-dt,pin))/dt;
       const after=(screens(P+dt,pin)-screens(P,pin))/dt;

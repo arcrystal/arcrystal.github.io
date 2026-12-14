@@ -25,19 +25,15 @@
 //   lens tables and a circle-to-stadium settlement. Only scroll progress evaluates the finished plan.
 //   The compact cubic entries below remain the base plan used by the static share-card tools.
 
-import { packAccretion } from './accretion-plan.js';
-import { packOptics } from './accretion-optics.js';
+import { accretionCells, packAccretion } from './accretion-plan.js';
+import { opticsCells, packOptics } from './accretion-optics.js';
 import { TRACK, trackFrame, trackLocal, trackToWorld, trackPoint, trackTangent, trackDistance, trackShardAt } from './track-plan.js';
 import { HOLD, holdFor, glassEase, transitP } from '../lerp.js';
 import { GIANTS, giantCount } from './giants.js';
-import { PALETTE, lineRGB, rgb, toLinear } from './palette.js';
+import { PALETTE, rgb, toLinear } from './palette.js';
+import { DEW, SKY, SN, NEB_RGB, CLICK, SPOTS, FREEZE, FIELD, SHARD_TEXELS } from './dew-config.js';
+export { DEW, SKY, SN, NEB_RGB, CLICK, SPOTS, FREEZE, FIELD, SHARD_TEXELS };
 
-export const DEW = Object.freeze({
-  seed: 41,
-  // A click's ring of dawn (scene.js's DOM aperture is built on it): from the click at clear0, at the
-  // farthest corner clearUp later, each point clear clearD after the ring.
-  click: Object.freeze({ clear0: 0.84, clearUp: 0.18, clearD: 0.08 }),
-});
 // ---- Science's stars ----------------------------------------------------------------------------------
 // The small stars of Science's sky (glsl/cosmos.js cosmosStars), mirrored here so each can condense into
 // a drop of its own: three layers of cells (46, 34, 22 px), a star in a cell whose hash clears the
@@ -46,7 +42,6 @@ export const DEW = Object.freeze({
 // and c0 + span (the same hash in the shader dims it from the sky), its light gathering for grow into a
 // bead r px across by layer (a brighter star, a larger bead); frozen, the bead keeps the star's light,
 // and when its piece of the pane breaks away it leaves as a shard of its own (makeFragments).
-export const SKY = Object.freeze({ c0: 0.35, span: 0.12, grow: 0.03, r: Object.freeze([2.2, 3.0, 3.8]), shard: 0.8 });
 const f32 = Math.fround, fr32 = v => f32(v - Math.floor(v));
 const mix3 = (x, y) => { let a = fr32(f32(x * f32(0.1031))), b = fr32(f32(y * f32(0.1031))), c = a; return [a, b, c]; };
 function hoskins(p3) {
@@ -87,12 +82,6 @@ export function skyStars(W, H) {
 }
 
 // ---- supernovae ---------------------------------------------------------------------------------------
-// end: the last explosion; cover: by when the nebulae reach their full size; cool: how long a swept-up
-// gas takes to cool enough for its mist to condense.
-export const SN = Object.freeze({
-  end: 0.16, cover: 0.28, xst: 0.15, cool: 0.24,
-  tauNi: 0.006, tauCo: 0.006 * 111.3 / 8.8, rise: 0.0035, epsCo: 0.174,
-});
 const ST_K = Math.pow(SN.xst, 0.6);
 // A remnant's radius as a fraction of its final one, x = time since the explosion over its span:
 // free expansion x, Sedov–Taylor κx^0.4 (κ puts the change at x = .15), joined smoothly.
@@ -178,9 +167,6 @@ export function nebDensity(e, q) {
   const outer = Math.sqrt(Math.max(1 - r2, 0)), inner = Math.sqrt(Math.max(SHELL.inner ** 2 - r2, 0)), ej = Math.sqrt(Math.max(SHELL.ejecta ** 2 - r2, 0));
   return 1.4 * (outer - inner) + 0.3 * ej;
 }
-// The colours of the remnants' light (linear sRGB, brightest channel 1): Hα with [N II], [S II],
-// [O III], and the mixes the eye sees, as Science's palette maps them (palette.js).
-export const NEB_RGB = lineRGB(PALETTE);
 const mixC = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 // What colour the gas is at q (h: a uniform draw for the variety within a zone), its brightest channel 1:
 // the outer shocked gas gold and amber, the ejecta teal (more of it from a hotter progenitor), cream
@@ -248,7 +234,6 @@ function rng(seed) {
 // Racing's night once what was there has gone (open). The light gathers at the click, a new star; once
 // the page has changed it goes out as a ring of dawn, the front the new page opens behind (clearStart,
 // which scene.js's DOM aperture follows).
-export const CLICK = Object.freeze({ echo: Object.freeze([-0.13, 0.25]), spots: 0.1, kappa: 0.5, bead: 0.35, freeze: Object.freeze([0.3, 0.24]), split: 0.02, lag: 0.006, stagger: 0.01, fly: Object.freeze([0.04, 0.16]), open: 0.012 });
 export const dewFar = (W, H, O) => hypot(Math.max(O[0], W - O[0]), Math.max(O[1], H - O[1]));
 // 0 at the click, 1 at the farthest corner.
 export const upOf = (plan, q, O) => hypot(q[0] - O[0], q[1] - O[1]) / dewFar(plan.W, plan.H, O);
@@ -366,16 +351,6 @@ export function gasAt(plan, q, P = SPOTS.still) {
 // t/t_ff = (β + sin β cos β)/(π/2): a uniform sphere falls in all at once). Its gas becomes a drop of
 // its volume, in its colours. Here ρ is the light the gas gives (dewSphere), a stand-in for its
 // density.
-//   still: when the gas is drawn for the last time (transit.js GAS_STILL); grow0: when the pattern
-//   begins to show (it grows as e^{σt} until its clumps start to fall, start ± jitter); tff: the free
-//   fall at ρ0, between tffMin and tffMax; ell0: λ_J at ρ0 (px at 900 px tall), between ellMin and
-//   ellMax; grid: the sampling of the gas (px); beta: the drop's volume per unit of gathered light;
-//   rMax: the largest drop as a share of its λ_J; ism: the faint gas between the remnants; residual:
-//   how much of the gas is left behind.
-export const SPOTS = Object.freeze({
-  still: 0.3, grow0: 0.22, start: 0.29, jitter: 0.02, tff: 0.055, tffMin: 0.035, tffMax: 0.16,
-  ell0: 22, ellMin: 15, ellMax: 110, rho0: 1, grid: 8, beta: 0.2, rMax: 0.38, ism: 0.06, residual: 0.15, tile: 32,
-});
 // The Jeans length at light ρ (px, k the screen's scale).
 export const jeansLength = (rho, k = 1, c2 = 1) => clamp(SPOTS.ell0 * Math.sqrt(c2 * SPOTS.rho0 / Math.max(rho, 1e-4)), SPOTS.ellMin, SPOTS.ellMax) * k;
 // c² at q over the cold gas's: hotter where the gas glows in [O III] (teal: its share of the light),
@@ -459,7 +434,7 @@ export function aimShards(plan, card) {
 }
 
 // ---- the plan ---------------------------------------------------------------------------------------------
-export function makeDewPlan(W, H, { seed = DEW.seed, phone = W < 700, card = null } = {}) {
+export function makeDewPlan(W, H, { seed = DEW.seed, phone = W < 700, card = null, samplePaths = true } = {}) {
   W = Math.round(W); H = Math.round(H);
   const random = rng(seed + W * 7 + H * 13);
   const plan = { W, H, phone, seed, records: [], science: [] };
@@ -495,7 +470,7 @@ export function makeDewPlan(W, H, { seed = DEW.seed, phone = W < 700, card = nul
     add({ kind: KIND.drop, c: st.c, V0: 0, q: r ** 3 / SKY.grow, t0: st.t, tg: st.t + SKY.grow, col: starCol(st.tint), sky: st });
   }
   plan.cardRect = (card ?? defaultCard(W, H, phone)).map(Number);
-  makeShards(plan);
+  makeShards(plan, samplePaths);
   plan.science = sci.map(d => ({ c: d.c, r: d.r, amp: d.amp, rec: d.rec }));
   return plan;
 }
@@ -509,7 +484,6 @@ export function makeDewPlan(W, H, { seed = DEW.seed, phone = W < 700, card = nul
 // frozen); water expands as it freezes, so the last of it pushes up into a point at its apex (the tip
 // singularity, Marín et al. 2014); a moment later (cleave) it splits along ice's prism planes, 60°
 // apart (ice Ih is hexagonal), into a few sectors: shards.
-export const FREEZE = Object.freeze({ f0: 0.52, f1: 0.78, stefan: 1.1e-4, through: 0.024, cleave: 0.006, wobble: 0.03 });
 export const frontSpeed = (W, H, card) => Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(q => trackDistance(q, trackFrame(W, H, card)))) / (FREEZE.f1 - FREEZE.f0);
 // (Its waviness: two crossed swells, nothing at the card's edge.)
 export const frontWave = q => 0.6 * Math.sin(q[0] * 0.0061 + q[1] * 0.0037) * Math.sin(q[1] * 0.0053 - q[0] * 0.0029) + 0.4 * Math.sin(q[0] * 0.0113 - q[1] * 0.0071 + 1.3);
@@ -523,8 +497,6 @@ export const pieceCount = (r, k, sky) => sky ? 2 : clamp(Math.floor(r / (3.2 * k
 export const ringsOf = (r, k, sci) => sci ? [0, 0.32, 0.58, 0.8, 1] : r > 9 * k ? [0, 0.55, 1] : [0, 1];
 
 // ---- the track: prepared entries, analytic lane circulation ------------------------------------------
-export const FIELD = Object.freeze({ path: 16, lag: 0.012, grid: 32, evac: 0.035 });
-export const SHARD_TEXELS = 6;
 // Find an entry near the drop, then advance a little so the bend draws it into counterclockwise flow.
 function entryPhase(q, frame, lane) {
   const p = trackLocal(q, frame);
@@ -534,7 +506,7 @@ function entryPhase(q, frame, lane) {
 }
 // The freeze, the shards and their flights, the field grid and the fuse clock, for Racing's card where
 // it is (redone alone when the card moves: aimShards).
-export function makeShards(plan) {
+export function makeShards(plan, samplePaths = true) {
   const { W, H, records } = plan, card = plan.cardRect, k = clamp(H / 900, 0.8, 1.5);
   const random = rng(plan.seed * 131 + W * 5 + H * 3);
   plan.vFreeze = frontSpeed(W, H, card);
@@ -578,7 +550,7 @@ export function makeShards(plan) {
     s.control2 = s.entry.map((v,j)=>v-td[j]*arm);
     s.control = s.start.map((v,j)=>v+(s.control2[j]-v)*.36);
     // Reference samples only for the static share-card tool; never uploaded or read by the renderer.
-    s.path = Array.from({length: FIELD.path},(_,k)=>trackShardAt(s,s.t0+s.fly*k/(FIELD.path-1),W,H,card));
+    if (samplePaths) s.path = Array.from({length: FIELD.path},(_,k)=>trackShardAt(s,s.t0+s.fly*k/(FIELD.path-1),W,H,card));
   }
   plan.shards = shards;
   const G = FIELD.grid*k, gc = Math.ceil(W/G)+1, gr = Math.ceil(H/G)+1, grid=[];
@@ -619,6 +591,14 @@ export function spotLists(plan) {
   return { T, cols, rows, lists, last, max: lists.reduce((m, l) => Math.max(m, l.length), 0) };
 }
 // ---- packing ---------------------------------------------------------------------------------------------
+const CARD_CELL = 19;
+// After accretion, aimShards changes only the destination rectangle. Transfer
+// an independent copy so the worker can retain a single unmodified template.
+export function forDewCard(template, card) {
+  const data = template.data.slice();
+  if (card) data.set(card, CARD_CELL * 4);
+  return { ...template, data };
+}
 export function packDew(plan) {
   const cells = [];
   const { records } = plan;
@@ -627,8 +607,8 @@ export function packDew(plan) {
   cells.push([0, 0, 0, 0]);
   cells.push([0, 0, 0, 0]);
   for (const d of plan.science) cells.push([d.c[0], d.c[1], d.r, d.amp]);
-  // 10–15: the chrome drops' freezing: when the front reaches each, when it splits.
-  for (let i = 0; i < 6; i++) { const f = records[plan.science[i]?.rec]?.freeze; cells.push(f ? [f.tf, f.tc, 0, 0] : [9, 9, 0, 0]); }
+  // 10–15: freeze, split, first fracture angle. Reuse it for the cracks on the intact mirror.
+  for (let i = 0; i < 6; i++) { const f = records[plan.science[i]?.rec]?.freeze; cells.push(f ? [f.tf, f.tc, f.th0, 0] : [9, 9, 0, 0]); }
   // Cells 16–24 unused; 25–26: the nebulae, the pane's clock and the snow (filled in below).
   for (let k = 16; k < 25; k++) cells.push([0, 0, 0, 0]);
   const meta = cells.length;
@@ -668,7 +648,7 @@ export function packDew(plan) {
   fu.t.forEach((v, i) => cells.push([v, fu.rgb?.[i * 3] ?? 1, fu.rgb?.[i * 3 + 1] ?? 1, fu.rgb?.[i * 3 + 2] ?? 1]));
   const cardR = plan.cardRect ?? [0, 0, 0, 0];
   cells[18] = [freezeBase, shardBase, SH.length, plan.vFreeze ?? 1];
-  cells[19] = [...cardR];
+  cells[CARD_CELL] = [...cardR];
   cells[20] = [fieldBase, fd.cols, fd.rows, fd.cell];
   cells[21] = [fuseBase, fu.cols, fu.rows, fu.cell];
   cells[22] = [plan.accretion?.55:FREEZE.f0, plan.accretion?.004:FREEZE.wobble, SH.length ? Math.max(...SH.map(x => x.t1)) : 9, 0];
@@ -696,9 +676,13 @@ export function packDew(plan) {
   cells[meta] = [plan.events.length, eventBase, 0, 0];
   cells[meta + 1] = [0, 0, SN.cool, 0];
   cells[2] = [recBase, 0, 0, 0];
-  if (plan.accretion) { packAccretion(plan, cells); packOptics(cells); }
-  const width = 1024, height = Math.ceil(cells.length / width), data = new Float32Array(width * height * 4);
+  const extra = plan.accretion ? accretionCells(plan) + opticsCells() : 0;
+  const width = 1024, height = Math.ceil((cells.length + extra) / width), data = new Float32Array(width * height * 4);
   cells.forEach((v, i) => data.set(v, i * 4));
+  if (plan.accretion) {
+    const opticsBase = packAccretion(plan, data, cells.length);
+    packOptics(data, opticsBase);
+  }
   return {
     width, height, data,
     stats: { shards: SH.length, records: records.length, spots: sp.max, bytes: data.byteLength, accretion: plan.accretion?.stats },

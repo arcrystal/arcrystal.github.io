@@ -21,37 +21,14 @@ vec3 aboutWorld(vec2 px) {
   return col;
 }
 
-// A moving vermilion El crossing the sun, at the scale of the cover dial.
-vec3 bostonRoom(vec2 px) {
-  vec2 q = (px - R*.5) / R.y;
-  vec3 paper = vec3(1.,.94,.795), red = vec3(.90,.275,.15), ink = vec3(.065,.205,.235);
-  vec3 c = mix(paper,vec3(1.,.74,.28),smoothstep(.253,.248,length(q-vec2(.08,-.12))));
-  for(int i=0;i<2;i++) {
-    float z = float(i);
-    float x = (q.x+(.023+.03*z)*T)*(11.-3.*z);
-    float h = q.y+.15-.23*z-.34*hash(vec2(floor(x),z));
-    vec3 wall = mix(vec3(.42,.71,.64),vec3(.11,.435,.42),z);
-    if(h>0.) c = mix(wall,paper,.68*step(.54,fract(x*4.))*step(.6,fract(h*26.)));
-  }
-  vec2 car = vec2(fract((q.x-T*.28)/.54),q.y+.005);
-  if(car.y>0. && car.y<.16 && car.x>.025){
-    c = car.y>.11 ? red : paper;
-    if(car.y>.018 && car.y<.089 && fract(car.x*8.)>.18) c=ink;
-  }
-  if(q.y>.16 && (q.y<.205 || abs(fract((q.x+.12*T)*3.)-.5)<.065)) c=ink;
-  return c;
-}
-
 // One sector per link in destination order.
-
 vec3 sceneRoom(int k, vec2 px) {
   if (k == 0) return aboutWorld(px);
   if (k == 1) return sceneCosmos(px);
   if (k == 2) return sceneGlacier(px);
   if (k == 3) return sceneFolio(px);
   if (k == 4) return sceneDarkroom(px);
-  if (k == 5) return sceneInk(px);
-  return bostonRoom(px);
+  return sceneInk(px);
 }
 
 // Where each sector looks into its world: a point that shows it at its best.
@@ -61,8 +38,7 @@ vec2 roomFocus(int k) {
   if (k == 2) return R * vec2(0.5, 0.42);
   if (k == 3) return R * vec2(0.14, 0.78);
   if (k == 4) return R * vec2(0.5, 0.82);
-  if (k == 5) return R * vec2(0.62, 0.6);
-  return R * .5;
+  return R * vec2(0.62, 0.6);
 }
 
 vec3 sceneHouse(vec2 px) { return housePaper(px); }

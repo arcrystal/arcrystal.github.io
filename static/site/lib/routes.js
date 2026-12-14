@@ -30,7 +30,7 @@ function isFile(path) {
   return last.includes('.') && !PAGE_FILE.test(last);
 }
 
-// The routed pages of a registry: static/cinema/destinations.json (home, the five destinations,
+// The routed pages of a registry: static/site/destinations.json (home, the destinations,
 // the résumé) or the older { places } shape.
 export function placesOf(registry) {
   if (Array.isArray(registry?.destinations)) {
@@ -91,7 +91,7 @@ export function createRoutes(registry) {
   };
 }
 
-// A relative src/href/poster/data-src value from a fetched page, rewritten so it still points at
+// A relative src/href/data-src value from a fetched page, rewritten so it still points at
 // the same file once the markup lives in another document: pathname + search + hash.
 export function absolutizeAttr(value, baseUrl) {
   if (value == null) return value;

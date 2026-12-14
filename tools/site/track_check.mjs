@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Focused Racing playback: exact progress seeks, screenshots and frame pacing.
-// node tools/site/track_check.mjs [--size 1440x900] [--out /tmp/racing-track] [--preset gpu|nowebgl] [--reduced-motion]
+// node tools/site/track_check.mjs [--size 1440x900] [--out /tmp/racing-track] [--preset gpu|nowebgl] [--reduced-motion] [--full]
 import fs from 'node:fs';
 import path from 'node:path';
 import {parseArgs} from 'node:util';
 import {launch} from './cdp.mjs';
-const {values:o}=parseArgs({options:{size:{type:'string',default:'1440x900'},out:{type:'string',default:'/tmp/racing-track'},preset:{type:'string',default:'gpu'},'reduced-motion':{type:'boolean',default:false},lifecycle:{type:'boolean',default:false},paused:{type:'boolean',default:false},'context-loss':{type:'boolean',default:false}}});
+const {values:o}=parseArgs({options:{full:{type:'boolean',default:false},size:{type:'string',default:'1440x900'},out:{type:'string',default:'/tmp/racing-track'},preset:{type:'string',default:'gpu'},'reduced-motion':{type:'boolean',default:false},lifecycle:{type:'boolean',default:false},paused:{type:'boolean',default:false},'context-loss':{type:'boolean',default:false}}});
 const [width,height]=o.size.split('x').map(Number),wait=ms=>new Promise(r=>setTimeout(r,ms));
 fs.mkdirSync(o.out,{recursive:true});
 const browser=await launch({preset:o.preset});
@@ -27,44 +27,55 @@ try{
    scrollTo({top:top-lead+glassRaw(P,innerWidth<700||matchMedia('(pointer:coarse)').matches?HOLD.pinTouch:HOLD.pin)*(h.offsetHeight+lead),behavior:'instant'});return true;
  },P);
  await seek(-.2);await wait(1000);
- for(const P of [.50,.54,.58,.65,.78,.84,.89,.93,.97,1.02,1.08,1.14,1.19]){
+ const early=o.full?[-.04,.05,.125,.185,.26,.325,.38,.435,.48]:[];
+ for(const P of [...early,.50,.54,...(o.full?[.56,.57]:[]),.58,.65,.78,.84,.89,.93,.97,1.02,1.08,1.14,1.19]){
    await page.eval(()=>{window.__trackDraws=[];});
    const on=await seek(P);await wait(350);
    if(P===.89&&on&&!(await page.eval(()=>window.__trackDraws.length)))throw new Error('The full shard transition did not draw (unexpected plain fallback).');await page.screenshot(path.join(o.out,`p${P}.png`));if(!on)break;
  }
  // Exercise moving playback in both directions rather than relying solely on exact seeks.
- const pacing=await page.eval(async()=>{
+ const pacing=await page.eval(async full=>{
    const {glassRaw,holdFor,HOLD}=await import('/static/site/lerp.js');
    const band=document.querySelector('[data-band="racing"]'),wrap=band.closest('.seam-wrap');if(!wrap)return null;
    const h=wrap.querySelector('[data-to="glass"]'),top=wrap.getBoundingClientRect().top+scrollY,lead=holdFor('glass').leadIn*innerHeight,dt=[],raf=[];
    let last=performance.now(),lastStamp=null;
-   for(let i=0;i<220;i++){
+   const start=full?-.06:.52,span=1.17-start,len=full?440:220,turn=full?280:140;
+   for(let i=0;i<len;i++){
      const stamp=await new Promise(requestAnimationFrame);if(lastStamp!==null)raf.push(stamp-lastStamp);lastStamp=stamp;const t=performance.now();dt.push(t-last);last=t;
-     const P=i<140?.52+i/140*.65:1.17-(i-140)/80*.65;
+     const P=start+span*(i<turn?i/turn:1-(i-turn)/(len-turn));
      scrollTo({top:top-lead+glassRaw(P,innerWidth<700||matchMedia('(pointer:coarse)').matches?HOLD.pinTouch:HOLD.pin)*(h.offsetHeight+lead),behavior:'instant'});
    }
-   dt.sort((a,b)=>a-b);raf.sort((a,b)=>a-b);return {p50:dt[110],p90:dt[198],worst:dt[219],rafP90:raf[Math.floor(raf.length*.9)],rafWorst:raf.at(-1),missedFrames:raf.filter(x=>x>25).length};
- });
+   dt.sort((a,b)=>a-b);raf.sort((a,b)=>a-b);return {p50:dt[len/2],p90:dt[Math.floor(.9*len)],worst:dt.at(-1),rafP90:raf[Math.floor(raf.length*.9)],rafWorst:raf.at(-1),missedFrames:raf.filter(x=>x>25).length};
+ },o.full);
  await seek(.9);await wait(300);await page.screenshot(path.join(o.out,'reverse-p0.9.png'));
  await seek(1.19);await wait(300);
  await page.eval(()=>scrollBy({top:200,behavior:'instant'}));await wait(350);
  await page.screenshot(path.join(o.out,'released.png'));
  if(o.lifecycle){
-   for(const [w,h] of [[900,650],[390,844],[width,height]])await page.setViewport({width:w,height:h,deviceScaleFactor:1});
+   await page.eval(()=>{window.__trackDraws=[];});
+   for(const [w,h] of [[900,650],[390,844],[width,height]])await page.setViewport({width:w,height:h,deviceScaleFactor:w<600?2:1,mobile:w<600});
    await page.waitFor(async()=>{const {getScene}=await import('/static/site/scene/scene.js');return getScene()?.iceReady();},{timeout:120000});await seek(-.2);await wait(800);await seek(.9);await wait(400);
    await page.screenshot(path.join(o.out,'resized-p0.9.png'));
    if(!(await page.eval(()=>window.__trackDraws.length)))throw new Error('Resize did not recover the shard renderer.');
+   if(await page.eval(()=>document.querySelector('[data-menu-toggle]')?.getBoundingClientRect().width>0)){
+     await page.click('[data-menu-toggle]');
+     await page.waitFor(()=>document.querySelector('[data-menu-toggle]').getAttribute('aria-expanded')==='true');
+     await wait(320);
+   }
    await page.click('.site-nav [data-nav="racing"]');
    await page.waitFor(()=>location.pathname.includes('/athletics/'),{timeout:12000});await wait(2000);
    await page.screenshot(path.join(o.out,'destination.png'));
  }
  if(o['context-loss']){
    if(!(await page.eval(()=>!!document.querySelector('[data-band="racing"]')))){await page.goto('http://localhost:8100/',{waitUntil:'load'});await page.waitFor(async()=>{const {getScene}=await import('/static/site/scene/scene.js');return getScene()?.iceReady();},{timeout:120000});}
-   await page.eval(()=>{const c=document.querySelector('canvas'),gl=c.getContext('webgl2');window.__lostGL=gl.getExtension('WEBGL_lose_context');window.__lostGL.loseContext();});
+   await page.waitFor(()=>!document.documentElement.classList.contains('site-loading'),{timeout:125000});
+   await page.eval(()=>{const c=document.querySelector('canvas.scene'),gl=c.getContext('webgl2');window.__lostGL=gl.getExtension('WEBGL_lose_context');window.__lostGL.loseContext();});
    await wait(300);await page.screenshot(path.join(o.out,'context-lost.png'));
    await page.eval(()=>window.__lostGL.restoreContext());
    await page.waitFor(async()=>{const {getScene}=await import('/static/site/scene/scene.js');return getScene()?.iceReady();},{timeout:120000});
-   await seek(-.2);await wait(300);await seek(.84);await wait(300);await page.screenshot(path.join(o.out,'context-restored.png'));
+   await seek(-.2);await wait(300);await page.eval(()=>{window.__trackDraws=[];});
+   await seek(.84);await wait(300);await page.screenshot(path.join(o.out,'context-restored.png'));
+   if(!(await page.eval(()=>window.__trackDraws.length)))throw new Error('Orbit draws missing after context restoration.');
  }
  console.log(JSON.stringify({size:o.size,pacing,card:await page.eval(()=>{const r=document.querySelector('.r-band-race')?.getBoundingClientRect();if(!r)return null;return [r.x,r.y,r.width,r.height];}),warnings:await page.eval(()=>window.__trackWarnings),problems:page.problems()},null,2));
  const p=page.problems();if((await page.eval(()=>window.__trackWarnings)).length||p.consoleErrors.length||p.exceptions.length||p.httpErrors.length||p.failedRequests.length)process.exitCode=1;

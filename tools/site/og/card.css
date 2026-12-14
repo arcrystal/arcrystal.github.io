@@ -26,9 +26,3 @@ html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; backgrou
 .card .dests { display: flex; flex-wrap: wrap; gap: 10px 20px; max-width: 470px; margin: 0; padding: 0; list-style: none; }
 .card .dests li { display: flex; align-items: center; gap: 8px; }
 .card .dests li::before { content: ""; width: 11px; height: 11px; border-radius: 3px; background: var(--dot); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12); }
-
-.boston .scrim { display: none; }
-.boston .text { left: 52px; width: 464px; }
-.boston .title { margin: 145px 0 0 -5px; }
-.boston .line { margin-top: 10px; color: var(--accent); font-size: 36px; font-weight: 660; letter-spacing: -.035em; }
-.boston .foot { font-size: 13px; letter-spacing: .06em; }

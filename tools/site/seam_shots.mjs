@@ -2,7 +2,7 @@
 // Screenshots of one seam's transition at chosen moments of its clock P (−0.2 … 1.2, as lerp.js transitP),
 // scrolled to exactly, in order; and past its release (P > 1.2: that much past it, in screens).
 //   node tools/site/seam_shots.mjs --seam ink --size 1440x900@2 --at -0.1,0,0.15,0.3 --out DIR [--base URL]
-// --seam: the style the seam goes to (cosmos, glass, folio, darkroom, ink, sandbox). Sizes as cdp.mjs parseSize has
+// --seam: the style the seam goes to (cosmos, glass, folio, darkroom, ink). Sizes as cdp.mjs parseSize has
 // them (narrow sides are phones). For ink, it waits for the fluid to be baked (scene.inkReady). Prints
 // where the held band is at each moment. Needs the site served.
 import fs from 'node:fs';

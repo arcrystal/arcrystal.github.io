@@ -1,4 +1,6 @@
-import { startSlots, frameCamera, project, TYPES, TALL, bodyOf, headOf, halfWidth, crossings, fromY, toR } from './staunton.js';
+import { inkOwners, nucleiOf } from './ink-assembly.js';
+export { nucleiOf };
+import { frameCamera, project, TYPES, TALL, bodyOf, headOf, halfWidth, crossings, fromY, toR } from './staunton.js';
 import { buildInkRegistration, modelSection, registrationRank } from './ink-registration.js';
 import { DROPS, PRECIPITATION, PIGMENT_TOTALS, LATE, tankCamera, projectTank, seeded, mix, smooth } from './ink-tank.js';
 import { ORBIT, orbitAt, DISCHARGES, dischargePath, dischargeAt } from './ink-swirl.js';
@@ -7,25 +9,15 @@ export const KEYS=80, END=1.146, ease=smooth;
 const TAU=2*Math.PI;
 const formationDistance=5;
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
-// Model-space landmarks, expressed as fractions of height. The order controls
-// which part catches a sheet first. The knight's muzzle and mane precede its foot.
-const landmarks={
-  N:[[.29,.56,.035],[-.07,.84,-.025],[-.12,.22,.055]], P:[[.07,.63,.04],[-.04,.86,0],[-.09,.15,-.04]],
-  B:[[.075,.76,.03],[-.06,.85,-.025],[.04,.18,.08]], R:[[.13,.87,.06],[-.14,.89,-.06],[.05,.23,0]],
-  Q:[[.105,.83,.06],[-.09,.81,-.06],[.05,.23,0]], K:[[0,.91,0],[.09,.69,-.025],[-.07,.14,.04]]
-};
 export const LANDED=Object.freeze({by:1.11,flight:.03});
 const landBy=(depart,raw)=>{
   const k=.006,soft=-k*Math.log(Math.exp(-raw/k)+Math.exp(-LANDED.by/k));
   return Math.min(LANDED.by,Math.max(soft,depart+LANDED.flight));
 };
 export function birthSites(aspect){
-  const random=seeded(1987),slots=startSlots(),view=tankCamera(1);
-  const order=[1,20,29,12,4,2,19,24,30,8,7,16,27,11,6,28,23,13,26,21,0,9,3,17,31,22,15,5,18,10,25,14];
-  const available=order.slice();
-  const sites=DROPS.map((drop,i)=>{
-    const pick=available.findIndex(k=>Number(!slots[k].black)===drop.white);
-    const slot=available.splice(pick,1)[0],piece=slots[slot],type=TYPES[piece.type],h=TALL[type];
+  const random=seeded(1987),view=tankCamera(1);
+  const sites=inkOwners().map(({slot,piece,nuclei},i)=>{
+    const drop=DROPS[i],type=TYPES[piece.type];
     const stagger=i<2?0:.878+.00335*(i-2)+.009*random();
     // D8's crown sweeps across the dark rim of the incoming board. Give
     // its fine prongs their clear-water interval before the first flights.
@@ -45,7 +37,7 @@ export function birthSites(aspect){
     return {slot,piece,x,y,z:tip[2],birth,duration,depart,land,formStart,formPeak,
       size:i===0?.324:i===1?.168:type==='P'?.103+.034*random():.139+.055*random(),
       turn:i===0?-.23:(random()-.5)*1.3,arc:(random()-.5)*.17,
-      nuclei:landmarks[type].flatMap(([x,y,z])=>[x*h,(y-.5)*h,z*h])};
+      nuclei};
   });
   // Closely spaced impacts share a current. Spread their attachment sites
   // just enough to see neighboring silhouettes that form at the same time.
@@ -78,10 +70,6 @@ export function packVaporFigures(sites){
 // FILL[type] is that radius for each share of the solid's volume, so the volume the solid fills is the
 // share of its pigment deposited (the ledger): mass, not a guess, decides how far the liquid has seeped.
 export const nucleusDelay=[0,.03,.07];
-export function nucleiOf(type){
-  const h=TALL[TYPES[type]];
-  return landmarks[TYPES[type]].map(([x,y,z])=>[x*h,(y-.5)*h,z*h]);
-}
 export function frontDistance(type,x,y,z){
   const c=[x,y-TALL[TYPES[type]]/2,z];
   return Math.min(...nucleiOf(type).map((n,i)=>Math.hypot(c[0]-n[0],c[1]-n[1],c[2]-n[2])+nucleusDelay[i]));

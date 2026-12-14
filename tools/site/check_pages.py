@@ -5,7 +5,7 @@
 Every page: <html lang>, a title, a meta description and a canonical link; exactly one <h1>; body
 and <main> name a style that exists; every local src, href, srcset candidate and import-map target
 resolves to a file in the repository; every in-page fragment link names an id on the page; and no
-page references video, the old media CDN or the removed render folders (the site has no renders).
+page references retired media.
 """
 import json
 import os

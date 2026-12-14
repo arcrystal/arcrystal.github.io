@@ -107,7 +107,7 @@ html[data-scrolled] body:not([data-page="home"]) .site-header {
 @media (min-width: 1100px) { .menu-toggle { display: none; } }
 @media (max-width: 520px) { html:not(.motion-paused) .motion-toggle { display: none; } }
 
-/* ---- Homepage hero: a reel of seven photographs ------------------------------------------------- */
+/* ---- Homepage hero: a reel of six photographs ------------------------------------------------- */
 
 .hero { position: relative; min-height: 100svh; display: grid; align-items: center; padding: calc(var(--header-h) + 4svh) 0 max(134px, 15svh); }
 .hero-inner { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(20px, 3.6svh, 48px); pointer-events: none; }
@@ -126,7 +126,7 @@ html[data-scrolled] body:not([data-page="home"]) .site-header {
 html.gl .has-dial .crystal-still { opacity: 0; }
 .ph {
   position: absolute; left: 39.1%; top: 4.5%; width: 21.8%; height: 16.3%;
-  transform-origin: 50% 279.14%; rotate: calc((var(--frame) + .5) * 1turn / 7);
+  transform-origin: 50% 279.14%; rotate: var(--frame-angle);
 }
 .ph:focus-visible { outline: 3px solid #bc3921; outline-offset: 4px; }
 .hero-fact {
@@ -278,6 +278,12 @@ html.gl .band-art { opacity: 0; }
 .seam-wrap > .band--chess :is(.pv-cap, .ch-band-ratings) { opacity: clamp(0, calc(var(--surface, 1) * 1.7 - .1), 1); }
 .gl .band--chess.is-surfacing.is-draining {
   clip-path: inset(0 0 max(0px, calc(100% - var(--dry-edge))) 0);
+  /* Soften the lettering behind the uneven crest. The last film
+     thins to zero as the live Chess band takes over. */
+  --wet-fringe: min(1.8vmin, calc((1 - var(--surface)) * 55vmin));
+  --drain-mask: linear-gradient(black calc(var(--dry-edge) - var(--wet-fringe)), transparent var(--dry-edge));
+  -webkit-mask-image: var(--drain-mask);
+  mask-image: var(--drain-mask);
 }
 .gl .band--chess.is-surfacing.is-draining :is(.band-head > *, .pv-cap, .ch-band-ratings, .band-info) {
   opacity: 1; filter: none;
@@ -477,8 +483,8 @@ html.gl .band-art { opacity: 0; }
   .r-band-race { width: min(100vw, calc(100% + 2 * var(--gutter))); justify-self: center; }
 }
 .r-track-still { display: block; width: 100%; height: 100%; }
-.gl:not(.motion-paused) .r-track-still { visibility: hidden; }
-@media (prefers-reduced-motion: reduce) { .gl:not(.motion-paused) .r-track-still { visibility: visible; } }
+.gl:not(.motion-paused) .r-track-still { display: none; }
+@media (prefers-reduced-motion: reduce) { .gl:not(.motion-paused) .r-track-still { display: block; } }
 .r-band-stats { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--c-fg); }
 .r-band-stats li { display: grid; gap: 2px; padding: 14px 0; border-bottom: 1px solid var(--c-rule); }
 .r-band-stats b { font-size: clamp(1.4rem, 1rem + 1.2vw, 2.1rem); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }

@@ -9,7 +9,7 @@ import { NOISE } from './common.js';
 import { FLIGHT, SEAM_TEX } from './flight.js';
 import { ACCRETION_COMMON } from './accretion.js';
 import { TRACK_GLSL } from '../track-plan.js';
-import { DEW, FIELD, FREEZE, CLICK, SKY, SHARD_TEXELS } from '../dew-plan.js';
+import { DEW, FIELD, FREEZE, CLICK, SKY, SHARD_TEXELS } from '../dew-config.js';
 import { PALETTE, rgb } from '../palette.js';
 import { photoGLSL } from '../photo-palette.js';
 import { LENS_UNITS } from './lens.js';
@@ -68,8 +68,7 @@ const vec3 INK_INDIGO = vec3(0.184, 0.290, 0.420);
 // Which cube an instance is, where it leaves and where it lands, and its flight u; false when it is
 // not in flight. A seam's: one a cell, as planned (lerp.js vortexPlan, in uReach: the cell it lands
 // on, when it leaves, and, at that cell, when it lands). A click's: out of the axis between the click
-// and the cell it builds, on away from the click (vortexAt). Shared by the cubes and a click's
-// streamlines.
+// and the cell it builds, on away from the click (vortexAt).
 export const VORTEX_UNIT = /* glsl */ `
 bool vortexUnit(inout ivec2 c, out vec2 home, out vec2 dest, out float drop, out float ax, out float u) {
   vec2 cell = uGrid.zw, S = uRegion.zw;
@@ -103,7 +102,7 @@ bool vortexUnit(inout ivec2 c, out vec2 home, out vec2 dest, out float drop, out
 // turns its paper face is underneath and its other face, carrying the sky of the cell it lands in,
 // is up, and it rocks about its own radius on the way; its sides are liquid chrome. A click's take
 // the colour of their speed (vortexHue) and have no paper face. A seam's ride the ring (vortexOrbit),
-// a little larger in the wind, their edges catching a warm light against the cool wind, drawn in two
+// shrinking in the wind to leave the spiral open, their edges catching a warm light, drawn in two
 // passes round it (uPass): those behind the axis first, as a see-through shell of pale glass, and
 // those in front after it, solid.
 export const CUBE_FRAME = /* glsl */ `const vec3 NRM[6] = vec3[6](vec3(0, 0, 1), vec3(0, 0, -1), vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, -1, 0));
@@ -130,6 +129,8 @@ out float vMid;
 out vec3 vHue;
 out float vBack;
 out float vAl;
+flat out vec3 vTangent, vBitangent;
+flat out float vCast;
 ${CUBE_FRAME}void main() {
   ivec2 c = cellOf(gl_InstanceID + uFirst, int(uGrid.x));
   vec2 home, dest; float drop, ax, u;
@@ -138,15 +139,26 @@ ${CUBE_FRAME}void main() {
   float r1 = hash(vec2(c) + 1.7), r3 = hash(vec2(c) + 9.1);
   // Its own pace and place round the axis, so the cubes swirl through the vortex, not as rows.
   vec3 ch = vortexCharacter(vec2(c));
+  // The casting starts on the cell's clock, before the individual pace warp.
+  vCast = smoothstep(VX_CLICK_U0, VX_CLICK_U0 + 0.21, u);
   u = vortexPace(u, ch.x);
   vec3 pos;
   float k, spin;
   vAl = 1.0;
   vBack = 0.0;
   if (uClick > 0.5) {
-    pos = vortexAt(home, drop, ax, vortexRc(uRegion.zw) * (0.35 + 0.65 * r1), ch.z, ch.y, u, gTh, gTilt);
+    float rc = vortexRc(uRegion.zw);
+    pos = vortexAt(home, drop, ax, rc * (0.35 + 0.65 * r1), ch.z, ch.y, u, gTh, gTilt);
+    // Brake the last arc into the socket with zero velocity at contact.
+    float dock = smoothstep(0.86, 1.0, u);
+    pos = mix(pos, vec3(dest, 0.0), dock);
+    gTh = mix(gTh, ch.z * PI, dock);
+    gTilt *= 1.0 - dock;
     k = vortexDepth(u);
     spin = vortexSpin(u);
+    float core = 1.0 - smoothstep(0.35, 1.3, abs(pos.x - ax) / rc);
+    vBack = k * (1.0 - smoothstep(-0.38 * rc, 0.06 * rc, pos.z));
+    vAl = (1.0 - 0.52 * core * (1.0 - smoothstep(0.82, 0.98, u))) * (1.0 - 0.59 * vBack);
   } else {
     float rad;
     pos = vortexOrbit(home, dest, vec2(c), u, transitP(uH), uTime, uRegion.zw, gTh, k, rad);
@@ -164,17 +176,22 @@ ${CUBE_FRAME}void main() {
   gWob = sin(PI * u) * (r3 - 0.5) * 2.2;
   gTax = normalize(vec3(hash(vec2(c) + 3.1) - 0.5, hash(vec2(c) + 4.2) - 0.5, hash(vec2(c) + 6.4) - 0.5) + 1e-3);
   gTum = TAU * smoother(u) * (r3 < 0.5 ? 1.0 : 2.0);
-  // A click's cubes grow out of the core.
-  float grow = uClick > 0.5 ? smoothstep(VX_CLICK_U0, VX_CLICK_U0 + 0.12, u) : 1.0;
+  // Hot flecks grow into facets, then expand to the full grid only at touchdown.
+  float airborne = 0.32 + 0.20 * r3;
+  float size = uClick > 0.5 ? mix(airborne * sqrt(vCast), 1.0, smoothstep(0.88, 1.0, u))
+                            : mix(1.0, airborne, k);
   int f = gl_VertexID / 6;
   vec2 kq = QUAD[gl_VertexID % 6] * 2.0 - 1.0;
   vec3 n = NRM[f];
-  vec3 half_ = vec3(cell * 0.5, min(cell.x, cell.y) * 0.5) * (uClick > 0.5 ? 1.0 - 0.3 * k : 1.0 + 0.12 * k) * grow;
+  vec3 half_ = vec3(cell * 0.5, min(cell.x, cell.y) * 0.5) * size;
+  if (uClick > 0.5) pos.z -= half_.z * (1.0 - smoothstep(0.0, 0.12, k));
   vec3 rn = orient(n);
-  vec3 faceC = pos + orient(n * half_);
+  vec3 faceC = pos + rn * dot(abs(n), half_);
   vec3 eye = vec3(uView * 0.5 - uRegion.xy, FOCAL);
   if (dot(rn, eye - faceC) <= 0.0) { gl_Position = GONE; return; }
-  vec3 P = pos + orient((n + TU[f] * kq.x + TV[f] * kq.y) * half_);
+  vTangent = orient(TU[f]);
+  vBitangent = orient(TV[f]);
+  vec3 P = faceC + vTangent * kq.x * dot(TU[f], half_) + vBitangent * kq.y * dot(TV[f], half_);
   vec2 off = kq * cell * 0.5;
   vFace = f == 0 ? (uClick > 0.5 ? 2 : 0) : f == 1 ? 1 : 2;
   // Half a turn about the upright axis mirrors the back face left to right.
@@ -195,6 +212,8 @@ in float vMid;
 in vec3 vHue;
 in float vBack;
 in float vAl;
+flat in vec3 vTangent, vBitangent;
+flat in float vCast;
 // Science's chrome (palette.js): what it reflects, a rim light each side, its thin film's sheen.
 vec3 chrome(vec3 n) {
   float up = -n.y;
@@ -207,85 +226,137 @@ vec3 chrome(vec3 n) {
 }
 void main() {
   vec3 n = normalize(vN);
+  if (uClick > 0.5) {
+    // Pull a highlight across the bevel as the face turns. At the start of
+    // the cast, the hot edges close over the still-transparent face.
+    vec2 bevel = smoothstep(vec2(0.67), vec2(1.04), abs(vL));
+    float edge = max(bevel.x, bevel.y);
+    vec2 slope = vL * (0.08 + bevel);
+    n = normalize(n + slope.x * vTangent + slope.y * vBitangent);
+    vec3 ray = reflect(vec3(0.0, 0.0, -1.0), n);
+    float key = max(dot(n, normalize(vec3(-0.45, -0.65, 0.6))), 0.0);
+    float glint = exp(-abs(ray.y + 0.25 * ray.x + 0.36) * 14.0);
+    vec3 metal = chrome(ray) * (0.36 + 0.38 * key) + vHue * (0.13 + 0.41 * key);
+    vec3 rim = mix(vec3(1.0, 0.66, 0.22), vec3(0.68, 0.94, 1.0), vCast);
+    metal += rim * (edge * (0.24 + 0.55 * key) + glint * 0.83 + (1.0 - vCast) * 0.68);
+    vec3 face = vFace == 1 ? texture(uTexB, tUV(vQ)).rgb : chrome(n) * 0.23;
+    vec3 col = mix(face, metal, smoothstep(0.0, 0.14, vMid));
+    col += rim * (0.12 + 0.32 * edge) * smoothstep(0.0, 0.045, vMid) * (1.0 - smoothstep(0.045, 0.18, vMid));
+    float alpha = vAl * mix(edge, 1.0, vCast);
+    o = vec4(col * alpha, alpha);
+    return;
+  }
   // The chrome sides glow only in the flow; settling, they darken, so a cube seen edge-on near the
   // screen's edge is a shadow, not a bright bar.
   // A paper cube's sides are paper until it is deep in the flow, so cubes lifting off the page read
   // as paper, not dark bars.
-  vec3 side = uClick > 0.5 ? chrome(n) * (0.3 + 0.7 * vMid) : mix(texture(uTexA, tUV(vQ)).rgb * (0.82 + 0.18 * n.z), chrome(n), smoothstep(0.2, 0.7, vMid));
+  vec3 side = mix(texture(uTexA, tUV(vQ)).rgb * (0.82 + 0.18 * n.z), chrome(n), smoothstep(0.2, 0.7, vMid));
   // A seam's cube carries Science blurred, as its cell will be until the vortex sharpens it.
-  vec3 base = vFace == 0 ? texture(uTexA, tUV(vQ)).rgb : vFace == 1 ? (uClick > 0.5 ? texture(uTexB, tUV(vQ)).rgb : vortexBlur(uTexB, vQ, uRegion.zw, 1.0)) : side;
+  vec3 base = vFace == 0 ? texture(uTexA, tUV(vQ)).rgb : vFace == 1 ? vortexBlur(uTexB, vQ, uRegion.zw, 1.0) : side;
   vec3 L = normalize(vec3(-0.35, -0.6, 0.72));
   float dif = max(dot(n, L), 0.0);
   float spec = pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0), 28.0);
   vec3 lit = base * (0.6 + 0.52 * dif) + spec * 0.4;
   // Its speed, in the flow's colours: strongest on the chrome sides, a wash over the faces. A seam's
   // keep more of their chrome, and their edges catch a warm light.
-  bool seam = uClick < 0.5;
   vec3 hued = vHue * (0.45 + 0.75 * dif) + spec * 0.55;
-  lit = mix(lit, hued, (vFace == 2 ? (seam ? 0.4 : 0.75) : (seam ? 0.18 : 0.35)) * vMid);
-  float edge = smoothstep(seam ? 0.7 : 0.78, 1.0, max(abs(vL.x), abs(vL.y)));
-  lit += (seam ? vec3(1.0, 0.6, 0.22) * 0.65 : vHue * 0.3) * edge * vMid;
-  if (seam) lit += spec * 0.35 * vMid;
+  lit = mix(lit, hued, (vFace == 2 ? 0.4 : 0.18) * vMid);
+  float edge = smoothstep(0.7, 1.0, max(abs(vL.x), abs(vL.y)));
+  lit += (vec3(1.0, 0.6, 0.22) * 0.65 * edge + spec * 0.35) * vMid;
   vec3 col = mix(base, lit, smoothstep(0.0, 0.25, vMid));
   // Round the back: pale glass in the wind's colours.
   col = mix(col, vHue * 0.55 + 0.42, 0.6 * vBack);
   o = vec4(col * vAl, vAl);
 }`;
 
-// A click's streamlines: thin ribbons along the same flow, each the last stretch of a path a cube
-// would take, as in the figure the vortex follows: teal and wide where it turns slowly, thin and
-// orange at the core. They fade in and out with their flight, so the screen is clean at rest.
-const STREAKS_VS = VHEAD + VORTEX_UNIT + /* glsl */ `
-const int NSEG = 18;
-const float TRAIL = 0.24;
-out vec3 vCol;
-out float vAl;
-out float vSide;
-float gTh, gTilt;
-vec3 gCh;
-// A point of the path on screen (CSS px) and how far it stands from the camera (w).
-vec3 onScreen(vec2 home, float drop, float ax, float rc, float turns, float u) {
-  vec3 p = vortexAt(home, drop, ax, rc, turns, gCh.y, vortexPace(u, gCh.x), gTh, gTilt);
-  vec2 v = uRegion.xy + p.xy, ctr = uView * 0.5;
-  float w = (FOCAL - min(p.z, 700.0)) / FOCAL;
-  return vec3(ctr + (v - ctr) / w, w);
+// A click's two helical currents share a draw with the sparks they shed.
+// Each instance has four quads. Spend the first ones on connected spans,
+// keeping the rest for individual hot flecks even on a small display.
+const CLICK_QUADS = 4;
+const STREAKS_VS = VHEAD + /* glsl */ `
+out vec2 vLocal;
+out vec4 vLight;
+flat out int vSpark;
+// Project around the click's axis. The two wide turns tighten to a waist
+// where the new metal forms, before opening toward the edges of the page.
+vec3 coil(float s, float turn, float radius) {
+  float flare = smoothstep(0.0, 0.45, abs(s));
+  float r = vortexRc(uView) * (0.34 + 0.87 * flare) * radius;
+  float angle = turn + TAU * (2.35 * s + 1.75 * uH);
+  float z = 0.72 * r * sin(angle);
+  vec2 p = uO + vec2(r * cos(angle), s * uView.y + z * sin(VX_TILT));
+  float w = 1.0 - min(700.0, z * cos(VX_TILT)) / FOCAL;
+  return vec3(0.5 * uView + (p - 0.5 * uView) / w, sin(angle));
 }
 void main() {
-  ivec2 c = cellOf(gl_InstanceID + uFirst, int(uGrid.x));
-  vec2 home, dest; float drop, ax, u;
-  if (!vortexUnit(c, home, dest, drop, ax, u)) { gl_Position = GONE; return; }
-  float r1 = hash(vec2(c) + 1.7);
-  gCh = vortexCharacter(vec2(c));
-  float turns = gCh.z;
-  float rc = vortexRc(uRegion.zw) * (0.35 + 0.65 * r1);
-  int seg = gl_VertexID / 6;
+  const int QUADS = ${CLICK_QUADS};
+  int id = gl_InstanceID * QUADS + gl_VertexID / 6;
+  int steps = clamp(int(uGrid.x * uGrid.y) * QUADS / 12, 1, 144);
   vec2 k = QUAD[gl_VertexID % 6];
-  float i = float(seg) + k.x;
-  float lo = uClick > 0.5 ? VX_CLICK_U0 : 0.0;
-  float du = TRAIL / float(NSEG);
-  float raw = u - TRAIL + i * du;
-  float ui = max(raw, lo);
-  vec3 a = onScreen(home, drop, ax, rc, turns, ui);
-  vec3 b = onScreen(home, drop, ax, rc, turns, max(ui - du, lo));
-  vec3 b2 = onScreen(home, drop, ax, rc, turns, min(ui + du, u));
-  vec2 dir = b2.xy - b.xy;
-  dir = dot(dir, dir) > 1e-4 ? normalize(dir) : vec2(1.0, 0.0);
-  float spin = vortexSpin(vortexPace(ui, gCh.x));
-  float side = k.y * 2.0 - 1.0;
-  float hw = mix(2.2, 0.8, spin) / a.z;
-  vec2 px = a.xy + vec2(-dir.y, dir.x) * side * hw;
-  float t = i / float(NSEG);
-  float ends = uClick > 0.5 ? smoothstep(VX_CLICK_U0, VX_CLICK_U0 + 0.1, ui) : smoothstep(0.0, 0.06, ui);
-  ends *= 1.0 - smoothstep(0.93, 1.0, ui);
-  vCol = vortexHue(spin) * (0.85 + 0.35 * t);
-  // Nothing before the path began (its tail would bunch up there).
-  vAl = pow(t, 1.3) * ends * 0.85 * step(lo, raw);
-  vSide = side;
-  gl_Position = vec4(px.x / uView.x * 2.0 - 1.0, 1.0 - px.y / uView.y * 2.0, 0.0, 1.0);
+  vLocal = 2.0 * k - 1.0;
+  bool spark = id >= 4 * steps;
+  vSpark = spark ? 1 : 0;
+  int arm = spark ? id % 2 : (id / steps) % 2;
+  bool fine = !spark && id >= 2 * steps;
+  float turn = PI * float(arm);
+  float radius = 1.0;
+  float s, brightness = 1.0;
+  vec2 seed = vec2(id % 163, id / 163);
+  vec2 scatter = hash2(seed + 3.4);
+  if (spark) {
+    vec2 birth = hash2(seed + 9.7);
+    // A small share escape the braid into broad eccentric orbits.
+    float spray = scatter.x * scatter.x * scatter.x;
+    radius += (scatter.y - 0.28) * (0.21 + 2.9 * spray);
+    turn += (birth.y - 0.5) * (0.26 + 4.4 * spray);
+    s = 1.2 * fract(birth.x + uH * (0.12 + 0.17 * spray)) - 0.1 - uO.y / uView.y;
+    float pulse = 0.5 + 0.5 * sin(uH * 31.0 + TAU * scatter.y + birth.y * 8.0);
+    brightness = 0.25 + 0.82 * pulse * pulse;
+  } else {
+    s = 1.2 * (float(id % steps) + k.x) / float(steps) - 0.1 - uO.y / uView.y;
+    if (fine) {
+      turn += 0.18 + 0.09 * sin(s * 27.0 + 11.0 * uH);
+      radius = 0.89;
+    }
+  }
+  float along = abs(s * uView.y) / max(s > 0.0 ? uView.y - uO.y : uO.y, 1.0);
+  float start = 0.34 * min(along, 1.0);
+  float life = smoothstep(start, start + 0.16, uH) * (1.0 - smoothstep(start + 0.46, start + 0.66, uH));
+  if (spark && life <= 0.0) { gl_Position = GONE; return; }
+  vec3 p = coil(s, turn, radius);
+  // For the continuous ribbons, sample along the axis. For each spark
+  // sample forward in azimuth, so its tail follows its orbital velocity.
+  vec2 chord = spark ? coil(s, turn + 0.024, radius).xy - p.xy
+                     : coil(s + 0.001, turn, radius).xy - coil(s - 0.001, turn, radius).xy;
+  vec2 dir = chord * inversesqrt(max(dot(chord, chord), 1e-6));
+  float front = smoothstep(-0.8, 0.68, p.z);
+  float width = fine ? 2.3 : 9.0;
+  if (spark) {
+    width = 1.35 + 2.1 * brightness;
+    p.xy += dir * vLocal.x * (1.7 + 8.5 * scatter.y * scatter.y) * (0.64 + 0.62 * front);
+  }
+  p.xy += vec2(-dir.y, dir.x) * vLocal.y * width * (0.66 + 0.34 * front);
+  vec3 hue = arm == 0 ? vec3(1.0, 0.47, 0.09) : vec3(0.06, 0.73, 1.0);
+  if (spark && scatter.x > 0.7) hue = mix(hue, vec3(1.0, 0.76, 0.31), 0.65);
+  vLight = vec4(hue, life * brightness * (0.23 + 0.77 * front));
+  gl_Position = vec4((p.xy / uView * 2.0 - 1.0) * vec2(1.0, -1.0), 0.0, 1.0);
 }`;
 
-
 const STREAKS_FS = FHEAD + /* glsl */ `
+in vec2 vLocal;
+in vec4 vLight;
+flat in int vSpark;
+void main() {
+  float d = vLocal.y * vLocal.y;
+  if (vSpark == 1) d += 0.48 * vLocal.x * vLocal.x;
+  float core = exp(-d * (vSpark == 1 ? 16.0 : 62.0));
+  float halo = exp(-d * 4.6);
+  float a = (0.86 * core + 0.23 * halo) * vLight.a;
+  vec3 colour = vLight.rgb + vec3(0.74, 0.72, 0.57) * core;
+  o = vec4(colour * a, a * 0.52);
+}`;
+
+const FLOW_FS = FHEAD + /* glsl */ `
 in vec3 vCol;
 in float vAl;
 in float vSide;
@@ -482,7 +553,9 @@ export const WIND_PATH = /* glsl */ `float gSpin, gBuf;
 vec3 flowAt(float s, float R0, float th0, float turns, float yb, float yt, float ax) {
   float k = min(s / 0.85, 1.0);
   float y = mix(yb, yt, pow(k, 1.15));
-  float r = mix(R0, R0 * 0.1 + 6.0, 1.0 - pow(1.0 - min(k / 0.55, 1.0), 2.6));
+  // Open the throat inside the cubes' 0.35-radius orbit. The fine wind
+  // and the dust it carries share this profile, including the flared rim.
+  float r = mix(R0, R0 * 0.235 + 5.0, 1.0 - pow(1.0 - min(k / 0.55, 1.0), 2.6));
   float rim = smoothstep(0.78, 1.0, s);
   r = mix(r, R0 * (0.85 + 0.3 * gBuf), rim);
   // The rim lifts a little as it flares.
@@ -537,7 +610,7 @@ ${WIND_PATH}void main() {
   dir = dot(dir, dir) > 1e-4 ? normalize(dir) : vec2(1.0, 0.0);
   float spin = smoothstep(0.08, 0.6, sc) * (1.0 - smoothstep(0.85, 1.0, sc) * 0.5);
   float side = k.y * 2.0 - 1.0;
-  float hw = mix(2.2, 0.9, spin) / a.z;
+  float hw = mix(2.2, 1.55, spin) / a.z;
   vec2 px = a.xy + vec2(-dir.y, dir.x) * side * hw;
   float t = i / float(NSEG);
   // Behind the axis it dims, so you see the wind go round the back.
@@ -572,8 +645,10 @@ int shardCount() { return int(dd(18).z); }
 bool acSecondary=false;
 vec2 shardAt(int base,float P,out vec2 tang,out float speed) {
  if(dd(23).w>.5){
-  int k=(base-shardBase())/6;vec2 p=acPosition(k,P,acSecondary),d=acPosition(k,P+.00002,acSecondary)-p;
-  speed=length(d)/.00002;tang=length(d)>.000001?normalize(d):vec2(1,0);return p;
+  int k=(base-shardBase())/${SHARD_TEXELS};
+  // Sample the head last so its radiance and shift agree with its displayed position.
+  vec2 next=acPosition(k,P+.00004,acSecondary),p=acPosition(k,P,acSecondary),d=next-p;
+  float dist=length(d);speed=dist/.00004;tang=dist>.000001?d/dist:vec2(1,0);return p;
  }
  vec4 S1=dd(base+1),A=dd(base+3),B=dd(base+4),C=dd(base+5);
  vec2 pos,d;
@@ -645,13 +720,13 @@ void main() {
   vL = k * half_ / rs;
   vC = c; vR = rs;
   vCol = vec4(E.rgb, a);
-  vStar = star ? dd(rb + id * 5 + 2) : vec4(-1.0);
+  vStar = star ? C3 : vec4(-1.0);
   vAge = (Pg - B.w) * (uClick > .5 ? ${CLICK.bead.toFixed(4)} : 1.0);
   vGasK = 1.0 - .85 * smoothstep(.4, .6, uClick > .5 ? Pg : P);
   // Science's chrome drop behind it, if any (falling with everything, shrinking as it freezes), so the
   // lens shows its mirror.
   vChrome = vec3(0.0);
-  for (int i = 0; i < 6; i++) {
+  if (!star) for (int i = 0; i < 6; i++) {
     vec4 sd = dd(4 + i);
     vec2 cc = sd.xy * toS;
     float cr = sd.z * toS.y;
@@ -699,7 +774,8 @@ void main() {
     vec2 Ld = normalize(vec2(-.45, -.62));
     w += snowLin(tint) * exp(-dot(vL + Ld * .5, vL + Ld * .5) / .06) * (.25 + .9 * vGlow) * (1.0 - smoothstep(.8, 1.0, rr));
     w += vec3(1.0, .98, .95) * exp(-dot(vL - Ld * .5, vL - Ld * .5) / max(.01, .3 / max(vR * vR, 1.0))) * 1.1;
-    w += mix(vec3(.55, .7, .9), tint, .4) * exp(-pow((rr - .95) / .045, 2.0)) * .35;
+    float rim = (rr - .95) / .045;
+    w += mix(vec3(.55, .7, .9), tint, .4) * exp(-rim * rim) * .35;
     // Lit from within by the gas it condensed from: deepest at its middle, a jewel.
     w += snowLin(tint) * (.12 + .5 * h * h) * vGlow;
     col = w * cov; alpha = cov;
@@ -721,10 +797,20 @@ void main() {
     float d2 = rr * rr * vR * vR;
     float core = exp(-d2 / (.35 + .04 * vR * vR));
     float body = cov * (.32 + .25 * h);
-    float ring = cov * exp(-pow((rr - .82) / .12, 2.0)) * .45;
+    float arc = (rr - .82) / .12;
+    float ring = cov * exp(-arc * arc) * .45;
     vec2 Ld = normalize(vec2(-.45, -.62));
     float glint = cov * exp(-dot(vL - Ld * .5, vL - Ld * .5) / .04) * .9;
     float halo = exp(-pow(max(rr - .9, 0.0) / .45, 2.0)) * (1.0 - smoothstep(1.4, 2.0, rr)) * (1.0 - cov) * .22;
+    if (uClick < .5) {
+      // A pinprick remains visible through the bead. Concentrate the
+      // reflected light opposite the glint instead of a uniform bright ring.
+      float crescent = smoothstep(-.45, .95, -dot(vL, Ld));
+      core *= 1.35;
+      body *= .35 + .30 * h;
+      ring *= .23 + 1.72 * crescent;
+      halo *= .52 + .42 * vStar.y;
+    }
     vec3 lit = sc * L * (core * 2.2 + body + ring + halo) + vec3(1.0, .99, .96) * glint * L;
     col = lit;
     alpha = clamp(cov * .6 + halo * L * 1.5, 0.0, 1.0);
@@ -737,34 +823,40 @@ void main() {
     float x = vF.x, through = max(vF.y - ${FREEZE.cleave.toFixed(4)}, .002);
     float z = clamp(x / through, 0.0, 1.0);
     float flash = exp(-x / .004) * smoothstep(0.0, .0015, x);
+    float hh = sqrt(max(1.0 - rr * rr, 0.0));
+    if (star) {
+      // Narrow the recalescence to a moving wave, retaining the star's tint.
+      float pulse = uClick > .5 ? 2.0 : (.22 + .56 * vStar.y) * (.29 + .71 * hh);
+      col += vec3(.8, .9, 1.0) * flash * pulse;
+      o = vec4(snowDisp(col), max(alpha, cov * .95)) * vCol.a;
+      return;
+    }
     float milky = (1.0 - smoothstep(1.0 - z - .08, 1.0 - z + .02, rr)) * (1.0 - .4 * z);
     vec3 tintL = snowLin(tint);
-    float hh = sqrt(max(1.0 - rr * rr, 0.0));
     // Clear ice: its gas's light locked in, deepest at its middle, dark toward its rim, a cool rim light.
     vec3 ice = tintL * (.12 + .95 * hh * hh) * (.8 + .5 * vGlow) + vec3(.55, .78, 1.0) * pow(rr, 6.0) * .3;
     vec3 frozen = mix(ice, vec3(.9, .94, .98) * (.45 + .4 * hh), milky * .8);
-    frozen += vec3(1.0, .98, .95) * exp(-pow((rr - (1.0 - z)) / .05, 2.0)) * .3 * (1.0 - z);
+    float front = (rr - (1.0 - z)) / .05;
+    frozen += vec3(1.0, .98, .95) * exp(-front * front) * .3 * (1.0 - z);
     float tip = smoothstep(.75, 1.0, z) * exp(-rr * rr * vR * vR / 1.6);
     frozen += vec3(1.0) * tip * 1.6;
     float crack = 0.0;
     if (x > through && vF.w > 1.5) {
       float grow = clamp((x - through) / ${FREEZE.cleave.toFixed(4)}, 0.0, 1.0);
-      float th = atan(vL.y, vL.x) - vF.z, n = vF.w;
+      // Rotate the sample by one lattice step per face. This stays defined at the apex.
+      float n = vF.w, c = cos(vF.z), s = sin(vF.z);
+      vec2 dir = mat2(c, -s, s, c) * vL;
       for (int k = 0; k < 6; k++) {
-        float fk = float(k);
         // (Which of the six, by how many pieces: dew-plan.js CLEAVE.)
         bool on = n > 5.5 ? true : n > 4.5 ? k < 5 : n > 3.5 ? (k != 2 && k != 5) : n > 2.5 ? (k == 0 || k == 2 || k == 4) : (k == 0 || k == 3);
-        if (!on) continue;
-        float a = th - fk * 1.0471976;
-        vec2 dir = vec2(cos(a), sin(a)) * rr;
         float along = dir.x, dist = abs(dir.y) * vR;
-        crack += exp(-dist * dist / .35) * step(0.0, along) * step(along, grow);
+        if (on) crack += exp(-dist * dist / .35) * step(0.0, along) * step(along, grow);
+        dir = mat2(.5, -.8660254, .8660254, .5) * dir;
       }
     }
     frozen += mix(vec3(.7, .9, 1.0), tintL + .4, .4) * crack * 1.2;
-    if (vStar.x >= 0.0) frozen = col + vec3(.8, .9, 1.0) * flash * 2.0;
-    else frozen += vec3(1.0, .99, .97) * flash * 1.4;
-    col = mix(col, frozen, vStar.x >= 0.0 ? 1.0 : smoothstep(0.0, .0015, x));
+    frozen += vec3(1.0, .99, .97) * flash * 1.4;
+    col = mix(col, frozen, smoothstep(0.0, .0015, x));
     alpha = max(alpha, cov * .95);
   }
   float a = vCol.a;
@@ -776,12 +868,30 @@ void main() {
 // lifted toward the camera mid-flight, flaring as it fuses. A water drop's shard is its ice, tinted, its
 // cleavage faces catching the light in spectral colours; a star's keeps its star's white-hot light; a
 // chrome drop's is mirror, with the film's colours.
-const SHARDS_VS = VHEAD + SNOW_HEAD + /* glsl */ `
+// Both the frozen body and its wake use the projected shadow, even on the
+// secondary arc. Only the foreground stream can overlap the lower lip.
+const SHADOW_VS = /* glsl */ `
+out vec3 vShadow;
+void projectShadow(vec2 p, vec3 frame, float P) {
+  vec2 d = (p - frame.xy) * (24.0 / frame.z);
+  vShadow = vec3(dot(d, trRotate(vec2(1,0))), dot(d, trRotate(vec2(0,1))), acPupil(P));
+}`;
+const SHADOW_FS = /* glsl */ `
+in vec3 vShadow;
+float shadowVisibility() {
+  float pupil = vShadow.z;
+  if (pupil <= 0.0) return 1.0;
+  float nearSide = smoothstep(0.0, pupil * .70, vShadow.y);
+  return smoothstep(pupil * (1.0 - .18 * nearSide), pupil * 1.04, length(vShadow.xy));
+}`;
+const SHARDS_VS = VHEAD + SNOW_HEAD + SHADOW_VS + /* glsl */ `
 out vec2 vL;
 out vec4 vSec;
+out vec2 vCuts;
+out vec2 vReflection;
 out vec3 vN;
 out vec4 vCol;
-out vec2 vU;
+out vec3 vU;
 out float vImage;
 out vec2 vEmission;
 void main() {
@@ -802,11 +912,17 @@ void main() {
     t0 = clickFreeze(up) + ${CLICK.split.toFixed(4)} + lag + fract(float(k) * .618034) * ${CLICK.stagger.toFixed(4)};
     t1 = t0 + clickFlight(up);
   }
-  vEmission=vec2(0,1);
-  vImage=acSecondary?.23*smoothstep(.62,.76,P)*(1.0-smoothstep(.99,1.04,P)):1.0;
-  if(acSecondary&&(dd(int(dd(23).x)+k*2).z<0.0||P<.62||P>1.04)){gl_Position=GONE;return;}
+  bool orbit = !click && dd(23).w > .5;
+  // The orbital bake splits a bead .002 before departure. Drawing its ice
+  // for FIELD.lag too would show both the lens and its broken pieces.
+  if (orbit) lag = .002;
+  float seed = fract(float(k) * .618034);
+  float melt = orbit ? smoothstep(.605, .795 + .06 * seed, P) : 0.0;
+  vImage = acSecondary ? .23 * smoothstep(.62, .76, P) : 1.0;
+  if (acSecondary && (P <= .62 || dd(int(dd(23).x)+k*2).z < 0.0)) { gl_Position = GONE; return; }
+  if (orbit) vImage *= (1.0 - .90 * melt) * (1.0 - smoothstep(.77, .87 + seed * .065, P));
   float u = (P - t0) / max(t1 - t0, 1e-4);
-  if (P < t0 - lag || u > 1.04) { gl_Position = GONE; return; }
+  if (P < t0 - lag || u >= 1.0 || vImage <= 0.0) { gl_Position = GONE; return; }
   float r = S0.z, a0 = S0.w, a1 = S1.x, D = a1 - a0, mid = .5 * (a0 + a1), kind = floor(S2.w + .0001), r1 = (S2.w - kind) * 1000.0;
   bool whole = D > 6.0 && r1 < .5;
   float dc = whole ? 0.0 : 4.0 * sin(D * .5) * (r * r * r - r1 * r1 * r1) / (3.0 * D * (r * r - r1 * r1));
@@ -818,6 +934,9 @@ void main() {
   float bb = mix(b0, b1, kq.x * .5 + .5), nn = kq.y * hw;
   vec2 l = bd * bb + nd * nn;
   vL = l + bd * dc;
+  // Half-planes through the two cuts. All split sectors are at most 180°.
+  // Interpolate their distances instead of evaluating polar angles per pixel.
+  vCuts = vec2((bb + dc) * sin(.5 * D), nn * cos(.5 * D));
   // Before its pull: where it split, the crack opening a little.
   float open = smoothstep(-lag, 0.0, P - t0) * (uClick>.5?1.2:0.0);
   vec2 tang = bd, home = S0.xy + bd * (dc + open);
@@ -835,11 +954,19 @@ void main() {
   }
   float uu = clamp(u, 0.0, 1.0);
   // Turning toward lying along the field (an axis: either way), spinning about it.
-  float target = atan(tang.y, tang.x) - mid;
-  target = mod(target + PI * .5, PI) - PI * .5;
-  float th = target * (1.0 - exp(-uu / .14)) * step(0.0, u);
+  // A shortest-axis alignment flips every quarter-turn on a curved path.
+  // Let the ice spin freely there, applying all shear in its tangent frame.
+  float th = S1.w * uu;
+  if (!orbit) {
+    float target = atan(tang.y, tang.x) - mid;
+    target = mod(target + PI * .5, PI) - PI * .5;
+    th = target * (1.0 - exp(-uu / .14));
+  }
   l = mat2(cos(th), sin(th), -sin(th), cos(th)) * l;
   float roll = S1.w * TAU * uu * .55 + S2.w * 1.3;
+  // Let a slab hinge out of its parent before it starts tumbling. Avoid
+  // pre-rotating the separated faces while they still share a silhouette.
+  if (orbit) roll = S1.w * TAU * uu * .55 + (seed - .5) * 2.9 * smoothstep(0.0, .024, P - t0);
   vec2 T = tang, Nn = vec2(-T.y, T.x);
   float a = dot(l, T), b = dot(l, Nn);
   float stretch = 1.0 + 1.6 * smoothstep(.45, 1.0, uu) * min(speed / max(15.0 * r, 1.0), 1.5);
@@ -849,40 +976,59 @@ void main() {
   // Lifted toward the camera mid-flight, larger as it comes.
   float captured = click ? 0.0 : smoothstep(t0,t0+.07,P);
   float lift = sin(PI * uu) * (1.0-captured) * (click?1.0:0.0);
-  float lanePx=mix(.018,TR_LANE,acMorph(P))*acFrame(WH,dd(19),P).z;
+  vec3 frame = acFrame(WH, dd(19), P);
+  float lanePx = mix(.018, TR_LANE, acMorph(P)) * frame.z;
   float fit=min(1.0,lanePx*.84/max(b1-b0,hw*2.0));
   float settleScale=mix(1.0,fit,captured);
   a *= (1.0 + .9 * lift)*settleScale; b *= (1.0 + .9 * lift)*settleScale;
-  vec3 p3 = vec3((pos + T * a + Nn * b * cos(roll)) * toS, (b * sin(roll)) * toS.y + 30.0 * lift);
+  // Tidal shear trades width for length. Keep the softened head near the
+  // sampled orbit, letting the curved ribbon take over as the ice melts.
+  float edgeOn = cos(roll), along = 0.0;
+  if (orbit) {
+    float shear = smoothstep(.605, .78, P);
+    float width = max(b1 - b0, hw * 2.0) * settleScale;
+    along = a * 2.0 / width;
+    a *= 1.0 + 1.9 * melt;
+    // Budget two pixels across the softened footprint at 1x density.
+    b *= mix(1.0, min(1.0, 2.3 / (width * toS.y)), shear);
+    edgeOn = mix(edgeOn, 1.0, shear);
+  }
+  vec3 p3 = vec3((pos + T * a + Nn * b * edgeOn) * toS, (b * sin(roll)) * toS.y + 30.0 * lift);
+  vReflection = tUV(p3.xy);
+  vShadow = vec3(0.0);
+  if (orbit) projectShadow(p3.xy / toS, frame, P);
   vEmission=vec2(min(.4,acHeat*50.0),mix(1.0,clamp(acShift,.55,1.6),captured));
   vN = vec3(-Nn * sin(roll), cos(roll));
-  vSec = vec4(r, a0, D, fract(float(k) * .618034));
-  vec3 material=mix(S2.rgb,vec3(.78,.40,.26),click?0.0:trEase((P-.96)/.075)*.7);
-  vCol = vec4(material, kind + r1 / 1000.0);
-  vU = vec2(u, P - t0 + lag);
+  vSec = vec4(r, r1, D, seed);
+  vCol = vec4(S2.rgb, kind);
+  vU = vec3(u, melt, along);
   gl_Position = project(p3);
 }`;
-const SHARDS_FS = FHEAD + NOISE + SNOW_FS + /* glsl */ `
+const SHARDS_FS = FHEAD + SNOW_FS + SHADOW_FS + /* glsl */ `
 in vec2 vL;
 in vec4 vSec;
+in vec2 vCuts;
+in vec2 vReflection;
 in vec3 vN;
 in vec4 vCol;
-in vec2 vU;
+in vec3 vU;
 in float vImage;
 in vec2 vEmission;
 void main() {
-  float r = vSec.x, rr = length(vL) / r, D = vSec.z, kind = floor(vCol.a + .0001), r1 = (vCol.a - kind) * 1000.0;
-  float da = mod(atan(vL.y, vL.x) - vSec.y, TAU);
-  bool whole = D > 6.0;
-  // How far in from its edges (px): its arc, its inner arc (a ring's piece), its two cleavage faces.
-  vec2 e0 = vec2(cos(vSec.y), sin(vSec.y)), e1 = vec2(cos(vSec.y + D), sin(vSec.y + D));
-  float dArc = (1.0 - rr) * r;
-  if (kind > 1.5) { float face=floor(atan(vL.y,vL.x)/(PI/3.0)+.5)*(PI/3.0); dArc=r*.8660254-dot(vL,vec2(cos(face),sin(face))); }
-  float dCut = whole ? 1e3 : min(dot(vL, vec2(-e0.y, e0.x)), dot(vL, vec2(e1.y, -e1.x)));
-  if (r1 > .5) dCut = min(dCut, length(vL) - r1);
+  float r = vSec.x, radius = length(vL), rr = radius / r, kind = vCol.a;
+  bool whole = vSec.z > 6.0;
+  float dArc = r - radius;
+  if (kind > 1.5) {
+    vec2 h = abs(vL);
+    dArc = r * .8660254 - max(h.x, .5 * h.x + .8660254 * h.y);
+  }
+  float side = vCuts.x - abs(vCuts.y);
+  float dCut = whole ? 1e3 : side;
+  if (vSec.y > .5) dCut = min(dCut, radius - vSec.y);
   float dIn = min(dArc, dCut);
   float aa = max(fwidth(dIn), .3);
-  float cov = smoothstep(-aa, aa, dIn) * (whole || da < D ? 1.0 : 0.0);
+  float cov = smoothstep(-aa, aa, dIn) * shadowVisibility();
+  if (uClick > .5 && !whole) cov *= step(0.0, side);
   if (cov <= 0.0) discard;
   vec3 n = normalize(vN + vec3(vL / r * .45, 0.0));
   if (n.z < 0.0) n = -n;
@@ -891,7 +1037,7 @@ void main() {
   float dome = sqrt(max(1.0 - rr * rr, 0.0)), u = vU.x;
   vec3 tint = snowLin(vCol.rgb / max(max(vCol.r, max(vCol.g, vCol.b)), 1e-3));
   vec3 col;
-  float core = exp(-rr * rr * 4.5);
+
   if (kind > 1.5) {
     // A star's: a point of its light, white-hot at its heart, soft round it (no edge of its own).
     col = mix(tint,vec3(.88,.94,1.0),.6)*(.42+.4*dif)+vec3(1.0)*spec*1.15;
@@ -906,85 +1052,132 @@ void main() {
     col = snowLin(mix(${pv3(PALETTE.env.low)}, ${pv3(PALETTE.env.high)}, smoothstep(-.25, .75, y)) + ${pv3(PALETTE.env.top)} * smoothstep(.45, .95, y) * .8 + ${pv3(PALETTE.env.rim)} * pow(max(rf.x, 0.0), 5.0) * .7);
     vec3 film = snowLin(mix(mix(${pv3(PALETTE.film[0])}, ${pv3(PALETTE.film[1])}, .5 + .5 * sin(rr * 11.0 + vSec.w * 6.0)), ${pv3(PALETTE.film[2])}, .5 + .5 * sin(rr * 7.0 - vSec.w * 4.0)));
     col = mix(col, film, .5 * pow(rr, 3.0)) + vec3(1.0, .97, .9) * pow(max(dot(ns, H), 0.0), 60.0) * 2.0;
+    if (uClick < .5) {
+      // Each broken mirror sees a displaced patch of the same luminous
+      // gas as the original lens. Keep the principal fracture edge crisp.
+      float radial = (radius - vSec.y) / max(r - vSec.y, .01);
+      float plane = vCuts.y / max(vCuts.x, .001) * .45 + radial - .5;
+      float ridge = exp(-abs(plane) * min(r, 64.0));
+      float slope = smoothstep(-.04, .04, plane);
+      vec2 uv = vReflection + (rf.xy + n.xy * (slope - .5)) * vec2(.085, -.14);
+      vec3 sky = textureLod(uTexA, clamp(uv, .001, .999), 1.0).rgb;
+      vec3 gas = textureLod(uGas, clamp(uv, .001, .999), 0.0).rgb;
+      col = mix(col, snowLin(sky) + snowLin(gas) * 3.0, .46 - .22 * slope);
+      col += vec3(.53, .82, 1.0) * ridge * (.16 + .6 * spec);
+    }
   } else {
     // A water drop's: clear ice holding its gas's light, deepest at its middle (the cap's depth), lit
     // as it turns, glassy at its rim.
     col = tint * (.1 + .55 * dome * dome) * (.75 + .6 * dif) + vec3(.55, .78, 1.0) * pow(rr, 5.0) * .25 + vec3(1.0, .98, .94) * (spec * 1.8 + fres * .2);
   }
-  // The cleavage faces: bright, splitting the light into its colours along them.
-  float t = rr * 5.0 + vSec.w * 9.0 + u * 3.0;
-  vec3 prism = .5 + .5 * cos(TAU * (vec3(0.0, .33, .67) + t));
-  col += (prism * .8 + .4) * exp(-max(dCut, 0.0) / 1.1) * (.35 + .9 * spec + .5 * fres) * (kind > 1.5 ? .3 : 1.0);
-  col += vec3(.85, .93, 1.0) * exp(-max(dArc, 0.0) / 1.4) * .25;
-  // Its flare as it fuses into the card.
-  float fuse = smoothstep(.86, 1.0, u) * (1.0 - smoothstep(1.0, 1.04, u));
-  col += mix(tint, vec3(1.0), .6) * fuse * .22;
-  col=col*vEmission.y+vec3(1.0,.48,.14)*vEmission.x;
+  if (uClick < .5) {
+    // Two bevels face opposite light sources. A steep grazing reflection
+    // travels over the shoulder, bordered by a thin internal shadow.
+    float bevel = exp(-max(dIn, 0.0) / max(.6, .48 * aa));
+    float facing = dot(n.xy, vec2(-.63, -.77)) + sign(vCuts.y) * .28;
+    float key = smoothstep(-.4, .72, facing);
+    vec3 glass = mix(vec3(.12,.48,.78), vec3(.86,.98,1.0), key);
+    float facet = smoothstep(-.1, .95, abs(n.z)) * (.40 + .60 * vSec.w);
+    float shoulder = (1.0 - bevel) * bevel;
+    col *= 1.0 - 1.8 * shoulder * facet;
+    float peak = smoothstep(.79,.99,dot(n,H));
+    col += glass * bevel * (.21 + .72 * key + 1.5 * spec + .25 * fres + 1.2 * peak);
+    col += vec3(1.0,.72,.39) * (1.0 - key) * bevel * (.17 + .68 * vU.y);
+    // Keep some large, cold facets while the smaller flecks are annealed.
+    float heat = min(1.0, 1.12 * vU.y + vEmission.x);
+    vec3 hot = mix(vec3(1.0,.30,.08),vec3(1.0,.86,.54),smoothstep(.62,1.35,vEmission.y));
+    float taper = exp(-vU.z * vU.z * 2.4);
+    col = mix(col, hot * (.16 + taper * 2.5), heat) * vEmission.y;
+  } else {
+    // A click retains its spectral cleavage and flare as it fuses into the card.
+    float t = rr * 5.0 + vSec.w * 9.0 + u * 3.0;
+    vec3 prism = .5 + .5 * cos(TAU * (vec3(0.0, .33, .67) + t));
+    col += (prism * .8 + .4) * exp(-max(dCut, 0.0) / 1.1) * (.35 + .9 * spec + .5 * fres) * (kind > 1.5 ? .3 : 1.0);
+    col += vec3(.85, .93, 1.0) * exp(-max(dArc, 0.0) / 1.4) * .25;
+    col += mix(tint, vec3(1.0), .6) * smoothstep(.86, 1.0, u) * .22;
+  }
   float a = cov * (1.0 - smoothstep(.9, 1.0, u)) * .86 * vImage;
-  o = vec4(snowDisp(min(col, vec3(3.0))) * a, a);
+  // Plasma emits into the hot material beneath instead of occluding it.
+  o = vec4(snowDisp(min(col, vec3(3.0))) * a, a * (1.0 - vU.y));
 }`;
-// The field lines the shards ride: each shard's path as a ribbon of 15 segments, its glow across it
-// Gaussian; bright just behind its shard (the line it is riding, lit), and, for one shard in four, the
-// whole line glowing faintly as the field builds (the pattern of a magnet's filings).
-const FIELDLINES_VS = VHEAD + SNOW_HEAD + /* glsl */ `
+// Four curved spans share five vertex pairs. Sample the same baked orbit as
+// the ice at each pair, so tails bend round the lens and settle into real lanes.
+const FIELDLINES_VS = VHEAD + SNOW_HEAD + SHADOW_VS + /* glsl */ `
 out float vAcross;
-out float vB;
-out vec3 vCol;
+out vec3 vLight;
 void main() {
-  int k = gl_InstanceID<shardCount()?gl_InstanceID:(gl_InstanceID-shardCount())*8;
-  acSecondary=gl_InstanceID>=shardCount();
-  if (k >= shardCount()) { gl_Position = GONE; return; }
+  int k = gl_InstanceID;
   int base = shardBase() + k * ${SHARD_TEXELS};
-  vec4 S0 = dd(base), S1 = dd(base + 1), S2 = dd(base + 2);
+  vec4 S1 = dd(base + 1);
   vec2 WH = dd(0).xy, toS = uRegion.zw / WH;
   float P = transitP(uH), t0 = S1.y, t1 = S1.z;
   bool click = uClick > .5;
+  float seed = fract(float(k) * .618034);
+  vec2 hs;
   if (click) {
-    float up = clickUp(S0.xy * toS);
-    t0 = clickFreeze(up) + ${(CLICK.split + CLICK.lag).toFixed(4)} + fract(float(k) * .618034) * ${CLICK.stagger.toFixed(4)};
+    hs = dd(base).xy * toS;
+    float up = clickUp(hs);
+    t0 = clickFreeze(up) + ${(CLICK.split + CLICK.lag).toFixed(4)} + seed * ${CLICK.stagger.toFixed(4)};
     t1 = t0 + clickFlight(up);
   }
   float u = (P - t0) / max(t1 - t0, 1e-4);
-  if (u<=0.0||u>=1.0) { gl_Position=GONE; return; }
-  int seg=gl_VertexID/6;
-  vec2 q=QUAD[gl_VertexID%6];
-  float along=(float(seg)+q.x)/3.0;
-  vec2 tang,pos;
-  float speed;
-  if(click){
-    vec2 hs=S0.xy*toS,to=uO-hs;
-    float tail=max(0.0,u-(1.0-along)*.10);
-    pos=uO-to*sqrt(max(1.0-tail,0.0));tang=normalize(to+1e-4);
-  }else{
-    float span=dd(23).w>.5?.0025:.006;
-    pos=shardAt(base,max(t0,P-(1.0-along)*span),tang,speed)*toS;
+  if (u <= 0.0 || u >= 1.0 || (!click && P >= 1.035)) { gl_Position = GONE; return; }
+  float along = click ? min(1.0, float(gl_VertexID / 2) / 3.0) : float(gl_VertexID / 2) * .25;
+  vAcross = float(gl_VertexID % 2) * 2.0 - 1.0;
+  vec2 tang, pos;
+  vShadow = vec3(0.0);
+  float halfWidth = 1.1;
+  float light = sin(along * PI) * (1.0 - smoothstep(.94, 1.0, u));
+  if (click) {
+    vec2 to = uO - hs;
+    float tail = max(0.0, u - (1.0 - along) * .10);
+    pos = uO - to * sqrt(max(1.0 - tail, 0.0));
+    tang = normalize(to + 1e-4);
+    vLight = vec3(.7,.82,.9) * .065 * light;
+  } else {
+    bool orbit = dd(23).w > .5;
+    float heat = smoothstep(.58, .765, P);
+    float span = .006;
+    if (orbit) {
+      // Limit the angular sweep in tight orbits. Otherwise a tail cuts
+      // long, straight chords across the shadow instead of wrapping it.
+      vec4 meta = dd(23);
+      float spin = abs(dd(int(meta.x) + 2*k + 1).w) * max(meta.y / .30, 900.0);
+      span = min(mix(.0025, .0072, heat) * (.58 + .73 * seed), .53 / max(spin, 1.0));
+    }
+    float speed;
+    pos = shardAt(base, max(t0, P - (1.0 - along) * span), tang, speed) * toS;
+    float bright = seed * seed * seed;
+    float shift = smoothstep(.60, 1.32, acShift);
+    vec3 gold = mix(vec3(1.0,.36,.09), vec3(1.0,.80,.43), shift);
+    vec3 hue = mix(vec3(.57,.84,1.0),gold,clamp(heat + acHeat * 24.0,0.0,1.0));
+    // The hotter head and finer tail have the same travel direction on
+    // reverse seeks. Hand off to the incandescent surface, then lane paint.
+    halfWidth = (.72 + .78 * along) * (1.1 + .74 * bright);
+    float flux = (.074 + .21 * bright) * (.6 + .56 * shift);
+    flux *= 1.0 - .65 * smoothstep(.80,.92,P);
+    vLight = hue * light * flux * (1.0 - smoothstep(.86,1.035,P));
+    if (orbit) projectShadow(pos / toS, acFrame(WH,dd(19),P), P);
   }
-  pos+=vec2(-tang.y,tang.x)*(q.y-.5)*2.2;
-  float join=dd(base+5).w;
-  float captured=click?0.0:smoothstep(join-.04,join,P);
-  vB=sin(along*PI)*mix(.065,.045,captured)*(1.0-smoothstep(.94,1.0,u));
-  if(acSecondary)vB*=.23*smoothstep(.62,.76,P)*(1.0-smoothstep(.99,1.04,P));
-  vAcross=(q.y-.5)*2.0;
-  vCol=mix(vec3(.7,.82,.9),vec3(.78,.20,.12),captured);
+  pos += vec2(-tang.y,tang.x) * vAcross * halfWidth;
   gl_Position = project(vec3(pos, 0.0));
 }`;
-const FIELDLINES_FS = FHEAD + /* glsl */ `
+const FIELDLINES_FS = FHEAD + SHADOW_FS + /* glsl */ `
 in float vAcross;
-in float vB;
-in vec3 vCol;
+in vec3 vLight;
 void main() {
   float g = exp(-vAcross * vAcross * 6.0);
-  o = vec4(vCol * g * vB, 0.0);
+  o = vec4(vLight * g * shadowVisibility(), 0.0);
 }`;
 
 // blend: 'opaque', 'over' (premultiplied) or 'add'. grid: which uniform holds the instance grid.
 export const UNIT_PROGRAMS = {
   cubes: { vs: CUBES_VS, fs: CUBES_FS, verts: 36, blend: 'over' },
-  streaks: { vs: STREAKS_VS, fs: STREAKS_FS, verts: 18 * 6, blend: 'over' },
-  flow: { vs: FLOW_VS, fs: STREAKS_FS, verts: 22 * 6, blend: 'over' },
+  streaks: { vs: STREAKS_VS, fs: STREAKS_FS, verts: CLICK_QUADS * 6, blend: 'over' },
+  flow: { vs: FLOW_VS, fs: FLOW_FS, verts: 22 * 6, blend: 'over' },
   sheets: { vs: SHEETS_VS, fs: SHEETS_FS, verts: 30 * 12 * 6, blend: 'opaque' },   // per layer, instances: rows × (cols + 1)
   glitter: { vs: GLITTER_VS, fs: GLITTER_FS, verts: 6, blend: 'add' },
-  fieldlines: { vs: FIELDLINES_VS, fs: FIELDLINES_FS, verts: 3 * 6, blend: 'add' },   // instances: the lines the shards ride
+  fieldlines: { vs: FIELDLINES_VS, fs: FIELDLINES_FS, strip: true, verts: 10, blend: 'add' },   // instances: the lines the shards ride
   drops: { vs: DROPS_VS, fs: DROPS_FS, verts: 6, blend: 'over' },                         // instances: the clumps' drops, the stars' beads
   shards: { vs: SHARDS_VS, fs: SHARDS_FS, verts: 6, blend: 'over' },                      // instances: the frozen drops' shards
   // Outdoors → Photography, circles of confusion (glsl/lens.js): the discs.

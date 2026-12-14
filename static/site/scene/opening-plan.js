@@ -14,36 +14,55 @@ export function openingPose(travel, y, h, lead = 0) {
   const d = Math.max(0,y);
   return {
     phase:p,
-    cover: 1 - ease(.006, .074),
+    cover: 1 - ease(.003, .046),
     // Change the navigation ink before the reel crosses behind it.
-    night: ease(.073,.154) * (1 - ease(.752,.876)),
-    // Let the strip rise under the prints, then release it to page scroll
+    night: ease(.055,.108) * (1 - ease(.796,.854)),
+    // Let the strip rise under the ridges, then release it to page scroll
     // with unit velocity. The type and the target share this translation.
     shift: -.965 * d*d / (d + .038*h) * ease(.718,.818),
     title: ease(.852,.924),
-    body: ease(.911,.971),
+    body: ease(.935,.982),
     ink: ease(.982,.999),
-    caption: ease(.094,.142) * (1 - ease(.79,.853)),
+    caption: ease(.116,.176) * (1 - (h < 680 ? ease(.588,.643) : ease(.746,.802))),
   };
 }
 
-// The slot at 5 o'clock holds the sunset in Patagonia. Move its centre
-// to the optical axis *before* the strong magnification at the end of the
-// push. With a linear change of radius the reel would lurch on takeoff.
-export const slideAngle = 2.5 * Math.PI * 2 / 7;
-export const slideSize = [218, 163];
-export const slideRadius = 373.5;
-
+// Set the spindle on the optical axis. At the end of the push the
+// illustration (r = 218 on the 1000-unit stock) encloses every corner.
+export const sealRadius = 218;
 export function reelView(p, w, h, dial) {
-  const ease = (a,b) => smoothstep((p-a)/(b-a));
-  const toCentre = ease(0,.113), aim = ease(.078,.187);
-  const turn = -slideAngle * ease(0,.182);
-  const full = Math.max(w/slideSize[0],h/slideSize[1]);
-  const scale = dial[2]/500 * Math.pow(1.78,ease(0,.155));
-  const zoom = scale * Math.pow(full*1.055/scale,ease(.105,.267));
+  // The dial takes up the first part of the turn in place, so the
+  // name clears before the left edge of the reel passes through it.
+  const centre = smoothstep((p-.021)/.1);
+  const zoom = smoothstep((p-.038)/.178);
+  const start = dial[2]/500;
+  const end = .51*Math.hypot(w,h)/sealRadius;
   return [
-    dial[0] + (w/2-dial[0])*toCentre,
-    dial[1] + (h/2-dial[1])*toCentre + aim*slideRadius*zoom,
-    zoom, turn
+    dial[0] + (w/2 - dial[0])*centre,
+    dial[1] + (h/2 - dial[1])*centre,
+    start * Math.pow(end/start,zoom),
+    -.31*Math.sin(Math.PI*smoothstep(p/.121)),
   ];
+}
+
+// World x and y lie on the lake. Height is positive above the water.
+// Focal length and screen offsets are in short sides of the viewport.
+// The crystal touches the origin. The camera first comes down to meet
+// it, banks across the swell and cranes up to see the whole impression.
+export function lakeCamera(p, w, h) {
+  const ease = (a,b) => smoothstep((p-a)/(b-a));
+  const tall = h/Math.min(w,h);
+  const flight = ease(.124,.423), dive = ease(.421,.517), climb = ease(.506,.713);
+  const f = 1.08 + .42*(tall-1);
+  const focus = (.205 + .038*flight - .181*dive) * (1-climb);
+  const tilt = Math.atan2(f,(focus+.008+.035*flight)*tall) + .015*dive;
+  const pitch = tilt*(1-climb) + .19*ease(.612,.722)*(1-ease(.698,.807));
+  const scale = Math.min(.401*tall,.53) * (1 - .072*ease(.694,.795));
+  const distance = (1.83 - .78*flight - .157*dive)*(1-climb) + f/scale*climb;
+  const bank = -.053*Math.sin(Math.PI*flight) + .268*Math.sin(Math.PI*ease(.432,.652));
+  const yaw = -1.53 + 1.79*ease(.412,.735) - .085*ease(.729,.816);
+  return {
+    lens:[f,distance,Math.cos(pitch),Math.sin(pitch)],
+    aim:[.085*Math.sin(Math.PI*ease(.434,.633)),focus*tall,yaw,bank],
+  };
 }

@@ -73,23 +73,17 @@ vec3 pkLeaf(float hue, float r) {
   r -= gold;
   return r < .1 ? vec3(.36, .2, .06) : r < .16 ? vec3(.24, .1, .04) : vec3(.12, .16, .045);
 }
-vec3 pkLeafAvg(float hue) { return mix(vec3(.68, .35, .046), vec3(.6, .047, .015), hue); }
+vec3 pkLeafAvg(float hue) { return mix(vec3(.72, .36, .036), vec3(.58, .028, .009), hue); }
 const vec3 PK_SPRUCE = vec3(.017, .055, .035), PK_FIR = vec3(.045, .107, .055);
 const vec3 PK_SNOW = vec3(.81, .87, .96);
 
-// Local heat budget. Exposed slabs shed snow while the east-facing hollows hold it into spring.
-// The first foliage appears downslope and follows meltwater uphill into the birch belt.
-float pkSnow(float ft, vec3 n, float pattern) {
-  float line = mix(5390., -600., pkFreeze) + 8370. * pkThaw;
-  float sheltered = dot(n.xz, vec2(.82, .32)) * 575.0 + pattern * 630.;
-  float snow = smoothstep(line - 420., line + 570., ft + sheltered);
-  return snow * smoothstep(.34, .93, n.y + .13 * pattern);
-}
-vec3 pkDeciduous(vec3 october, float hue, float open, float v) {
+// The same stand goes from maple and birch to bare branches, then pale new
+// growth and finally the deeper green of a closed summer canopy.
+vec3 pkDeciduous(vec3 october, float hue, float bareBranch, float open, float mature, float v) {
   vec3 bare = mix(vec3(.09, .058, .041), vec3(.21, .16, .132), v);
-  vec3 young = mix(vec3(.195, .35, .048), vec3(.53, .61, .11), hue);
-  vec3 mature = mix(vec3(.026, .123, .047), vec3(.108, .245, .042), hue);
-  return mix(mix(october, bare, pkFreeze), mix(young, mature, pkSummer) * (.78 + .37 * v), open);
+  vec3 young = mix(vec3(.29, .55, .094), vec3(.72, .72, .17), hue);
+  vec3 green = mix(vec3(.019, .115, .058), vec3(.082, .226, .034), hue);
+  return mix(mix(october, bare, bareBranch), mix(young, green, mature) * (.78 + .37 * v), open);
 }
 
 // Cover is spatially stable. Crowns fade into a grove of matching colour as they recede.
@@ -97,7 +91,8 @@ vec3 pkLand(vec2 xz, vec3 n, vec4 t, float fp, bool closeView, out vec3 nl) {
   nl = n;
   float ft = t.r / PK_KMFT, slope = 1.0 - n.y;
   vec2 b = pkDT(xz, 8.7, fp).rg, g = pkDT(xz + .21 * b, 1.53, fp).rg;
-  vec2 d = pkDT(xz + .042 * g, .27, fp).rg;
+  vec4 crowns = pkDT(xz + .013 * g + .031 * b, .27, fp);
+  vec2 d = crowns.rg;
   vec2 flecks = pkDT(mat2(.6, -.8, .8, .6) * xz + .006 * d, .109, fp).rg;
   float grain = flecks.y + .43 * flecks.x;
   float treeline = 4540. + 455. * b.y + 220. * g.x;
@@ -105,19 +100,55 @@ vec3 pkLand(vec2 xz, vec3 n, vec4 t, float fp, bool closeView, out vec3 nl) {
   float hard = 1. - smoothstep(1940., 3240., ft + 690. * b.y + 380. * g.x);
   float rock = max(smoothstep(.20, .46, slope + .04 * g.y + .055 * d.x),
                    alpine * smoothstep(.025, .22, slope + .27 * g.x + .2 * d.y + .05));
-  float snow = pkSnow(ft, n, g.y + .48 * d.x + .3 * b.y);
-  float spring = smoothstep(.0, .46, pkLeafOut * 1.27 - ft * .000153 + .16 * g.y);
-  float open = spring * pkFreeze;
+  // Snow fills the folds of a slope. Sunlit ledges dry first, leaving broken
+  // ribbons of white in the lee of the ridge as the green climbs past them.
+  float drift = g.y + .52 * d.x + .46 * b.y + .32 * grain;
+  float lee = dot(n.xz, vec2(.82, .32));
+  float cold = ft + lee * (540. + 610. * pkThaw) + drift * (720. + 260. * pkThaw);
+  float snow = smoothstep(-525., 710., cold - pkSnowline) * smoothstep(.34, .93, n.y + .13 * drift);
+  // Exposed upper groves lose their leaves first. Sheltered valleys keep
+  // their colour later in autumn and bud first on the return to spring.
+  float grove = clamp(.00021 * (ft + 780. * lee) + .21 * b.y + .23 * g.y, 0., 1.);
+  float bareBranch = smoothstep(.5, 1., pkFreeze + .5 * grove);
+  float open = smoothstep(.02, .46, pkLeafOut - .52 * grove) * (1. - snow);
+  // The valley floor closes over while the last stands higher up are still in flower.
+  float mature = pkSummer + (1. - 2. * grove) * pkSummer * (1. - pkSummer);
   float conifer = .08 + .47 * smoothstep(.06, .47, b.y + .54 * g.y) + .18 * t.b;
-  float hue = clamp(t.a + .75 * g.y + .38 * b.x + .21 * d.y, .0, 1.);
+  float hue = clamp(t.a + .75 * g.y + .38 * b.x + .21 * d.y + .14 * (1. - pkFreeze), .0, 1.);
   float spruce = mix(1. - .14 * (1. - alpine), conifer, hard);
-  vec3 decid = pkDeciduous(pkLeafAvg(hue), hue, open, .5);
+  vec3 decid = pkDeciduous(pkLeafAvg(hue), hue, bareBranch, open, mature, .5);
   vec3 evergreen = mix(PK_SPRUCE, PK_FIR, clamp(.38 + b.y + .4 * g.x, .0, 1.));
-  evergreen *= vec3(1.0, 1.0 + .29 * pkSummer, 1.);
-  vec3 forest = mix(decid, evergreen, spruce);
+  evergreen *= vec3(1.0 - .12 * mature, 1.0 + .13 * mature, 1. + .13 * mature);
+  evergreen += vec3(.057, .087, .012) * open * (1. - mature);
+  // Spring colour reads at three distances: ribbons of flowering hardwoods,
+  // copses on the near shoulder, then individual crowns among the new leaves.
+  // Keep those stands as lighter hardwoods once their petals have fallen.
+  float bloom = .0;
+  vec3 flowers = vec3(.0);
+  vec2 relief = crowns.ba;
+  if (pkLeafOut > .0) {
+    vec4 copse = pkDT(xz + .037 * g, .62, fp);
+    float buds = -.54 * b.y - .62 * g.y + .76 * copse.g + .68 * d.y + .81 * grain;
+    float stand = smoothstep(.075, .52, buds);
+    spruce *= 1. - .64 * mature * stand;
+    decid += vec3(.055, .036, .001) * mature * stand;
+    relief += .39 * mature * copse.ba;
+    float timing = pkLeafOut - .47 * grove;
+    bloom = smoothstep(.06, .39, timing) * (1. - smoothstep(.08, .67, mature))
+          * (1. - snow) * stand;
+    flowers = mix(vec3(.95, .163, .212), vec3(1.26, .74, .68),
+                  smoothstep(-.73, .67, .67 * g.x + .53 * b.x + .9 * d.x + .34 * grain));
+  }
+  vec3 forest = mix(mix(decid, evergreen, spruce), flowers, bloom);
   forest *= max(.27, .96 + .19 * b.x + .24 * g.y + .14 * d.x + .39 * d.y + .63 * grain);
   float trees = (1. - alpine) * (1. - rock);
-  float canopySnow = snow * (.9 - .36 * spruce + .18 * g.y + .13 * d.y + .21 * grain);
+  // The paired slopes average back to zero on distant hills. Keep a little
+  // relief in winter where the snow has settled over groups of trees.
+  float canopy = (.35 + .035 * mature - .16 * snow) * trees;
+  nl = normalize(n + vec3(relief.x, .0, relief.y) * canopy);
+  // The snow slips off the boughs before it melts on the forest floor.
+  float boughs = snow * (1. - .61 * smoothstep(.04, .55, pkThaw + .12 * d.y));
+  float canopySnow = boughs * (.9 - .36 * spruce + .18 * g.y + .13 * d.y + .21 * grain);
   forest = mix(forest, PK_SNOW * (.65 + .08 * d.x), clamp(canopySnow, 0., 1.));
   // Distinct ground-anchored grids keep trees still as camera height and season change.
   float sp = .008;
@@ -126,21 +157,23 @@ vec3 pkLand(vec2 xz, vec3 n, vec4 t, float fp, bool closeView, out vec3 nl) {
     // A tilted, domain-warped canopy. The fine texture softens the outline of each
     // crown and breaks up the regular spacing of the pines in the foreground.
     vec2 twig = pkDT(xz, .097, fp).rg;
-    vec4 c = pkCell(mat2(.8, .6, -.6, .8) * xz / sp + .31 * d);
+    mat2 grid = mat2(.8, .6, -.6, .8);
+    vec4 c = pkCell(grid * xz / sp + .31 * d);
     float pine = step(c.w, spruce);
     float rc = (.54 + .32 * c.z + .22 * twig.x) * (1. - .17 * pine) * (1. - .35 * alpine);
-    vec2 o = c.xy / rc;
+    vec2 o = transpose(grid) * c.xy / rc;
     float r = length(o);
     float crown = 1. - smoothstep(.59, 1.21, r + .23 * twig.y);
     float h = sqrt(max(.0, 1. - dot(o, o)));
     vec3 nc = normalize(vec3(o.x, mix(h + .41, .53, pine), o.y));
-    vec3 leaf = pkDeciduous(mix(pkLeaf(hue, c.z), pkLeafAvg(hue), .44), hue, open, c.z);
+    vec3 leaf = pkDeciduous(mix(pkLeaf(hue, c.z), pkLeafAvg(hue), .44), hue, bareBranch, open, mature, c.z);
     vec3 tree = mix(leaf, evergreen * (.68 + .63 * c.z), pine);
+    tree = mix(tree, flowers, bloom);
     tree = mix(tree, forest, .27) * (1. + .41 * twig.x + .31 * twig.y);
-    tree = mix(tree, PK_SNOW, snow * smoothstep(.12, .98, nc.y + .28 * o.x + .15 * g.y));
+    tree = mix(tree, PK_SNOW, boughs * smoothstep(.12, .98, nc.y + .28 * o.x + .15 * g.y));
     vec3 under = mix(forest * .53, PK_SNOW * .62, snow);
     forest = mix(forest, mix(under, tree, crown), vis * .87);
-    nl = normalize(n + vec3(nc.x + .47 * twig.x, .0, nc.z + .47 * twig.y) * (.47 * crown * vis));
+    nl = normalize(nl + vec3(nc.x + .47 * twig.x, .0, nc.z + .47 * twig.y) * (.47 * crown * vis));
   }
   // The summits remain bare in June and July. Light catches silver faces among the lichen,
   // wind-clipped shrubs and mats of sedge, with darker joints in the wet spring granite.
@@ -186,7 +219,7 @@ vec3 pkReflect(vec3 p, vec3 rr) {
     t += max(dy * .55, .012 + t * .03);
     if (t > 40.0 || q.y > 6.0) break;
   }
-  return pkSky(rr);
+  return pkSky(rr, p);
 }
 ${PAINT_GLSL}
 // The trail of the Pemi Loop as far as upto (0..1 of its length): the distance to it, and how far
@@ -387,13 +420,17 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
         vec3 blue = ptLand(p.xz, tt, -n.xz / max(n.y, .2), fp);
         col = mix(blue, col, smoothstep(PT_REAL0 + .04, PT_REAL1, P));
       }
-      col = mix(col, mix(vec3(.21, .36, .45), PK_SNOW, .38 + .22 * sh), pkWinter);
+      float ice = smoothstep(-950., 460., tt.g / PK_KMFT - pkSnowline + 730. * pkVapour(p.xz / .91));
+      col = mix(col, mix(vec3(.21, .36, .45), PK_SNOW, .38 + .22 * sh), ice);
       col = mix(col, vec3(.03, .166, .236), paper);
     } else {
       vec3 nl = n, alb = vec3(.0);
       float groundPixel = fp / sqrt(max(.065, -dot(rd, n)));
       // The painting, while it is still paint: its colours, its relief, its gloss.
-      float real = smoothstep(PT_REAL0, PT_REAL1, P);
+      // Resolve the painted elevation bands on the summits by the end of
+      // the rise. The autumn valleys keep their brushwork a little longer.
+      float ridge = smoothstep(0., PK_WHITE, tt.r / PK_KMFT);
+      float real = smoothstep(PT_REAL0, mix(PT_REAL1, PK_HEAVE1, ridge), P);
       if (real > .0) alb = pkLand(p.xz, n, tt, mix(groundPixel, fp, plan), true, nl);
       float pGloss = 0.0;
       if (real < 1.0) {
@@ -427,7 +464,7 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
       lit = mix(studio, lit, real);
       if (river > 0.0) {
         float F = .02 + .98 * pow(1.0 - max(-rd.y, 0.0), 5.0);
-        vec3 rv = mix(vec3(.01, .03, .04) * (sunC * .3 + skyC), pkSky(reflect(rd, vec3(0.0, 1.0, 0.0))) * .8, F);
+        vec3 rv = mix(vec3(.01, .03, .04) * (sunC * .3 + skyC), pkSky(reflect(rd, vec3(0.0, 1.0, 0.0)), p) * .8, F);
         rv = mix(rv, vec3(.75, .8, .82) * (sunC * dif + skyC), foam * (.5 + .5 * noise(p.xz / .025 + pkWind())));
         rv += vec3(.57, .66, .77) * pkSpring * sh * (.48 + .52 * pkVapour(p.xz / .97));
         lit = mix(lit, rv, river * .82);
@@ -438,7 +475,7 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
     float fade = 1. - smoothstep(.1, 8., pkMargin(p.xz));
     col = mix(col, pkHorizon(rd), fade * pkAir);
     col = pkMarks(col, p.xz, tt.r / PK_KMFT, P, 1. / fp, plan);
-  } else col = pkSky(rd);
+  } else col = pkSoar(pkSky(rd, ro), rd, focal);
 
   col = pkGust(col, uv, focal, hitT > .0 ? t : 100.);
   // Keep detail at the centre of the lens. Let the sky diffuse behind the dark navigation

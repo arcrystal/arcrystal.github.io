@@ -19,7 +19,6 @@ const [reg, { styles }] = await Promise.all([json('/static/site/destinations.jso
 // The faces each style sets its titles in (static/site/styles/*.css), sized for the card.
 const TYPE = {
   house: { display: "'DM Sans'", weight: 700, track: '-0.045em', label: "'DM Sans'", size: 128 },
-  sandbox: { display: "'DM Sans'", weight: 970, track: '-0.065em', label: "'DM Sans'", size: 112 },
   ink: { display: "'Shippori Mincho'", weight: 800, track: '0em', label: "'DM Sans'", size: 118 },
   glass: { display: "'DM Sans'", weight: 720, track: '-0.055em', label: "'JetBrains Mono'", size: 134 },
   cosmos: { display: "'Unbounded'", weight: 600, track: '-0.03em', label: "'JetBrains Mono'", size: 96, upper: true },
@@ -28,7 +27,6 @@ const TYPE = {
 };
 // What each style's transition is made of (the homepage's hold captions say the same).
 const PROCESS = {
-  sandbox: 'Above and below',
   house: 'A maze carved depth-first', cosmos: 'A vortex', glass: 'Stardust, then frost',
   folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order',
 };
@@ -63,47 +61,6 @@ const fade = (from = 520, to = 780) => `<linearGradient id="fadeG" x1="${from}" 
 
 // ---- the processes ----
 const ART = {};
-
-// Sandbox. Print the live cutaway on the right. The diagram on the left
-// joins the vermilion stripe on the train exactly at the edge of the print.
-async function bostonPoster(canvas) {
-  const [city, {createPress}] = await Promise.all([
-    import('/static/site/scene/sandbox-city.js'), import('/static/site/scene/sandbox.js'),
-  ]);
-  canvas.width = W * 2;
-  canvas.height = H * 2;
-  const ctx = canvas.getContext('2d');
-  const scale = H / 1900, centre = 875, track = (600 - 52) * scale;
-  ctx.scale(2, 2);
-  ctx.save();
-  ctx.clip(new Path2D('M628 0H1200V630H550V146L628 68Z'));
-  ctx.translate(centre - 1500 * scale, 0);
-  ctx.scale(scale, scale);
-  city.skyline(ctx);
-  city.streets(ctx);
-  city.viaduct(ctx);
-  ctx.save();
-  ctx.translate(1980, 600);
-  city.train(ctx);
-  ctx.restore();
-  ctx.translate(0, 900);
-  const press = createPress();
-  press.cave(ctx,1,1,0);
-  press.release();
-  ctx.restore();
-  ctx.strokeStyle = '#e54828';
-  ctx.lineWidth = 9;
-  ctx.stroke(new Path2D(`M0 146H348L${348 + track - 146} ${track}H550`));
-  ctx.fillStyle = C.bg;
-  ctx.strokeStyle = C.ink;
-  ctx.lineWidth = 5;
-  for (const [x, y, r] of [[68, 146, 13], [210, 146, 9], [446, track, 13]]) {
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, 2 * Math.PI);
-    ctx.fill();
-    ctx.stroke();
-  }
-}
 
 // About Me, Résumé: a maze carved by depth-first backtracking (lerp.js carveMaze, as the transition
 // uses). Each corridor is drawn from the cell it was carved from; the earliest are darkest.
@@ -651,7 +608,7 @@ ART.timeline = () => {
 };
 
 // Reuse the printed face and photo windows, including the generator's
-// real frame crops. Wait for all eight layers before taking the screenshot.
+// real frame crops. Wait for every layer before taking the screenshot.
 if (id === 'home') {
   const reel = (await html('/')).querySelector('[data-crystal] .crystal-still');
   await Promise.all([...reel.querySelectorAll('image')].map(layer => {
@@ -665,7 +622,6 @@ if (id === 'home') {
 // ---- the card ----
 const card = document.getElementById('card');
 if (id === 'home') card.style.setProperty('--measure','550px');
-if (P.art === 'sandbox') card.classList.add('boston');
 const vars = {
   '--bg': C.bg, '--bg-clear': hexA(C.bg, 0), '--ink': C.ink, '--mute': C.mute, '--accent': C.accent,
   '--display': T.display, '--weight': T.weight, '--track': T.track, '--label': T.label, '--size': `${T.size}px`,
@@ -678,12 +634,9 @@ const kicker = P.kicker || (P.style === 'house' ? 'Alex Crystal' : `Alex Crystal
 const foot = id === 'home'
   ? `<ul class="dests">${reg.destinations.map(d => `<li style="--dot:${styles[d.style].colors.accent}">${esc(d.title)}</li>`).join('')}</ul>`
   : `<span>arcrystal.github.io</span>${P.art === 'timeline' ? '' : `<i></i><span>Transition · <b>${esc(PROCESS[P.style])}</b></span>`}`;
-const art = P.art === 'sandbox'
-  ? '<canvas class="art" aria-hidden="true"></canvas>'
-  : `<svg class="art" viewBox="0 0 ${W} ${H}" aria-hidden="true">${ART[P.art]()}</svg>`;
+const art = `<svg class="art" viewBox="0 0 ${W} ${H}" aria-hidden="true">${ART[P.art]()}</svg>`;
 card.innerHTML = `${art}<div class="scrim"></div>
   <div class="text"><p class="kicker">${kicker}</p><h1 class="title">${esc(P.title)}</h1><p class="line">${esc(line)}</p><div class="foot">${foot}</div></div>`;
-if (P.art === 'sandbox') await bostonPoster(card.querySelector('canvas'));
 
 const faces = [`${T.italic ? 'italic ' : ''}${T.weight} 100px ${T.display}`, `500 15px ${T.label}`, "400 27px 'DM Sans'", "600 15px 'DM Sans'", "15px 'JetBrains Mono'"];
 await Promise.all(faces.map(s => document.fonts.load(s, `${P.title}${line}`)));

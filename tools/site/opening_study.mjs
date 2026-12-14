@@ -12,7 +12,7 @@ const { values: o } = parseArgs({ options: {
   size: { type: 'string', default: '1280x800@1' },
   out: { type: 'string', default: '/tmp/study' },
   at: { type: 'string', default: '0,.1,.23,.48,.6,.7,.82,.9,.95,1' },
-  range: { type: 'string' }, time: { type: 'string', default: '7' },
+  range: { type: 'string' }, time: { type: 'string', default: '7' }, roundtrip: { type: 'boolean' },
 } });
 let points = o.at.split(',').map(Number);
 if (o.range) {
@@ -98,6 +98,16 @@ async function mount(baseTime) {
     const error = gl.getError();
     if (!drawn || error || gl.isContextLost()) throw Error('Opening draw failed at ' + p + ' (' + error + ')');
   };
+  // Read synchronously after drawing, before the compositor discards the
+  // back buffer. Exercise the same resource eviction as a long visit below.
+  window.hashOpening = async (p, evict) => {
+    if (evict) renderer.sweep(performance.now()+5000);
+    window.seekOpening(p);
+    const pixels = new Uint8Array(canvas.width*canvas.height*4);
+    gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    if (gl.getError()) throw Error('Opening readback failed');
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',pixels))).join(',');
+  };
   return { w, h, dial, strip: [box.x, box.y, box.width, box.height], marks: marks.length / 4 };
 }
 
@@ -108,6 +118,15 @@ try {
   await page.intercept(url, () => ({ contentType: 'text/html', body: html }));
   await page.goto(url);
   console.log(await page.eval(mount, +o.time));
+  if (o.roundtrip) {
+    const forward = new Map();
+    for (const p of points) forward.set(p, await page.eval(p => window.hashOpening(p),p));
+    for (const [i,p] of points.slice().reverse().entries()) {
+      const back = await page.eval((p,evict) => window.hashOpening(p,evict),p,i===0);
+      if (back !== forward.get(p)) throw Error('Different pixels on the way back at '+p);
+    }
+    console.log('Matched pixels on reversal after texture eviction at',points.length,'positions');
+  }
   for (const p of points) {
     await page.eval(async p => {
       await new Promise(requestAnimationFrame);

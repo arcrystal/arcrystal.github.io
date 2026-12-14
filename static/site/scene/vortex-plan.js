@@ -61,8 +61,13 @@ export function stormPlan(width, height, { cols, rows, leave, land, dest }) {
   const data = new Float32Array(2 * n);
   for (const i of carriers) data[2*i] = 1;
   const primary = carriers.length;
-  const stride = Math.max(10, Math.ceil(n / 150));
-  for (let i = 5; i < n; i += stride) {
+  // Stagger the emitting cells from one row to the next so the lifting
+  // edge has threads along its length, even when stride divides cols.
+  const stride = Math.max(7, Math.ceil(n / 320));
+  for (let start = 0; start < n; start += stride) {
+    const row = Math.floor(start / cols);
+    const i = start + (5 + 3 * row) % stride;
+    if (i >= n) break;
     if (data[2*i]) continue;
     data[2*i] = .44;
     carriers.push(i);

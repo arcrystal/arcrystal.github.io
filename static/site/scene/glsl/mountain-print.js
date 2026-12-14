@@ -1,11 +1,23 @@
 import { RIDGE_DONOR, RIDGE_PATH, RIDGE_ROWS, RIDGE_COLUMNS } from './ink-ridge.js';
 import { CAMERA, PLUMES, TANK_GLSL } from '../ink-tank.js';
+import { precipitationAt } from '../ink-material-clock.js';
 import { MOUNTAIN, PHOTO_ROUTES } from '../../mountain-print.js';
 
 // Neighbouring grids exactly tile an exposure until the emulsion separates.
 // Each one keeps its original donor UV all the way to its own impact site.
 const streams=PHOTO_ROUTES.flatMap((ids,i)=>ids.map((id,k)=>[i,id,k/ids.length,(k+1)/ids.length]));
-const vec4s=values=>values.map(row=>'vec4('+row.map(v=>v.toFixed(6)).join(',')+')').join(',');
+// Near and distant prints take turns releasing. For each pour, solve the
+// airborne path at its rounded nose. Its contact starts the first wave and
+// the surface current, which reaches the inlet on the submerged clock.
+const release=[.036,-.038,.012,-.009,.003,-.023,.052,-.015,.041,.024,.067,.055];
+const airEnd=1.35,nose=.053,headStart=.006,drag=1.8;
+export const POUR_TIMES=streams.map(([lane,id])=>{
+  const force=23+1.5*Math.sin(2.37*id),fall=airEnd-1-nose;
+  const age=(drag*fall+Math.sqrt((drag*fall)**2+4*force*fall))/(2*force);
+  const contact=release[lane]+age-headStart;
+  return {id,force,contact,rain:precipitationAt(contact)};
+});
+const vectors=values=>values.map(row=>'vec'+row.length+'('+row.map(v=>v.toFixed(6)).join(',')+')').join(',');
 const field = /* glsl */`
 uniform vec4 uPrint,uRects[${PHOTO_ROUTES.length}];
 uniform vec2 uScreen,uAtlas;
@@ -27,10 +39,7 @@ vec2 atlasUV(int i,vec2 uv){
  vec2 origin=vec2(i%int(uAtlas.x),i/int(uAtlas.x))*cell;
  return (origin+clamp(uv*cell,vec2(.5),cell-.5))/size;
 }
-float releaseAt(int i){
- float distance=abs(float(i-mountain));
- return i==mountain?-.038:-.012+.0074*distance;
-}
+const float releaseAt[${release.length}]=float[${release.length}](${release.join(',')});
 float luminance(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 `;
 // Put more of the mesh along the fall, where the longest arcs occur.
@@ -49,8 +58,9 @@ out vec2 local,donor;
 out vec4 sheet;
 flat out int lane;
 flat out float pearl;
-const vec4 streams[16]=vec4[16](${vec4s(streams)});
-const vec4 inlets[16]=vec4[16](${vec4s(PLUMES.map(p=>[p.x,p.z,p.hit,p.white]))});
+const vec4 streams[16]=vec4[16](${vectors(streams)});
+const vec3 pours[16]=vec3[16](${vectors(POUR_TIMES.map(p=>[p.force,p.contact,p.rain]))});
+const vec4 inlets[16]=vec4[16](${vectors(PLUMES.map(p=>[p.x,p.z,p.hit,p.white]))});
 vec2 corner(int i){int v=i%6;return vec2(v==1||v==2||v==4?1.:0.,v==2||v==4||v==5?1.:0.);}
 vec2 sheetUV(int cols,int rows){
  return vec2(float(gl_VertexID/2)/float(cols),
@@ -109,7 +119,8 @@ void main(){
    int streamID=uPaper==6?gl_InstanceID:gl_InstanceID/(surface?${MELT_ROWS}:${SNOW_ROWS});
    vec4 stream=streams[streamID],inlet=inlets[int(stream.y)];
    lane=int(stream.x);pearl=inlet.w;
-   float seed=stream.y*2.37,onset=releaseAt(lane);
+   vec3 pour=pours[streamID];
+   float seed=stream.y*2.37,onset=releaseAt[lane];
    vec4 rect=uRects[lane];
    float lip=mix(stream.z,stream.w,.5+.093*sin(seed));
    vec2 mouth=mounted(lane,vec2(lip,1.));
@@ -124,18 +135,23 @@ void main(){
      local=corner(gl_VertexID)*2.-1.;
      float radius=.096*min(uScreen.x,uScreen.y)*(.91+.15*sin(seed));
      pos=water+local*radius*vec2(1.,.235);
-     sheet=vec4(uProgress-onset-.087,seed,radius,0.);
+     sheet=vec4(uProgress-pour.y,seed,radius,0.);
    }else if(surface){
      vec2 grid=sheetUV(${MELT_COLUMNS},${MELT_ROWS});
      float t=grid.y,across=grid.x*2.-1.,fan=sin(3.14159*t);
-     float lead=smoothstep(min(onset+.093,inlet.z-.034),inlet.z,uRain);
-     float tail=smoothstep(onset+.32,onset+.50,uProgress);
+     float front=clamp((uRain-pour.z)/(inlet.z-pour.z),0.,1.);
+     float lead=front+front*front*(1.-front);
+     float tail=smoothstep(onset+.305,onset+.51,uProgress);
      float sy=clamp(.96-.84*smoothstep(onset+.085,onset+.38,uProgress)+.22*t,.01,.99);
      donor=(vec2(mix(stream.z,stream.w,grid.x),sy)-.5)*crop(lane)+.5;
      float fold=.68*sin(21.*sy+seed+.85*across+14.*t)+.32*sin(43.*sy-1.5*across);
      vec2 plane=course(pool,delta,t,seed);
      vec2 side=mix(vec2(1.,0.),normalize(vec2(-delta.y,delta.x)+.0001)*sign(.0001-delta.y),smoothstep(.0,.36,t));
-     plane+=side*across*(.014+.034*fan*(1.+.32*fold));
+     // Carry the narrowing tail across the bath. Corrugations travel
+     // toward the intake while the current bends around the other pours.
+     float eddy=11.*t-37.*(uProgress-pour.y)+seed;
+     float sway=sin(eddy+.82*fold)+.37*cos(1.9*eddy+across);
+     plane+=side*(across*(.014+.034*fan*(1.+.32*fold))+.016*fan*sway);
      pos=screenPoint(plane,cam);
      vec4 waves=textureLod(uSurfaceRipples,vec2(pos.x/uScreen.x,1.-pos.y/uScreen.y),0.);
      pos+=fan*uScreen.y*(vec2(waves.r-waves.g,waves.b-waves.a)*.016
@@ -151,11 +167,11 @@ void main(){
      // A whole cross-section accelerates together. Pull the centre of
      // the leading drop ahead of its shoulders and round the trailing cap.
      // Pixel brightness shades the liquid without tearing its silhouette.
-     float age=max(0.,uProgress-onset-.082*(1.-v)+.006);
-     float slide=(23.+1.5*sin(seed))*age*age/(1.+1.8*age);
+     float age=max(0.,uProgress-onset-.082*(1.-v)+${headStart});
+     float slide=pour.x*age*age/(1.+${drag}*age);
      float wet=smoothstep(0.,.22,slide);
      float side=2.*u-1.,cap=1.-sqrt(max(0.,1.-side*side));
-     float nose=(.053-.103*cap)*smoothstep(.75,1.,v);
+     float nose=(${nose}-.103*cap)*smoothstep(.75,1.,v);
      float tail=(.12*cap+.047*side*sin(seed+15.*uProgress))*(1.-smoothstep(.0,.32,v));
      float s=v+slide+(nose+tail)*smoothstep(.0,.14,slide);
      float roll=sin(7.*v+seed+2.*s)+.31*sin(12.*s+seed);
@@ -163,7 +179,7 @@ void main(){
      float width=mix(1.,.117+.043*roll,neck);
      width*=1.-.78*smoothstep(.54,1.08,slide)*(1.-smoothstep(.0,.22,v));
      float x=lip+(src.x-lip)*width;
-     const float lipStart=1.,airEnd=1.35;
+     const float lipStart=1.,airEnd=${airEnd};
      pos=mounted(lane,vec2(x,min(s,lipStart)))+sink;
      float bend=smoothstep(.40,airEnd,s)*wet;
      pos.x+=bend*(water.x-mounted(lane,vec2(lip,1.)).x)
@@ -231,9 +247,15 @@ void main(){
    float tau=profile*feather*(.46+.89*snow+.52*fibres)*exp2(2.6*study.x+.74*edge);
    tau*=mix(1.,.34+.51*fibres+.12*snow,shed);
    float alpha=mix(profile,1.-exp(-tau),wet);
-   if(uPaper==5)alpha*=mix(.64,1.,sheet.w);
+   // The bright snow breaks into the carbon current just below the lip.
+   // Lose the continuous paper edge first, then let a few fibres turn
+   // with the plume, taking on the same blue-violet scattered light.
+   float soaked=smoothstep(2.75,4.18,station+.36*study.y+.17*edge);
+   float filaments=smoothstep(.18,.87,fibres+.46*study.x+.18*edge);
+   alpha*=mix(1.,(.07+.27*filaments)*(1.-.65*shed),soaked);
    if(alpha<.004)discard;
    vec3 c=mix(photo,ink,wet);
+   c=mix(c,vec3(.045,.086,.148)+vec3(.25,.32,.47)*snow,soaked);
    o=vec4(c*alpha,alpha);return;
  }
  float take=uOpacity;
@@ -241,7 +263,7 @@ void main(){
    vec2 size=uRects[lane].zw;
    vec2 margin=min(local,1.-local)*size;
    float edge=min(margin.x,margin.y);
-   float damp=smoothstep(releaseAt(lane)-.009,releaseAt(lane)+.076,uProgress+.025*local.y);
+   float damp=smoothstep(releaseAt[lane]-.009,releaseAt[lane]+.076,uProgress+.025*local.y);
    float width=clamp(.034*min(size.x,size.y),2.,5.);
    float rim=smoothstep(-.7,.7,edge+width)*(1.-smoothstep(-.4,.4,edge));
    float shadow=.23*exp(-.012*max(0.,-edge-width)*max(0.,-edge-width))*float(edge<0.);
@@ -288,7 +310,7 @@ void main(){
    float gleam=sin(12.*crossing+3.1*roll+7.*s);
    float light=(.34*exp(-band*band)+.54*exp(-rim*rim))*(.82+.18*roll)
               +.11*pow(max(0.,gleam),6.)*(1.-smoothstep(.12,.36,pixel));
-   float bead=1.-smoothstep(.0,.022,abs(uProgress-releaseAt(lane)-.082*(1.-local.y)+.006));
+   float bead=1.-smoothstep(.0,.022,abs(uProgress-releaseAt[lane]-.082*(1.-local.y)+${headStart}));
    c+=vec3(1.,.89,.71)*(.17*bead*(.45+.55*ridge)+wet*light*.72);
    c+=vec3(.66,.84,.97)*wet*(.08*pow(ridge,5.)+.12*pow(abs(x),6.));
    float edge=smoothstep(0.,.032+pixel,1.-abs(x));

@@ -92,14 +92,16 @@ test('a forming ridge retraces its phase on reverse and circulates through a lon
     near(reverse.sculptureSeconds,forward[i].sculptureSeconds);
     near(reverse.flowSeconds,forward[i].flowSeconds);
   }
-  const at=.88,hold=run(clock,at,6.01,9.01),later=run(clock,at,9.02,25.02);
+  const pausedFrame=165,at=forward[pausedFrame].anchor;
+  const hold=run(clock,at,6.01,9.01),later=run(clock,at,9.02,25.02);
   near(later.sculptureSeconds-hold.sculptureSeconds,16.01,.012);
   near(later.flowSeconds,hold.flowSeconds);
   const first=clock.sample(at-.000001,25.02001),delta=angle(first.sculptureSeconds-later.sculptureSeconds);
   assert.ok(Math.abs(Math.sin(delta))<.001 && Math.cos(delta)>.999,'resuming from a long pause retains its wet ridge');
   for(let i=1;i<=120;i++){
-    const moving=clock.sample(at-i*.001,25.02+i/60);
-    if(i===120)near(angle(moving.sculptureSeconds),angle(forward[0].sculptureSeconds),1e-9);
+    const original=forward[pausedFrame-i];
+    const moving=clock.sample(original.anchor,25.02+i/60);
+    if(i===120)near(angle(moving.sculptureSeconds),angle(original.sculptureSeconds),1e-9);
   }
 });
 
@@ -119,11 +121,12 @@ test('scroll resumes in the intended direction after any length of hold',()=>{
   }
 });
 
-test('the camera settles before the plunge, and the wet clock can finish it at fixed scroll',()=>{
+test('the plunge starts during the dive and can finish at fixed scroll',()=>{
   const c=createInkMaterialClock();
   let entry;
-  for(let frame=0;frame<=120;frame++)entry=c.sample(.416+.152*frame/120,frame/60);
-  assert.ok(entry.precipitation>.24 && entry.precipitation<.26);
+  const at=frame=>CAMERA.start+(.568-CAMERA.start)*frame/120;
+  for(let frame=0;frame<=120;frame++)entry=c.sample(at(frame),frame/60);
+  assert.ok(entry.precipitation>.35 && entry.precipitation<.38);
   let prior=entry;
   for(let frame=1;frame<=900;frame++){
     const sample=c.sample(.568,2+frame/60);
@@ -135,9 +138,9 @@ test('the camera settles before the plunge, and the wet clock can finish it at f
   near(prior.precipitation,.675);
   // Scrolling into collection rejoins its original perspective and clock.
   near(c.sample(.751,17.02).precipitation,.751);
-  c.sample(.40,17.04);
+  c.sample(CAMERA.start-.01,17.04);
   let replay;
-  for(let frame=0;frame<=120;frame++)replay=c.sample(.416+.152*frame/120,17.06+frame/60);
+  for(let frame=0;frame<=120;frame++)replay=c.sample(at(frame),17.06+frame/60);
   near(replay.precipitation,entry.precipitation,1e-10);
 });
 
@@ -148,12 +151,71 @@ test('stopping just beyond the waterline advances the ink before camera travel r
   near(held.anchor,.51);
 });
 
-test('a slow continuous camera approach preserves the short plunges on arrival',()=>{
+test('a slow continuous approach arrives at the same point in the plunge',()=>{
   const c=createInkMaterialClock();
   let arrival;
-  for(let frame=0;frame<=1800;frame++)arrival=c.sample(.42+.145*frame/1800,frame/30);
-  assert.ok(arrival.precipitation<.26);
-  assert.ok(arrival.precipitation>.24);
+  for(let frame=0;frame<=1800;frame++)arrival=c.sample(CAMERA.start+(CAMERA.end-CAMERA.start)*frame/1800,frame/30);
+  near(arrival.precipitation,createInkMaterialClock().sample(CAMERA.end,0).precipitation);
+});
+
+test('dye runs along the surface at a steady rate as the last prints empty',()=>{
+  for(const pin of [HOLD.pin,HOLD.pinTouch]){
+    const hold=holdFor('ink',pin),span=hold.pin*pin+hold.leadIn;
+    const clock=createInkMaterialClock(),rates=[];
+    const time=x=>inkRaw(x,pin)*span/.6;
+    let prev=clock.sample(.33,time(.33));
+    for(let i=331;i<=470;i++){
+      const P=i/1000,next=clock.sample(P,time(P));
+      rates.push((next.precipitation-prev.precipitation)/(time(P)-time(prev.anchor)));
+      prev=next;
+    }
+    assert.ok(Math.max(...rates)<1.15*Math.min(...rates),'the pigment keeps flowing as the camera picks up speed');
+  }
+});
+
+test('the leading plume carries its speed and turn through the camera stop',()=>{
+  for(const pin of [HOLD.pin,HOLD.pinTouch]){
+    const hold=holdFor('ink',pin),seconds=(hold.pin*pin+hold.leadIn)/.6;
+    const plume=PLUMES[0],clock=createInkMaterialClock();
+    const pose=P=>{
+      const t=seconds*inkRaw(P,pin),s=clock.sample(P,t);
+      return {t,depth:plumeLength(plume,s.material),turn:plumeRollClock(plume,s.material,s.flowSeconds)};
+    };
+    const speeds=[];
+    let prev=pose(CAMERA.end-.015);
+    for(let i=-14;i<=30;i++){
+      const next=pose(CAMERA.end+i*.001),dt=next.t-prev.t;
+      speeds.push([(next.depth-prev.depth)/dt,(next.turn-prev.turn)/dt]);
+      prev=next;
+    }
+    for(const [axis,ratio] of [[0,1.25],[1,1.60]]){
+      const values=speeds.map(pair=>pair[axis]);
+      assert.ok(Math.min(...values)>0 && Math.max(...values)<ratio*Math.min(...values));
+    }
+  }
+});
+
+test('a late foreground jet never overtakes the dive in a single burst',()=>{
+  for(const pin of [HOLD.pin,HOLD.pinTouch]){
+    const hold=holdFor('ink',pin),seconds=(hold.pin*pin+hold.leadIn)/.6;
+    const clock=createInkMaterialClock();
+    const foreground=PLUMES.filter(p=>p.depthBand==='front');
+    const peaks=foreground.map(()=>0);
+    let previous=clock.sample(CAMERA.start,0);
+    for(let i=1;i<=700;i++){
+      const P=CAMERA.start+(.69-CAMERA.start)*i/700;
+      const dt=(inkRaw(P,pin)-inkRaw(previous.anchor,pin))*seconds;
+      const next=clock.sample(P,inkRaw(P,pin)*seconds);
+      foreground.forEach((p,j)=>{
+        const speed=(plumeLength(p,next.material)-plumeLength(p,previous.material))/dt;
+        assert.ok(speed>=0);
+        peaks[j]=Math.max(peaks[j],speed);
+      });
+      previous=next;
+    }
+    const median=peaks.sort((a,b)=>a-b)[1];
+    assert.ok(median>0 && peaks.at(-1)<1.6*median,'later drops match the pace of the leading plumes');
+  }
 });
 
 test('two full turns travel through clear water on a parked foreground plume',()=>{
@@ -176,16 +238,16 @@ test('two full turns travel through clear water on a parked foreground plume',()
 
 test('rolling folds retrace the submerged scrub through the first deposits at any playback speed',()=>{
   const clock=createInkMaterialClock(),frames=[];
-  for(let i=0;i<=300;i++){
+  for(let i=0;i<=450;i++){
     const P=.5+.001*i,s=clock.sample(P,i/90);
     if(i>0)assert.ok(s.precipitation>frames[i-1].precipitation);
     if(P>=.69)near(s.precipitation,P);
-    if(i>0 && P<=.745)assert.ok(s.flowSeconds>frames[i-1].flowSeconds);
-    if(P>.745)near(s.flowSeconds,frames[i-1].flowSeconds);
+    if(i>0 && P<=.913)assert.ok(s.flowSeconds>frames[i-1].flowSeconds);
+    if(P>.913)near(s.flowSeconds,frames[i-1].flowSeconds);
     frames.push(s);
   }
-  for(let i=299;i>=0;i--){
-    const reverse=clock.sample(frames[i].anchor,300/90+(300-i)/30);
+  for(let i=449;i>=0;i--){
+    const reverse=clock.sample(frames[i].anchor,450/90+(450-i)/30);
     near(reverse.flowSeconds,frames[i].flowSeconds);
     near(reverse.material,frames[i].material);
     near(reverse.sculptureSeconds,frames[i].sculptureSeconds);
@@ -193,7 +255,7 @@ test('rolling folds retrace the submerged scrub through the first deposits at an
 });
 
 test('a held roll continues into the first deposits and resumes scrolling without a phase reset',()=>{
-  for(const P of [.58,.65,.69,.71,.735]){
+  for(const P of [.58,.65,.69,.71,.735,.765,.80,.825,.86,.89]){
     for(const direction of [-1,1]){
       const clock=createInkMaterialClock(),held=run(clock,P,0,8,1/60);
       const moving=clock.sample(P+direction*.0001,8+1/60);

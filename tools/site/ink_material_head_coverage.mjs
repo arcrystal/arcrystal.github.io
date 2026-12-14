@@ -8,7 +8,7 @@ import {headKernelSampling,HEAD_SHARE_EDGE,HEAD_KERNEL_AXES,HEAD_KERNEL_SUPPORT}
 import { pigmentScale, headFrame, peakMass } from './ink_material_audit_fields.mjs';
 import {PRECIPITATION, PLUMES, plumeWidth} from '../../static/site/scene/ink-tank.js';
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
-const files=['static/site/scene/ink-material-plan.js','static/site/scene/ink-material-support.js','static/site/scene/glsl/ink-material-head.js','static/site/scene/ink-tank.js','static/site/scene/ink-tiles-plan.js','tools/site/ink_material_audit_fields.mjs'];
+const files=['static/site/scene/ink-material-plan.js','static/site/scene/ink-material-sampling.js','static/site/scene/ink-sculpture.js','static/site/scene/ink-assembly.js','static/site/scene/ink-material-config.js','static/site/scene/ink-material-support.js','static/site/scene/glsl/ink-material-head.js','static/site/scene/ink-tank.js','static/site/scene/ink-tiles-plan.js','tools/site/ink_material_audit_fields.mjs'];
 const hash=()=>Object.fromEntries(files.map(p=>[p,crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')]));
 const hashes=hash(),results=[];
 const weighted=(values,q)=>{values.sort((a,b)=>a.value-b.value);const sum=values.reduce((s,v)=>s+v.weight,0);let mass=0;for(const v of values){mass+=v.weight;if(mass>=sum*q)return v.value;}return 0;};

@@ -1,6 +1,5 @@
-import { CLOUD_GATHER_START, CLOUD_GATHER_END } from '../ink-material-config.js';
+import { HEAD_SHARE_EDGE, HEAD_KERNEL_AXES, HEAD_KERNEL_SHEARS, HEAD_KERNEL_SUPPORT, CLOUD_INTAKE_GLSL, CLOUD_GATHER_END } from '../ink-material-config.js';
 import {TANK_GLSL,INK_PLUME_VORTEX_GLSL,PLUME_MIN_ASPECT} from '../ink-tank.js';
-import {HEAD_SHARE_EDGE,HEAD_KERNEL_AXES,HEAD_KERNEL_SHEARS,HEAD_KERNEL_SUPPORT} from '../ink-material-support.js';
 
 const HEAD_SHAPE=/*glsl*/`
 const vec3 inkHeadAxes=vec3(${HEAD_KERNEL_AXES.map(x=>x.toFixed(8)).join(',')});
@@ -112,6 +111,7 @@ ${TANK_GLSL}
 float materialEase(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*t*(10.+t*(-15.+6.*t));}
 ${INK_HEAD_FRAME}
 ${INK_PLUME_VORTEX_GLSL}
+${CLOUD_INTAKE_GLSL}
 ${INK_INTAKE_BOUNDS}
 flat out int vDrop;
 flat out vec4 vCloud;
@@ -132,11 +132,11 @@ void main(){
  if(drop==0)params.y*=ridgeBloom(uBloomP);
  vec3 origin=vec3(pose.x,params.w,pose.y);
  vec4 upper=uCloudIntakes[drop*2],lower=uCloudIntakes[drop*2+1];
- vec2 first=max(vec2(${CLOUD_GATHER_START}),vec2(upper.w,lower.w)-.058);
- vec2 pull=smoothstep(first,vec2(upper.w,lower.w)+.061,vec2(uMaterialP));
+ vec2 pull=vec2(inkPull(upper.w,uMaterialP),inkPull(lower.w,uMaterialP));
  vCloudMetric=mix(max(${PLUME_MIN_ASPECT},uAspect),max(1.,uAspect),.5*(pull.x+pull.y));
- vec3 shoulder=mix(vec3(origin.x,0.,origin.z),upper.xyz,pull.x);
- vec3 cap=mix(origin,lower.xyz,pull.y);
+ float seed=inkJetSource[drop].z;
+ vec3 shoulder=intakeArc(vec3(origin.x,0.,origin.z),upper.xyz,pull.x,seed+1.7,vCloudMetric);
+ vec3 cap=intakeArc(origin,lower.xyz,pull.y,seed,vCloudMetric);
  float inlet=origin.y/params.y,axial=max(.05*params.y,(cap.y-shoulder.y)/max(.00001,inlet));
  vCloud=vec4(cap.xz,params.y,cap.y);
  vCloudPull=vec4((shoulder.xz-cap.xz)*vec2(vCloudMetric,1.)/params.y,pull);

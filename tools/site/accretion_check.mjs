@@ -2,7 +2,7 @@
 // Production-size numerical acceptance; deliberately separate from the fast unit suite.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {makeDewPlan,packDew,aimShards} from '../../static/site/scene/dew-plan.js';
+import {makeDewPlan,packDew,aimShards,forDewCard} from '../../static/site/scene/dew-plan.js';
 import {prepareAccretion,historyAt,hermite,orbitStep,omega,potential,ACCRETION} from '../../static/site/scene/accretion-plan.js';
 import {TRACK} from '../../static/site/scene/track-plan.js';
 const out=process.argv[2]||'/tmp/accretion-numerics.json',reports=[];
@@ -36,17 +36,35 @@ for(const size of [[1440,900],[390,844]]){
   assert.ok(Math.max(...lanes)-Math.min(...lanes)<=1);
   const order=plan.shards.filter(s=>!s.acSeed&&!s.absorbed).sort((a,b)=>a.guideRadius-b.guideRadius);
   for(let i=1;i<order.length;i++)assert.ok(order[i].lane>=order[i-1].lane,'radial order');
-  const identity=plan.accretion;aimShards(plan,[10,20,400,300]);assert.equal(plan.accretion,identity,'moving tile does not rerun physics');
+  const identity=plan.accretion,card=[10.75,20.125,400,300],original=plan.cardRect;
+  const moved=forDewCard(packed,card);
+  aimShards(plan,card);assert.equal(plan.accretion,identity,'moving tile does not rerun physics');
+  const bytes=data=>Buffer.from(data.buffer,data.byteOffset,data.byteLength);
+  assert.notEqual(moved.data.buffer,packed.data.buffer,'transferring a card must preserve the template');
+  assert.ok(bytes(moved.data).equals(bytes(packDew(plan).data)),'moving the destination matches a full repack byte for byte');
+  aimShards(plan,original);
+  assert.ok(bytes(packed.data).equals(bytes(packDew(plan).data)),'the original texture still targets the default card');
   runs.push({...stats,bytes:packed.data.byteLength,shards:plan.shards.length,lanes,maxFractureError,maxFitError,maxBin});
  }
  const [a,b]=runs,convergence={countDifference:Math.abs(a.collectedCount-b.collectedCount),massDifference:Math.abs(a.collectedMass-b.collectedMass),eventRelativeDifference:Math.abs(a.triggerTime-b.triggerTime)/b.triggerTime};
  assert.ok(convergence.countDifference<.01&&convergence.massDifference<.01&&convergence.eventRelativeDifference<.01,JSON.stringify(convergence));
  reports.push({size,runs,convergence});fs.writeFileSync(out,JSON.stringify(reports,null,2));console.log(size,convergence);
 }
+// The fixed-width interaction kernel used to overdamp this denser population,
+// missing collection altogether. Exercise the actual worker settings and cap.
+const densePlan=makeDewPlan(1920,1080,{samplePaths:false});
+const {stats:dense}=await prepareAccretion(densePlan,{retainHistory:false,maxTime:600});
+const denseTexture=packDew(densePlan);
+assert.ok(densePlan.shards.length>4000,'exercise a dense population without dropping shards');
+assert.ok(dense.collectedCount>=.85&&dense.collectedMass>=.85,'dense disc reaches the unchanged gate');
+assert.ok(Math.abs(dense.finalL-dense.initialL)<1e-10,'dense disc angular momentum');
+assert.ok(Math.abs(dense.dissipated-dense.radiated-dense.retainedHeat)<1e-12,'dense disc heat ledger');
+assert.ok(denseTexture.data.every(Number.isFinite)&&denseTexture.data.byteLength<=32*1024**2,'valid desktop texture');
+const denseDesktop={...dense,bytes:denseTexture.data.byteLength,shards:densePlan.shards.length};
 const orbits=[];
 for(const r of [3.6,6,12]){
  let s=[r,0,0,-r*omega(r)],E=q=>.5*(q[2]**2+q[3]**2)+potential(Math.hypot(q[0],q[1])),L=q=>q[0]*q[3]-q[1]*q[2],e=E(s),l=L(s),energy=0,angular=0;
  for(let t=0;t<20*Math.PI/omega(r);t+=ACCRETION.dt){s=orbitStep(s,ACCRETION.dt);energy=Math.max(energy,Math.abs((E(s)-e)/e));angular=Math.max(angular,Math.abs((L(s)-l)/l));}
  orbits.push({radius:r,energyRelativeDrift:energy,angularRelativeDrift:angular});
 }
-fs.writeFileSync(out,JSON.stringify({production:reports,tenOrbitConservation:orbits},null,2));console.log(out);
+fs.writeFileSync(out,JSON.stringify({production:reports,denseDesktop,tenOrbitConservation:orbits},null,2));console.log(out);

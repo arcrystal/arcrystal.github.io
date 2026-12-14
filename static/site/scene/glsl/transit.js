@@ -32,57 +32,103 @@ vec3 stormGround(vec2 q, vec2 px, float P, vec4 plan) {
   vec2 band = vortexBand(P,S);
   vec3 col;
   if (land >= 0.) {
+    // Each landed face holds a piece of frosted sky. The collapsing
+    // wind draws a reflection inward across the glass. The star then
+    // sends focus back across the same tiles, erasing their seams.
     float d = waveDepth(q);
-    float sh = smoothstep(.0,.07,d);
+    vec2 centre=q+(.5-xy)*uGrid.zw;
+    float cellDepth=waveDepth(centre);
+    float sh=skyFocus(mix(d,cellDepth,.61));
     vec3 shell = lightEcho(q,d);
     // Evaluate the live sky in one branch throughout the reveal. Keep
     // neighbouring pixels in the derivative group for chrome edge coverage.
-    vec3 live = sh>.54 ? sceneCosmos(px) : vec3(0.);
+    vec3 live = sh>.37 ? sceneCosmos(px) : vec3(0.);
     if (sh >= 1.) return live+shell;
-    // A very short piston-like shadow closes into the paper, then the
-    // reflected flash spreads across the individual cube face.
-    float seat = 1.-smoothstep(.0,.032,land);
-    float spark = pow(hash(floor(q/uGrid.zw)+37.6),5.);
-    float ring = abs(length(xy-.5)-land*23.);
-    // Displace only the unfinished sky. Its motion falls away within the
-    // bright front so the stars left in the wake are perfectly stationary.
-    vec2 lens=q;
-    if(P>.73){
-      vec2 rel=q-uStorm.xy;
-      float pull=smoothstep(.73,.91,P)*(1.-smoothstep(-.16,.045,d));
-      float push=exp(-48.*abs(d))*smoothstep(.0,.07,uStorm.z/uStorm.w);
-      lens+=rel*(.047*pull-.094*push)+vec2(-rel.y,rel.x)*(.145*pull+.039*push);
-    }
-    vec3 behind = vortexBlur(uTexB,lens,S,1.-sh);
-    float light = exp(-36.*land);
-    col = behind * (1.-.28*bevel*seat);
-    col += vec3(.11,.27,.31)*light*(.15+.4*bevel);
-    col += vec3(1.,.60,.22) * spark*light*(.3+.66*exp(-22.*ring*ring));
-    // A few points of light stay in focus through the blurred glass.
+    vec2 seed=hash2(floor(q/uGrid.zw)+37.6);
+    vec2 rel=centre-uStorm.xy;
+    vec2 plane=wavePlane(rel);
+    float reach=length(plane)/length(S);
+    float fold=diskFold(P);
+    float drawIn=glassFold(reach,P);
+    float inflow=exp(-abs(drawIn)*20.)*smoothstep(.63,.74,P)*(1.-smoothstep(.90,.96,P));
+    float pressure=exp(-abs(cellDepth+.038)*13.)*smoothstep(.0,.10,uStorm.z/uStorm.w);
+    float seal=smoothstep(.0,.009,land);
+    float seat=exp(-32.*land)*seal;
+    float charge=seat+.55*inflow+.87*pressure;
+    float pull=seal*fold*(1.-smoothstep(-.19,.035,d));
+    // Refract within each facet and rotate its sample about the star.
+    // Resolve onto the exact live coordinates behind the pressure front.
+    vec2 bend=rel*(.046*pull-.096*pressure)+vec2(-rel.y,rel.x)*(.141*pull+.047*pressure);
+    vec2 lens=q+(bend+uGrid.zw*((seed-.5)*(.76+charge)+(.5-xy)*.43)*seal)*(1.-sh);
+    float blur=(1.-sh)*(1.-.22*pull-.24*pressure);
+    vec3 behind=vortexBlur(uTexB,lens,S,blur);
+    float gleam=.5+.5*cos(atan(plane.y,plane.x+.001)*2.+reach*23.-P*26.-T*1.4);
+    float facet=.5+dot(xy-.5,normalize(rel+.001))*.68;
+    float glass=(.21+.36*fold+charge)*seal;
+    float spark=pow(seed.x,6.);
+    vec3 tint=mix(vec3(.085,.61,.93),vec3(1.,.53,.14),gleam*gleam);
+    col=behind*(1.+glass*(.23*(seed.y-.5)+.26*(facet-.5)-.39*bevel));
+    col+=tint*glass*(.017+.026*facet+.053*bevel*(1.-lip))*(.54+.78*seed.x);
+    col+=tint*charge*seal*(.32+.68*gleam)*(.065+bevel*.28+spark*.19);
+    float ring=abs(length(xy-.5)-land*17.);
+    col+=vec3(1.,.60,.22)*spark*seat*.46*exp(-82.*ring*ring);
     if (P>.3) col+=cosmosStars(px)*.30*smoothstep(.3,.745,P)*(1.-sh);
-    col=mix(col,live,smoothstep(.60,1.,sh))+shell;
+    col=mix(col,live,smoothstep(.41,1.,sh))+shell;
   } else {
     vec3 paper = sceneHouse(px);
-    float etched = smoothstep(-.041,-.004,lift);
-    float away = smoothstep(.0,.034,lift);
-    float abyss = smoothstep(.026,.21,lift);
+    // Pressure from the mouth of the vortex travels out along two bowed
+    // creases. The grid catches this light before the individual cuts.
+    float wing=2.*q.x/S.x-1.;
+    float advance=P-vortexWindOn(1.-q.y/S.y);
+    float on=smoothstep(-.20,-.134,P);
+    float stress=advance-.15*wing*wing+.019*sin(12.*wing-19.*P);
+    float dusk=on*smoothstep(-.084,.21,stress);
+    float pressed=on*smoothstep(-.055,.025,stress);
+    float foreshock=exp(-32.*abs(stress-.022));
+    float etched = smoothstep(-.088,-.006,lift)*on;
+    float score=max(etched,pressed*(.21+.36*foreshock));
+    float crest=.5+.5*cos(stress*126.+.55*wing);
+    vec3 trim=mix(vec3(1.,.49,.088),vec3(.044,.76,1.),smoothstep(-.29,.29,wing));
+    paper=mix(paper,paper*vec3(.091,.15,.24),max(dusk,etched*.75));
+    // One lip faces the wind and the opposite one falls into shadow.
+    float face=.5+dot(xy-.5,vec2(-.42*wing,-.55));
+    paper*=1.-score*(.045+.23*(1.-face)+bevel*(.34-.23*lip));
+    paper+=trim*score*(.09+.34*bevel)*(.45+.55*crest);
+    paper+=on*foreshock*(crest-.48)*vec3(.08,.09,.10);
+    float away = smoothstep(.0,.023,lift);
+    float abyss = smoothstep(.01,.15,lift);
     float phase = clamp((P-plan.y)/(plan.z-plan.y),0.,1.);
-    float gold = (1.-smoothstep(.012,.055,abs(lift)))*etched;
-    vec3 wall=mix(vec3(.69,.75,.80),vec3(.027,.083,.14),abyss);
-    wall *= (.68+.32*smoothstep(0.,4.,edge))*(1.-.38*lip*bevel);
-    wall += vec3(.09,.25,.31)*abyss*bevel*(.55-.4*lip);
-    col = mix(paper*(1.-.23*bevel*etched),wall,away);
-    col += vec3(.22,.04,-.24)*gold*bevel + vec3(.5,.26,.05)*gold*away;
+    float cutLight = (1.-smoothstep(.012,.055,abs(lift)))*etched;
+    // Look down into the cut. The far wall catches the light and casts
+    // a narrow shadow into the well as the tile rises out of the page.
+    vec2 bottom=xy-.5+(q/S-.5)*(.16+.23*away);
+    float side=smoothstep(.45,.55,max(abs(bottom.x),abs(bottom.y)));
+    vec3 wall=mix(vec3(.35,.46,.56),vec3(.016,.045,.093),abyss);
+    wall *= (.52+.48*smoothstep(0.,5.,edge))*(1.-.26*lip*bevel);
+    wall += vec3(.11,.28,.38)*(.57-.33*lip)*(bevel+side*(1.-.72*abyss));
+    col = mix(paper,wall,away);
+    float cut=exp(-abs(lift)*80.);
+    // Run the hot cut around the rim to the opposite corner before lift.
+    float rim=inner.x<inner.y?(xy.x<.5 ? xy.y:2.-xy.y):(xy.y<.5 ? xy.x:2.-xy.x);
+    float tip=exp(-6.*abs(rim-2.*etched));
+    col+=trim*cutLight*bevel*.48 + mix(trim,vec3(1.),.43)*tip*cutLight*(.16+.84*bevel);
+    col+=vec3(.76,.31,.045)*cut*away*(.2+bevel);
     if (abyss>0.) col+=cosmosStars(px)*abyss*.63;
     // The shadow falls into the socket just before the opposite face closes.
     col *= 1.-.48*smoothstep(.79,.995,phase);
   }
-  // A shallow ring of pressure travels across the paper under the crown.
+  // The rotating lip reaches across the last intact tiles, brightest
+  // where a seam runs into the mouth. Fade it as the crown leaves.
   if (P < .31 && lift < 0.) {
-    vec2 d=(q-vec2(.5*S.x,band.x-.042*S.y))/vec2(1.,.36);
+    vec2 d=(q-vec2(.5*S.x,band.x-.042*S.y))/vec2(1.,.39);
     float rim=length(d)/vortexWide(band,S);
-    float ripple=sin(rim*59.-P*48.+noise(q*.018)*2.)*exp(-5.*abs(rim-.94));
-    col+=vec3(.037,.025,.016)*ripple*smoothstep(-.20,-.06,P)*(1.-smoothstep(.17,.31,P));
+    float phase=atan(d.y,d.x+.001)-P*50.-T*1.4;
+    float ring=rim-1.-.063*sin(2.*phase);
+    float ripple=sin(ring*42.+noise(q*.018))*exp(-4.*abs(ring));
+    float catchLight=exp(-10.*abs(ring))*(.12+.88*bevel);
+    float power=smoothstep(-.20,-.121,P)*(1.-smoothstep(.17,.31,P))*smoothstep(0.,.04,-lift);
+    vec3 glint=mix(vec3(.028,.48,1.),vec3(1.,.39,.024),.5+.5*cos(phase));
+    col+=power*(vec3(.071,.059,.043)*ripple+catchLight*(glint-.32));
   }
   // Contract the copper axis with the wind, including its shift onto the star.
   float fold = diskFold(P);
@@ -92,8 +138,15 @@ vec3 stormGround(vec2 q, vec2 px, float P, vec4 plan) {
   float amt = smoothstep(band.x-35.,band.x+100.,q.y)*(1.-smoothstep(band.y-130.,band.y+12.,q.y))*rise;
   float dx = abs(q.x-axis)/vortexRc(S);
   float wave = 1.-q.y/S.y-(P-.13)*1.83;
-  vec3 heart = vortexCore(q,axis,-1.,vortexRc(S),amt);
-  col += heart*vec3(.81,.74,.62) + vec3(.95,.39,.07)*exp(-abs(wave)*10.-dx*1.6)*amt;
+  // A moving shadow under the funnel separates the small facets and hot
+  // filaments from the bright paper. It recedes before the disk folds.
+  float radius=vortexWide(band,S);
+  float width=radius*(.23+.55*vortexFunnel(q.y,band));
+  float x=(q.x-axis)/max(width,1.);
+  float shade=rise*smoothstep(band.x-.15*S.y,band.x+.09*S.y,q.y)*exp(-.58*x*x);
+  col=mix(col,vec3(.009,.026,.071)+col*.115,shade);
+  vec3 heart = vortexCore(q,axis,-1.,vortexRc(S)*1.48,amt);
+  col += heart*vec3(.59,.65,.86) + vec3(.65,.27,.07)*exp(-abs(wave)*10.-dx*1.6)*amt;
   return col;
 }
 vec3 groundCubes(vec2 q, vec2 px, float P) {

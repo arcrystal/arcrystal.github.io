@@ -11,7 +11,7 @@ import {materialTimeAt,INK_BREATH} from '../../static/site/scene/ink-material-cl
 import {headKernelSampling,HEAD_SHARE_EDGE,HEAD_KERNEL_AXES,HEAD_KERNEL_SUPPORT} from '../../static/site/scene/ink-material-support.js';
 
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
-const files=['ink-material-plan.js','ink-material-clock.js','ink-tank.js','ink-tiles-plan.js','ink-material-support.js','ink-material-membrane.js','ink-material-anatomy.js','glsl/ink-material.js','glsl/ink-material-head.js'];
+const files=['ink-material-plan.js','ink-material-sampling.js','ink-sculpture.js','ink-assembly.js','ink-material-config.js','ink-material-clock.js','ink-tank.js','ink-tiles-plan.js','ink-material-support.js','ink-material-membrane.js','ink-material-anatomy.js','glsl/ink-material.js','glsl/ink-material-head.js'];
 const hashes=()=>Object.fromEntries(files.map(p=>[p,crypto.createHash('sha256').update(fs.readFileSync(new URL('../../static/site/scene/'+p,import.meta.url))).digest('hex')]));
 const before=hashes(),results=[];
 

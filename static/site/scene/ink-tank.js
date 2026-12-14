@@ -3,7 +3,9 @@ import { inkRaw, holdFor, HOLD, INK_CLEAR } from '../lerp.js';
 // and distance from the back of the bath towards the camera. Screen Y points up.
 export const smooth=(a,b,t)=>{const u=Math.max(0,Math.min(1,(t-a)/(b-a)));return u*u*(3-2*u);};
 export const mix=(a,b,t)=>a+(b-a)*t;
-export const CAMERA={start:.416,end:.565,above:[.30,.60,.76,0],below:[.947,.112,1.05,1]};
+// Start tracking the pigment while the last threads still link the prints
+// to their reflections, before the surface becomes the moving foreground.
+export const CAMERA={start:.34,end:.565,above:[.30,.60,.76,0],below:[.947,.112,1.05,1]};
 // The visible back edge sets the pace on the way out. The camera retraces
 // its entry poses while the waterline travels one continuous path to the foot
 // of the page. All distances here are in screens of scroll on the desktop.
@@ -179,24 +181,26 @@ export const PRECIPITATION=precipitation();
 export const PLUMES=PRECIPITATION.slice(0,PLUME_COUNT);
 export const DROPS=PRECIPITATION.slice(0,32);
 
-// Stagger the near shoulders in height as well as in time. The other jets
-// entrain different amounts of water depending on their entry impulse.
-function plungeDistance(plume){
-  const reach=plume.id===0?1.24:plume.id===1?.86:.92+.17*Math.sin(plume.seed);
-  return reach*plume.plunge;
-}
+// Stagger penetration independently of the distance from the camera. The
+// two deep jets turn towards each other below a much slower central eddy.
+// In between, a narrow fast feed threads the gap behind the nearer pair.
+const reaches=[1.29,1.17,.82,1.09, 1.34,.78,.91,.72,1.42,1.22, .88,1.57,.98,.72,1.47,1.19];
+const plungeDistance=p=>reaches[p.id]*p.plunge;
+const entrainment=p=>.149+.024*Math.sin(3.7*p.seed+1.4*p.id);
+const opening=p=>.208+.052*Math.sin(2.1*p.seed-p.id);
 // A starting jet loses downward momentum as it entrains water. The head
 // keeps settling slowly while its rolled skirt expands in the cross-plane.
 export function plumeLength(plume,P){
-  const age=Math.max(0,P-plume.hit),u=clamp(age/.065,0,1);
-  const release=u*u*u*(10+u*(-15+6*u));
-  return plungeDistance(plume)*(.51*(-Math.expm1(-age/.138))+.16*age)*release;
+  // Ease the age of the penetrating jet. Fading in the distance itself
+  // stores up a second burst of speed a few frames after each impact.
+  const age=Math.max(0,P-plume.hit),run=age*(-Math.expm1(-age/.034));
+  return plungeDistance(plume)*(.51*(-Math.expm1(-run/entrainment(plume)))+.16*run);
 }
 const portraitWidth=.57, portraitAspect=.46, fullAspect=.96;
 export function plumeWidth(plume,aspect=1){
   // Leave open water around the near pair. Narrower inlets behind them
   // keep the far contours visible through the gaps as the caps mature.
-  const width=plume.depthBand==='front'?.053:plume.depthBand==='middle'?.032:.022;
+  const width=plume.depthBand==='front'?.056:plume.depthBand==='middle'?.030:.020;
   const framing=mix(portraitWidth,1,smooth(portraitAspect,fullAspect,aspect));
   return framing*width*(plume.id===2?.70:plume.id===3?.62:1)*(1+.095*Math.cos(plume.seed));
 }
@@ -205,43 +209,58 @@ export const PLUME_CAP_GAIN=4.05;
 export function plumeCapRadius(plume,P,aspect=1){
   const age=Math.max(0,P-plume.hit),u=clamp(age/.075,0,1);
   const release=u*u*u*(10+u*(-15+6*u));
-  return plumeWidth(plume,aspect)*release*(.82+(PLUME_CAP_GAIN-.82)*(-Math.expm1(-age/.197)));
+  return plumeWidth(plume,aspect)*release*(.82+(PLUME_CAP_GAIN-.82)*(-Math.expm1(-age/opening(plume))));
 }
-// A gentle ambient current displaces the advancing cloud. It starts
-// vertically at the entry and carries the older ink in one direction.
-const current=PLUMES.map(p=>[.19*Math.cos(p.seed)+.055,.115*Math.sin(p.seed)]);
+// Opposing layers of water bend each shaft in an S. A zero-speed inlet
+// keeps it on the print. The exact derivative steers the advancing lip.
+const current=PLUMES.map(p=>{
+  const near=p.id<2,side=p.id===0?1:-1;
+  return [near?.145*side:.135*Math.cos(p.seed),.085*Math.sin(p.seed),
+    near?-.126*side:.113*Math.sin(2.73*p.id+p.seed),near?.062:.076*Math.cos(2.45*p.id)];
+});
 export function plumeBend(plume,depth,withHeading=false){
   const y=Math.max(0,depth),scale=.13;
   const travel=y+scale*Math.expm1(-y/scale),slope=-Math.expm1(-y/scale);
-  const [x,z]=current[plume.id];
-  return withHeading?[x*travel,z*travel,x*slope,z*slope]:[x*travel,z*travel];
+  const [x,z,cx,cz]=current[plume.id],angle=9.7*y;
+  const wave=Math.sin(angle),bow=travel*wave;
+  const dx=x*travel+cx*bow,dz=z*travel+cz*bow;
+  if(!withHeading)return [dx,dz];
+  const tangent=slope*wave+9.7*travel*Math.cos(angle);
+  return [dx,dz,x*slope+cx*tangent,z*slope+cz*tangent];
 }
 const RING_SETBACK=.40,TURN_RATE=9.4,HELD_TURN_RATE=1.46;
 export function plumeRingDepth(length,capWidth){
   const setback=RING_SETBACK*capWidth;
   return length-setback*length/Math.max(1e-8,Math.hypot(length,2*setback));
 }
-export function plumeRollClock(plume,P,held=0){return TURN_RATE*Math.max(0,P-plume.hit)+HELD_TURN_RATE*(.97+.075*Math.sin(plume.seed))*held;}
+const rollRate=p=>HELD_TURN_RATE*(.97+.075*Math.sin(p.seed)+(p.id<4?0:.134*Math.cos(p.id*2.17)));
+export function plumeRollClock(plume,P,held=0){return TURN_RATE*Math.max(0,P-plume.hit)+rollRate(plume)*held;}
 const glslVec=(p)=>`vec4(${p.map(n=>n.toFixed(8)).join(',')})`;
 export const INK_PLUME_VORTEX_GLSL=`
 const vec4 inkJetSource[${PLUME_COUNT}]=vec4[${PLUME_COUNT}](${PLUMES.map(s=>glslVec([s.x,s.z,s.seed,s.hit])).join(',')});
-const vec2 inkJetSize[${PLUME_COUNT}]=vec2[${PLUME_COUNT}](${PLUMES.map(s=>`vec2(${plungeDistance(s).toFixed(8)},${plumeWidth(s).toFixed(8)})`).join(',')});
-const vec2 inkCurrent[${PLUME_COUNT}]=vec2[${PLUME_COUNT}](${current.map(row=>'vec2('+row.map(x=>x.toFixed(8)).join(',')+')').join(',')});
+const vec4 inkJetSize[${PLUME_COUNT}]=vec4[${PLUME_COUNT}](${PLUMES.map(s=>glslVec([plungeDistance(s),plumeWidth(s),entrainment(s),opening(s)])).join(',')});
+const vec4 inkCurrent[${PLUME_COUNT}]=vec4[${PLUME_COUNT}](${current.map(glslVec).join(',')});
+const float inkRollRate[${PLUME_COUNT}]=float[${PLUME_COUNT}](${PLUMES.map(s=>rollRate(s).toFixed(8)).join(',')});
 // Radial opening of the snow-bearing inlet as the camera follows it below.
-float ridgeBloom(float cameraP){return mix(.27,1.,smoothstep(.47,.608,cameraP));}
+float ridgeBloom(float cameraP){return mix(.29,1.,smoothstep(.395,.606,cameraP));}
 float jetRelease(float u){u=clamp(u,0.,1.);return u*u*u*(10.+u*(-15.+6.*u));}
 // Calculate once for the source. Age, cap radius, length and the ring depth.
 vec4 plumeFlowParams(int drop,float P,float aspect){
  float age=max(0.,P-inkJetSource[drop].w);
  float framing=mix(${portraitWidth},1.,smoothstep(${portraitAspect},${fullAspect},aspect));
- float width=framing*inkJetSize[drop].y*jetRelease(age/.075)*(.82+(${PLUME_CAP_GAIN}-.82)*(1.-exp(-age/.197)));
- float len=inkJetSize[drop].x*(.51*(1.-exp(-age/.138))+.16*age)*jetRelease(age/.065);
+ vec4 jet=inkJetSize[drop];
+ float width=framing*jet.y*jetRelease(age/.075)*(.82+(${PLUME_CAP_GAIN}-.82)*(1.-exp(-age/jet.w)));
+ float run=age*(1.-exp(-age/.034));
+ float len=jet.x*(.51*(1.-exp(-run/jet.z))+.16*run);
  float setback=${RING_SETBACK}*width;
  return vec4(age,max(.0001,width),len,len-setback*len/max(1e-8,length(vec2(len,2.*setback))));
 }
 vec4 plumeBendAt(int drop,float depth,bool heading){
  float y=max(0.,depth),slope=1.-exp(-y/.13);
- return vec4(inkCurrent[drop]*(y-.13*slope),heading?inkCurrent[drop]*slope:vec2(0));
+ vec4 water=inkCurrent[drop];
+ vec2 velocity=water.xy+water.zw*sin(9.7*y);
+ float run=y-.13*slope;
+ return vec4(velocity*run,heading?velocity*slope+water.zw*9.7*run*cos(9.7*y):vec2(0));
 }
 // x,z of the bent jet axis, its cap width, and signed depth in cap widths.
 vec4 plumeFlowFrame(float depth,int drop,vec4 params,float aspect){
@@ -269,7 +288,14 @@ vec3 plumeLipSection(vec3 p,vec4 pose,float lipY,float radius,float aspect){
  return plumeTurnVector(delta,-pose.zw)/radius;
 }
 vec4 plumeFlowFrame(float depth,int drop,float P,float aspect){return plumeFlowFrame(depth,drop,plumeFlowParams(drop,P,aspect),aspect);}
-float plumeRollClock(int drop,float P,float held){return ${TURN_RATE}*max(0.,P-inkJetSource[drop].w)+${HELD_TURN_RATE}*(.97+.075*sin(inkJetSource[drop].z))*held;}
+// Follow a pulse of dye from the throat (negative station) over
+// the lip (zero) and into the unwinding eddy. The thick wave arrives
+// slowly and releases a finer, faster-moving edge into the wake.
+float plumePressure(int drop,float turn,float station){
+ float wave=.5+.5*cos(.85*turn+1.71*inkJetSource[drop].z-station);
+ return wave*wave*wave;
+}
+float plumeRollClock(int drop,float P,float held){return ${TURN_RATE}*max(0.,P-inkJetSource[drop].w)+inkRollRate[drop]*held;}
 `;
 // The archived abbreviated study mapper still uses six selected outlets.
 export const LATE=Object.freeze([{id:8,study:0,flip:0},{id:25,study:1,flip:0},{id:30,study:2,flip:0},{id:19,study:3,flip:1},{id:26,study:1,flip:1},{id:13,study:0,flip:1}]);

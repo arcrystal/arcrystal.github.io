@@ -83,7 +83,7 @@ try {
  if(o.mode==='failed-worker')await page.send('Page.addScriptToEvaluateOnNewDocument',{source:"const W=Worker;window.Worker=class extends W{constructor(url,opts){if(String(url).includes('dew-worker'))throw new Error('Test blocked worker');super(url,opts)}}"});
  if(o.mode==='failed-shell')await page.send('Network.setBlockedURLs',{urls:['*shell.js*']});
  if(o.mode==='failed-ink-reflection')await page.send('Network.setBlockedURLs',{urls:['*darkroom-reflection.webp*']});
- if(o.mode==='missing-smoke-studies')await page.send('Network.setBlockedURLs',{urls:['*ink-folds.webp*','*ink-cap.webp*']});
+ if(o.mode==='missing-smoke-studies')await page.send('Network.setBlockedURLs',{urls:['*ink-folds.webp*']});
  if(o.mode==='ink-cold-context')await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`
    const api=WebGL2RenderingContext.prototype,source=api.shaderSource,attach=api.attachShader,link=api.linkProgram;
    const headShaders=new WeakSet(),heads=new WeakSet();window.__coldInkLosses=0;
@@ -161,7 +161,7 @@ try {
    await sleep(6500);
    const draws=await page.eval(()=>window.__transitionDraws);
    await sleep(500);
-   assert.ok(await page.eval(()=>document.querySelectorAll('.seam-hold').length===6 && scrollY>0));
+   assert.ok(await page.eval(()=>document.querySelectorAll('.seam-hold').length===5 && scrollY>0));
    assert.ok(await page.eval(()=>window.__transitionDraws)>draws,'the transition keeps drawing after 90 slow frames');
  }
  let inkProbe;

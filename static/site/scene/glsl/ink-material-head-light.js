@@ -60,6 +60,27 @@ vec3 gatheringOffset(vec4 params){
  vec2 axis=plumeFlowFrame(middle,vDrop,params,uAspect).xy;
  return (vHeadCenter-vec3(axis.x,middle,axis.y))*smoothstep(.70,.89,uMaterialP);
 }
+// Carry the small folds from the rolling lip into each split current.
+// The two ends move independently. Recover the local axis of the nearest
+// eddy from their actual positions so the crease follows the banking ink.
+vec2 intakeFold(vec3 p,float seed,float turn,float lod){
+ vec3 chord=vec3(vCloudPull.x,-vCloudSpan.x*vCloudSpan.y,vCloudPull.y);
+ vec3 local=(p-vCloud.xwy)*vec3(vCloudMetric,1.,1.)/vCloud.z;
+ float h=smoothstep(.06,.94,dot(chord,local)/max(.09,dot(chord,chord)));
+ local-=h*chord;
+ // The wake widens behind a narrow inlet and tightens behind a broad one.
+ local*=vCloud.z/(.052+.34*vCloud.z);
+ float wave=seed+.63*turn+1.83*h;
+ vec2 axis=vec2(cos(wave),sin(wave));
+ vec3 fold=smokeRoll(local,axis,vec2(.42,-.09),.07,2.72+.57*sin(wave));
+ fold=smokeRoll(fold,-axis,vec2(.48,.19),-.11,-2.35+.44*cos(wave));
+ vec4 ply=textureLod(uInkEddies,.235*fold+vec3(.31*seed,-.074*turn,.46*h),0.)-.5;
+ vec2 uv=vec2(.32*fold.x+.153*fold.z,.21*fold.y-.103*fold.z)+.13*ply.rg+vec2(seed,.41*seed);
+ vec3 film=textureLod(uInkFolds,uv,lod+.65).rgb-.5;
+ float roll=ply.a+.36*film.r;
+ float lip=exp(-42.*roll*roll);
+ return vec2(lip,.93*film.b+.44*film.g-.36*roll);
+}
 vec3 headLight(vec3 p,vec3 view,inout float tau,vec4 params,float turn,float suspension,float lod,float coarseLod,vec3 transport){
  vec3 cell=2.*vHeadHalf/float(uHeadCells),metric=vec3(uAspect,1,1);
  vec3 gradient=vec3(
@@ -208,6 +229,19 @@ vec3 headLight(vec3 p,vec3 view,inout float tau,vec4 params,float turn,float sus
    }
    cloud=mix(cloud,lit,shaft);
   }
+  float winding=smoothstep(.04,.82,max(vCloudPull.z,vCloudPull.w));
+  if(winding>.001){
+   vec2 ply=intakeFold(p,seed,turn,lod);
+   // The lit crest sits beside a translucent hollow. Denser overlaps
+   // bury this contrast as ink disappears inside the piece.
+   float relief=ply.x-.48+1.52*ply.y;
+   float contrast=winding*(.43+.57*thin);
+   tau*=exp2(1.96*contrast*relief);
+   vec3 carbonRim=mix(vec3(.086,.036,.173),vec3(.028,.142,.191),up);
+   vec3 ivoryRim=mix(vec3(.08,.123,.22),vec3(.39,.335,.19),up);
+   cloud*=exp2((relief*1.68-.63*vHeadWhite)*contrast);
+   cloud+=mix(carbonRim,ivoryRim,vHeadWhite)*ply.x*contrast*(.42+.58*shadow);
+  }
   color=mix(color,cloud,.85*suspension);
  }
  // The extra water in front of a distant plume softens both pigments.
@@ -227,7 +261,9 @@ vec4 receivingLayer(vec3 rgb,float tau,float gathering){
 }
 void main(){
  vec2 uv=gl_FragCoord.xy/uSize;
- float gathering=${CLOUD_GATHER_GLSL};
+ // A plume with two late receivers holds its large folds while the first
+ // to bank has already begun to resolve into separate wisps.
+ float gathering=${CLOUD_GATHER_GLSL}*mix(.34,1.,smoothstep(.01,.69,max(vCloudPull.z,vCloudPull.w)));
  float born=smoothstep(.002,.042,uMaterialP-inkJetSource[vDrop].w);
  float dilution=mix(.56,1.,smoothstep(.11,.80,vCloud.y));
  float surface=uNoReceiver?1.:1.-texture(uDepth,uv).r,solid=uNoReceiver?0.:texture(uFigures,uv).a;

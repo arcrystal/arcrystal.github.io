@@ -2,6 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {turnInkWake} from '../../../static/site/scene/ink-wake.js';
 import {cloudContacts} from '../../../static/site/scene/ink-cloud-contact.js';
+import {PLUMES,plumeBend,plumeLength} from '../../../static/site/scene/ink-tank.js';
+
+test('the moving lip follows the tangent of its own current from impact through the turn',()=>{
+ const step=1e-5;
+ for(const plume of PLUMES){
+  assert.ok(plumeBend(plume,0,true).every(x=>x===0));
+  const end=plumeLength(plume,.69);
+  for(let i=1;i<=64;i++){
+   const depth=end*i/64;
+   const left=plumeBend(plume,depth-step),right=plumeBend(plume,depth+step);
+   const direction=plumeBend(plume,depth,true);
+   for(let k=0;k<2;k++)assert.ok(Math.abs((right[k]-left[k])/(2*step)-direction[2+k])<1e-7);
+  }
+ }
+});
 
 test('contact faces are reciprocal in tank space and activate only as both heads reach them',()=>{
  for(const aspect of [.47,1.6,2.4]){

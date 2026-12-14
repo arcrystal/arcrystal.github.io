@@ -10,7 +10,7 @@ const viewports = [['desktop', 1440, 900, false], ['phone', 390, 844, true]];
 export function loadAuditPlans(file) {
   if (file) return deserialize(readFileSync(file));
   const hashes = {};
-  for (const name of ['ink-material-plan.js', 'ink-material-config.js', 'ink-material-anatomy.js', 'ink-tank.js', 'ink-tiles-plan.js', 'staunton.js',
+  for (const name of ['ink-material-plan.js', 'ink-material-sampling.js', 'ink-sculpture.js', 'ink-assembly.js', 'ink-material-config.js', 'ink-material-anatomy.js', 'ink-tank.js', 'ink-tiles-plan.js', 'staunton.js',
     'ink-material-support.js', 'ink-material-membrane.js', 'ink-material-transfer.js', 'glsl/ink-material.js']) {
     const source = new URL('../../static/site/scene/' + name, import.meta.url);
     hashes[name] = createHash('sha256').update(readFileSync(source)).digest('hex');

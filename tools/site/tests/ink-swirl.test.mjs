@@ -42,13 +42,16 @@ test('a breathing cap keeps its pigment: what it gains in area it loses in thick
   assert.ok(Math.sign(swell(b, 0, 0, 0) - 0) !== Math.sign(swell(b, 0, 0, 1)) || Math.abs(swell(b, 0, 0, 0)) < 1e-3);
 });
 
-test('the shorter scene keeps its cap breath gradual and its remaining motion forward', () => {
+test('the free roll eases into collection with its remaining motion forward', () => {
   // Check a full breath inside the visible window at Play Page speed.
   for (const pin of [HOLD.pin, HOLD.pinTouch]) {
     const h = holdFor('ink', pin), span = h.pin * pin + h.leadIn;
+    let previous;
     for (let P = BREATH.window[0]; P + BREATH.period <= BREATH.window[3]; P += .005) {
       const seconds = (inkRaw(P + BREATH.period, pin) - inkRaw(P, pin)) * span / .6;
-      assert.ok(pin === HOLD.pin ? seconds >= 1.5 && seconds <= 1.55 : seconds >= .70 && seconds <= .87);
+      assert.ok(pin === HOLD.pin ? seconds >= 2.0 && seconds <= 2.08 : seconds >= 1.15 && seconds <= 1.27);
+      if (previous !== undefined) assert.ok(seconds >= previous-1e-9 && seconds < 1.02 * previous, 'the current eases into sculpture gradually');
+      previous = seconds;
     }
   }
   let prevSpin = -1, prevOrbit = -1;

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {PLUMES, CLEAR} from '../../../static/site/scene/ink-tank.js';
+import {FRONT, waterPlane} from '../../../static/site/scene/ink-drain.js';
 import {frameCamera,project} from '../../../static/site/scene/staunton.js';
-import {INK_ASSEMBLY,inkLens,inkScreenPoint,inkAssemblyBox,rankTravel} from '../../../static/site/scene/ink-assembly.js';
+import {INK_ASSEMBLY,inkLens,inkScreenPoint,inkAssemblyBox} from '../../../static/site/scene/ink-assembly.js';
 import {materialSites,materialPoses,sampleInkMaterial} from '../../../static/site/scene/ink-material-plan.js';
 import {footingFrame,createInkTiles, TILE_INSTANCE_BYTES, TILE_INSTANCE_STRIDE as stride} from '../../../static/site/scene/ink-tiles.js';
 import {
@@ -86,10 +87,46 @@ test('a porous sheet retains its volume as the contact mound spreads into the sq
   }
 });
 
+test('each pool stays round in suspension and spreads into its corners on contact',()=>{
+  const section=(flight,spread)=>tilePoolSection(1,1,flight,spread,1);
+  const area=pool=>(pool.areaScale/tileAreaScale(pool.shape,1))**2;
+  const gathered=section(0,0),contact=section(1,0);
+  assert.ok(gathered.shape<.1 && area(gathered)<.7);
+  assert.ok(contact.shape<.5 && area(contact)<.85);
+  let previous=contact;
+  for(let i=1;i<=40;i++){
+    const pool=section(1,i/40);
+    assert.ok(pool.shape>=previous.shape && area(pool)>=area(previous));
+    previous=pool;
+  }
+  near(previous.shape,1,1e-9);
+  near(area(previous),1,1e-9);
+});
+
+test('squares leave in different currents and open their edges throughout contact',()=>{
+  for(const event of ['depart','outline','dock']){
+    const times=TILE_SCHEDULES.map(t=>t[event]).sort((a,b)=>a-b);
+    assert.ok(times.at(-1)-times[0]>.19);
+    for(let i=0;i+10<times.length;i++)assert.ok(times[i+10]-times[i]>.015,'avoid synchronized batches');
+  }
+  const halfway=TILE_SCHEDULES.map(t=>tileFormation((t.depart+t.contact)/2,t).flight);
+  assert.ok(Math.min(...halfway)<.42&&Math.max(...halfway)>.58);
+  for(const timing of TILE_SCHEDULES){
+    const shape=f=>{
+      const time=timing.contact+f*(timing.outline-timing.contact);
+      return tileShape(1,1,tileFormation(time,timing).spread);
+    };
+    assert.ok(shape(0)<.1);
+    assert.ok(shape(.25)>.16&&shape(.75)<.9,'corners must not snap open midway');
+    assert.equal(shape(1),1);
+    assert.equal(inkLens(timing.outline)[2],1,'the perspective of each wet cell matches its cured image');
+  }
+});
+
 // Exercise the actual instance upload and board-cache path, including direct
 // entry from a played position and reverse seeks. A context records the packed
 // inputs; the browser check separately compiles and draws the mesh.
-test('direct, reverse and resized draws source the empty board and keep wafer ownership to its exact dock',()=>{
+test('direct, reverse and resized draws track landed silhouettes and own each wet tile to its exact dock',()=>{
   let upload;
   let views=0;
   const draws=[];
@@ -102,7 +139,8 @@ test('direct, reverse and resized draws source the empty board and keep wafer ow
   };
   const gl=new Proxy(calls,{get:(target,key)=>target[key]??(/^[A-Z_]+$/.test(key)?key:()=>{})});
   const camera=frameCamera(523/417);
-  const board={texture:{},camera,render(_box,position){views++;assert.ok(position.slots.every(s=>s===null));return true;}};
+  let visible;
+  const board={texture:{},geometry:{},camera,render(_box,position){views++;visible=position.slots.map(Boolean);return true;}};
   const program={p:{},U:{uBox:'box',uBoardBasis:'basis'}};
   const scene=createInkTiles(gl,{inkTile:program});
   const tileMass=Float64Array.from({length:64},(_,i)=>.7+.6*i/63);
@@ -117,6 +155,7 @@ test('direct, reverse and resized draws source the empty board and keep wafer ow
   function seek(p,q=p){
     scene.prepare(p,q,screen.w,screen.h,box,board,plan,bodyTimes);
     scene.draw(screen,board);
+    if(scene.active)assert.deepEqual(visible,INK_ASSEMBLY.pieces.map(s=>p>=s.land));
     return upload;
   }
   const first=seek(.86);assert.equal(views,1);assert.equal(first.byteLength,TILE_INSTANCE_BYTES);
@@ -157,13 +196,89 @@ test('direct, reverse and resized draws source the empty board and keep wafer ow
   near(track.y,box[1]+(.5-.5*finish[1])*box[3],1e-6);
   seek(TILE_LAST_DOCK+.01);
   assert.equal(scene.stats().docked,64);
-  assert.deepEqual(seek(.86),first);assert.equal(views,2);
-  box[2]+=1;seek(.86);assert.equal(views,3);
+  const previous=views;
+  assert.deepEqual(seek(.86),first);assert.equal(views,previous+1);
+  box[2]+=1;seek(.86);assert.equal(views,previous+2);
   assert.deepEqual(uniforms.get('basis'),[camera.up[1],camera.up[2],camera.fwd[1],camera.fwd[2]]);
+  // Start at the actual foot. Each pool must then separate on a
+  // reversible arc and wet the paper before the piece touches down.
+  const sites=materialSites(screen.w/screen.h);
+  const sample=(P,square)=>{
+    const poses=materialPoses({sites},P,screen.w,screen.h,box,camera);
+    scene.prepare(P,P,screen.w,screen.h,box,board,plan,bodyTimes);
+    scene.draw({...screen,poses},board);
+    return {center:scene.stats(true).centers[square],poses};
+  };
+  sample(.681,0);
+  for(let i=0;i<64;i++)assert.equal(Math.abs(upload[stride*i+15]),0,'no visible discs in a parked plume');
+  let banked=0;
+  for(const [id,timing] of TILE_SCHEDULES.entries()){
+    const {depart,contact,dock,slot,footing}=timing;
+    const launch=sample(depart,id);
+    if(footing){
+      const base=footingFrame(launch.poses.find(p=>p.slot===slot));
+      near(launch.center.x,base.x,1e-4);
+      near(launch.center.y,screen.h-base.y,1e-4);
+      assert.ok(dock<INK_ASSEMBLY.pieces[slot].land);
+    }
+    const mid=(depart+contact)/2,at=sample(mid,id).center;
+    const end=sample(contact,id).center;
+    assert.deepEqual(sample(mid,id).center,at);
+    const [x,y]=project(camera,[id%8-3.5,.053,(id>>3)-3.5]);
+    near(end.x,box[0]+(.5+.5*x)*box[2],1e-5);
+    near(end.y,box[1]+(.5-.5*y)*box[3],1e-5);
+    const dx=end.x-launch.center.x,dy=end.y-launch.center.y;
+    const cross=dx*(at.y-launch.center.y)-dy*(at.x-launch.center.x);
+    if(Math.abs(cross)>5*Math.hypot(dx,dy))banked++;
+  }
+  assert.ok(banked>=48,'most charges have a visible lateral bank');
   scene.dispose();
 });
 
-test('every suspended pair shares the moving plinth through contact and the lens clears before landing',()=>{
+test('the collecting pieces remain scattered and keep clear of neighbouring silhouettes',()=>{
+  for(const [w,h,box] of [
+    [390,844,[20,396,350,292]],[844,390,[377,57,346,288]],[1440,900,[755,242,548,457]],
+    [1280,800,[510,143,560,468]],
+    [2180,900,[1160,222,588,490]],[3840,1080,[2100,320,560,466]],
+  ]){
+    const sites=materialSites(w/h).sort((a,b)=>a.slot-b.slot),camera=frameCamera(box[2]/box[3]);
+    const at=P=>materialPoses({sites},P,w,h,inkAssemblyBox(P,w,h,box),camera);
+    // Even as the first islands of the board arrive there are no ordered
+    // files. Each future rank still spans a wide depth of water.
+    const early=at(.876);
+    for(let i=0;i<32;i+=8){
+      const rank=early.slice(i,i+8),heights=rank.map(p=>p.y);
+      assert.ok(Math.max(...heights)-Math.min(...heights)>.25*h,'a row is already visible');
+      assert.ok(rank.some((p,k)=>k&&p.x<rank[k-1].x),'a whole rank is already in file order');
+    }
+    assert.ok(early.some(p=>p.black&&p.y<.40*h)&&early.some(p=>!p.black&&p.y>.60*h),'both pigments cross the centre');
+    const closePasses=new Map();
+    for(let step=730;step<=1120;step+=2){
+      const P=step/1000,poses=at(P);
+      // Once the stain has an appreciable silhouette it must have clear
+      // water around its centre. Check against every other growing body,
+      // including the opposite colour and pieces from the other ranks.
+      const visible=poses.filter((pose,i)=>P>.5*(sites[i].formStart+sites[i].formEnd));
+      for(let i=1;i<visible.length;i++)for(let j=0;j<i;j++){
+        const a=visible[i],b=visible[j];
+        const dx=(a.x-b.x)/(.4*(a.pixels+b.pixels));
+        const dy=(a.y-b.y)/(.48*(a.pixels*a.tall+b.pixels*b.tall));
+        const gap=Math.hypot(dx,dy);
+        if(!a.flight&&!b.flight){
+          assert.ok(gap>.55,`${w}×${h} at ${P}, slots ${a.slot} and ${b.slot}`);
+        }else if(gap<.50&&(a.flight<1||b.flight<1)){
+          // A travelling piece can pass in front of another, but no pair
+          // should track together and obscure one another through a turn.
+          const key=a.slot*32+b.slot;
+          closePasses.set(key,1+(closePasses.get(key)??0));
+        }
+      }
+    }
+    assert.ok(Math.max(0,...closePasses.values())<=5,'a close pass lasts too long');
+  }
+});
+
+test('the approach tracks each sculpture independently and meets the projected square at contact',()=>{
   for(const [w,h,box] of [[1440,900,[755,242,548,457]],[390,844,[24,405,342,282]],[2180,900,[1170,222,588,490]]]){
     const sites=materialSites(w/h),camera=frameCamera(box[2]/box[3]);
     const groups=INK_ASSEMBLY.pieces,meta={sites};
@@ -171,63 +286,52 @@ test('every suspended pair shares the moving plinth through contact and the lens
     for(const [id,site] of sites.entries()){
       const piece=site.piece,group=groups[site.slot];
       const timing=TILE_SCHEDULES[group.square];
+      const suspended=poseAt(site.depart,id);
+      near(suspended.x,site.x*w,1e-8);near(suspended.y,site.y*h,1e-8);
+      let elevation=.28;
       for(let i=0;i<=24;i++){
         const P=site.depart+(timing.contact-site.depart)*i/24;
         const pose=poseAt(P,id),foot=footingFrame(pose);
-        const {flight}=tileFormation(P,timing);
-        const target=project(camera,[piece.x,pose.tall*.5,piece.z]);
-        const screenX=box[0]+(.5+.5*target[0])*box[2];
-        const screenY=h-box[1]-(.5-.5*target[1])*box[3];
-        const lift=Math.min(w,h,Math.hypot(screenX-site.x*w,screenY-site.y*h));
-        const cross=rankTravel(P,timing.depart,timing.contact);
-        near(pose.x,(1-cross)*site.x*w+cross*screenX+site.arc*4*cross*(1-cross)*lift,1e-8);
-        near(pose.elev,.28+(camera.elev-.28)*flight,1e-8);
+        assert.ok(pose.elev>=elevation&&pose.elev<=camera.elev,'perspective opens continuously');
+        elevation=pose.elev;
         assert.ok(foot.y<pose.y);
         assert.ok(Math.abs(foot.x-pose.x)<.17*pose.pixels,'the plinth is under the base');
         if(i===24){
+          near(pose.elev,camera.elev,1e-10);
           const [x,y]=project(camera,[piece.x,0,piece.z]);
           near(foot.x,box[0]+(.5+.5*x)*box[2],.2);
           near(foot.y,h-box[1]-(.5-.5*y)*box[3],pose.pixels*.06);
           assert.equal(inkLens(P)[2],1);
         }
       }
-      const suspended=poseAt(site.depart,id);
       poseAt(site.land,id);
       assert.deepEqual(poseAt(site.depart,id),suspended);
       for(const t of [.35,.55,.80]){
         const P=site.formStart+(site.formEnd-site.formStart)*t;
-        const [x,y]=inkScreenPoint(P,w,h,suspended.x,suspended.y);
+        const pose=poseAt(P,id);
+        const [x,y]=inkScreenPoint(P,w,h,pose.x,pose.y);
         assert.ok(x>=0 && x<=w && y>=0 && y<=h,'all receivers remain in frame');
       }
     }
   }
 });
 
-test('the four facing ranks keep a clear lane for every file, including on ultrawide screens',()=>{
+test('the full sculpture stays inside the lens during the turn, flight and landing',()=>{
   for(const [w,h,box] of [
     [1440,900,[559,182,562,469]], [390,844,[20,396,350,292]],
     [1024,900,[481,266,500,416]], [2180,900,[1160,222,588,490]], [844,390,[377,57,346,288]],
   ]){
     const sites=materialSites(w/h),camera=frameCamera(box[2]/box[3]);
-    const at=P=>materialPoses({sites},P,w,h,inkAssemblyBox(P,w,h,box),camera).sort((a,b)=>a.slot-b.slot);
-    // Check the entire plinth at peak magnification, including the
-    // outer rooks. A visible centre alone can still leave a clipped foot.
-    for(const pose of at(.736)){
-      const x=inkScreenPoint(.736,w,h,pose.x,pose.y)[0];
-      const half=inkLens(.736)[2]*pose.pixels*.55;
-      assert.ok(Math.min(x,w-x)>half+(w<h?.04:.02)*w,'margin beside the suspended plinth');
-    }
-    const faces=at(.85);
-    for(let file=0;file<8;file++){
-      const [back,black,white,front]=[0,8,16,24].map(i=>faces[file+i]);
-      assert.ok(back.y>black.y&&black.y>white.y&&white.y>front.y);
-      assert.ok(black.y-white.y>.5*(black.pixels+white.pixels),'clear water between the armies');
-    }
-    for(let step=850;step<=1100;step++){
-      const poses=at(step/1000);
-      for(let i=1;i<poses.length;i++)if(i%8){
-        const a=poses[i-1],b=poses[i];
-        assert.ok(b.x-a.x>.40*(a.pixels+b.pixels),`file crowding at ${w}x${h}, step ${step}, slot ${i}`);
+    for(let step=720;step<=1120;step+=2){
+      const P=step/1000,zoom=inkLens(P)[2];
+      const poses=materialPoses({sites},P,w,h,inkAssemblyBox(P,w,h,box),camera);
+      for(const [i,pose] of poses.entries()){
+        if(P!==.736&&P<sites[i].formStart+.05)continue;
+        const [x,y]=inkScreenPoint(P,w,h,pose.x,pose.y);
+        const half=zoom*pose.pixels*.55;
+        const margin=P===.736&&w<h?.04:.02;
+        assert.ok(Math.min(x,w-x)>half+margin*w,'margin beside the suspended plinth');
+        assert.ok(Math.min(y,h-y)>half*pose.tall,'the crown and foot both fit');
       }
     }
   }
@@ -245,5 +349,11 @@ test('tracking the approaching set retains perspective and returns to the live b
   }
   assert.deepEqual(frame(CLEAR[0]),box);
   for(let i=sweep.length-1;i>=0;i--)assert.deepEqual(frame(.89+i*.001),sweep[i]);
-  assert.ok(TILE_LAST_DOCK<1.10,'the front rim is complete before the waterline reaches it');
+  for(const [W,H,rect] of [[1440,900,box],[390,844,[20,396,350,292]],[844,390,[377,57,346,288]]]){
+    for(const [square,{dock}] of TILE_SCHEDULES.entries()){
+      if(dock<=CLEAR[0])continue;
+      const {h,s}=waterPlane(dock,rect,W,H);
+      assert.ok(h+s*((square>>3)-4-FRONT)>0,'cell opens before the surface passes over its far edge');
+    }
+  }
 });

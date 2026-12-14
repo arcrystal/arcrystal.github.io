@@ -3,15 +3,15 @@ import { TANK_GLSL, INK_PLUME_VORTEX_GLSL } from '../ink-tank.js';
 import { INK_PLUME_ROLL } from './ink-plume-roll.js';
 import { INK_FOLD_REACH } from '../ink-roll-flow.js';
 import { SCULPTURE_PERIOD } from '../ink-material-clock.js';
+import { INK_SCULPTURE_GLSL } from '../ink-sculpture.js';
 import { PIECE_SHAPES, PIECE_MATERIAL, PIECE_VISIBILITY, PIECE_BOARD_LIGHT } from './board3d.js';
 import { INK_MATERIAL_OPTICS } from './ink-material-optics.js';
 import { INK_HEAD_FRAME, INK_HEAD_WARP } from './ink-material-head.js';
 import { INK_MATERIAL_MASK_MAIN, INK_MATERIAL_MASK_FS } from './ink-material-mask.js';
-import { BODY_KERNEL_EXTENT_SCALE } from '../ink-material-support.js';
 import { INK_MATERIAL_WATER_LIGHT } from './ink-material-water-light.js';
 import { MEMBRANE_PROFILE_GLSL } from '../ink-material-membrane.js';
 import { BODY_BOUNDS_GLSL } from '../ink-material-bounds.js';
-import { CLOUD_GATHER_GLSL, INK_MATERIAL_APPROACH, INK_FREE_PLUNGE, MATERIAL_APPROACH_GLSL, INK_HEAD_MOMENT_BINS, INK_PLUME_COUNT, INK_ROLL_RADIAL_REACH, INK_ROLL_AXIAL_REACH } from '../ink-material-config.js';
+import { BODY_KERNEL_EXTENT_SCALE,  CLOUD_GATHER_GLSL, INK_MATERIAL_APPROACH, INK_FREE_PLUNGE, MATERIAL_APPROACH_GLSL, INK_HEAD_MOMENT_BINS, INK_PLUME_COUNT, INK_ROLL_RADIAL_REACH, INK_ROLL_AXIAL_REACH } from '../ink-material-config.js';
 
 // Every pass reads the same Hermite material coordinates. The density caches
 // contain current material only; neither cache carries animation history.
@@ -823,6 +823,8 @@ uniform vec4 uPose,uTurn,uModel;
 uniform vec2 uSlope;
 uniform vec3 uDepositionTimes;
 uniform float uMassFraction,uVariant,uLandingBlend,uDenseDensity,uSculptSeed,uSculptureYaw,uFoldTime;
+const float skinStart=.845;
+float polishFraction(){return smoothstep(skinStart,.995,uMassFraction);}
 vec3 rotateBody(vec3 p){float c=cos(uTurn.y),s=sin(uTurn.y);p.xy=mat2(c,s,-s,c)*p.xy;c=cos(uTurn.x);s=sin(uTurn.x);p.xz=mat2(c,s,-s,c)*p.xz;return p;}
 vec3 sliceDensity(vec2 xy,int z){
  if(z<0||z>=uCells||any(lessThan(xy,vec2(-1)))||any(greaterThan(xy,vec2(uCells))))return vec3(0);
@@ -832,7 +834,7 @@ vec3 sliceDensity(vec2 xy,int z){
  // The occupied level set is expressed in dense-material volume units. The
  // responsive pigment unit changes optical mass, never the amount of space
  // occupied by the same body or its supported anatomical boundary.
- return vec3(actual.r,uMassFraction>.75?texture(uReference,uv).r:0.,actual.g)/uDenseDensity;
+ return vec3(actual.r,uMassFraction>skinStart?texture(uReference,uv).r:0.,actual.g)/uDenseDensity;
 }
 vec3 density(vec3 p){
  vec3 extent=${BODY_KERNEL_EXTENT_SCALE.toFixed(5)}*vec3(1.5,max(1.4,uModel.z*1.4),1.5),v=(p/extent+.5)*float(uCells)-.5;
@@ -858,16 +860,34 @@ vec3 sculptureCoordinates(vec3 q){
  y=(q.y-smoke*.065*(radial.x*sin(7.*h)+radial.y))/(1.+.13*smoke);
  return vec3(radial.x,y+.5*uModel.z,radial.y);
 }
-// Travel along the same winding that ordered the worker's intakes. A young
-// fold can still flow over an older one at the same height. The transported
-// phase shifts the meniscus on each side of that interface.
-float settingFront(vec3 section,float phase){
- float rise=clamp(section.y/uModel.z,0.,1.);
- if(int(uModel.x)==3)rise+=.96*(1.-rise)*smoothstep(.23,.51,rise)*smoothstep(-.12,.36,section.x);
- float azimuth=uSculptSeed+5.6*rise;
- float helix=dot(section.xz,vec2(cos(azimuth),sin(azimuth)));
+// The order of the branches follows sculptureRise in the material plan.
+float sculptureRise(vec3 section){
+ int type=int(uModel.x);
+ float h=clamp(section.y/uModel.z,0.,1.),x=section.x,z=section.z;
+ if(type==3)return h+.96*(1.-h)*smoothstep(.23,.51,h)*smoothstep(-.12,.36,x);
+ float delay=type==0?.76*abs(x)-.045:
+   type==1?.37*x+.18*z:
+   type==2?-.54*x:
+   type==4?1.55*x*z+.15*z:.41*z-.18*x;
+ return h+smoothstep(.39,.75,h)*delay;
+}
+${INK_SCULPTURE_GLSL}
+// Cross the stem twice. In the moving frame of the strand, x distinguishes
+// the leading crest from the sheltered return. The transverse y coordinate
+// puts a second, thinner curl behind it. Keep the axis nonsingular.
+float settingFront(vec3 section,float phase,out vec2 wrap){
+ float rise=sculptureRise(section);
+ float h=clamp(section.y/uModel.z,0.,1.);
+ float angle=sculptureAngle(uSculptSeed,h);
+ vec2 radial=section.xz*inversesqrt(.0121+dot(section.xz,section.xz));
+ wrap=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*radial;
+ wrap.y*=sculptureHand(uSculptSeed);
  float elapsed=clamp((uMaterialP-uDepositionTimes.x)/(uDepositionTimes.y-uDepositionTimes.x),0.,1.);
- return mix(elapsed,uMassFraction,.42)-(.265+.51*rise+.15*helix)+.16*(phase-.55);
+ float lead=(int(uModel.x)==3?.096:.139)*wrap.x;
+ // Carry the last turn right over the narrow tips before departure.
+ // Otherwise a pearl can remain half submerged throughout its flight.
+ float crest=.158*smoothstep(.76,1.,elapsed);
+ return mix(elapsed,uMassFraction,.30)-(.253+.62*rise-lead)+.143*(phase-.55)+crest;
 }
 float bodyField(vec3 p,out float target,bool seeking){
  vec3 q=rotateBody(p);
@@ -876,23 +896,24 @@ float bodyField(vec3 p,out float target,bool seeking){
  float implicit=(.016-d.x)*.13;
  // Before terminal normalization the carving can only raise this field.
  // A miss keeps its original stride and needs no silhouette lookups.
- if(seeking && uMassFraction<=.75 && implicit>=${INK_FIGURE_MARCH.hitLevel})return implicit;
+ if(seeking && uMassFraction<=skinStart && implicit>=${INK_FIGURE_MARCH.hitLevel})return implicit;
  float cloud=implicit;
  if(uMassFraction<=${INK_FIGURE_MARCH.guidanceStart}){
   vec3 section=sculptureCoordinates(q);
-  float pressure=settingFront(section,bodyPhase(d));
+  vec2 wrap;
+  float pressure=settingFront(section,bodyPhase(d),wrap);
   // Above the rolling lip only the parcel density defines a surface.
   // The shoulder pinches in as the meniscus passes. Its last few wet
   // millimetres settle against the same cut used on the board.
-  if(pressure<=-.12 && uMassFraction<=.75)return implicit;
+  if(pressure<=-.11 && uMassFraction<=skinStart)return implicit;
   target=shape(int(uModel.x),section);
-  float skin=smoothstep(-.12,.15,pressure);
-  float skirt=.115*(1.-skin);
+  float skin=smoothstep(-.11,.225,pressure);
+  float skirt=(.118+.046*wrap.x)*(1.-skin);
   cloud=mix(implicit,max(implicit,target-skirt),skin);
  }
  float support=smoothstep(.00002,.002,d.x)*smoothstep(.00001,.001,d.y);
  float front=(.68-d.x/max(.00001,d.y))*.11;
- return mix(cloud,max(target,front),smoothstep(.75,.995,uMassFraction)*support);
+ return mix(cloud,max(target,front),polishFraction()*support);
 }
 float bodyField(vec3 p){float target;return bodyField(p,target,false);}
 vec2 suspendedPortrait(int type,float yaw,vec3 section,float tall){
@@ -960,9 +981,12 @@ vec3 inkWall(vec3 q,float seed,float wet,float lod){
  vec3 at=q*vec3(1.24,1.06,1.30)+seed*vec3(.23,.53,.38);
  vec4 fold=textureLod(uRollVolume,at,0.);
  vec2 uv=vec2(.74*q.x+.29*q.z,.82*q.y-.33*q.z)+.085*fold.rg+seed*vec2(.13,.67);
- float crease=textureLod(uWallStudy,uv,lod).r-.5;
+ vec3 ply=textureLod(uWallStudy,uv,lod).rgb-.5;
+ float crease=ply.r;
  float sheet=abs(fold.a*2.-1.+.40*crease);
- float spread=mix(.115,.49,wet);
+ // Thin translucent plies still have the footprint of one ray step.
+ // Integrate that width so the edges do not strobe as they drift.
+ float spread=mix(.224,.49,wet);
  float layer=exp(-sheet*sheet/(spread*spread));
  // A broad curled veil carries several finer eddies on its margin.
  float arch=q.z+.58*q.x+.13*sin(6.4*q.y+2.3*q.x+seed)+.072*(fold.g-.5);
@@ -971,8 +995,8 @@ vec3 inkWall(vec3 q,float seed,float wet,float lod){
  // Thickness at a neighbouring light-facing sample models a self-shadow
  // on one lip. Its opposite thin edge transmits a silver or pearl highlight.
  float other=textureLod(uRollVolume,at+vec3(-.028,.042,.024),0.).a;
- float lighting=clamp(.51+2.15*(other-fold.a)+.64*crease,.06,1.);
- return vec3(layer,lighting,fold.a);
+ float lighting=clamp(.47+1.69*(other-fold.a)+.61*crease,.06,1.);
+ return vec3(layer,lighting,ply.b+.46*ply.g);
 }
 void main(){
  vec2 off=(gl_FragCoord.xy-uPose.xy)/uPose.z;float el=uTurn.z;
@@ -1020,11 +1044,12 @@ void main(){
  // These clocks run from this piece's first intake through its local
  // residence time. A wet pocket can hold its shape before the piece departs.
  float start=uDepositionTimes.x,full=uDepositionTimes.y,land=uDepositionTimes.z;
- float cured=smoothstep(mix(start,full,.97),mix(full,land,.85),uMaterialP);
- float correction=smoothstep(.75,.995,uMassFraction);
- float stepSize=mix(.035,.020,correction),worldScale=uPose.z/uSize.y;
+ float cured=.46*smoothstep(mix(start,full,.76),full,uMaterialP)
+            +.54*smoothstep(full,mix(full,land,.85),uMaterialP);
+ float correction=polishFraction();
+ float stepSize=mix(.028,.020,correction),worldScale=uPose.z/uSize.y;
  float lod=max(0.,log2(420./max(1.,uPose.z*uModel.z)));
- float optical=0.,weight=0.,phaseSum=0.,dryWeight=0.,wetWeight=0.,lipWeight=0.;
+ float optical=0.,weight=0.,phaseSum=0.,dryWeight=0.,wetWeight=0.,lipWeight=0.,troughWeight=0.;
  vec2 folds=vec2(0.);
  float interior=0.;
  vec3 smokeLight=vec3(0);
@@ -1049,11 +1074,12 @@ void main(){
   if(represented.x<.00002)continue;
   float rho=represented.x,phase=bodyPhase(represented);
   vec3 section=sculptureCoordinates(local);
-  float pressure=settingFront(section,phase);
-  float skin=smoothstep(-.12,.15,pressure);
+  vec2 wrap;
+  float pressure=settingFront(section,phase,wrap);
+  float skin=smoothstep(-.11,.225,pressure);
   float boundary=skin>0.||correction>0.?shape(type,section):0.;
   interior=max(interior,-boundary);
-  float fringe=.127*(1.-skin)+.012*(1.-cured);
+  float fringe=(.118+.046*wrap.x)*(1.-skin)+.012*(1.-cured);
   if(skin==1. && cured==0. && sealing==0. && boundary>=fringe+.006)continue;
   float support=smoothstep(.00002,.002,represented.x)*smoothstep(.00001,.001,represented.y);
   if(correction>0. && represented.y>.00001){
@@ -1061,38 +1087,50 @@ void main(){
    rho=mix(rho,represented.x/represented.y,correction*inside*support);
   }
   float solidTau=rho*uDenseDensity*inkExtinction(phase)*worldScale*stepSize;
-  float dry=1.,wet=0.,lip=0.,tau=solidTau;
+  float dry=1.,wet=0.,lip=0.,trough=0.,tau=solidTau;
   vec3 scatter=vec3(0),wall=vec3(0);
   if(sealing<1.){
    float abundance=1.-exp(-2.5*represented.x);
    vec2 study=mix(frontStudy,backStudy,smoothstep(0.,.26*uModel.z,at-t));
    float printDensity=1.-smoothstep(.025,.96,study.x);
    float localAge=pressure+.072*(abundance-.52);
-   wet=smoothstep(-.095,.12,localAge);
+   wet=smoothstep(-.088,.19,localAge);
    vec3 flow=circulatingInk(type,section,theta,wet);
    wall=inkWall(flow,uSculptSeed,wet,lod);
-   // Folds thicken from within. A glancing highlight runs around the lip
-   // while the layer behind it takes the polish of the final material.
-   localAge+=.092*(wall.x-.46);
-   wet=smoothstep(-.105,.12,localAge)*smoothstep(.03,.13,uMassFraction);
-   lip=1.-smoothstep(.014,.11,abs(localAge-.043));
-   dry=mix(.15*smoothstep(.21,.68,localAge),1.,max(cured,sealing));
+   // The leading fold casts a curved shadow into the hollow behind it.
+   // Carry both around the stem with the depositing parcel stream.
+   float s=wrap.y+.29*sin(theta+7.*section.y/uModel.z)+.35*wall.z;
+   float curl=smoothstep(-.14,.55,wrap.x)*exp(-6.4*s*s);
+   float backwash=exp(-17.*(s+.48)*(s+.48))*(1.-smoothstep(-.53,.30,wrap.x));
+   float shoulder=1.-smoothstep(.028,.235,abs(localAge-.057));
+   float ridge=shoulder*(curl+.48*backwash);
+   trough=(1.-ridge)*shoulder*(.52+.48*smoothstep(-.53,.36,s));
+   localAge+=.074*(wall.x-.46)+.048*ridge;
+   wet=smoothstep(-.077,.192,localAge)*smoothstep(.03,.15,uMassFraction);
+   lip=(.24+1.72*ridge)*(1.-smoothstep(.006,.135,abs(localAge-.087)));
+   dry=mix(.55*smoothstep(.19,.58,localAge),1.,max(cured,sealing));
    float carve=1.-skin*smoothstep(-.009,fringe+.006,boundary);
    // Only occupied three-dimensional curls set the optical depth. The
    // photographed study contributes fine variations to the wet grain.
-   float fill=.085+.88*wall.x+wet*(.19+.14*printDensity+.14*lip);
-   float fluidTau=stepSize/uModel.z*abundance*carve*fill*mix(18.,23.,wet);
-   tau=mix(fluidTau,solidTau,dry);
+   float fill=.044+(.77-.24*shoulder)*wall.x+ridge*(.86+.33*wall.x)+wet*(.18+.14*printDensity);
+   fill*=1.-.46*trough;
+   float fluidTau=stepSize/uModel.z*abundance*carve*fill*mix(14.,24.,wet);
+   tau=mix(fluidTau,solidTau,dry*dry);
    float light=wall.y,crease=abs(study.y-study.x)*wet;
    float edge=light*(1.-abundance)*wall.x;
-   vec3 carbon=vec3(.003,.006,.009)+vec3(.085,.112,.126)*light*light;
-   carbon+=vec3(.18,.25,.29)*(edge+crease);
-   vec3 ivory=vec3(.097,.159,.18)+vec3(1.06,.96,.83)*light+vec3(.33,.38,.38)*(edge+crease);
-   scatter=black?carbon:ivory;
+   // The thin side of a rolled ply transmits the violet and cyan tank
+   // light. Across the throat the dye darkens before taking a polish.
+   vec3 carbon=vec3(.003,.005,.014)+vec3(.091,.084,.185)*light*light;
+   carbon+=vec3(.11,.34,.39)*(edge+crease);
+   vec3 ivory=vec3(.034,.061,.11)+vec3(.92,.84,.68)*light*light+vec3(.29,.39,.46)*(edge+crease);
+   vec3 gleam=black?vec3(.09,.23,.43):vec3(.85,.67,.35);
+   scatter=((black?carbon:ivory)+gleam*ridge*(.42+light))*exp2(1.55*wall.z);
+   scatter*=1.-vec3(.84,.73,.54)*trough;
   }
   float absorb=exp(-optical)*(1.-exp(-tau));
   float hard=absorb*dry,liquid=(absorb-hard)*wet;
-  dryWeight+=hard;wetWeight+=liquid;lipWeight+=lip*liquid;smokeLight+=scatter*(absorb-hard-liquid);
+  dryWeight+=hard;wetWeight+=liquid;lipWeight+=lip*liquid;troughWeight+=trough*liquid;
+  smokeLight+=scatter*(absorb-hard-liquid);
   folds+=wall.xy*liquid;phaseSum+=phase*absorb;weight+=absorb;optical+=tau;
  }
  float alpha=1.-exp(-optical);
@@ -1129,8 +1167,8 @@ void main(){
   // Keep the fine dye bands from the free plume. Wrap them around each
   // turned barrel, and bend the knight's leading fold along its jaw.
   float h=skinPoint.y/uModel.z;
-  float winding=5.6*h-theta+.42*sin(8.*h+uSculptSeed-theta);
-  vec2 turn=wheel(winding)*skinPoint.xz/uModel.z;
+  float winding=sculptureAngle(uSculptSeed,h)+.42*sin(8.*h+uSculptSeed-theta);
+  vec2 turn=wheel(-winding)*skinPoint.xz/uModel.z;
   vec2 chart=vec2(1.25*turn.x+.34*curl.z,.74*h+.19*curl.y);
   if(type==3)chart=mix(chart,curl.xy+.18*turn,smoothstep(.20,.56,h));
   vec2 uv=chart+.103*ripple.gb+uSculptSeed*vec2(.13,.67);
@@ -1156,20 +1194,21 @@ void main(){
   // The free surface catches a moving thread of skylight, brightest
   // where the folded edge turns towards the window.
   float catchLight=max(0.,dot(waterNormal,normalize(vec3(-.53,.71,.46))));
-  vec3 glint=vec3(.54,.76,.84)*(.13+.87*catchLight)*(1.-.76*nv);
-  c=(c*dryWeight+wet*wetWeight+glint*lipWeight+smokeLight)/max(weight,.00001);
+  vec3 glint=(black?vec3(.18,.49,.72):vec3(.98,.71,.39))*(.14+.68*catchLight)*(1.-.54*nv);
+  vec3 litWeight=vec3(wetWeight)-vec3(.91,.78,.58)*troughWeight;
+  c=(c*dryWeight+wet*litWeight+glint*lipWeight+smokeLight)/max(weight,.00001);
  }
- // A band of skylight climbs each silhouette with the incoming ink.
- // The crest runs on the receiver clock so it picks out the collars,
- // crenellations and mane in sequence. Leave no extra light at contact.
- float glaze=smoothstep(.18,.8,uMassFraction)*(1.-smoothstep(.22,.87,flight));
- float band=(uMaterialP-start)/(full-start);
- float highlight=q.y/uModel.z+.20*q.x+.11*q.z-2.45*(band-.58);
+ // The finishing glint stays on the last wet strand as it seals. Restrict
+ // it to the observed meniscus, including its curl around the far cheek.
+ float glaze=smoothstep(.06,.38,uMassFraction)*(1.-smoothstep(.94,1.,uMassFraction));
+ vec2 wrap;
+ float front=settingFront(sculptureCoordinates(rotateBody(p)),meanPhase,wrap);
+ float seam=front-.085+.019*sin(9.*wrap.y+theta);
  float rim=1.-clamp(dot(n,-rd),0.,1.);
- float line=exp(-abs(highlight)*26.)+.30*exp(-highlight*highlight*38.);
+ float line=exp(-430.*seam*seam)*(.36+.64*smoothstep(-.47,.55,wrap.x));
  float sideLight=smoothstep(-.52,.86,dot(n,normalize(vec3(-.55,.75,.32))));
- vec3 tint=black?vec3(.30,.68,.85):vec3(.97,.75,.47);
- c+=glaze*tint*((.022+.11*sideLight)*rim*rim+line*(.055+.43*rim+.21*sideLight));
+ vec3 tint=black?vec3(.21,.48,.66):vec3(.93,.68,.42);
+ c+=glaze*tint*((.025+.18*sideLight)*rim*rim+line*(.12+.39*rim+.23*sideLight));
  c=inkDisplay(c);
  o=vec4(c*alpha,alpha);gl_FragDepth=1.-clamp(uModel.w+.021*dot(p,-fwd),.01,.98);
 }`;

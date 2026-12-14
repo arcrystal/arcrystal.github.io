@@ -10,9 +10,29 @@ for (const [w, h, touch, count] of [
   [1440,900,false,4000], [390,844,true,684], [320,568,true,390],
   [844,390,true,684], [1920,810,false,4815],
 ]) {
+  const pitch=touch?22:18, cols=Math.round(w/pitch), rows=Math.round(h/pitch);
+  const plan=vortexPlan(cols,rows);
+
+  test(`The ${w}×${h} vortex lifts the centre before both edges at each height`, () => {
+    // Compare quarters within each height band so the upward sweep cancels
+    // out and neighbouring tiles can still peel away in irregular groups.
+    for (let band=0; band<3; band++) {
+      const sums=[0,0,0,0], counts=[0,0,0,0];
+      for (let r=Math.floor(band*rows/3); r<Math.floor((band+1)*rows/3); r++) {
+        for (let c=0; c<cols; c++) {
+          const q=Math.floor(4*(c+.5)/cols);
+          sums[q]+=plan.leave[r*cols+c];
+          counts[q]++;
+        }
+      }
+      const [left,innerLeft,innerRight,right]=sums.map((sum,i)=>sum/counts[i]);
+      assert.ok(innerLeft<left, `Left edge lifted too early in band ${band}`);
+      assert.ok(innerRight<right, `Right edge lifted too early in band ${band}`);
+    }
+  });
+
   test(`The ${w}×${h} sky ignites at the actual destination of every carrier`, () => {
-    const pitch=touch?22:18, cols=Math.round(w/pitch), rows=Math.round(h/pitch);
-    const plan=vortexPlan(cols,rows), tex=vortexPlanTexels(plan);
+    const tex=vortexPlanTexels(plan);
     const s=stormPlan(w,h,plan);
     assert.equal(cols*rows,count);
     assert.equal(s.stars.length,w<700?8:14);

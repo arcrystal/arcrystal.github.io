@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { mountainPrint, galleryLayout, printLayout, PHOTO_ROUTES, MOUNTAIN } from '../../../static/site/mountain-print.js';
 import { HOLD, holdFor, inkRaw } from '../../../static/site/lerp.js';
 import { PLUMES, CAMERA } from '../../../static/site/scene/ink-tank.js';
+import { POUR_TIMES } from '../../../static/site/scene/glsl/mountain-print.js';
+import { createInkMaterialClock } from '../../../static/site/scene/ink-material-clock.js';
 
 const aspects = [.75,2000/1333,.75,2000/1248,4/3,4/3,.667,2000/1248,4/3,2000/1256,2000/1333,.75];
 const sizes = [[1440,900],[1280,800],[3440,1440],[390,844],[320,568],[844,390],[568,320],
@@ -13,6 +15,17 @@ test('twelve exposures each feed the bath, with a single donor per inlet and the
   assert.ok(PHOTO_ROUTES.every(ids => ids.length === 1 || ids.length === 2));
   assert.deepEqual(PHOTO_ROUTES.flat().sort((a,b) => a-b), PLUMES.map(p => p.id));
   assert.ok(PHOTO_ROUTES[MOUNTAIN].includes(0));
+});
+
+test('each print strikes the surface before its current feeds the corresponding plume',()=>{
+  assert.deepEqual(POUR_TIMES.map(p=>p.id),PHOTO_ROUTES.flat());
+  const arrivals=POUR_TIMES.map(p=>p.contact);
+  assert.ok(Math.max(...arrivals)-Math.min(...arrivals)>.10);
+  for(const {id,contact,rain} of POUR_TIMES){
+    const atContact=createInkMaterialClock().sample(contact,0);
+    assert.equal(atContact.precipitation,rain,'the contact wave and the surface film start together');
+    assert.ok(PLUMES[id].hit-rain>.035,'enough time for the surface current to reach the inlet');
+  }
 });
 
 function checkBounds(layout, W, top, bottom) {

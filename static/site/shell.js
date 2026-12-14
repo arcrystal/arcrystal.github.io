@@ -5,7 +5,6 @@
 // load pages for real.
 import { motion, scope as makeScope } from './lib/util.js';
 import { mountCommon } from './lib/common.js';
-import { createRoutes } from './lib/routes.js';
 import { createRouter } from './lib/router.js';
 import { mountChrome } from './chrome.js';
 import { createExpand } from './expand.js';
@@ -26,7 +25,7 @@ expand.install(shellScope);
 // ---- page modules ----------------------------------------------------------------------------
 let router = null, current = null, lastId = null;
 
-// The modules a page runs: the sentence and bands on the homepage, the arrival on a destination's hero, then
+// The modules a page runs: the reel and bands on the homepage, the arrival on a destination's hero, then
 // the page's own module (data-module). Mounting the same <main> twice is a no-op, so the router can
 // commit the page the shell already mounted at boot. A module that fails leaves the static page.
 function modulesFor(main) {
@@ -46,7 +45,7 @@ function mountPage(main) {
   const entry = { main, id: main.dataset.page, from, scope: sc, apis: [], ready: null };
   current = entry;
   const ctx = {
-    scope: sc, motion, announce: chrome.announce, styles, registry,
+    scope: sc, motion, announce: chrome.announce, styles,
     go: url => (router ? router.go(url) : location.assign(url)),
   };
   try { mountCommon(main, sc); } catch (err) { console.error(err); }
@@ -85,7 +84,7 @@ document.documentElement.classList.add('app-ready');
 
 try {
   router = createRouter({
-    registry, routes: createRoutes(registry),
+    registry,
     travel: intent => expand.travel(intent),
     beforeSwap: intent => expand.beforeSwap(intent),
     afterSwap: intent => expand.afterSwap(intent),

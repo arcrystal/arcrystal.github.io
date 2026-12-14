@@ -70,7 +70,7 @@ function audit(plan,cells,label){
  const area=pieces.reduce((s,p)=>s+p.area,0),empty=pieces.reduce((s,p)=>s+p.emptyFraction*p.area,0),low=pieces.reduce((s,p)=>s+p.lowFraction*p.area,0);
  return {label,cells,parcels:plan.meta.count,denseDensity:plan.meta.denseDensity??1,totalSurfaceSamples:pieces.reduce((s,p)=>s+p.surfaceSamples,0),emptyFraction:empty/area,lowFraction:low/area,minRatio:Math.min(...pieces.map(p=>p.minRatio)),maxRatio:Math.max(...pieces.map(p=>p.maxRatio)),ratioFailureFraction:pieces.reduce((s,p)=>s+p.ratioFailureFraction*p.area,0)/area,pieces};
 }
-const sourceFiles=['ink-material-plan.js','ink-material-config.js','ink-material-anatomy.js','ink-material-support.js','ink-material-membrane.js'];
+const sourceFiles=['ink-material-plan.js','ink-material-sampling.js','ink-sculpture.js','ink-assembly.js','ink-material-config.js','ink-material-anatomy.js','ink-material-support.js','ink-material-membrane.js'];
 function sourceHashes(){
  const hashes={};
  for(const file of sourceFiles){

@@ -18,6 +18,14 @@ float waveDepth(vec2 q){
   return (uStorm.z-length(wavePlane(q-uStorm.xy)))/uStorm.w;
 }
 float diskFold(float P) { return smoothstep(.69,${IGNITION.start},P); }
+// Keep the pulse on the glass, its reflection, and the star carriers
+// on one clock. The leading edge bows the tiles before they go clear.
+float glassFold(float distanceRatio, float P) {
+  return distanceRatio-.66*(1.-diskFold(P));
+}
+float skyFocus(float depth) {
+  return smoothstep(-.024,.147,depth)*smoothstep(0.,.12,uStorm.z/uStorm.w);
+}
 `;
 
 // Only shade the narrow pressure shell. It refracts the incoming sky

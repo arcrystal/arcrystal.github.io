@@ -34,7 +34,8 @@ export function createDewResources(gl, coarse) {
     return t;
   }
   try {
-    worker = new Worker(new URL('./dew-worker.js', import.meta.url), { type: 'module' });
+    const url = import.meta.resolve?.('./dew-worker.js') ?? new URL('./dew-worker.js', import.meta.url);
+    worker = new Worker(url, { type: 'module' });
     worker.onmessage = async ({ data: r }) => {
       const entry = cache.get(r.key);
       if (!entry || dead || entry.token !== r.token) return;
@@ -42,7 +43,7 @@ export function createDewResources(gl, coarse) {
       if (r.stage === 'progress') { entry.percent = r.percent; return; }
       if(r.stage==='click'){
         const fast=await upload(r.width,r.height,r.data,entry);
-        if(entry.ready){if(fast)gl.deleteTexture(fast);}else{entry.fast=fast;entry.fastStats=r.stats;entry.fastBytes=r.stats.bytes;}
+        if(entry.ready || entry.disposed || entry.fast){if(fast)gl.deleteTexture(fast);}else{entry.fast=fast;entry.fastStats=r.stats;entry.fastBytes=r.stats.bytes;}
         return;
       }
       entry.bytes=r.stats.bytes;
@@ -57,11 +58,16 @@ export function createDewResources(gl, coarse) {
     worker.onerror = () => { for (const e of cache.values()) e.failed = true; };
   } catch { worker = null; }
   // card: Racing's card on screen during the hold (the track settles here, to layout-pixel precision), or null.
-  let lastCard = null, activeSize = '';
-  function request(W, H, card = lastCard) {
+  let lastCard = null, activeSize = '', activeEntry;
+  function request(W, H, card = lastCard, clickOnly = false) {
+    // Per-frame ready/bind calls use the last internally rounded rectangle.
+    // External rectangles still pass through quantization even if mutated in place.
+    const w = Math.round(W), h = Math.round(H);
+    if (activeEntry && !activeEntry.disposed && w === activeEntry.w && h === activeEntry.h &&
+        card === activeEntry.card && (clickOnly || !activeEntry.clickOnly)) return activeEntry;
     const c = card ? card.slice(0, 4).map(v => Math.round(v * 64) / 64) : null;
     if (c) lastCard = c;
-    const size = `${Math.round(W)}x${Math.round(H)}`;
+    const size = `${w}x${h}`;
     if (size !== activeSize) {
       // A new size cancels the previous physics job in the worker. Revisiting
       // that size must enqueue it again if its texture never finished uploading.
@@ -76,22 +82,27 @@ export function createDewResources(gl, coarse) {
     const key = `${size}|${c ? c.join(',') : '-'}`;
     if (!cache.has(key)) {
       if (cache.size >= 2) { const [k, entry] = cache.entries().next().value; release(entry); cache.delete(k); }
-      const token = ++serial;
-      cache.set(key, { size, ready: false, failed: !worker, token, budget:(coarse||W<700?16:32)*1024*1024 });
-      worker?.postMessage({ key, token, W: Math.round(W), H: Math.round(H), phone: coarse || W < 700, card: c });
+      cache.set(key, { size, w, h, ready: false, failed: !worker, budget:(coarse||W<700?16:32)*1024*1024 });
     }
-    return cache.get(key);
+    const entry = cache.get(key);
+    activeEntry = entry;
+    entry.card = c;
+    if (!entry.token || (entry.clickOnly && !clickOnly)) {
+      entry.clickOnly = clickOnly;
+      entry.token = ++serial;
+      worker?.postMessage({ key, token:entry.token, W:w, H:h, phone: coarse || W < 700, card: c, clickOnly });
+    }
+    return entry;
   }
-  request(document.documentElement.clientWidth, innerHeight);
   return {
     request,
     ready(W, H, card) { return request(W, H, card).ready; },
     percent(W, H) { return request(W, H).percent ?? 0; },
     failed(W, H, card) { return !!request(W, H, card).failed; },
-    clickReady(W,H,card) { const e=request(W,H,card);return e.ready||!!e.fast; },
-    stats(W, H, card) { const e=request(W,H,card);return e.stats||e.fastStats; },
+    clickReady(W,H,card) { const e=request(W,H,card,true);return e.ready||!!e.fast; },
+    stats(W, H, card) { const e=request(W,H,card,true);return e.stats||e.fastStats; },
     bind(W, H, card, click=false) {
-      const entry = request(W, H, card);
+      const entry = request(W, H, card, click);
       if (!entry.ready && !(click&&entry.fast)) return false;
       gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, entry.plan||entry.fast);
       gl.activeTexture(gl.TEXTURE0);

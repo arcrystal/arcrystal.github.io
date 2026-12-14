@@ -1080,7 +1080,8 @@ test('a lost context mid-seam: the lens re-uploads the plan it kept, and the reb
 
 test('reduced motion: Photography\'s band is not held (its seam plays plain) and its click fades', () => {
   const home = repo('static/site/home.js'), expand = repo('static/site/expand.js');
-  assert.ok(home.includes("(['cosmos','glass','folio','ink','darkroom'].includes(b.dataset.style) && racingReduced.matches)"), 'no hold under reduced motion');
+  // The same motion preference now guards every transition, including Photography.
+  assert.match(home, /\|\| racingReduced\.matches\) return;\s*const el = document\.createElement\('div'\);\s*el\.className = 'seam-hold';/, 'no hold under reduced motion');
   assert.ok(expand.includes("const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;"));
   assert.ok(expand.includes("if (kind === 'glass' && (reduced || !(scene?.iceClickReady?.() ?? scene?.iceReady?.()))) kind = 'fade';"), 'glass as before');
   assert.ok(expand.includes("if (kind === 'darkroom' && reduced) kind = 'fade';"), 'the lens\'s click fades');

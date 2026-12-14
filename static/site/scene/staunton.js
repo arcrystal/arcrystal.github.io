@@ -268,12 +268,6 @@ export function knightHalfThickness(x,y){
 }
 
 // The knight's head stores silhouette distance and smooth anatomical thickness.
-// Keep the relief decoder for callers that still load the older asset while
-// the board and transition use the shared analytic thickness above.
-export function decodeRelief(meta, base64) {
-  const bin = globalThis.atob ? atob(base64) : Buffer.from(base64, 'base64').toString('binary');
-  return { ...meta, data: Uint8Array.from(bin, c => c.charCodeAt(0)) };
-}
 export function sculptedHeadField() {
   const d = headField(), field = new Float32Array(d.length * 2);
   for (let row = 0; row < HEAD.h; row++) {

@@ -82,11 +82,13 @@ vec4 vortexCover(vec2 px, vec2 O, float E) {
   // away from the click.
   float dq = (px.y - O.y) / (1.0 - 0.5 * VX_CLICK_DROP);
   float Aq = vortexClickA(abs(dq) / max(dq > 0.0 ? R.y - O.y : O.y, 1.0), 0.0, 0.5);
-  float busy = exp(-pow((E - Aq - 0.36 * (0.5 - VX_CLICK_U0) / (1.0 - VX_CLICK_U0)) / 0.16, 2.0)) * (1.0 - smoothstep(0.85, 1.0, E));
+  float phase = (E - Aq - 0.36 * (0.5 - VX_CLICK_U0) / (1.0 - VX_CLICK_U0)) / 0.16;
+  float busy = exp(-phase * phase) * smoothstep(0.0, 0.11, E) * (1.0 - smoothstep(0.85, 1.0, E));
   vec3 glow = vortexCore(px, O.x, sign(px.y - O.y + 0.01), vortexRc(R), busy);
   if (v >= 1.0) return vec4(sceneCosmos(px) + glow, 1.0);
-  float veil = 0.42 * smoothstep(0.0, 0.35, E);
-  return vec4(COS_BG * veil + glow, veil);
+  // Dim the old page behind the moving filaments, even over white paper.
+  float veil = 0.90 * smoothstep(0.0, 0.27, E);
+  return vec4((COS_BG + vec3(0.0, 0.02, 0.052)) * veil + glow, veil);
 }
 
 // ---- 4: lead runs, light follows ------------------------------------------------------------------

@@ -4,7 +4,8 @@ export const ACCRETION_COMMON=ACCRETION_GEOMETRY+/* glsl */`
 uniform float uOrbitSeconds;
 vec4 acData(int i){return texelFetch(uReach,ivec2(i%1024,i/1024),0);}
 `+OPTICS_GLSL+/* glsl */`
-float acLensStrength(float P){return smoothstep(.55,.62,P)*(1.0-trEase((P-1.0)/.065));}
+float acLensStrength(float P){return smoothstep(.55,.62,P)*(1.0-trEase((P-.94)/.08));}
+float acPupil(float P){return 2.5980762*smoothstep(.535,.585,P)*(1.0-trEase((P-.94)/.06));}
 float acPostTime(float P,float duration){
  float x=max(0.0,P-.86),d=.10,u=min(x/d,1.0);
  // Integral of a smooth velocity change: no phase or tangent reset at the burp.
@@ -12,17 +13,19 @@ float acPostTime(float P,float duration){
  return duration/.30*integral+900.0*(x-integral);
 }
 float acHeat=0.0,acShift=1.0;
-vec4 acOrbit(int k,float P){
- vec4 h=acData(23),m=acData(int(h.x)+k*2),end=acData(int(h.x)+k*2+1);
- if(P>=.86){float t=acPostTime(P,h.y);acHeat=m.z*exp(-t/12.0);return vec4(end.x+end.z*t*exp(-t/12.0),end.y+end.w*t,0.0,end.w);}
- float t=clamp((P-.56)/.30,0.0,1.0)*h.y;
- int bin=min(63,int(t/h.y*64.0));vec4 b=acData(int(m.x)+bin);int lo=0,hi=int(b.y)-1;
+vec2 acOrbit(vec4 m,vec4 end,float duration,float P){
+ if(P>=.86){
+  float t=acPostTime(P,duration),cool=exp(-t/12.0);
+  acHeat=m.z*cool;
+  return end.xy+end.zw*vec2(t*cool,t);
+ }
+ float age=clamp((P-.56)/.30,0.0,1.0),t=age*duration;
+ int bin=min(63,int(age*64.0));vec4 b=acData(int(m.x)+bin);int lo=0,hi=int(b.y)-1;
  for(int j=0;j<8;j++){if(lo>=hi)break;int mid=(lo+hi)/2;if(t>acData(int(b.x)+mid*3).y)lo=mid+1;else hi=mid;}
  int at=int(b.x)+lo*3;vec4 a=acData(at),c=acData(at+1),d=acData(at+2);
  float dt=max(a.y-a.x,.00001),u=clamp((t-a.x)/dt,0.0,1.0),v=1.0-u;
  vec2 p=(1.0+2.0*u)*v*v*a.zw+u*v*v*dt*c.xy+u*u*(3.0-2.0*u)*c.zw-u*u*v*dt*d.xy;
- vec2 speed=6.0*u*v*(c.zw-a.zw)/dt+(1.0-4.0*u+3.0*u*u)*c.xy+(3.0*u*u-2.0*u)*d.xy;
- acHeat=mix(d.z,d.w,u);return vec4(p,speed);
+ acHeat=mix(d.z,d.w,u);return p;
 }
 vec2 acPosition(int k,float P,bool secondary){
  vec4 h=acData(23),m=acData(int(h.x)+k*2);vec3 frame=acFrame(acData(0).xy,acData(19),P);
@@ -31,18 +34,20 @@ vec2 acPosition(int k,float P,bool secondary){
   vec2 p=mix(acData(int(m.x)+i).yz,acData(int(m.x)+i+1).yz,fract(at));
   p*=1.0-trEase((P-.55)/.032);return acWorld(p/24.0,frame,P);
  }
- vec4 orbit=acOrbit(k,P);float r=orbit.x,phi=orbit.y;
+ vec4 end=acData(int(h.x)+k*2+1);
+ vec2 orbit=acOrbit(m,end,h.y,P);float r=orbit.x,phi=orbit.y;
  // A display clock carries the collected material around even while scroll rests.
  // It changes phase only: capture, mass, heating and the two events still use the bake.
  float drift=trEase((P-max(.72,m.w+.04))/.14);
- float spin=clamp(abs(acData(int(h.x)+k*2+1).w)*12.0,.32,.72);
+ float spin=clamp(abs(end.w)*12.0,.32,.72);
  phi-=uOrbitSeconds*spin*drift;
  float beta=min(.65,sqrt(max(r,1.85))/(max(r-1.0,.85)*1.41421356));
  acShift=sqrt(max(0.0,1.0-1.0/max(r,1.01)))*sqrt(1.0-beta*beta)/(1.0+beta*.93969262*cos(phi));
- float phase=(-phi-1.57079632679)/6.28318530718,q=(m.y+.5)/8.0;
- vec2 plane=r*vec2(cos(phi),sin(phi));
- float organize=trEase((P-.86)/.08);
- vec2 local=mix(plane/24.0,acCapsule(phase,q,P),organize);
+ vec2 local=(r/24.0)*vec2(cos(phi),sin(phi));
+ if(P>.86){
+  float phase=(-phi-1.57079632679)/6.28318530718,q=(m.y+.5)/8.0;
+  local=mix(local,acCapsule(phase,q,P),trEase((P-.86)/.08));
+ }
  float lens=acLensStrength(P)*smoothstep(m.w,m.w+.025,P);
  vec2 projected=local*vec2(1.0,acSquash(P));
  // The table describes the initial 70° view. Carry only its optical displacement
@@ -52,83 +57,154 @@ vec2 acPosition(int k,float P,bool secondary){
 }
 `;
 export const ACCRETION_SURFACE=ACCRETION_COMMON+/* glsl */`
-vec3 acEmission(vec2 source,float P,float secondary){
- float r=length(source),phi=atan(source.y,source.x),edge=smoothstep(3.3,3.7,r)*(1.0-smoothstep(11.8,12.7,r));
- float phase=phi+(P*26.0+uOrbitSeconds*.48*trEase((P-.72)/.14))/pow(max(r/6.0,.6),1.5);
- float filaments=.55+.25*sin(r*25.0+phase*3.0)+.2*sin(r*52.0-phase*7.0);
- float vk=sqrt(r)/max(r-1.0,1.0),beta=min(.65,vk/1.41421356),doppler=sqrt(1.0-beta*beta)/(1.0+beta*.9396926*cos(phi));
- float shift=sqrt(max(0.0,1.0-1.0/max(r,1.01)))*doppler;
- vec3 hot=mix(vec3(.6,.13,.035),vec3(1.0,.77,.43),clamp((shift-.6)*1.3,0.0,1.0));
- float light=edge*(.12+.14*filaments)*pow(shift,2.4)*mix(1.0,.50,secondary);
- return hot*light;
+float acBell(float x){return exp(-x*x);}
+
+// Invert the same impact-parameter blend as acLens. The projection is radial
+// along each spoke. Only the short lens release needs the secant correction.
+float acSourceR(float b,float psi,float flatR,float lens){
+ if(lens<=.00001)return flatR;
+ if(lens>=.99999){
+  float u=acRay(b,psi);
+  return u>.0?1.0/u:0.0;
+ }
+ float k=b/max(flatR,.0001);
+ float lo=mix(3.6*k,acImageB(3.6,psi).x,lens);
+ float hi=mix(12.0*k,acImageB(12.0,psi).x,lens);
+ float r=3.6+8.4*(b-lo)/max(hi-lo,.001);
+ if(r<3.0||r>13.0)return max(0.0,r);
+ float slope=8.4/(hi-lo);
+ for(int i=0;i<2;i++){
+  float at=mix(r*k,acImageB(r,psi).x,lens);
+  r+=(b-at)*slope;
+ }
+ return r;
 }
-vec3 acLaneLight(vec2 source,float P){
- float r=length(source),radial=(r-3.6)/1.05,j=floor(radial+.5),line=3.6+j*1.05;
- float birth=.86+.07*(line-3.35)/(13.6-3.35),written=smoothstep(birth-.001,birth+.004,P);
- float width=max(24.0/acFrame(acData(0).xy,acData(19),P).z,.015),mark=(1.0-smoothstep(.014,.014+width,abs(r-line)))*step(3.57,r)*step(r,12.03)*written;
- float wave=mix(3.35,13.6,clamp((P-.86)/.07,0.0,1.0));
- float pulse=exp(-pow((r-wave)/.25,2.0))*smoothstep(.858,.866,P)*(1.0-smoothstep(.925,.94,P));
- return vec3(.90,.84,.72)*mark*.62+vec3(.8,.45,.20)*pulse*.48;
+
+// Orbiting dust and hot filaments. Shear the polar sampling frame, never
+// linear time times radius (which would wind up indefinitely on a long hold).
+vec3 acEmission(vec2 dir,float r,float clock,float footprint,float secondary){
+ if(r<3.12||r>13.5)return vec3(0.0);
+ float hot=exp(-.18*max(0.0,r-4.3));
+ float beta=sqrt(.5*r)/(r-1.0);
+ float shift=sqrt((1.0-1.0/r)*(1.0-beta*beta))/(1.0+beta*.93969262*dir.x);
+ vec2 flow=rot(-clock-r*.54)*dir;
+ float eddy=noise(flow*3.0+vec2(r*.58,r*.91));
+ float x=r+.26*(eddy-.5)+.045*flow.x;
+ float vein=noise(vec2(3.45*x,1.75*flow.x)+flow.y*1.65);
+ float dust=noise(vec2(8.2*x+flow.x*3.1,flow.y*4.8)+vein*1.3);
+ float ridge=.5+.5*sin(33.0*x+6.0*vein+4.0*flow.x);
+ float lace=mix(.35,ridge*ridge,1.0-smoothstep(.045,.19,footprint));
+ float detailNoise=noise(vec2(x*16.0,flow.y*9.0)+flow.x*5.0+vec2(vein,dust));
+ float details=.12+.72*vein*vein+.61*dust*dust+lace*.40;
+ details*=1.0+(detailNoise-.5)*.85*(1.0-smoothstep(.058,.16,footprint));
+ float inner=acBell((x-3.88)/.32)+.64*acBell((x-4.7)/.75);
+ float edge=smoothstep(3.14,3.75,x)*(1.0-smoothstep(9.3,13.25,x));
+ float light=edge*details*(.72*hot+inner)*(.39+.82*shift*shift);
+ // A blue-white approaching limb and copper cooler side. Roll the brightest
+ // streaks through cream so small bright ice grains remain legible against them.
+ vec3 tint=mix(vec3(1.62,.38,.081),vec3(1.45,.90,.44),smoothstep(.54,1.23,shift));
+ tint=mix(tint,vec3(.74,1.14,1.62),smoothstep(1.045,1.45,shift)*hot);
+ return 1.0-exp(-light*(tint+hot*.17*light)*mix(1.0,.45,secondary));
+}
+
+// The disc and all nine lane boundaries use the *same* primary image, even
+// during lens release. A single pressure wave travels out from the hot lip.
+vec3 acForge(vec3 col,vec2 dir,float r,float aa,float P,float clock){
+ if(r<2.45||r>14.5)return col;
+ float radial=(r-3.6)/1.05,j=clamp(floor(radial+.5),0.0,8.0);
+ float d=abs(radial-j)*1.05;
+ float gate=smoothstep(.856,.866,P)*(1.0-smoothstep(.924,.94,P));
+ float front=3.35+10.25*clamp((P-.86)/.07,0.0,1.0);
+ vec2 arc=rot(-clock*1.6-.7*r)*dir;
+ float wind=arc.y*.34+arc.x*arc.y*.45;
+ float lead=front+wind-r;
+ float impulse=acBell(lead/.29)+.32*acBell(lead/.91);
+ float written=smoothstep(-.65,.25,front-3.6-j*1.05+wind)*smoothstep(.856,.864,P);
+ float cool=trEase((P-.927-.026*clamp(radial/8.0,0.0,1.0)+wind*.009)/.062);
+ float band=smoothstep(3.6-aa,3.6+aa,r)*(1.0-smoothstep(12.0-aa,12.0+aa,r));
+ // Heat pools behind the wave before it sinters into the running surface.
+ float molten=written*(1.0-cool);
+ vec3 clay=trRubber(dir*r/24.0,radial);
+ col=mix(col,clay,band*(cool+.44*molten));
+ col+=vec3(1.0,.50,.15)*gate*impulse*.67;
+ col+=vec3(.61,.20,.042)*molten*((.23+.12*arc.y)*band+.57*exp(-d*6.4));
+ float width=mix(.041,.00087*24.0,cool);
+ float stripe=trStripe(d,width,aa);
+ return mix(col,mix(vec3(1.0,.884,.62),TR_CHALK,cool),stripe*written*mix(.83,.91,cool));
 }
 vec3 acSurface(vec3 col,vec2 screen,float P){
- if(P<.50)return col;
- vec3 baseCol=col;
- if(P>=1.14)return trSurface(col,screen,trFrame(acData(0).xy,acData(19),1.2),1.0,1.0,0.0,T);
- vec3 frame=acFrame(acData(0).xy,acData(19),P);vec2 d=screen-frame.xy;
- vec2 image=vec2(dot(d,trRotate(vec2(1,0))),dot(d,trRotate(vec2(0,1))))/frame.z*24.0;
-
- float lens=acLensStrength(P),formed=smoothstep(.535,.585,P),morph=acMorph(P),solid=trEase((P-.96)/.075);
- vec2 p=acLocal(screen,frame,P);float a=TR_A*morph,r=length(vec2(max(abs(p.x)-a,0.0),p.y)),aa=max(fwidth(r),.0005);
+ if(P<=.50)return col;
+ vec2 size=acData(0).xy;
+ vec3 frame=acFrame(size,acData(19),P);
+ if(P>=1.14)return trSurface(col,screen,frame,1.0,1.0,0.0,T);
+ float heat=1.0-trEase((P-.96)/.162);
+ if(P>=1.02){
+  float inner=acRadius(0.0,P);
+  return trStadium(col,acLocal(screen,frame,P),TR_A*acMorph(P),inner,
+   (acRadius(1.0,P)-inner)/8.0,frame.z,1.0,1.0,heat,T,trEase((P-1.033)/.068),heat);
+ }
+ vec2 d=screen-frame.xy;
+ float pixel=24.0/frame.z;
+ vec2 image=vec2(dot(d,trRotate(vec2(1,0))),dot(d,trRotate(vec2(0,1))))*pixel;
  if(abs(image.x)>16.0||abs(image.y)>10.0)return col;
- float inner=acRadius(0.0,P),outer=acRadius(1.0,P),band=smoothstep(inner-aa,inner+aa,r)*(1.0-smoothstep(outer-aa,outer+aa,r));
- float q=(r-inner)/(outer-inner),radial=clamp(q,0.0,1.0)*8.0;
- // Primary and first secondary image from the same geodesic tables used by the shards.
- float b=length(image),psi=atan(.34202014,.93969262*image.y/max(b,.0001));
- if(lens>.001){
- vec2 skyUV=vec2(screen.x/acData(0).x,1.0-screen.y/acData(0).y);
- vec2 bend=trRotate(image/max(b,.001))*sin(acDeflection(b))*.08*lens;
- vec3 bentSky=textureLod(uTexA,clamp(skyUV+vec2(bend.x,-bend.y),.001,.999),0.0).rgb;
- col+=max(bentSky-.5,0.0)*.025*lens*smoothstep(.65,.75,P);
+ float b=length(image),pupil=acPupil(P),formed=smoothstep(.535,.585,P);
+ float lens=acLensStrength(P),fire=smoothstep(.57,.76,P)*(1.0-smoothstep(.934,1.008,P));
+ vec2 axis=image/max(b,.0001);
+ float psi=atan(.34202014,.93969262*axis.y);
+ vec2 flatP=image*vec2(1.0,2.9238044);
+ float flatR=length(flatP);
+ vec2 dir=flatP/max(flatR,.0001);
+ float clock=19.0*P+.51*uOrbitSeconds*trEase((P-.72)/.14);
+ float r=acSourceR(b,psi,flatR,lens);
+ float aa=clamp(.66*fwidth(r),pixel*.52,pixel*2.6);
+
+ // A blue-white gravitational knot closes into a circular shadow. The near
+ // crossing belongs in front of that shadow, the sky and far images behind it.
+ float edge=b-pupil;
+ float silhouette=1.0-smoothstep(-pixel,pixel,edge);
+ float shadow=silhouette*formed;
+ float rim=acBell((edge-.055)/max(.045,.78*pixel));
+ float scatter=exp(-abs(edge)*4.7);
+ if(fire>0.0&&b>2.59&&b<13.5){
+  vec2 uv=(screen+trRotate(axis)*sin(acDeflection(b))*.08*size)/size;
+  vec3 sky=textureLod(uTexA,clamp(vec2(uv.x,1.0-uv.y),.001,.999),0.0).rgb;
+  col+=max(sky-.37,0.0)*.16*fire*(1.0-smoothstep(6.0,13.5,b));
  }
- vec3 glow=vec3(0.0),lensPaint=vec3(0.0);
- if(lens>.001)for(int j=0;j<2;j++){
-  float angle=psi+float(j)*3.14159265359,u=acRay(b,angle);
-  if(u>.001){float rr=1.0/u;vec2 source=rr*vec2(sin(angle)*image.x/max(b,.001),cos(angle)*.93969262+sin(angle)*image.y/max(b,.001)*.34202014);
-   glow+=acEmission(source,P,float(j));if(P>.855)lensPaint+=acLaneLight(source,P)*mix(1.0,.45,float(j));}
+ col=mix(col,vec3(.001,.002,.004),shadow);
+ vec3 edgeLight=mix(vec3(.62,.92,1.0),vec3(1.0,.58,.23),smoothstep(.553,.688,P));
+ col+=edgeLight*(rim*.82+scatter*.29)*formed*lens*(.82-.29*axis.x);
+ col+=vec3(.55,.86,1.0)*acBell(b)*sin(3.14159265*clamp((P-.50)/.08,0.0,1.0))*.55;
+ if(fire>0.0){
+  // The first winding of the opposite side is visible only close to the rim.
+  if(b>2.58&&b<4.6){
+   float u=acRay(b,psi+3.14159265359);
+   if(u>.072)col+=fire*lens*acEmission(-dir,1.0/u,clock,pixel*6.0,1.0);
+  }
+  vec3 plasma=acEmission(dir,r,clock,aa,0.0);
+  float nearSide=smoothstep(.0,.78,dir.y);
+  float inFront=smoothstep(3.2,3.85,r)*(1.0-smoothstep(11.6,13.0,r))*nearSide;
+  col*=1.0-fire*inFront*.89;
+  col+=fire*plasma;
+  col+=vec3(1.0,.46,.159)*.107*fire*acBell((r-5.2)/4.8)*(1.0-shadow*(1.0-inFront))*(.81-.38*axis.x);
  }
- vec3 plain=acEmission(p*24.0,P,0.0);
- col+=mix(plain,glow,lens)*smoothstep(.57,.78,P)*(1.0-smoothstep(.985,1.035,P));
- // A small knot becomes the shadow; no outburst originates inside this silhouette.
- float pupil=mix(2.5980762,.35,trEase((P-.94)/.03))*formed*(1.0-trEase((P-1.0)/.09));
- float shadow=(1.0-smoothstep(pupil-.035,pupil+.035,b))*formed;
- float ring=exp(-pow((b-pupil-.10)/.085,2.0))*formed*(1.0-solid);
- col=mix(col,vec3(.001,.002,.004),shadow*.995);
- col+=vec3(1.0,.63,.27)*ring*.45;
- float knot=exp(-b*b/1.1)*sin(clamp((P-.50)/.08,0.0,1.0)*3.14159265);col+=vec3(.55,.86,1.0)*knot*.55;
- // One pulse writes each of the nine boundaries as it passes, never nine unrelated flashes.
- float wave1=mix(3.35,13.6,clamp((P-.86)/.07,0.0,1.0)),lineIndex=floor(radial+.5),lineR=mix(inner,outer,lineIndex/8.0);
- float lineDist=abs(r-lineR),lineBirth=.86+.07*((3.6+lineIndex*8.4/8.0)-3.35)/(13.6-3.35);
- float written=smoothstep(lineBirth-.001,lineBirth+.004,P);
- float paint=(1.0-smoothstep(.00065,.00065+aa,lineDist))*step(inner-aa,r)*step(r,outer+aa);
- float pulse=exp(-pow((r*24.0-wave1)/.28,2.0))*smoothstep(.858,.866,P)*(1.0-smoothstep(.925,.94,P));
- col+=vec3(.80,.50,.25)*pulse*.45*(1.0-lens);
- col+=lensPaint*lens;
- float lane=floor(clamp(q,0.0,.9999)*8.0),grain=(noise(p*frame.z*.7)-.5)*.035;
- vec3 rubber=mix(vec3(.62,.285,.225),vec3(.72,.365,.285),.5+.5*sin(lane*2.1))+grain+vec3(.025)*p.y;
- col=mix(col,rubber,band*solid);
- col=mix(col,vec3(.95,.93,.875),paint*written*mix(.48,.88,solid)*(1.0-lens));
- // The emerald membrane is a foreground material, not matter escaping the hole.
- float wave2=3.6*clamp((P-.94)/.06,0.0,1.0),ir=r*24.0;
- float membrane=(1.0-smoothstep(wave2-.15,wave2+.15,ir))*smoothstep(.938,.95,P)*(1.0-smoothstep(inner-aa,inner+aa,r));
- float pupilOpen=1.0-shadow*(1.0-smoothstep(1.0,1.08,P));membrane*=pupilOpen;
- vec3 grass=vec3(.245,.335,.275)+(noise(p*frame.z*.12)-.5)*.025+vec3(.01,.015,.009)*(.5+.5*sin(p.x*75.0));
- float greenFill=max(membrane,solid*(1.0-smoothstep(inner-aa,inner+aa,r)));
- float interference=(1.0+.16*cos(ir*8.0+2.0*atan(p.y,p.x)-P*55.0))*exp(-pow((ir-wave2)/.5,2.0));
- col=mix(col,grass,greenFill*mix(.62,1.0,solid));col+=vec3(.04,.48,.24)*interference*membrane*(1.0-solid)*.22;
- // The light moving through the lanes outlives the individual melting fragments.
- col+=trFlow(p,a,inner,(outer-inner)/8.0,frame.z,T)*trEase((P-1.015)/.085);
- // The last 10% uses the resting renderer exactly, including grain, finish line and glints.
- if(P>1.12){vec3 finalCol=trSurface(baseCol,screen,frame,1.0,1.0,0.0,T);col=mix(col,finalCol,smoothstep(1.12,1.14,P));}
+ if(P>.856){
+  // An emerald wave rolls back from the hot inner lip across the contracting
+  // pupil. Its trailing edge is the cut grass of the exact final infield.
+  float edgeR=3.6*(1.0-smoothstep(.944,1.011,P));
+  float wave=r-edgeR;
+  float grass=(1.0-smoothstep(3.6-aa,3.6+aa,r))*smoothstep(.937,.961,P);
+  float emerge=mix(smoothstep(-.36,.25,wave),1.0,smoothstep(.994,1.02,P));
+  col=mix(col,trGrass(dir*r/24.0,(r-3.6)/1.05),grass*emerge);
+  float interference=1.0+.16*dot(rot(-8.0*r+P*55.0)*dir,vec2(dir.x,-dir.y));
+  col+=vec3(.21,.85,.59)*.4*interference*acBell(wave/.28)*grass*(1.0-smoothstep(.981,1.011,P));
+  col=acForge(col,dir,r,aa,P,clock);
+  if(P>.944&&r>=3.6&&r<=12.0) {
+   float radial=(r-3.6)/1.05;
+   float ember=exp(-abs(radial-floor(radial+.5))*1.05/(pixel*1.6));
+   col+=smoothstep(.944,.99,P)*(trFlow(dir*r,0.0,r,radial,1.05/pixel,T,heat)
+       +vec3(.22,.075,.045)*ember*heat);
+  }
+ }
  return col;
 }
 `;

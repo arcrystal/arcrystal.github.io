@@ -7,7 +7,6 @@
 //
 // Per frame this reads scrollY and writes only the header's ink (when the band under it changes)
 // and the reel's state; everything else is measured on resize.
-import { mountBoston } from './scene/sandbox.js';
 import { createCover } from './cover.js';
 import { mountainPrint, galleryLayout } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
@@ -34,11 +33,7 @@ export function mount(main, ctx) {
   const hero = main.querySelector('[data-home-hero]');
   const windows = [...main.querySelectorAll('.ph')];
   const bands = [...main.querySelectorAll('.band')];
-  const sandboxIndex = bands.findIndex(b => b.dataset.style === 'sandbox');
-  const boston = mountBoston(bands[sandboxIndex]?.querySelector('.band-art'), scope);
   const cover = createCover(hero, bands[0], header, scope);
-  const order = (ctx.registry?.destinations || []).map(d => d.id);
-  const sectorOf = id => order.indexOf(id);
   const fact = main.querySelector('.hero-fact');
   const factK = fact?.querySelector('[data-fact-k]');
   const factT = fact?.querySelector('[data-fact-t]');
@@ -154,11 +149,24 @@ export function mount(main, ctx) {
   // hold, then scrolls on with the page.
   const bandTop = s => {
     const k = s.stick, up = k?.shift || 0;
-    return !k ? s.top - scrollY : scrollY < k.top + up ? k.top - scrollY : Math.min(-up, k.top + k.span - up - scrollY);
+    return !k ? s.top - frameY : frameY < k.top + up ? k.top - frameY : Math.min(-up, k.top + k.span - up - frameY);
   };
+  // Header, artwork and seam share the same scroll calculation. Only the target
+  // is fixed at rest; the ink's follower still advances on every tick.
+  function holdState(hold) {
+    if (hold.sy !== frameY) {
+      const { y, p } = holdAt(frameY, hold.top, hold.h, vh, hold.leadIn, hold.leadOut);
+      hold.y = y;
+      if (hold.raw !== p) hold.target = hold.ease(p);
+      hold.raw = p;
+      hold.sy = frameY;
+    }
+    return hold;
+  }
   const keepAt = s => s?.keep ? [s.keep[0], s.keep[1] + bandTop(s), s.keep[2], s.keep[3]] : undefined;
   // (A seam's darkroom is the Photography band's, above or below it: its heading's box.)
   const darkKeep = (a, c) => keepAt(c.style === 'darkroom' ? c : a.style === 'darkroom' ? a : null);
+  let headerY;
   function measure() {
     // The bands and fixed canvas both fit the page's content box. On systems
     // with a reserved scrollbar gutter this can be narrower than clientWidth
@@ -221,13 +229,14 @@ export function mount(main, ctx) {
       return { el: b, id: b.dataset.band, style: b.dataset.style, top: r.top + sy, h: r.height, seam: 0,
         hold: hr ? { top: hr.top + sy, h: hr.height } : null, board: boardBox, card: raceBox, keep };
     });
-    disc = cover.measure(sections[0], hr, vh);
+    disc = cover.measure(sections[0], hr, vh, sy);
+    headerY = undefined;
     // Chess's board during its hold, where its band waits (held higher by its shift): its transition's fluid
     // uses it as the destination for each independently posed piece.
     const chessHeld = sections.find(s => s.stick && s.board && s.style === 'ink');
-    if (chessHeld) {
-      getScene()?.setInkBoard?.([chessHeld.board[0], chessHeld.board[1] - chessHeld.stick.shift, chessHeld.board[2], chessHeld.board[3]]);
-    }
+    getScene()?.setInkBoard?.(chessHeld
+      ? [chessHeld.board[0], chessHeld.board[1] - chessHeld.stick.shift, chessHeld.board[2], chessHeld.board[3]]
+      : null);
     // Racing's card during its hold: the transition's fragments stream into it (scene/transit.js).
     const held = sections.find(s => s.stick && s.card && s.style === 'glass');
     if (held) document.dispatchEvent(new CustomEvent('dew:card', { detail: held.card.slice(0, 4) }));
@@ -235,6 +244,10 @@ export function mount(main, ctx) {
     // enough to read, never more than most of the shorter band beside it.
     sections.forEach((s, i) => {
       const a = sections[i - 1];
+      if (s.hold) {
+        const { leadIn, leadOut } = holdFor(s.style, pin);
+        Object.assign(s.hold, { leadIn, leadOut, ease: easeFor(s.style, pin) });
+      }
       s.seam = a && a.style !== s.style && !s.hold ? Math.min(vh * 0.85, 820, 0.9 * Math.min(a.h, s.h)) : 0;
     });
   }
@@ -281,27 +294,27 @@ export function mount(main, ctx) {
     windows.forEach(p => p.classList.toggle('is-on', p === ph));
     setFact(ph);
   }
-  windows.forEach(p => {
-    const k = () => sectorOf(p.dataset.world);
-    scope.on(p, 'pointerenter', e => { if (e.pointerType !== 'touch') { userTouched = true; setWorld(k()); } });
-    scope.on(p, 'focus', () => { if (p.matches(':focus-visible')) { userTouched = true; setWorld(k()); } });
+  windows.forEach((p, k) => {
+    scope.on(p, 'pointerenter', e => { if (e.pointerType !== 'touch') { userTouched = true; setWorld(k); } });
+    scope.on(p, 'focus', () => { if (p.matches(':focus-visible')) { userTouched = true; setWorld(k); } });
     scope.on(p, 'pointerleave', () => { if (!coarse.matches) setWorld(-1); });
     scope.on(p, 'blur', () => { if (!coarse.matches) setWorld(-1); });
     // On touch, the first tap shows the world and the second opens it.
     scope.on(p, 'click', e => {
-      if (coarse.matches && world !== k()) { e.preventDefault(); userTouched = true; setWorld(k()); }
+      if (coarse.matches && world !== k) { e.preventDefault(); userTouched = true; setWorld(k); }
     });
   });
 
   // The reel has one sector per destination, clockwise from the top.
   function sectorAt(x, y) {
     const start = heroTop + Math.max(0, heroH - vh);
-    if (cover.enabled && scrollY > start + vh * .055) return -1;
+    const sy = scrollY;
+    if (cover.enabled && sy > start + vh * .055) return -1;
     const [cx, cy, r] = disc;
-    const dx = x - cx, dy = y - (cy - (cover.enabled ? Math.min(start,scrollY) : scrollY));
+    const dx = x - cx, dy = y - (cy - (cover.enabled ? Math.min(start,sy) : sy));
     const d = Math.hypot(dx, dy);
     if (d > r * 0.92 || d < r * 0.36) return -1;
-    const n = order.length;
+    const n = windows.length;
     const ang = (Math.atan2(dx, -dy) + TAU) % TAU;
     return Math.floor(ang / (TAU / n)) % n;
   }
@@ -449,47 +462,35 @@ export function mount(main, ctx) {
   function headerInk(sy) {
     const y = sy + headH / 2;
     let style = 'house', filterOverhead = false, submerged = false, shade = null;
-    for (const [i, s] of sections.entries()) {
+    for (let i = 0; i < sections.length; i++) {
+      const s = sections[i];
       if (y >= s.top && y < s.top + s.h) {
         style = s.style;
         const next = sections[i + 1];
         if (style === 'cosmos') shade = 100;
-        // Keep the last lines of About Me and Chess off the navigation
-        // while they pass behind it on the paper side of each transition.
-        if (next?.hold && (next.style === 'sandbox' || next.style === 'cosmos') &&
-            sy > next.hold.top - (HOLD.by[next.style].leadIn ?? HOLD.leadIn) * vh) shade = 0;
+        // Keep the last lines of About Me off the navigation as the vortex begins.
+        if (next?.style === 'cosmos' && next.hold &&
+            sy > next.hold.top - next.hold.leadIn * vh) shade = 0;
         break;
       }
       // In a hold, the world that has more of the screen.
       if (s.hold && y >= s.hold.top && y < s.hold.top + s.hold.h) {
-        if (s.style === 'sandbox') {
-          style = 'sandbox';
-        } else if (s.style === 'cosmos') {
+        const P = transitP(holdState(s.hold).target);
+        if (s.style === 'cosmos') {
           // The upper rows are still mostly paper until the last third of the
           // storm. Back the navigation as light and dark tiles trade places.
-          const pin = coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin;
-          const L = holdFor('cosmos', pin);
-          const raw = holdAt(sy, s.hold.top, s.hold.h, vh, L.leadIn, L.leadOut).p;
-          const P = transitP(easeFor('cosmos', pin)(raw));
           shade = Math.round(100 * smoothstep((P - .535) / .155));
           style = shade >= 55 ? 'cosmos' : 'house';
         } else if(s.style==='glass'){
-          const pin=coarse.matches||vw<700?HOLD.pinTouch:HOLD.pin,L=holdFor('glass',pin);
-          const raw=holdAt(sy,s.hold.top,s.hold.h,vh,L.leadIn,L.leadOut).p;
-          style=transitP(easeFor('glass',pin)(raw))<1.115?'cosmos':'glass';
+          style=P<1.115?'cosmos':'glass';
         }else if(s.style==='folio'){
           // The sky stays light through summer. Switch to parchment over the darkening map.
-          const pin=coarse.matches||vw<700?HOLD.pinTouch:HOLD.pin,L=holdFor('folio',pin);
-          const raw=holdAt(sy,s.hold.top,s.hold.h,vh,L.leadIn,L.leadOut).p;
-          style=transitP(easeFor('folio',pin)(raw))<.86?'glass':'folio';
+          style=P<.86?'glass':'folio';
         }else if(s.style==='darkroom'){
           // The lit emulsion sweeps directly behind the navigation.
           style='darkroom';
           filterOverhead=true;
         }else if(s.style==='ink'){
-          const pin=coarse.matches||vw<700?HOLD.pinTouch:HOLD.pin,L=holdFor('ink',pin);
-          const raw=holdAt(sy,s.hold.top,s.hold.h,vh,L.leadIn,L.leadOut).p;
-          const P=transitP(easeFor('ink',pin)(raw));
           // The pane above the pieces stays dark until the drain opens.
           const underwater=P<HELD.ink[0];
           submerged=P>=.50 && underwater;
@@ -499,7 +500,6 @@ export function mount(main, ctx) {
         break;
       }
     }
-    header?.toggleAttribute('data-boston', style === 'sandbox');
     const ink = inks[style] || null;
     if(submerged!==submergedHeader){
       submergedHeader=submerged;header?.toggleAttribute('data-immersed',submerged);
@@ -518,22 +518,27 @@ export function mount(main, ctx) {
     headInk = ink;
     if (style === 'house') header?.style.removeProperty('--l-ink'); else header?.style.setProperty('--l-ink', ink);
   }
-  scope.add(() => {header?.removeAttribute('data-cavern');header?.removeAttribute('data-boston');header?.style.removeProperty('--l-ink');header?.removeAttribute('data-wet-filter');header?.removeAttribute('data-immersed');header?.removeAttribute('data-cosmos');header?.removeAttribute('data-science-paper');header?.style.removeProperty('--storm-shade');});
+  scope.add(() => {
+    header?.style.removeProperty('--l-ink');
+    header?.removeAttribute('data-wet-filter');
+    header?.removeAttribute('data-immersed');
+    header?.removeAttribute('data-cosmos');
+    header?.removeAttribute('data-science-paper');
+    header?.style.removeProperty('--storm-shade');
+  });
 
   // ---- the scene: the opening reel, each band's world and the seams ------------------------------
   const scene = getScene();
-  let lastY = scrollY, vel = 0;
+  let frameY = scrollY, vel = 0;
   function frame(dt) {
-    const sy = scrollY;
-    vel = approach(vel, (sy - lastY) / Math.max(dt, 1 / 120) / Math.max(vh, 1), dt, 0.12);
-    lastY = sy;
-    headerInk(sy);
-    const city = sections[sandboxIndex];
-    if (city && boston) {
-      const y = bandTop(city);
-      const raw = city.hold ? holdAt(sy, city.hold.top, city.hold.h, vh, HOLD.by.sandbox.leadIn, 0).p : 1;
-      header?.toggleAttribute('data-cavern', raw>.509 && raw<.851);
-      boston.frame(raw, y, city.h, vw, vh);
+    // The hero host runs first. Read before any style writes and let all
+    // subsequent hosts use this same sample, even while the page is moving.
+    const lastY = frameY;
+    frameY = scrollY;
+    vel = approach(vel, (frameY - lastY) / Math.max(dt, 1 / 120) / Math.max(vh, 1), dt, 0.12);
+    if (frameY !== headerY) {
+      headerInk(frameY);
+      headerY = frameY;
     }
     // The reel fills toward the world in hand, and empties when nothing is.
     fill = motion.paused ? (world >= 0 ? 1 : 0) : approach(fill, world >= 0 ? 1 : 0, dt, 0.22);
@@ -541,24 +546,32 @@ export function mount(main, ctx) {
     else if (fill < 0.01) shown = -1;
     // Touch screens: the reel tours the worlds by itself until someone picks one.
     if (coarse.matches && !userTouched && !motion.paused && !racingReduced.matches &&
-        !root.classList.contains('site-loading') && sy < heroTop + vh * .045) {
+        !root.classList.contains('site-loading') && frameY < heroTop + vh * .045) {
       cycleAt += dt * 1000;
-      if (cycleAt > CYCLE_MS) { cycleAt = 0; setWorld((world + 1) % order.length); }
+      if (cycleAt > CYCLE_MS) { cycleAt = 0; setWorld((world + 1) % windows.length); }
     }
   }
-  let entry;
+  let entry, reelState, paperState;
   if (scene) {
     // The hero: paper and the reel.
     scope.add(scene.add({
       update(dt) {
         frame(dt);
-        entry = cover.frame(scrollY, vh);
-        if (entry) return { region: [0,0,vw,vh], mode: 7, a: 0,
-          hover: shown, e: smoothstep(fill) * (userTouched ? 1 : .4), opening: entry };
+        entry = cover.frame(frameY, vh);
+        if (entry) {
+          const e = smoothstep(fill) * (userTouched ? 1 : .4);
+          if (reelState?.opening !== entry || reelState.hover !== shown || reelState.e !== e) {
+            reelState = { region: [0,0,vw,vh], mode: 7, a: 0, hover: shown, e, opening: entry };
+          }
+          return reelState;
+        }
         if (cover.enabled) return null;
-        const y = heroTop - scrollY;
+        const y = heroTop - frameY;
         if (y + heroH <= 0 || y >= vh) return null;
-        return { region: [0, y, vw, heroH], mode: 7, a: 0 };
+        const region = paperState?.region;
+        if (!region || region[1] !== y || region[2] !== vw || region[3] !== heroH)
+          paperState = { region: [0, y, vw, heroH], mode: 7, a: 0 };
+        return paperState;
       },
     }));
     // Each band's world.
@@ -569,10 +582,10 @@ export function mount(main, ctx) {
         // Until its release the vortex renders the entire live sky, including
         // underneath the incoming text. Avoid shading that region twice.
         if (s.style === 'cosmos' && s.hold &&
-            scrollY < s.hold.top + s.hold.h - vh * (1 - HOLD.by.cosmos.leadOut)) return null;
+            frameY < s.hold.top + s.hold.h - vh * (1 - HOLD.by.cosmos.leadOut)) return null;
         // The seams above and below draw their halves of the band, so the band leaves them out.
         const cutTop = s.seam / 2, cutBot = (sections[i + 1]?.seam ?? 0) / 2;   // 0 beside a hold
-        const y = s.top - scrollY + cutTop, h = s.h - cutTop - cutBot;
+        const y = s.top - frameY + cutTop, h = s.h - cutTop - cutBot;
         // (Chess's board is made a screen and a half before it shows, so the tile gives way off screen; its
         // region then draws nothing.)
         const ahead = s.board && chessView ? vh * 1.5 : 0;
@@ -582,15 +595,14 @@ export function mount(main, ctx) {
         const st = { region: [0, y, vw, h], mode: 0, a: STYLE_ID[s.style] ?? 0, vel: clamp(vel, -3, 3), e: e < 1 ? e : 0, keep: keepAt(s) };
         // The track remains attached to its tile after the held finale has scrolled away.
         if (s.style === 'glass' && s.card && !motion.paused && !racingReduced.matches) {
-          st.card = [s.card[0], s.card[1] + s.top - scrollY, s.card[2], s.card[3]];
+          st.card = [s.card[0], s.card[1] + s.top - frameY, s.card[2], s.card[3]];
         }
         // Chess's board: drawn by the scene where the tile's box is, once it can be (the tile then gives way).
         // (Where the band is: through its hold it waits on the screen, held higher by its shift, as its seam
         // has it.)
         if (s.board && chessView) {
           chessView.setGL(scene.boardDrawn());
-          const k = s.stick, up = k?.shift || 0;
-          const bandY = !k ? s.top - scrollY : scrollY < k.top + up ? k.top - scrollY : Math.min(-up, k.top + k.span - up - scrollY);
+          const bandY = bandTop(s);
           st.board = { rect: [s.board[0], s.board[1] + bandY, s.board[2], s.board[3]], pos: chessView.position() };
         }
         return st;
@@ -621,14 +633,11 @@ export function mount(main, ctx) {
           const a = sections[i - 1], c = sections[i];
           if (!a || !c) return null;
           if (c.hold) {
-            const pin = coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin;
-            const L = holdFor(c.style, pin);
-            const { y, p: raw } = holdAt(scrollY, c.hold.top, c.hold.h, vh, L.leadIn, L.leadOut);
-            const target = easeFor(c.style, pin)(raw);
+            const { y, raw, target } = holdState(c.hold);
             const p = c.style === 'ink' ? followInk(target,dt) : target;
-            if (c.style === 'cosmos') lightScience(transitP(p), c.top - scrollY);
+            if (c.style === 'cosmos') lightScience(transitP(p), c.top - frameY);
             const photo = c.style === 'ink'
-              ? print?.update(c.hold.top - scrollY, transitP(p), vw, vh, scene.printReady()) : null;
+              ? print?.update(c.hold.top - frameY, transitP(p), vw, vh, scene.printReady()) : null;
             if (c.stick) {
               // A band that surfaces in place (Racing, Photography): its content comes as its transition
               // ends (--surface, site.css), wherever the page is (so it is there after a jump past it).
@@ -666,29 +675,24 @@ export function mount(main, ctx) {
             if (cap && Math.abs(cap.p - raw) > 0.002) {
               cap.p = raw;
               cap.el.style.setProperty('--p', raw.toFixed(3));
-              if (c.style === 'sandbox') cap.el.style.setProperty('--caption-alpha', (1-smoothstep((raw-.754)/.067)).toFixed(3));
               if (c.style === 'ink') cap.el.style.setProperty('--caption-alpha', (1 - smoothstep((transitP(p) - .978) / .054)).toFixed(3));
               // Finish fading before the Science heading scrolls into the clearing foot.
-              if (c.style === 'cosmos') cap.el.style.setProperty('--caption-alpha', smoothstep((c.top - scrollY - vh) / (.26 * vh)).toFixed(3));
+              if (c.style === 'cosmos') cap.el.style.setProperty('--caption-alpha', smoothstep((c.top - frameY - vh) / (.26 * vh)).toFixed(3));
             }
             // Science enters the cleared foot while the vortex still fills the screen.
             // Keep drawing the full clearing curve behind it until the transition finishes.
-            // The cutaway is the actual artwork of the sticky band. Its
-            // last frame travels with the page over the paper of the vortex.
-            if (c.style === 'sandbox') return null;
             const science = c.style === 'cosmos' || c.style === 'glass';
             let card = [0, y, vw, vh], cardR, cardRot = 0, board;
             if (c.stick) {
               // The caption goes as the band begins to surface (Racing's shader crystallizes its card
               // from the ice a little before).
-              if (cap && c.style !== 'ink') cap.el.style.visibility = transitP(p) > HELD[c.style][0] - 0.06 ? 'hidden' : '';
-              const up = c.stick.shift || 0;
-              const bandY = scrollY < c.stick.top + up ? c.stick.top - scrollY : Math.min(-up, c.stick.top + c.stick.span - up - scrollY);
+              if (cap && c.style !== 'ink') hideCaption(cap, transitP(p) > HELD[c.style][0] - 0.06);
+              const bandY = bandTop(c);
               if (c.card) { card = [c.card[0], c.card[1] + bandY, c.card[2], c.card[3]]; cardR = c.card[4]; cardRot = c.card[5]; }
               // Chess's board, at the start, where the band waits: its transition cures it out of the ink and
               // draws it itself (glsl/unmix.js), so it is not laid over the seam (alpha 0).
               if (c.board && chessView) board = { rect: [c.board[0], c.board[1] + bandY, c.board[2], c.board[3]], pos: { slots: startSlots(), marks: null }, alpha: 0 };
-            } else if (science && cap) cap.el.style.visibility = c.top - scrollY < vh ? 'hidden' : '';
+            } else if (science && cap) hideCaption(cap, c.top - frameY < vh);
             const clipY = photo && raw > 0 ? 0 : science && raw < 1 ? Math.max(0, y) : y;
             // Drawn on the whole screen as if held; the strip's place on screen (clip) reveals it.
             return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, board, photo, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
@@ -697,7 +701,7 @@ export function mount(main, ctx) {
           }
           if (!c.seam) return null;
           const S = c.seam;
-          const by = c.top - scrollY;
+          const by = c.top - frameY;
           const y = by - S / 2;
           if (y + S <= 0 || y >= vh) return null;
           return { region: [0, y, vw, S], card: [0, y, vw, S], mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
@@ -714,8 +718,13 @@ export function mount(main, ctx) {
   const wantHolds = () => !!scene && root.classList.contains('gl') && !root.classList.contains('motion-paused');
   // Each hold names its transition while it plays, at the foot of the screen, with a thin line
   // for how far it has come: the process (glsl/flight.js) and where it is going.
-  const PROCESS = { sandbox: 'Above and below', cosmos: 'A vortex', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order' };
-  const captions = new Map();   // band index → { el, p }
+  const PROCESS = { cosmos: 'A vortex', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order' };
+  const captions = new Map();   // band index → { el, p, hidden }
+  function hideCaption(cap, hidden) {
+    if (cap.hidden === hidden) return;
+    cap.hidden = hidden;
+    cap.el.style.visibility = hidden ? 'hidden' : '';
+  }
   function setHolds(on) {
     const flight = on && !racingReduced.matches && scene.openingReady();
     const same = on === (holds.size > 0);
@@ -723,7 +732,12 @@ export function mount(main, ctx) {
     // The initial anchor is the cover. Compensating for the new spacer at
     // scroll zero would jump straight over it. Preserve a visible band on
     // pause or recovery further down the page.
-    const anchor = bands.find(b => b.getBoundingClientRect().bottom > headH);
+    // Chess changes height when unpinned. Keep the footer in view when
+    // visitors reach Contact, even if part of the board is still visible.
+    const contact = document.getElementById('contact');
+    const atEnd = scrollY + vh >= document.documentElement.scrollHeight - 2;
+    const anchor = contact && (atEnd || contact.getBoundingClientRect().top < vh / 2)
+      ? contact : bands.find(b => b.getBoundingClientRect().bottom > headH);
     const before = anchor?.getBoundingClientRect().top ?? 0;
     const inside = cover.enabled && anchor === bands[0] && before >= innerHeight && scrollY > heroH * .5;
     const onCover = anchor === bands[0] && before > headH && scrollY < heroH * .5;
@@ -735,9 +749,8 @@ export function mount(main, ctx) {
     }
     if (on) {
       bands.forEach((b, i) => {
-        if (b.dataset.style === 'sandbox' && (!boston || racingReduced.matches)) return;
         if(b.dataset.style==='ink' && root.classList.contains('ink-static'))return;
-        if (!i || bands[i - 1].dataset.style === b.dataset.style || (['cosmos','glass','folio','ink','darkroom'].includes(b.dataset.style) && racingReduced.matches)) return;
+        if (!i || bands[i - 1].dataset.style === b.dataset.style || racingReduced.matches) return;
         const el = document.createElement('div');
         el.className = 'seam-hold';
         el.dataset.to = b.dataset.style;
@@ -791,14 +804,11 @@ export function mount(main, ctx) {
     }
     measure();
     if (inside) scrollTo({top: heroTop + heroH, behavior:'instant'});
-    else if (on && anchor === archive && archive.classList.contains('is-in')) {
-      // The finished prints belong at the end of the new spacer. Restoring
-      // the sticky element's top would rewind to the Outdoors window.
-      const gallery = sections[bands.indexOf(archive)];
-      scrollTo({ top: gallery.top - Math.min(0, before), behavior: 'instant' });
-    }
-    else if (on && anchor === bands[sandboxIndex] && before < vh && !racingReduced.matches && boston) {
-      scrollTo({ top: sections[sandboxIndex].top - Math.min(0, before), behavior: 'instant' });
+    else if (on && (anchor === archive || anchor?.dataset.style === 'ink') && anchor.classList.contains('is-in')) {
+      // Keep finished prints and the final board at the end of their new
+      // spacers. Restoring the sticky top would rewind the entire transition.
+      const band = sections[bands.indexOf(anchor)];
+      scrollTo({ top: band.top - Math.min(-(band.stick?.shift || 0), before), behavior: 'instant' });
     }
     else if (anchor && !onCover) scrollBy(0, anchor.getBoundingClientRect().top - before);
   }

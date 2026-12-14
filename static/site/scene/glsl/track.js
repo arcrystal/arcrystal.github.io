@@ -7,49 +7,64 @@ float trShapePhase(vec2 p,float a,float r) {
  else s=p.y<0.0?a-p.x:3.0*a+3.14159265359*r+p.x;
  return fract(s/(4.0*a+6.28318530718*r));
 }
-vec3 trFlow(vec2 p,float a,float inner,float laneWidth,float scale,float clock) {
- if(clock<0.0)return vec3(0.0);
+// Three traveling highlights. Only the nearest lane can contribute at this scale.
+vec3 trFlow(vec2 p,float a,float r,float radial,float spacing,float clock,float heat) {
+ if(clock<0.0||radial<0.0||radial>8.0)return vec3(0.0);
+ float i=step(2.5,radial)+step(5.0,radial);
+ float dr=(radial-1.5-floor(i*2.5))*spacing;
+ if(abs(dr)>4.6+heat*12.0)return vec3(0.0);
+ // Carry the last three filaments into the lap lights. Their speed, width
+ // and length settle together, without changing the phase of the live laps.
+ float phase=clock*(.055+i*.006)+i*.317-heat*(.83-.09*i);
+ float behind=fract(phase-trShapePhase(p,a,r)),delta=min(behind,1.0-behind)/(.0035+.004*heat);
+ float head=exp(-delta*delta),wake=exp(-behind/(.025+.081*heat));
+ float streak=exp(-dr*dr/(2.4+heat*5.0));
+ float glow=exp(-dr*dr/55.0)*heat;
+ return (streak+.42*glow)*(vec3(.8,.64,.38)*head+vec3(.41,.18,.052)*wake*(1.0-head));
+}
+// Normalized lane coordinates survive both the optical distortion and the camera lift.
+// Pin the granules to the running surface so they travel with it as it settles.
+vec3 trRubber(vec2 p,float radial){
+ float lane=clamp(floor(radial),0.0,7.0);
+ float grain=noise(p*805.0)-.5,wear=noise(p*87.0)-.5;
+ float centre=smoothstep(.0,.45,abs(fract(radial)-.5));
+ vec3 clay=mix(vec3(.605,.266,.201),vec3(.72,.358,.268),.5+.5*sin(lane*2.1));
+ return clay+grain*.061+wear*.023+.034*p.y+.018*centre;
+}
+vec3 trGrass(vec2 p,float radial){
+ float cut=.5+.5*sin(p.x*75.0+.12*sin(p.y*29.0));
+ float blades=(noise(p*520.0)-.5)*.041+(noise(p*68.0)-.5)*.025;
+ return vec3(.228,.329,.262)+blades+vec3(.016,.024,.013)*cut-.075*exp(2.8*min(0.0,radial));
+}
+// Approximate pixel coverage of a painted boundary, including subpixel phone lanes.
+float trStripe(float dist,float width,float aa) {
+ return (1.0-smoothstep(max(width-aa,0.0),width+aa,abs(dist)))*min(1.0,1.38*width/aa);
+}
+const vec3 TR_CHALK=vec3(.978,.953,.882);
+vec3 trStadium(vec3 col,vec2 p,float a,float inner,float laneWidth,float scale,
+               float appear,float solid,float energy,float clock,float finish,float heat){
  float r=length(vec2(max(abs(p.x)-a,0.0),p.y));
- if(r<inner||r>inner+8.0*laneWidth)return vec3(0.0);
- float at=trShapePhase(p,a,r);vec3 light=vec3(0.0);
- // Three slender comets: ivory leading facets, amber cores, subordinate red wakes.
- for(int i=0;i<3;i++){
-   float lane=1.0+floor(float(i)*2.5),phase=clock*(.055+float(i)*.006)+float(i)*.317;
-   float behind=fract(phase-at),delta=min(behind,1.0-behind);
-   float radial=(r-inner-(lane+.5)*laneWidth)*scale;
-   float stripe=exp(-radial*radial/2.4),head=exp(-pow(delta/.0035,2.0));
-   float wake=exp(-behind/.025)*(1.0-smoothstep(.07,.10,behind));
-   light+=stripe*(vec3(.8,.64,.38)*head+vec3(.24,.065,.028)*wake);
- }
- return light;
+ float aa=max(fwidth(r)*.66,.00032),edge=r-inner-8.0*laneWidth;
+ if(edge>.04)return col;
+ float outer=1.0-smoothstep(-aa,aa,edge),inside=1.0-smoothstep(inner-aa,inner+aa,r);
+ float band=outer*(1.0-inside),radial=(r-inner)/laneWidth;
+ vec3 surface=mix(trRubber(p,radial),trGrass(p,radial),inside);
+ col=mix(col,surface,appear*mix(.07,1.0,solid)*outer);
+ col*=1.0-appear*solid*.21*exp(-max(edge,0.0)*scale/5.0)*(1.0-outer);
+ float d=abs(radial-clamp(floor(radial+.5),0.0,8.0))*laneWidth;
+ float paint=trStripe(d,.00087,aa);
+ float tape=trStripe(p.x-.11,.00185,aa);
+ // Short staggered exchange ticks, all on the straight.
+ float stagger=.019+floor(clamp(radial,0.0,7.0))*.014;
+ float tick=trStripe(p.x+stagger,.00118,aa)*(1.0-smoothstep(.19,.36,abs(fract(radial)-.5)));
+ paint=max(paint,max(tape,tick*.78)*step(p.y,0.0)*band*finish);
+ col=mix(col,TR_CHALK,paint*appear*mix(.28,.91,solid));
+ if(energy>0.0)col+=vec3(.22,.075,.045)*exp(-d*scale/1.6)*band*energy*appear;
+ if(solid>.99)col+=trFlow(p,a,r,radial,laneWidth*scale,clock,heat)*appear;
+ return col;
 }
 vec3 trSurface(vec3 col,vec2 q,vec3 frame,float appear,float solid,float energy,float clock) {
  if(appear<=0.0)return col;
- vec2 p=trLocal(q,frame);
- float r=trRadius(p),aa=max(fwidth(r),.0004),edge=r-.25;
- if(abs(p.x)>.54||abs(p.y)>.29)return col;
- float outer=1.0-smoothstep(-aa,aa,edge),inside=1.0-smoothstep(TR_IN-aa,TR_IN+aa,r);
- float band=outer*(1.0-inside);
- float lane=clamp(floor((r-TR_IN)/TR_LANE),0.0,7.0);
- float grain=(noise(p*frame.z*.7)-.5)*.035;
- vec3 rubber=mix(vec3(.62,.285,.225),vec3(.72,.365,.285),.5+.5*sin(lane*2.1));
- rubber+=grain+vec3(.025)*p.y;
- vec3 grass=vec3(.245,.335,.275)+(noise(p*frame.z*.12)-.5)*.025;
- float mowing=.5+.5*sin(p.x*75.0);grass+=vec3(.01,.015,.009)*mowing;
- vec3 surface=mix(rubber,grass,inside);
- float body=appear*mix(.07,1.0,solid)*outer;
- col=mix(col,surface,body);
- // A delicate ground shadow, never a rectangular plate.
- col*=1.0-appear*solid*.16*exp(-max(edge,0.0)*frame.z/5.0)*(1.0-outer);
- float radial=(r-TR_IN)/TR_LANE;
- float d=abs(radial-floor(radial+.5))*TR_LANE;
- float paint=(1.0-smoothstep(.0006,.0006+aa,d))*step(TR_IN-aa,r)*step(r,.25+aa);
- float finish=(1.0-smoothstep(.0016,.0016+aa,abs(p.x-.11)))*step(p.y,0.0)*band;
- paint=max(paint,finish*solid);
- col=mix(col,vec3(.95,.93,.875),paint*appear*mix(.28,.88,solid));
- float halo=exp(-d*frame.z/1.6)*band;
- col+=vec3(.22,.075,.045)*halo*energy*appear;
- if(solid>.99)col+=trFlow(p,TR_A,TR_IN,TR_LANE,frame.z,clock)*appear;
- return col;
+ return trStadium(col,trLocal(q,frame),TR_A,TR_IN,TR_LANE,frame.z,appear,solid,energy,clock,solid,0.0);
 }
 `;

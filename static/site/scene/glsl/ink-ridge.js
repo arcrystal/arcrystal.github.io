@@ -2,6 +2,7 @@
 // airborne target is lent back to the water renderer.
 import { INK_PLUME_VORTEX_GLSL } from '../ink-tank.js';
 import { INK_WAKE_GLSL } from '../ink-wake.js';
+import { CLOUD_INTAKE_GLSL } from '../ink-material-config.js';
 
 export const RIDGE_CROP=[.30,.55,.22,.26], RIDGE_TEXTURE_SIZE=224;
 export const RIDGE_ROWS=96, RIDGE_COLUMNS=14;
@@ -19,6 +20,7 @@ float ridgeCoverage(vec2 uv){
 export const RIDGE_PATH=`
 ${INK_PLUME_VORTEX_GLSL}
 ${INK_WAKE_GLSL}
+${CLOUD_INTAKE_GLSL}
 uniform vec4 uRidgeIntake;
 uniform float uRidgeTurn;
 vec3 ridgeCurve(vec3 a,vec3 b,vec3 c,vec3 d,float t){
@@ -79,9 +81,12 @@ vec3 ridgePoint(vec2 st,vec2 origin,vec4 cam,out float station){
  float fold=.65*sin(11.*v+2.9*u)+.35*sin(21.*v-4.*u);
  p.x+=soft*(.014+.018*abs(u))*fold/metric;
  p.z+=soft*.022*cos(10.*v+3.2*u);
- float gathered=smoothstep(max(.69,uRidgeIntake.w-.058),uRidgeIntake.w+.061,uRain);
- vec3 delta=p-uRidgeIntake.xyz;
- float angle=gathered*(1.45+.34*u);
+ float gathered=inkPull(uRidgeIntake.w,uRain);
+ vec3 source=vec3(pose.x,params.w,pose.y);
+ vec3 delta=p-source;
+ delta.x*=metric;
+ float angle=gathered*(2.85+.34*u);
  delta.xz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*delta.xz;
- return uRidgeIntake.xyz+delta*(1.-gathered);
+ delta.x/=metric;
+ return intakeArc(source,uRidgeIntake.xyz,gathered,inkJetSource[0].z,metric)+delta*(1.-gathered);
 }`;

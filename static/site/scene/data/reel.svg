@@ -12,7 +12,7 @@
       <rect x="-116" y="-461" width="232" height="175" rx="6" fill="#242321" />
       <path d="M-86-480H86M-28-270H28" fill="none" stroke="#bd4531" stroke-width="2"/>
       <path d="M-7-263L0-253 7-263Z" fill="#cd3c22"/>
-      <g transform="rotate(-25.714286)">
+      <g transform="rotate(-30)">
         <rect x="-18" y="-448" width="36" height="59" rx="6" fill="#fffdf4"/>
         <rect x="-18" y="-450" width="36" height="59" rx="6" fill="#7e7766"/>
         <rect x="-16" y="-443" width="32" height="52" rx="5" fill="#d9d6d0"/>
@@ -29,13 +29,12 @@
   <circle r="495" fill="url(#stock)" stroke="#ccc5b1" stroke-width="2"/>
   <circle r="489" fill="none" stroke="#fffef3" stroke-width="3"/>
   <g fill="#1b3039" font-family="Courier New, monospace" font-size="32" font-weight="bold" text-anchor="middle">
-    <g transform="rotate(25.714286)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>01</tspan></text></g>
-    <g transform="rotate(77.142857)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>02</tspan></text></g>
-    <g transform="rotate(128.571429)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>03</tspan></text></g>
-    <g transform="rotate(180)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>04</tspan></text></g>
-    <g transform="rotate(231.428571)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>05</tspan></text></g>
-    <g transform="rotate(282.857143)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>06</tspan></text></g>
-    <g transform="rotate(334.285714)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-25.714286)"><tspan>07</tspan></text></g>
+    <g transform="rotate(30)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-30)"><tspan>01</tspan></text></g>
+    <g transform="rotate(90)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-30)"><tspan>02</tspan></text></g>
+    <g transform="rotate(150)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-30)"><tspan>03</tspan></text></g>
+    <g transform="rotate(210)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-30)"><tspan>04</tspan></text></g>
+    <g transform="rotate(270)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-30)"><tspan>05</tspan></text></g>
+    <g transform="rotate(330)"><use xlink:href="#slide"/><text x="0" y="-339" transform="rotate(-30)"><tspan>06</tspan></text></g>
   </g>
   <g stroke="#ca3a1c" fill="none">
     <circle r="249" stroke-width="4"/><circle r="220" stroke-width="2"/>
@@ -67,8 +66,8 @@
       <rect x="-230" y="53" width="460" height="168"/>
     </g>
     <g transform="rotate(-7 0 118)" fill="none" stroke="#fff2ce" stroke-linejoin="round" stroke-linecap="round">
-      <!-- Hand-lettered '7 views'. The exit strokes join at the baseline. -->
-      <path d="M-147 79Q-122 79-78 72Q-121 119-132 157M-151 119L-101 116" stroke-width="14"/>
+      <!-- Hand-lettered '6 views'. The exit strokes join at the baseline. -->
+      <path d="M-85 72C-109 62-138 104-136 131C-134 158-99 148-92 123C-85 97-114 97-134 123" stroke-width="14"/>
       <path d="M-66 116q18-26 11 1c-9 51 13 22 31-14q7-13 1-11c-7 1-10 27 23 15l-15 30q-6 17 29-5c43-30 16-40 4-20s-3 54 41 7l10-17c-29 56-3 47 15 9-14 38 13 34 28-3q3-11-3-6-11 18 19 5l16-13q-13 8-5 26c7 18-13 25-22 14q7 17 48-9" stroke-width="10"/>
       <path d="M8 85l5-6" stroke-width="12"/>
       <path d="M-67 166Q27 146 110 160" stroke="#ed5521" stroke-width="7"/>

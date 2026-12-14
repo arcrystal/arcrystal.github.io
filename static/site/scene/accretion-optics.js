@@ -49,13 +49,16 @@ export function makeOptics(){
  }
  return cached={ray,forward,sample,deflection};
 }
-export function packOptics(cells){
- const {ray,forward,deflection}=makeOptics(),base=cells.length,O=OPTICS;
- cells[3]=[base,O.impact,O.angle,O.maxB];
- for(let i=0;i<ray.length;i+=4)cells.push(Array.from(ray.subarray(i,i+4)));
- const f=cells.length;cells[26]=[f,O.forwardR,O.forwardAngle,0];
- for(let i=0;i<forward.length;i+=4)cells.push(Array.from(forward.subarray(i,i+4)));
- cells[26][3]=cells.length;for(let i=0;i<deflection.length;i+=4)cells.push(Array.from(deflection.subarray(i,i+4)));
+export function opticsCells(){
+ const {ray,forward,deflection}=makeOptics();
+ return (ray.length+forward.length+deflection.length)/4;
+}
+export function packOptics(data,base){
+ const {ray,forward,deflection}=makeOptics(),O=OPTICS;
+ const f=base+ray.length/4,d=f+forward.length/4;
+ data.set([base,O.impact,O.angle,O.maxB],3*4);
+ data.set([f,O.forwardR,O.forwardAngle,d],26*4);
+ data.set(ray,base*4);data.set(forward,f*4);data.set(deflection,d*4);
 }
 // Caller supplies acData(int); use the same packed texture as all existing dew resources.
 export const OPTICS_GLSL=/* glsl */`

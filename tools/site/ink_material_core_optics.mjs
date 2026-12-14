@@ -9,7 +9,7 @@ import {prepareInkMaterial,sampleInkMaterial,materialEase} from '../../static/si
 import {headKernelSampling,HEAD_KERNEL_AXES} from '../../static/site/scene/ink-material-support.js';
 import {freeInkExtinction} from '../../static/site/scene/glsl/ink-material-optics.js';
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
-const files=['static/site/scene/ink-material-plan.js','static/site/scene/ink-material-support.js','static/site/scene/glsl/ink-material-optics.js','static/site/scene/glsl/ink-material-head.js','static/site/scene/ink-tank.js','static/site/scene/ink-tiles-plan.js','tools/site/ink_material_audit_fields.mjs'];
+const files=['static/site/scene/ink-material-plan.js','static/site/scene/ink-material-sampling.js','static/site/scene/ink-sculpture.js','static/site/scene/ink-assembly.js','static/site/scene/ink-material-config.js','static/site/scene/ink-material-support.js','static/site/scene/glsl/ink-material-optics.js','static/site/scene/glsl/ink-material-head.js','static/site/scene/ink-tank.js','static/site/scene/ink-tiles-plan.js','tools/site/ink_material_audit_fields.mjs'];
 const hash=()=>Object.fromEntries(files.map(p=>[p,crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')]));
 const hashes=hash(),results=[],stats=v=>{v.sort((a,b)=>a-b);return {p10:v[Math.floor(v.length*.1)],p50:v[Math.floor(v.length*.5)],p90:v[Math.floor(v.length*.9)],max:v.at(-1)};};
 // Differentiate the production camera in physical (aspect*x, depth, z)

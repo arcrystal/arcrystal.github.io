@@ -23,7 +23,10 @@ function instrument(mode) {
     return;
   }
   const api = WebGL2RenderingContext.prototype;
-  const probe = window.scienceProbe = { rejected: 0, back: 0, front: 0, cover: 0, cubes: 0, crest: 0, steel: 0 };
+  const probe = window.scienceProbe = {
+    rejected: 0, back: 0, front: 0, cover: 0, cubes: 0, crest: 0, steel: 0,
+    helix: 0, sparks: 0,
+  };
   if (mode === 'legacy' || mode === 'steel') {
     const marker = mode === 'legacy' ? '// STORM_CUBES' : '// STORM_STEEL';
     const source = api.shaderSource;
@@ -51,6 +54,14 @@ function instrument(mode) {
         if (side === 0) probe.back++;
         if (side === 1) probe.front++;
         probe.cubes = instances;
+      }
+    } else if (probe.front && this.getUniformLocation(program, 'uTurn')) {
+      // The outer wind and its sparks must weave around the near cubes.
+      // A prepainted background or a flat overlay would fail this check.
+      const pass = this.getUniformLocation(program, 'uPass');
+      if (this.isEnabled(this.DEPTH_TEST) && !this.getParameter(this.DEPTH_WRITEMASK)) {
+        if (pass && this.getUniform(program, pass) === 1) probe.helix++;
+        if (count === 6) probe.sparks = Math.max(probe.sparks, instances);
       }
     }
     draw.call(this, mode, start, count, instances);
@@ -156,7 +167,11 @@ async function run(browser, mode) {
       assert.equal(mid.draws.crest > 0, !legacy, 'Incorrect golden crest draw');
       assert.equal(!!pose?.active, !legacy, 'Incorrect storm renderer');
       assert.ok(mid.draws.back > 0 && mid.draws.front > 0, 'Missing rear or front cubes');
-      if (!legacy) assert.equal(mid.draws.cubes, pose.cols * pose.rows, 'Incomplete cube draw');
+      if (!legacy) {
+        assert.equal(mid.draws.cubes, pose.cols * pose.rows, 'Incomplete cube draw');
+        assert.ok(mid.draws.helix > 0, 'Missing depth-tested outer helix');
+        assert.ok(mid.draws.sparks > 0, 'Missing sparks on the wind');
+      }
       if (mode === 'context') await checkRecovery(page, pose);
       if (mode === 'pause') {
         // Toggle in the middle of the final reflection, with the plot entering.

@@ -52,3 +52,28 @@ test('extended hold preserves early absolute scroll distances on phone and deskt
   if(P<=.5){const desktop=glassRaw(P,HOLD.pin)*(5.4*HOLD.pin+HOLD.leadIn)/(4*HOLD.pin+HOLD.leadIn),mobile=raw*(5.4*pin+HOLD.leadIn)/(4*pin+HOLD.leadIn);close(desktop,mobile);}
  }
 });
+// The fragment shader inverts a partly released lens during the handoff.
+// Exercise every painted lane against the worker's actual primary image table.
+test('lane paint stays registered to the same rays as the cooling debris',()=>{
+ const {forward}=makeOptics(),{forwardR:n,forwardAngle:m,minR,maxR}=OPTICS;
+ let worst=0;
+ for(let row=0;row<m;row++){
+  const psi=.001+(Math.PI-.002)*row/(m-1),k=Math.sin(psi);
+  if(k<Math.cos(ACCRETION.inclination))continue;
+  const impact=r=>{
+   const x=Math.log(r/minR)/Math.log(maxR/minR)*(n-1),i=Math.floor(x),a=2*(row*n+i);
+   return forward[a]+(forward[a+2]-forward[a])*(x-i);
+  };
+  for(let t=1;t<20;t++){
+   const project=r=>r*k+(impact(r)-r*k)*t/20;
+   const lo=project(3.6),slope=8.4/(project(12)-lo);
+   for(let j=0;j<=16;j++){
+    const target=3.6+8.4*j/16,b=project(target);
+    let r=3.6+(b-lo)*slope;
+    for(let i=0;i<2;i++)r+=(b-project(r))*slope;
+    worst=Math.max(worst,Math.abs(project(r)-b)*90);
+   }
+  }
+ }
+ assert.ok(worst<.25,`projection mismatch of ${worst} CSS px`);
+});

@@ -60,9 +60,9 @@ test('a seam\'s edge stays inside the seam and moves with the meeting line', () 
   for (let h = 0; h < 1; h += 0.05) assert.ok(seamAt(h + 0.05) > seamAt(h));
 });
 
-test('the WebGL worlds retain their scene IDs and Sandbox uses the House paper under its print', () => {
-  assert.deepEqual(order, ['house', 'ink', 'glass', 'cosmos', 'folio', 'darkroom', 'sandbox']);
-  assert.deepEqual(order.map(id => styles[id].scene), [0, 1, 2, 3, 4, 5, 0]);
+test('the WebGL worlds retain their scene IDs', () => {
+  assert.deepEqual(order, ['house', 'ink', 'glass', 'cosmos', 'folio', 'darkroom']);
+  assert.deepEqual(order.map(id => styles[id].scene), [0, 1, 2, 3, 4, 5]);
 });
 
 test('eases', () => {

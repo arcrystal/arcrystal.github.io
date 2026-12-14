@@ -205,6 +205,10 @@ export function createLivingInk(gl,coarse,programs){
   }
   function prepare(w,h,box,board){
     if(staticOnly||gl.isContextLost())return;
+    // Do not reallocate an invisible chess surface as other scenes change
+    // render scale. draw() checks the live pixel budget before rendering.
+    if(warmed && (ridgeTexture || programs.mountainPrint===null) &&
+        preparedKey===`${Math.round(w)}:${Math.round(h)}:${material.version??0}`)return;
     if(['inkImpact','inkRipple','inkEmerge','inkTile'].some(name=>programs[name]===null)){selectStatic();return;}
     material.prepare(w,h,board,waterAllocation(w,h).bytes);
     if(gl.isContextLost())return;

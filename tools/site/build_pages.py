@@ -17,7 +17,7 @@ Sources:
 
 Every page: head (title, description, canonical, social preview, stylesheets with content hashes,
 an import map that versions every module), the header, <main>, the contact section and footer.
-The homepage is an introduction whose phrases open the destinations, with the brass dial beside it,
+The homepage opens with a reel of links to the destinations,
 then one band per destination in its own style (static/site/home.js joins them with the scene's
 seams). A destination page is a hero in its style, its content and a card for the next
 destination. Without JavaScript every page is complete. Old URLs in the registry's redirects get a
@@ -125,14 +125,25 @@ def import_map():
     """Every module the pages can import, mapped to a content-hashed URL, so a new deploy never
     mixes old and new modules (GitHub Pages caches for ten minutes)."""
     if not _IMPORT_MAP:
-        files = js_files(SITE_DIR)
+        # The historical fire and fluid studies are still exercised by the
+        # numerical tests and standalone GPU tools, never by the public pages.
+        studies = {f'{SITE_DIR}/scene/{name}.js' for name in (
+            'fire-plan', 'glsl/fire', 'living-ink-plan', 'glsl/living-ink',
+            'ink-swirl', 'ink-fluid', 'glsl/ink-fluid', 'glsl/ink-fluid-material',
+            'ink-occupancy', 'glsl/ink-occupancy', 'ink-sim', 'glsl/ink-sim')}
+        files = [path for path in js_files(SITE_DIR) if path not in studies]
         for d in DESTS:
             files += js_files(os.path.join(d['dir'], 'page'))
         files += ['athletics/calculator.js', 'resume/resume.js', 'static/vendor/chess/chess.js']
-        # These material textures are sampled by channel. Keep the optical
-        # studies in sync with the shaders that interpret them on a new deploy.
-        files += [f'{SITE_DIR}/scene/data/ink-{study}.webp' for study in ('folds', 'cap')]
+        # Keep the optical study in sync with the shaders that interpret its channels.
+        files.append(f'{SITE_DIR}/scene/data/ink-folds.webp')
         imports = {url_of(rel): versioned(rel) for rel in files}
+        # Persisted simulation data depends on the full module graph, including
+        # relative imports made inside workers without the document import map.
+        scene = {k: v for k, v in imports.items() if k.startswith('/static/site/')}
+        revision = hashlib.sha256(json.dumps(scene, sort_keys=True).encode()).hexdigest()[:16]
+        for worker in ('dew-worker', 'ink-material-worker'):
+            imports[f'/static/site/scene/{worker}.js'] += f'&plan={revision}'
         _IMPORT_MAP.append(json.dumps({'imports': imports}, separators=(',', ':'), ensure_ascii=False))
     return _IMPORT_MAP[0]
 
@@ -425,14 +436,19 @@ def letters(text):
     return f'<span class="sr-only">{esc(text)}</span><span class="tt" aria-hidden="true" style="--n:{max(i, 1)}">{" ".join(words)}</span>'
 
 
+def reel_angle(index):
+    """Keep each link centered on its corresponding photograph."""
+    return f'{(index + .5) * 360 / len(DESTS):.6f}'
+
+
 def reel_svg():
     """One set of slides for the static print, the moving reel and the share card."""
-    photos = ['p04', 'p38', 'p30', 'p33', 't-ha-giang', 'p55', 'p24']
+    photos = ['p04', 'p38', 'p30', 'p33', 't-ha-giang', 'p55']
     if len(photos) != len(DESTS):
         raise BuildError('Choose a slide for each destination')
     stock = versioned('static/site/scene/data/reel.svg')
     slides = ''.join(
-        f'<image transform="rotate({(i+.5)*360/len(photos):.6f})" x="-109" y="-455" width="218" height="163" '
+        f'<image transform="rotate({reel_angle(i)})" x="-109" y="-455" width="218" height="163" '
         f'preserveAspectRatio="xMidYMid slice" href="/image%20portfolio/page/img/{key}-960.webp"/>'
         for i, key in enumerate(photos))
     return (f'<svg class="crystal-still" viewBox="-500 -500 1000 1000" aria-hidden="true">'
@@ -715,7 +731,7 @@ def gallery_item(ident):
 
 # ---- homepage -----------------------------------------------------------------------------------
 
-# The seven frames are also direct links. A label appears on hover, focus or first tap.
+# The six frames are also direct links. A label appears on hover, focus or first tap.
 REEL_NOTES = {
     'about': 'My work and the AI Power Map',
     'science': 'Seven worlds around TRAPPIST-1',
@@ -723,7 +739,6 @@ REEL_NOTES = {
     'outdoors': 'All 48 of New Hampshire’s 4,000-footers',
     'photography': 'Patagonia, Japan, Vietnam and home',
     'chess': 'The Scotch, the Réti and the O’Kelly Sicilian',
-    'sandbox': 'The Cave, the El and a line of your own',
 }
 
 
@@ -768,9 +783,9 @@ def band(pkg, body, cls=''):
   <div class="wrap band-inner">
     <header class="band-head">
       <p class="band-n">{reg['number']}</p>
-      <h2 class="band-title" id="band-{pkg.id}-title"><a href="{reg['url']}" data-expand>{esc(reg['title'])}</a></h2>
+      <h2 class="band-title" id="band-{pkg.id}-title"><a href="{reg['url']}">{esc(reg['title'])}</a></h2>
       <p class="band-line">{esc(pkg.meta['line'])}</p>
-      <p class="band-cta" aria-hidden="true"><a href="{reg['url']}" data-expand tabindex="-1">Open {esc(reg['title'])} <span>→</span></a></p>
+      <p class="band-cta" aria-hidden="true"><a href="{reg['url']}" tabindex="-1">Open {esc(reg['title'])} <span>→</span></a></p>
     </header>
 {body}
   </div>
@@ -787,11 +802,6 @@ def band_about(pkg):
 {powermap_strip()}</li>
       </ol>
     </div>'''
-
-
-def band_sandbox(pkg):
-    # The cutaway fills .band-art, outside the text grid.
-    return f'    <p class="sr-only">{esc(REEL_NOTES[pkg.id])}.</p>'
 
 
 def band_science(pkg):
@@ -830,10 +840,12 @@ def band_outdoors(pkg):
 def band_photography(pkg):
     prints = []
     for i, ident in enumerate(pkg.meta['preview']['reel']):
-        src, srcset, w, h, cap, alt, full = gallery_item(ident)
+        # The two WebGL atlases also use this same smallest print. The gallery
+        # and lightbox still select large originals when opened.
+        src, _, w, h, cap, alt, full = gallery_item(ident)
         prints.append('<li class="dr-print">'
                       f'<a href="{esc(full)}" data-lightbox-item data-caption="{esc(cap)}" data-alt="{esc(alt)}" aria-label="View {esc(alt or cap)}">'
-                      f'<figure><img src="{src}" srcset="{srcset}" sizes="(min-width: 900px) 34vw, 70vw" '
+                      f'<figure><img src="{src}" '
                       f'width="{w}" height="{h}" alt="{esc(alt)}" loading="lazy" decoding="async"><figcaption><span class="dr-frame">▸ {i + 1:02d}</span> {esc(cap)}</figcaption></figure></a></li>')
     return f'''    <div class="band-body dr-band">
       <ol class="dr-reel" role="list" data-reel aria-label="Twelve photographs">{"".join(prints)}</ol>
@@ -861,14 +873,14 @@ def band_chess(pkg):
     </div>'''
 
 
-BANDS = {'about': band_about, 'sandbox': band_sandbox, 'science': band_science, 'racing': band_racing, 'outdoors': band_outdoors,
+BANDS = {'about': band_about, 'science': band_science, 'racing': band_racing, 'outdoors': band_outdoors,
          'photography': band_photography, 'chess': band_chess}
 
 
 def home_page(packages):
     slides = ''.join(
-        f'<a class="ph" style="--frame:{i}" href="{d["url"]}" data-world="{d["id"]}" data-to="{d["style"]}" '
-        f'data-fact="{esc(REEL_NOTES[d["id"]])}" data-fact-k="{esc(d["title"])}" data-expand>'
+        f'<a class="ph" style="--frame-angle:{reel_angle(i)}deg" href="{d["url"]}" data-world="{d["id"]}" '
+        f'data-fact="{esc(REEL_NOTES[d["id"]])}" data-fact-k="{esc(d["title"])}">'
         f'<span class="sr-only">{esc(d["title"])}</span></a>' for i, d in enumerate(DESTS))
     bands = sims_ready('\n'.join(band(packages[d['id']], BANDS[d['id']](packages[d['id']])) for d in DESTS))
     main_html = f'''<section class="hero" aria-labelledby="home-title" data-home-hero>
@@ -1007,7 +1019,7 @@ def next_card(pkg, packages):
   <div class="art art--{nxt.style} d-next-art" aria-hidden="true">{art_of(nxt.style)}</div>
   <div class="wrap d-next-inner">
     <p class="label d-next-label">Next</p>
-    <a class="d-next-card" href="{reg['url']}" data-expand>
+    <a class="d-next-card" href="{reg['url']}">
       <span class="d-next-n">{reg['number']}</span>
       <span class="d-next-title">{esc(reg['title'])}</span>
       <span class="d-next-line">{esc(nxt.meta['line'])}</span>

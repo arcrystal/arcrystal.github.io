@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {intakeFrame,materialPoses} from '../../../static/site/scene/ink-material-sampling.js';
 import { MATERIAL,prepareInkMaterial,sampleInkMaterial,figureToTank,tankToFigure,materialGrowth,materialGather,materialEase } from '../../../static/site/scene/ink-material-plan.js';
 import {turningParcel,sampleTurningParcel} from '../ink_roll_tracking.mjs';
 import {createInkMaterialClock} from '../../../static/site/scene/ink-material-clock.js';
@@ -7,6 +8,7 @@ import { assemblyTravel, INK_ASSEMBLY } from '../../../static/site/scene/ink-ass
 import { TILE_RESERVE, TILE_SCHEDULES } from '../../../static/site/scene/ink-tiles-plan.js';
 import { TALL,TYPES } from '../../../static/site/scene/staunton.js';
 import { materialAnatomyField } from '../../../static/site/scene/ink-material-anatomy.js';
+import { sculptureAngle, sculptureHand } from '../../../static/site/scene/ink-sculpture.js';
 import { BODY_KERNEL_EXTENT_SCALE,headKernelSampling,HEAD_FRAME_EDGE,HEAD_SHARE_EDGE,HEAD_KERNEL_AXES,HEAD_KERNEL_SHEARS,HEAD_KERNEL_SUPPORT } from '../../../static/site/scene/ink-material-support.js';
 import { INK_ROLL_RADIAL_REACH, INK_ROLL_AXIAL_REACH, materialApproachStart } from '../../../static/site/scene/ink-material-config.js';
 import { PRECIPITATION,PLUMES,plumeCapRadius,plumeLength,plumeWidth,plumeBend,plumeRingDepth,plumeRollClock,smooth } from '../../../static/site/scene/ink-tank.js';
@@ -27,6 +29,49 @@ test('collection joins source and arrival with a monotonic C2 clock',()=>{
   for(const edge of [0,1]){
     const sign=edge===0?1:-1,a=materialGather(edge),b=materialGather(edge+sign*h),c=materialGather(edge+2*sign*h);
     assert.ok(Math.abs((b-a)/h)<1e-5);assert.ok(Math.abs((a-2*b+c)/(h*h))<.1);
+  }
+});
+
+test('both branches of a plume bank independently and carry the piece while it forms',()=>{
+  for(const {meta} of [desktop,phone]){
+    const {sites,aspect}=meta;
+    for(const plume of PLUMES){
+      const branches=sites.filter(s=>s.plume===plume.id);
+      assert.equal(branches.length,2);
+      assert.notEqual(branches[0].wake.upper,branches[1].wake.upper);
+      assert.equal(branches[0].wake.hand,-branches[1].wake.hand);
+    }
+    let curved=0;
+    for(const s of sites){
+      const a=intakeFrame(s,.69),dx=s.x-a.x,dy=s.y-a.y;
+      let bow=0;
+      for(let step=690;step<1000;step+=5){
+        const p=intakeFrame(s,step/1000);
+        bow=Math.max(bow,Math.abs(dx*(p.y-a.y)-dy*(p.x-a.x))/Math.hypot(dx,dy));
+      }
+      if(bow>.025)curved++;
+      // The silhouette keeps orbiting while the stem and crown appear.
+      // Opposite sides of the same plume must rotate in opposite senses.
+      const forming=f=>intakeFrame(s,s.formStart+f*(s.formEnd-s.formStart));
+      const stem=forming(.39),crown=forming(.72);
+      const area=(stem.x-s.x)*(crown.y-s.y)-(crown.x-s.x)*(stem.y-s.y);
+      assert.ok(area*s.wake.hand>0,'the sculpture follows its own turning fold');
+      assert.ok(Math.hypot(stem.x-crown.x,stem.y-crown.y)>.02,'the figure continues to drift while it grows');
+      const end=intakeFrame(s,s.depart-.0001);
+      for(const k of ['x','y','z','turn'])near(end[k],s[k],1e-7,'continuous release into flight');
+    }
+    assert.ok(curved>=20,'most collectors leave the direct line to the board by at least 2.5% of the frame');
+    const H=meta.mobile?844:900,W=aspect*H;
+    for(const P of [.74,.78,.82,.85]){
+      const times=sites.map((s,i)=>P+.005*Math.sin(i));
+      const poses=materialPoses(meta,P,W,H,[0,0,W,H],undefined,times);
+      for(const [i,pose] of poses.entries()){
+        const frame=intakeFrame(sites[i],times[i]);
+        near(pose.x,frame.x*W,1e-8);near(pose.y,frame.y*H,1e-8);
+        near(pose.z,frame.z,1e-8);near(pose.spin,frame.piece.spin+frame.turn,1e-8);
+        near(pose.roll,.45*frame.turn,1e-8);
+      }
+    }
   }
 });
 
@@ -373,43 +418,68 @@ test('piece flights overlap the assembling board and arrive in succession',()=>{
   }
 });
 
-test('four mirrored waves keep each piece and its footing in formation, with a second sheet in the same file',()=>{
+test('the two sides form in staggered order, measured by actual half-mass times',()=>{
+  for(const plan of [desktop,phone]){
+    const halfMass=plan.meta.sites.map((s,id)=>{
+      let a=s.formStart,b=s.formEnd;
+      for(let k=0;k<20;k++){
+        const middle=(a+b)*.5;
+        if(materialGrowth(plan.meta,middle,id)<.5)a=middle;else b=middle;
+      }
+      return {slot:s.slot,time:(a+b)*.5};
+    }).sort((a,b)=>a.time-b.time);
+    assert.equal(halfMass[0].slot,1,'the first recognizable silhouette is the b8 knight');
+    assert.equal(halfMass.at(-1).slot,28,'the white king closes the sequence');
+    assert.ok(halfMass.at(-1).time-halfMass[0].time>.13);
+    for(let i=0;i<24;i++)assert.ok(halfMass[i+8].time-halfMass[i].time>.01,'no simultaneous rank');
+  }
+});
+
+test('the two sides, piece types and interior squares interleave through independent arrivals',()=>{
   for(const {meta} of [desktop,phone]){
     const pieces=meta.sites;
     const first=pieces.toSorted((a,b)=>a.depart-b.depart)[0];
     assert.equal(first.slot,1,'the black b8 knight leads');
     const vacant=new Set();
-    const ranks=['N','R','B','QK'].map((letters,wave)=>{
-      const set=pieces.filter(p=>letters.includes(TYPES[p.piece.type]));
-      assert.equal(set.length,4);
-      for(const p of set)assert.equal(INK_ASSEMBLY.pieces[p.slot].wave,wave);
-      return set;
-    });
-    for(let i=1;i<ranks.length;i++){
-      const previous=ranks[i-1],next=ranks[i];
-      assert.ok(Math.max(...previous.map(p=>p.depart))<Math.min(...next.map(p=>p.depart)));
-      assert.ok(Math.max(...previous.map(p=>p.land))>Math.min(...next.map(p=>p.depart)));
-    }
-    for(const [pieceTime,tileTime] of [['formStart','release'],['depart','depart'],['land','contact'],['land','dock']]){
-      const events=[...pieces.map(p=>[p[pieceTime],'piece']),...TILE_SCHEDULES.map(t=>[t[tileTime],'tile'])].sort((a,b)=>a[0]-b[0]);
-      for(let i=0;i<=events.length-12;i+=6){
-        const types=new Set(events.slice(i,i+12).map(e=>e[1]));
-        assert.equal(types.size,2,`both kinds must appear throughout ${pieceTime}`);
+    // Check the spread of real events, including clusters with different
+    // timestamps that would still look like a single flight in playback.
+    for(const key of ['formStart','formEnd','depart','land']){
+      const order=pieces.toSorted((a,b)=>a[key]-b[key]);
+      assert.equal(new Set(order.map(p=>p[key])).size,32);
+      assert.ok(order.at(-1)[key]-order[0][key]>.16);
+      for(let i=0;i<=24;i++){
+        const group=order.slice(i,i+8);
+        assert.ok(group[7][key]-group[0][key]>.019);
+        assert.ok(new Set(group.map(p=>p.piece.type)).size>=3);
       }
+      for(let i=0;i<32;i+=8)assert.equal(new Set(order.slice(i,i+8).map(p=>p.piece.black)).size,2);
     }
+    for(const key of ['release','depart','contact','outline','dock']){
+      const times=TILE_SCHEDULES.map(t=>t[key]).sort((a,b)=>a-b);
+      assert.equal(new Set(times).size,64);
+      assert.ok(times.at(-1)-times[0]>.19);
+      for(let i=16;i<64;i++)assert.ok(times[i]-times[i-16]>.019);
+    }
+    const firstLanding=Math.min(...pieces.map(p=>p.land)),docked=TILE_SCHEDULES.filter(t=>t.dock<firstLanding);
+    assert.ok(docked.filter(t=>!t.footing).length>=8,'an interior path is laid before the first foot lands');
+    assert.ok(docked.length<20,'most of the board still has to form');
+    assert.ok(TILE_SCHEDULES.some(t=>t.contact>firstLanding+.08),'later cells spread between arrivals');
+    let after=0;
     for(const p of pieces){
       const home=TILE_SCHEDULES[(8-p.piece.rank)*8+p.piece.file];
       assert.equal(home.slot,p.slot);
-      assert.equal(home.depart,p.depart);
+      assert.ok(home.depart<p.depart);
+      assert.ok(home.dock-home.contact>=.019,'the corners have time to spread');
       const {inside}=INK_ASSEMBLY.pieces[p.slot];
       assert.ok(inside>=16&&inside<48);
       assert.equal(inside%8,p.piece.file);
       assert.equal(TILE_SCHEDULES[inside].slot,p.slot);
-      assert.ok(TILE_SCHEDULES[inside].dock<home.dock);
+      if(TILE_SCHEDULES[inside].dock>home.dock)after++;
       assert.equal(vacant.has(inside),false);
       vacant.add(inside);
       assert.ok(home.dock<p.land&&p.land-home.dock<.02,'the supporting square lands a beat ahead of its piece');
     }
+    assert.ok(after>=5 && after<=27,'interior squares can arrive on either side of the paired piece');
   }
 });
 
@@ -441,7 +511,7 @@ test('each incoming body spans its foot and upper section while parcels still tr
       let foot=0,crest=0,traveling=0,total=0;
       for(const id of ids){
         const k=id*16,pin=sampleInkMaterial(plan,n[k+9],id);
-        const entry=tankToFigure(site,aspect,pin),h=entry[1]/height+.5;
+        const entry=tankToFigure(intakeFrame(site,n[k+9]),aspect,pin),h=entry[1]/height+.5;
         const distance=Math.hypot(...entry.map((x,j)=>x-n[k+4+j]));
         total+=n[k];
         if(h<.20)foot+=n[k];
@@ -478,7 +548,7 @@ test('attached material stays inside its reconstruction atlas and final anatomy'
     for(let i=0;i<plan.meta.count;i++){
       const k=16*i,site=plan.meta.sites[n[k+2]],height=TALL[TYPES[site.piece.type]],extent=[1.5,Math.max(1.4,height*1.4),1.5].map(x=>x*BODY_KERNEL_EXTENT_SCALE);
       for(const t of [n[k+9]+.0001,.5*(n[k+9]+n[k+10]),n[k+10]]){
-        const local=tankToFigure(site,plan.meta.aspect,sampleInkMaterial(plan,t,i));
+        const local=tankToFigure(intakeFrame(site,t),plan.meta.aspect,sampleInkMaterial(plan,t,i));
         for(let c=0;c<3;c++)assert.ok(Math.abs(local[c])<extent[c]*.5-.03,`body ${n[k+2]} parcel ${i} stays within its local cache`);
       }
       if(materialAnatomyField(site.piece.type,n[k+4],n[k+5]+height*.5,n[k+6],true)>0)outside+=n[k];total+=n[k];
@@ -521,4 +591,33 @@ test('a repeated worker preparation produces exactly the same packed material',(
   assert.deepEqual(again.meta.nodeData,phone.meta.nodeData);
   assert.deepEqual(again.ledger,phone.ledger);assert.deepEqual(again.massBook,phone.massBook);
   for(let k=0;k<MATERIAL.keys;k++)assert.deepEqual(again.records[k],phone.records[k]);
+});
+
+test('ink collects along each spiral before it fills the sheltered side of the stem',()=>{
+  for(const {meta} of [desktop,phone]){
+    const n=meta.nodeData,hands=new Set();
+    for(const [owner,ids] of groups({meta}).owners.entries()){
+      const site=meta.sites[owner],tall=TALL[TYPES[site.piece.type]];
+      hands.add(sculptureHand(site.seed));
+      // Match opposite sectors at equal heights, below the branched crowns.
+      // A parcel's quintic intake reaches half mass at the interval midpoint.
+      const bands=Array.from({length:9},()=>[{mass:0,time:0},{mass:0,time:0}]);
+      for(const id of ids){
+        const k=16*id,h=n[k+5]/tall+.5;
+        if(h>=.45)continue;
+        const angle=sculptureAngle(site.seed,h);
+        const side=n[k+4]*Math.cos(angle)+n[k+6]*Math.sin(angle);
+        if(Math.abs(side)<.05)continue;
+        const bank=bands[Math.floor(h*20)][Number(side>0)];
+        bank.mass+=n[k];bank.time+=n[k]*(n[k+9]+n[k+10])*.5;
+      }
+      let lead=0;
+      for(const [back,front] of bands){
+        const mass=Math.min(front.mass,back.mass);
+        if(mass>0)lead+=mass*(back.time/back.mass-front.time/front.mass);
+      }
+      assert.ok(lead>0,`piece ${site.slot} should curl into place`);
+    }
+    assert.equal(hands.size,2,'turns run in both directions');
+  }
 });

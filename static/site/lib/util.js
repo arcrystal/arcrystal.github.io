@@ -11,13 +11,14 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
 const tickers = new Set();
 let rafId = 0, last = 0;
 function loop(t) {
-  rafId = 0;
+  // Keep the outstanding id during dispatch. A ticker may register another
+  // ticker, which must join the next frame rather than start a second loop.
   const dt = last ? Math.min(0.05, (t - last) / 1000) : 1 / 60;
   last = t;
   for (const fn of [...tickers]) {
     try { fn(dt, t); } catch (err) { console.error(err); tickers.delete(fn); }
   }
-  if (tickers.size) rafId = requestAnimationFrame(loop); else last = 0;
+  if (tickers.size) rafId = requestAnimationFrame(loop); else last = rafId = 0;
 }
 export function onTick(fn) {
   tickers.add(fn);
@@ -28,14 +29,21 @@ export function onTick(fn) {
 // Motion: on by default; paused only by the visitor's own choice (the header's Motion button).
 const listeners = new Set();
 function stored() { try { return localStorage.getItem('ac-motion'); } catch (_) { return null; } }
+let paused = stored() === 'paused';
 export const motion = {
-  get paused() { return stored() === 'paused'; },
-  set(paused) {
+  get paused() { return paused; },
+  set(value) {
+    paused = !!value;
     try { localStorage.setItem('ac-motion', paused ? 'paused' : 'playing'); } catch (_) {}
     notify();
   },
   subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 };
+window.addEventListener('storage', event => {
+  if (event.key !== 'ac-motion' && event.key !== null) return;
+  const next = stored() === 'paused';
+  if (paused !== next) { paused = next; notify(); }
+});
 function notify() {
   document.documentElement.classList.toggle('motion-paused', motion.paused);
   listeners.forEach(fn => fn(motion.paused));

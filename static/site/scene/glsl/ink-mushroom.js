@@ -1,5 +1,5 @@
 import { INK_WAKE_GLSL } from '../ink-wake.js';
-import {CLOUD_GATHER_GLSL} from '../ink-material-config.js';
+import {CLOUD_GATHER_GLSL,CLOUD_DRAW_IN} from '../ink-material-config.js';
 import { INK_PLUME_VORTEX_GLSL, PLUME_MIN_ASPECT } from '../ink-tank.js';
 import { CLOUD_CONTACT_GLSL } from '../ink-cloud-contact.js';
 // Tank-space reconstruction of the free dye before the receivers pull the
@@ -41,45 +41,57 @@ vec4 lobeFurrows(vec3 local,float cycle,float mark,float lod,vec3 drift){
  vec3 grad=scale*transpose(grain)*(a.xyz+.82*b.xyz+1.43*secondary*c.xyz);
  return vec4(transpose(roll)*grad.xy,grad.z,crest.w);
 }
-// Five large shoulders follow the material around the lip. Each goes
+// The large shoulders follow the material around the lip. Each goes
 // round the smaller meridian as well: out across the nose, up and back
 // in towards the stem. The two neighbours enclosing the meridian are the
 // only shoulders whose surfaces can reach it. The atlas carries their
 // actual gradients into the lighting pass.
 vec4 shoulderBank(vec3 p,float az,float orbit,float turn,vec3 salt,float lod,vec3 drift,out float pocket){
- const float count=5.,arc=6.2831853/count;
+ float count=4.+mod(float(vDrop),3.),arc=6.2831853/count;
  float offset=.34*sin(salt.x),sector=(az+orbit)/arc-offset;
  vec4 bank=vec4(0,0,0,9);pocket=0.;
  for(int i=0;i<2;i++){
   float angle=(mod(floor(sector)+float(i),count)+offset)*arc;
   float mark=angle+salt.z;
-  float cycle=turn+cloudHand(salt)*angle+.57*sin(2.*mark);
-  float angleHere=angle-orbit+.055*sin(cycle+mark);
+  float cycle=turn*(.80+.12*cos(2.*mark))+cloudHand(salt)*angle+.73*sin(2.*mark);
+  float angleHere=angle-orbit+.118*sin(cycle+mark);
   vec2 radial=vec2(cos(angleHere),sin(angleHere));
   vec2 tangent=vec2(-radial.y,radial.x);
-  float rr=.72+.18*sin(cycle)+.04*sin(3.*mark);
-  float yy=.01+.21*cos(cycle)+.048*cos(2.*mark);
+  float rr=.70+.245*sin(cycle)+.09*sin(3.*mark);
+  float yy=-.03+.32*cos(cycle)+.078*cos(2.*mark);
   vec3 local=vec3(dot(p.xz,radial)-rr,p.y-yy,dot(p.xz,tangent));
-  float size=.975+.145*sin(2.*mark)+.058*cos(cycle);
-  vec4 lobe=cloudEllipsoid(local,vec3(.33,.36,.52)*size);
+  float size=.92+.19*sin(2.*mark)+.094*cos(cycle);
+  vec4 lobe=cloudEllipsoid(local,vec3(.32,.35,2.52/count)*size);
   // The swollen face pushes a smaller roll ahead of it. A second, tucked
   // roll trails on the other side. Their centres travel *over* the main
   // shoulder. The recess between them belongs to the same moving bank.
   vec2 roll=vec2(sin(cycle+.82),cos(cycle+.82));
-  vec2 lead=.29*roll,trail=mat2(.14,.99,-.99,.14)*roll*.255;
+  vec2 lead=.322*roll,trail=mat2(.14,.99,-.99,.14)*roll*.284;
   vec4 a=cloudEllipsoid(local-size*vec3(lead,.12),size*vec3(.205,.23,.39));
   vec4 b=cloudEllipsoid(local-size*vec3(trail,-.20),size*vec3(.18,.20,.32));
   float tuck=1.-smoothstep(.045,.43,abs(lobe.w-a.w));
   lobe=joinBillows(lobe,a,.27);
   tuck=max(tuck,.78*(1.-smoothstep(.035,.38,abs(lobe.w-b.w))));
   lobe=joinBillows(lobe,b,.26);
+  // The rising side sheds a slower curl back into the wake. Let the
+  // narrow neck stretch behind it, with thinner water between the two
+  // faces. Only foreground jets have the resolution for this small fold.
+  if(vDrop<4){
+   float age=.5+.5*sin(.73*cycle+2.*mark);
+   float rollBack=1.76+3.94*age+.48*sin(mark);
+   vec2 hook=vec2(.178+.258*sin(rollBack),-.20+.23*cos(rollBack));
+   vec3 localHook=local/size-vec3(hook,.24+.128*sin(cycle));
+   vec4 shed=cloudEllipsoid(localHook+.077*drift,vec3(.17,.20,.254));
+   tuck=max(tuck,.82*(1.-smoothstep(.03,.48,abs(lobe.w-shed.w))));
+   lobe=joinBillows(lobe,shed,.21);
+  }
   if(lobe.w<.76 && lobe.w>-.94){
    vec4 furrows=lobeFurrows(local,cycle,mark,lod,drift);
    float exposed=smoothstep(-.94,-.45,lobe.w);
    // A small ripple rides on a long unbroken shoulder. Keep the
    // silhouette and the light on its surface in phase as it turns.
-   lobe.w-=.15*exposed*(furrows.w-.24);
-   lobe.xyz-=.15*exposed*furrows.xyz;
+   lobe.w-=.235*exposed*(furrows.w-.24);
+   lobe.xyz-=.235*exposed*furrows.xyz;
    tuck=max(tuck,.23*exposed*(1.-smoothstep(.09,.38,furrows.w)));
   }
   vec2 n=radial*lobe.x+tangent*lobe.z;
@@ -93,11 +105,9 @@ vec4 shoulderBank(vec3 p,float az,float orbit,float turn,vec3 salt,float lod,vec
 }
 vec2 cloudSample(vec3 source,float turn,vec3 salt,float inlet,float opened,float lod,vec3 window,out vec2 ply){
  ply=vec2(0.);
- if(abs(source.z)>1.58 || source.y>.98 || (source.y<-1.32 && dot(source.xz,source.xz)>1.03))return vec2(0);
- float hand,wing;
- vec3 q=skirtPosition(source,salt,opened,hand,wing);
+ vec3 q=skirtPosition(source,salt,opened,turn,inlet);
  float radius=length(q.xz);
- if(radius>1.53 || (q.y<-.91 && radius>.86))return vec2(0);
+ if(radius>1.64 || q.y>1.14 || (q.y<-1.4 && radius>1.13))return vec2(0);
  vec3 label=rolledChart(q,turn,salt);
  vec3 grain=textureLod(uInkEddies,.26*label+salt,.45).rgb-.5;
  ply=vec2(.49*label.x+.32*label.z,.42*label.y-.21*label.z)+.058*grain.rg;
@@ -108,15 +118,23 @@ vec2 cloudSample(vec3 source,float turn,vec3 salt,float inlet,float opened,float
   float h=clamp(-q.y/max(.28,inlet),0.,1.);
   vec3 jet=textureLod(uInkEddies,.32*q+salt-vec3(0.,.088*turn,0.),.55).rgb-.5;
   vec2 dir=q.xz/max(.013,radius);
-  float twist=atan(dir.y,dir.x+.00001)+.59*q.y-.14*turn+salt.y;
+  float twist=atan(dir.y,dir.x+.00001)+1.34*q.y-.31*turn+salt.y;
   float curtain=.5+.5*cos(3.*twist+.69*sin(1.8*q.y+salt.z)+.69*jet.r);
-  float root=mix(.26,.105,h)+.042*jet.g;
+  // Draw the outer wall into uneven strands. Keep each filament on the
+  // same turning sheet as the wider pleat that carries it down.
+  float strand=.5+.5*cos(2.*twist-1.7*q.y+.21*turn+1.6*jet.b);
+  float surge=plumePressure(vDrop,turn,2.9*q.y+.37*jet.r);
+  float swell=1.65*surge-.39+.32*sin(twist+.64*jet.r);
+  float root=mix(.226,.081,h)+.061*jet.g+.061*swell;
   float core=exp(-1.45*pow(radius/max(.07,root),2.));
-  float width=root+.058+(.17+.048*cos(twist))*(1.-h)*curtain;
-  float wall=(radius-width)/(.060+.040*(1.-h));
-  stemDensity=(core*(1.18+.26*jet.b)+.53*exp(-wall*wall)*(.32+.68*curtain))*smoothstep(.14,.64,-q.y);
-  stemLight=.47+.24*dot(dir,window.xz)+.085*curtain+.055*jet.r;
-  if(q.y<-.91)return vec2(stemDensity,stemLight);
+  float width=root+.041+.072*strand+(.246+.107*cos(twist))*(1.-h)*curtain;
+  float wall=(radius-width)/(.047+.067*(1.-h)+.026*jet.g);
+  float lace=exp(-wall*wall)*(.29+.71*curtain);
+  float skirt=radius-width-.19-.084*swell-.21*jet.b;
+  float wisps=exp(-82.*skirt*skirt)*curtain*(1.-h)*(.46+.39*strand);
+  stemDensity=(core*(.91+.42*jet.b)+(.21+.64*strand)*lace+wisps)*smoothstep(.14,.61,-q.y);
+  stemLight=.37+.31*dot(dir,window.xz)+.14*curtain+.14*jet.r+.24*strand*lace+.17*wisps+.21*surge*(.31+.69*lace);
+  if(q.y<-1.12)return vec2(stemDensity,stemLight);
  }
 
  vec2 dir=q.xz/max(.015,radius);
@@ -125,32 +143,32 @@ vec2 cloudSample(vec3 source,float turn,vec3 salt,float inlet,float opened,float
  // Low-frequency displacement travels in the same rolled chart as the
  // emulsion. Small photographic features modulate thickness and light;
  // they never independently move the silhouette.
- vec3 pos=q+.075*grain;
+ vec3 pos=q+(.075+.116*opened)*grain;
  float r=length(pos.xz);
  vec2 radial=pos.xz/max(r,.015);
- float saddle=.052*sin(2.*materialAz+salt.y);
+ float saddle=.113*sin(2.*materialAz+salt.y)+.064*sin(3.*materialAz-.48*turn);
  vec2 section=vec2(r-rr,pos.y+.045+saddle);
  float span=length(section);
  vec2 crossN=section/max(.018,span);
  // The thick middle bows ahead. Its skirt doubles back around the
  // shoulders, leaving a concave collar of clear water above the margin.
- vec4 dome=cloudEllipsoid(pos-vec3(0,.245,0),vec3(.77,.47,.78));
- vec2 rimAxes=vec2(.265,.28);
+ vec4 dome=cloudEllipsoid(pos-vec3(0,.246,0),vec3(.72,.451,.718));
+ vec2 rimAxes=vec2(.235,.265);
  vec2 ring=section/rimAxes;float ringLen=max(.0001,length(ring));
  vec2 ringGrad=ring/(rimAxes*ringLen);
  vec4 torus=vec4(radial.x*ringGrad.x,ringGrad.y,radial.y*ringGrad.x,ringLen-1.);
  float overlap;vec4 lobe=shoulderBank(pos,az,orbit,turn,salt,lod,grain,overlap);
  vec4 mantle=joinBillows(dome,torus,.27);
  vec4 head=joinBillows(mantle,lobe,.23);
- if(head.w>.39)return vec2(stemDensity,stemLight);
+ if(head.w>.72)return vec2(stemDensity,stemLight);
  float junction=1.-smoothstep(.04,.48,abs(mantle.w-lobe.w));
  // Damp the finest displacement before it reaches the outline. In the
  // outer two voxel layers, folded curtains lose pigment at different
  // depths. Bright water can show through those edges into the dark recess.
  vec4 paper=textureLod(uInkEddies,.82*label+.13*grain.brg+salt.yzx,lod*.48)-.5;
  float ruffle=.55*paper.r+.30*paper.g+.15*paper.b;
- float border=head.w+.10*ruffle+.036*grain.g;
- float surface=1.-smoothstep(-.11,.10,border);
+ float border=head.w+.235*ruffle+.123*grain.g;
+ float surface=1.-smoothstep(-.22,.19,border);
  float skin=smoothstep(-.69,-.075,border);
  float lobeShare=smoothstep(-.11,.22,mantle.w-lobe.w);
  float pocket=mix(.68*junction,overlap,lobeShare);
@@ -158,39 +176,64 @@ vec2 cloudSample(vec3 source,float turn,vec3 salt,float inlet,float opened,float
  // A vein winds around the rim and doubles back through the meridian.
  // Vary the pitch across its thickness, so the outer edge trails the
  // inner curl. Both ends lose contrast before the axis is singular.
- float phase=meridian+turn+cloudHand(salt)*materialAz+.33*sin(2.*materialAz+salt.z)-4.1*span;
+ float phase=meridian+.91*turn+cloudHand(salt)*materialAz+.54*sin(2.*materialAz+salt.z)-7.1*span;
  float rollBand=smoothstep(.25,.62,r)*smoothstep(.06,.25,span);
  vec2 spiral=vec2(cos(2.*phase),sin(2.*phase));
  float crest=smoothstep(.32,.99,spiral.x)*rollBand;
  float backFold=(.5-.5*spiral.x)*rollBand;
  vec2 dye=textureLod(uInkFolds,ply+salt.xz,lod+.56).gb-.5;
  float gauze=smoothstep(-.28,.31,paper.a+.23*grain.b);
- float membrane=.74+.61*gauze;
+ float membrane=.32+1.17*gauze;
  float lamina=exp2(.32*dye.x+.09*dye.y);
- float ink=surface*mix(.68,2.45*membrane,skin)*lamina*(1.+.55*crest-.77*backFold);
- float veil=exp(-72.*(border-.07)*(border-.07))*.21*gauze;
+ float ink=surface*mix(.48,2.16*membrane,skin)*lamina*(1.+.78*crest-.86*backFold);
+ float fringe=border-.215-.185*grain.x-.075*spiral.x;
+ float veil=exp(-16.*fringe*fringe)*(.10+.61*gauze)*(.42+.58*gauze);
+ veil*=1.-smoothstep(.46,.72,head.w);
  ink+=veil;
  float deep=max(0.,-head.w);
  vec3 across=vec3(-radial.x*crossN.y,crossN.x,-radial.y*crossN.y);
- vec3 normal=normalize(head.xyz+.77*rollBand*spiral.y*across+skin*(.15*paper.gbr+.07*grain)+vec3(.00001));
+ vec3 normal=normalize(head.xyz+1.26*rollBand*spiral.y*across+skin*(.67*paper.gbr+.31*grain)+vec3(.00001));
  // The normal, thickness beneath this surface and the shielding where
  // shoulders meet give one stable key and a cool reflected fill. No
  // second evaluation of the cloud is needed for the optical shadow.
  float lambert=dot(normal,window);
  float light=.42+.48*lambert+.12*max(0.,normal.z)-.18*pocket*(.48+.52*skin)
             +.24*crest-.135*backFold-.14*min(1.,deep)+skin*(.085*dye.y+.03*dye.x+.09*ruffle);
- light+=veil*.24;
+ // Only the exposed lip picks up the skylight. Where the lip folds
+ // back into a neighbouring billow, leave a narrow, darker seam.
+ float lip=skin*(1.-abs(normal.z))*smoothstep(-.32,.65,lambert);
+ // Light travels out over the nose, catches the outside pleats and
+ // breaks into bright hairs on the thinner return current.
+ float pulse=plumePressure(vDrop,turn,1.8*r-1.1*q.y+.42*grain.b);
+ light+=veil*.39+.24*lip*(1.-pocket)-.12*pocket*skin;
+ light+=pulse*(.35*crest+.19*gauze+.23*lip)*skin-.072*backFold;
  float total=ink+stemDensity;
  return vec2(total,(ink*light+stemDensity*stemLight)/max(.0001,total));
 }
 
 `;
+// The free cloud atlas packs one tile per depth slice. Share both
+// resolutions with the diagnostic readback, including the unused row ends.
+const desktopCells=[44,19],phoneCells=[23,12];
+export function cloudSourceLookup(capN,width){
+ const cells=capN===56?desktopCells:phoneCells;
+ const ranks=cells.map(n=>({n,pitch:n+2,cols:Math.floor(width/(n+2))}));
+ const split=Math.ceil(4*ranks[0].n/ranks[0].cols)*ranks[0].pitch;
+ return (x,y)=>{
+  const far=y>=split;
+  const {n,pitch,cols}=ranks[far?1:0];
+  if(x>=cols*pitch)return -1;
+  const tile=Math.floor(x/pitch)+cols*Math.floor((far?y-split:y)/pitch);
+  const id=Math.floor(tile/n);
+  return far?id+4:id<4?id:-1;
+ };
+}
 const cloudBounds=/*glsl*/`
 vec3 cloudMin(float inlet){return vec3(-2.4,-max(.54,inlet),-1.70);}
 const vec3 cloudMax=vec3(2.4,1.09,1.70);
 // Give the turning head most of the existing voxels. The thinner shaft
 // and the margin used for contact can interpolate over longer distances.
-const vec2 coreHalf=vec2(1.25,1.12),coreShare=vec2(.735,.79);
+const vec2 coreHalf=vec2(1.55,1.12),coreShare=vec2(.804,.79);
 vec2 cloudHeightSplit(float top){
  float shoulder=max(-.88,.51*top);
  return vec2(shoulder,min(.31,(shoulder-top)/(cloudMax.y-top)));
@@ -215,7 +258,7 @@ vec3 cloudGrid(vec3 p,vec3 lower){
 }
 // Pack the optical mass, mass-weighted light and two material coordinates
 // into one texel. Every slice uses the same contact and inverse roll.
-int cloudCells(int id,int close){return close==56?(id<4?44:19):(id<4?23:12);}
+int cloudCells(int id,int close){return close==56?(id<4?${desktopCells[0]}:${desktopCells[1]}):(id<4?${phoneCells[0]}:${phoneCells[1]});}
 int cloudRows(int tiles,int columns){return (tiles+columns-1)/columns;}
 int cloudRankHeight(int id,int close,int width){
  int n=cloudCells(id,close),pitch=n+2;
@@ -226,18 +269,58 @@ ivec2 cloudTile(int id,int z,int close,int width){
  int t=(id<4?id:id-4)*n+z;
  return ivec2(t%cols*pitch,t/cols*pitch+(id<4?0:cloudRankHeight(0,close,width)));
 }
-vec3 skirtPosition(vec3 q,vec3 salt,float opened,out float handed,out float wing){
- handed=sin(salt.y+1.1);
- float side=q.x*(.33+.47*handed)+q.z*.23;
- wing=opened*smoothstep(-.7,1.,side);
- q.x/=1.+opened*(.04+.19*wing);
- q.y+=opened*(.13*q.x*handed+.064*sin(2.6*q.x+salt.z)+.08*wing*wing);
+// Inverse roll about a slanted axle. The outlying water rotates more
+// slowly, stretching the face into a scroll while the dense centre rolls
+// over itself. Preserve both the axial coordinate and the section area.
+vec3 billowRoll(vec3 q,vec3 hub,vec2 axis,float rate,float reach){
+ vec3 p=q-hub;
+ float depth=dot(p.yz,vec2(-axis.y,axis.x));
+ vec2 d=vec2(p.x,dot(p.yz,axis));
+ float envelope=max(0.,1.-(dot(d,d)+.43*depth*depth)*reach);
+ float a=rate*envelope*envelope;
+ vec2 shift=mat2(cos(a),sin(a),-sin(a),cos(a))*d-d;
+ return q+vec3(shift.x,axis*shift.y);
+}
+vec3 skirtPosition(vec3 q,vec3 salt,float opened,float turn,float inlet){
+ // The falling jet snakes in the wake of each billow. Both ends of the
+ // undulation are pinned, to the surface and to the advancing collar.
+ float height=clamp(-q.y/max(.01,inlet),0.,1.);
+ float flutter=(.30*turn+salt.x)+q.y*2.34;
+ float trail=4.*height*(1.-height)*opened;
+ q.xz-=trail*(vec2(.31,.18)*sin(vec2(flutter,1.41*flutter+salt.z))
+           +vec2(.096,.075)*cos(vec2(1.8*flutter,2.11*flutter-salt.y)));
+ if(q.y < -1.72)return q;
+ float hand=sin(3.15*salt.x)<0.?-1.:1.;
+ float tide=.29*turn+salt.y,lean=sin(tide);
+ // The crest widens as the new charge reaches the bottom. Its
+ // returning flow pulls the margin back up on a slanted axis. Apply
+ // the inverse displacement to the entire bank, down to the fine dye.
+ float push=plumePressure(vDrop,turn,0.);
+ float returning=plumePressure(vDrop,turn,1.42);
+ float bank=opened*smoothstep(-1.72,-.5,q.y);
+ float swell=bank*(.17*push-.091*returning);
+ q.xz/=1.+swell;
+ q.y+=bank*(.11*push-.066*returning)+swell*q.y;
+ float pitch=bank*hand*(.24*lean+.17*(push-returning));
+ q.xy=mat2(cos(pitch),sin(pitch),-sin(pitch),cos(pitch))*q.xy;
+ float side=q.x*hand;
+ float spread=opened*smoothstep(-.92,1.16,side+.31*q.z);
+ float hood=smoothstep(-1.65,-.41,q.y);
+ q.x/=1.+(.04+.075*lean+.17*spread)*opened*hood;
+ q.y+=opened*hood*(.121*side*lean+.104*sin(2.6*q.x+salt.z)+.17*spread*spread);
+ // Two counter-rotating eddies stretch the skirt past the cap, one
+ // rolling towards the glass and the other receding behind the feed.
+ vec2 axis=vec2(.949,.315);
+ q=billowRoll(q,vec3(hand*(.94+.15*lean),-.38,.24),axis,
+               hand*opened*(2.81+1.23*returning+.86*sin(.44*turn+salt.x)),.87);
+ q=billowRoll(q,vec3(-hand*.81,-.19+.15*lean,-.11),vec2(axis.x,-axis.y),
+               -hand*opened*(2.39+1.30*push+.92*cos(.36*turn+salt.y)),1.21);
  return q;
 }
 float cloudHand(vec3 salt){return sin(salt.x+salt.z)<0.?-1.:1.;}
 float cloudOrbit(float turn,vec3 salt){return cloudHand(salt)*(.115+.030*sin(salt.y))*turn;}
 float cloudRim(float az,float turn,vec3 salt){
- return .72+.079*sin(2.*az+salt.x+.36*sin(.71*turn))+.047*sin(5.*az-salt.z+.33*sin(turn));
+ return .70+.115*sin(2.*az+salt.x+.72*sin(.48*turn))+.074*sin(5.*az-salt.z+.52*sin(.72*turn));
 }
 vec3 rolledChart(vec3 q,float turn,vec3 salt){
  float r=length(q.xz);vec2 dir=q.xz/max(.012,r);
@@ -245,7 +328,7 @@ vec3 rolledChart(vec3 q,float turn,vec3 salt){
  float az=atan(dir.y,dir.x+.00001)+orbit;
  float rim=cloudRim(az,turn,salt);
  vec2 v=vec2(r-rim,q.y+.055);
- float spin=turn+.63*sin(4.1*length(v)+.44*sin(2.*az+salt.x)-.42*turn);
+ float spin=turn*(.85+.096*sin(salt.x))+.79*sin(4.1*length(v)+.61*sin(2.*az+salt.x)-.42*turn);
  vec2 adv=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*v;
  vec2 rest=vec2(cos(az),sin(az));
  vec3 cap=vec3(rest.x*(rim+adv.x),adv.y,rest.y*(rim+adv.x));
@@ -290,7 +373,7 @@ void main(){
  if(pixel.x>=cols*pitch||drop>=(distant?16:4))return;
  // Both branches have reached their receivers. The viewing ray already
  // skips this source, so its extinction atlas has no further consumers.
- if(uMaterialP>=max(uCloudIntakes[drop*2].w,uCloudIntakes[drop*2+1].w)+.061)return;
+ if(uMaterialP>=max(uCloudIntakes[drop*2].w,uCloudIntakes[drop*2+1].w)+${CLOUD_DRAW_IN})return;
  vDrop=drop;
  vec4 params=plumeFlowParams(drop,uMaterialP,uAspect);
  if(drop==0)params.y*=ridgeBloom(uBloomP);
@@ -299,13 +382,13 @@ void main(){
  vec3 grid=(vec3(xy,z)+.5)/float(n);
  vec3 q=cloudPosition(grid,cloudMin(inlet)),salt=vec3(.73,1.37,2.23)*(seed+.31);
  float turn=plumeRollClock(drop,uMaterialP,uJetDrift);
- float opened=smoothstep(.09,.46+.08*sin(seed),params.x);
- float contactTime=uMaterialP+.087*sin(.56*uJetDrift)*(1.-${CLOUD_GATHER_GLSL});
+ float opened=smoothstep(.05,.32+.092*sin(3.*seed),params.x);
+ float contactTime=uMaterialP+.087*sin(.56*uJetDrift)*(1.-${CLOUD_GATHER_GLSL,CLOUD_DRAW_IN});
  float bank;vec3 source=contactSource(q,contactTime,bank);
  // The volume is stored in tank axes. Trace the shaft to its actual inlet
  // and put the cap in the tilted jet frame before tracing its material.
  vec4 lip=plumeBendAt(drop,params.w,true);
- float metric=mix(max(${PLUME_MIN_ASPECT},uAspect)/max(1.,uAspect),1.,${CLOUD_GATHER_GLSL});
+ float metric=mix(max(${PLUME_MIN_ASPECT},uAspect)/max(1.,uAspect),1.,${CLOUD_GATHER_GLSL,CLOUD_DRAW_IN});
  vec2 axisShift=(plumeBendAt(drop,params.w+source.y*params.y,false).xy-lip.xy)/params.y;
  vec2 aspectScale=vec2(metric,1.);
  vec2 slope=lip.zw*aspectScale*plumeHeadTilt(params.w,params);
@@ -324,7 +407,11 @@ void main(){
  // an actual inlet and retains its optical depth to the waterline.
  vec2 sides=min(grid.xz,1.-grid.xz);
  float clearance=float(n)*min(min(sides.x,sides.y),1.-grid.y);
- float density=field.x*(1.+.62*min(1.5,bank))*smoothstep(.5,2.05,clearance);
+ // Diffuse the last traces at the outer curl before a single coarse
+ // interpolation cell can carry a whole isolated plume of pigment.
+ float rim=length(q.xz*vec2(.49,.61));
+ float softness=1.-smoothstep(.63,1.,rim);
+ float density=field.x*(1.+.62*min(1.5,bank))*smoothstep(.5,2.05,clearance)*softness;
  optics=vec4(density,density*light,density*ply);
 }`;
 
@@ -346,11 +433,15 @@ vec3 cloudPigment(float opacity,float light,float z){
  // glint is lost in the thick central column and in the distant jets.
  float edge=4.*(1.-opacity)*opacity;
  float grazing=edge*edge*(.24+.76*smoothstep(.20,.8,light));
- vec3 charcoal=vec3(.015,.027,.068)+vec3(.26,.39,.49)*pow(light,2.20);
- vec3 milk=mix(vec3(.19,.29,.39),vec3(.99,.963,.88),smoothstep(.12,1.06,light));
+ // Short paths through the folds leak blue-green light. The thicker
+ // edges show a trace of violet in carbon and honey in the ivory.
+ vec3 charcoal=vec3(.008,.013,.042)+vec3(.182,.316,.405)*pow(light,2.15);
+ vec3 milk=mix(vec3(.119,.197,.32),vec3(1.,.945,.797),smoothstep(.05,.951,light));
  vec3 rgb=mix(charcoal,milk,vHeadWhite);
- rgb+=mix(vec3(.38,.48,.49),vec3(.16,.18,.20),vHeadWhite)*grazing;
- float haze=.28*(1.-smoothstep(.06,.82,z));
+ rgb+=mix(vec3(.18,.455,.505),vec3(.34,.36,.36),vHeadWhite)*grazing;
+ rgb+=mix(vec3(.168,.112,.215),vec3(.09,.117,.19),vHeadWhite)
+            *smoothstep(.41,.98,light)*smoothstep(.51,.97,opacity);
+ float haze=.56*(1.-smoothstep(.10,.82,z));
  rgb=mix(min(rgb,vec3(1)),vec3(.11,.22,.32),haze);
  return rgb;
 }
@@ -368,8 +459,8 @@ float facingRelief(vec3 moments,float weight,float lod,out vec3 chart){
  float mip=max(1.05+lod,log2(1.+45.*spread));
  vec2 fold=textureLod(uInkFolds,chart.xy,mip).gb;
  vec2 broad=textureLod(uInkFolds,chart.xy,mip+2.1).gb;
- float relief=dot(fold-broad,vec2(.34,.52))+.052*(broad.y-.5);
- return clamp(relief,-.125,.142)/(1.+6.*spread);
+ float relief=dot(fold-broad,vec2(.57,.86))+.079*(broad.y-.5);
+ return clamp(relief,-.18,.22)/(1.+5.*spread);
 }
 vec4 mushroomCloud(vec2 uv,vec4 frame,float seed,float share,float split,float solid,out vec4 nearInk,out vec4 facing){
  nearInk=vec4(0);facing=vec4(0);
@@ -414,6 +505,12 @@ vec4 mushroomCloud(vec2 uv,vec4 frame,float seed,float share,float split,float s
  vec2 transmission=vec2(1),lightSum=vec2(0),surfaceWeight=vec2(0);
  vec3 marks[2];marks[0]=vec3(0);marks[1]=vec3(0);
  vec2 textureOrigin=fract(vec2(.73,2.23)*(seed+.31));
+ // Resolve wisps smaller than the packed field along the viewing chord.
+ // The rotating carrier travels with this head. A second, finer current
+ // through it keeps the wake evolving even while the downward jet slows.
+ float turn=plumeRollClock(vDrop,uMaterialP,uJetDrift);
+ vec3 drift=vec3(.13*sin(turn*.32+seed),-.078*turn,.17*cos(.41*turn-seed));
+ float fine=detail*(1.-smoothstep(.31,.86,min(pull.x,pull.y)));
  float distance=0.;
  for(int i=0;i<51;i++){
   if(distance>=rayLength)break;
@@ -458,22 +555,33 @@ vec4 mushroomCloud(vec2 uv,vec4 frame,float seed,float share,float split,float s
   if(taking){
    float radial=length(source.xz);
    along=source.xz/max(.06,radial);
-   float seam=.76-.28*smoothstep(.14,1.36,radial)+.075*dot(along,vec2(cos(seed+1.9*source.y),sin(seed+1.9*source.y)));
+   float seam=.80-.182*smoothstep(.14,1.36,radial)+.093*dot(along,vec2(cos(seed+1.9*source.y),sin(seed+1.9*source.y)));
    front=travel-seam;
    if(front>=.15)continue;
   }
   bool visibleSkin=transmission[layer]>.48;
+  vec4 eddy=vec4(0.);
+  if(fine>.01 && abs(source.x)<2.18 && abs(source.z)<1.70){
+   vec3 label=source*vec3(.74,.57,.82)+drift+seed;
+   eddy=textureLod(uInkEddies,label,.44+.56*lod)-.5;
+   vec3 curl=textureLod(uInkEddies,1.98*label+.275*eddy.xyz-drift.yzx,1.+lod).rgb-.5;
+   source+=fine*(.136*eddy.xyz+.061*curl);
+   eddy.a+=.54*curl.g;
+  }
   vec4 field=cloudVoxel(source,lower,cells,texSize);
   if(field.x<=.002)continue;
   // The trilinear footprint of one far voxel can be much larger than
   // the strip of clear water between two neighbouring plumes.
-  float density=field.x*smoothstep(0.,.43,field.x),light=field.y/field.x;
+  float density=field.x*smoothstep(0.,mix(.39,.131,detail),field.x),light=field.y/field.x;
+  float gauze=fine*(1.-smoothstep(.08,1.45,density));
+  density*=1.+1.12*eddy.a*gauze;
+  light+=fine*(.103*eddy.y+.066*eddy.z)+.29*eddy.a*gauze;
   if(taking){
    float crest=exp(-65.*front*front)*(.30+.70*smoothstep(-.7,.69,dot(along,vec2(-.79,.61))));
    light+=.155*crest-.046*exp(-92.*(front+.16)*(front+.16));
    density*=(1.-smoothstep(-.02,.15,front))/squeeze;
   }
-  float alpha=1.-exp(-span*pathMetric*density*2.62*share);
+  float alpha=1.-exp(-span*pathMetric*density*2.13*share);
   float weight=transmission[layer]*alpha;
   if(visibleSkin){
    vec2 mark=field.zw/field.x+textureOrigin;

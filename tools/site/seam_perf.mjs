@@ -3,7 +3,7 @@
 // strip first shows to just past its release at an even pace, on the GPU, and reports rAF intervals
 // in seven stretches of the scene clock P (−0.2 … 1.2).
 //   node tools/site/seam_perf.mjs --seam ink [--size 1440x900] [--dpr 2] [--secs 24] [--passes 2] [--base URL] [--strict]
-// --seam: the style the seam goes to (cosmos, glass, folio, darkroom, ink, sandbox). --strict exits 1 when any
+// --seam: the style the seam goes to (cosmos, glass, folio, darkroom, ink). --strict exits 1 when any
 // stretch has a frame over 20 ms or a 90th percentile over 17.5 ms. --passes runs it again from the
 // top (a first pass pays for what is made once; later ones show what every pass pays). The frames over
 // 20 ms are listed with the P they ended at and the long tasks seen near them. Needs the site served.

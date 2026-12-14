@@ -432,7 +432,27 @@ export function makeDetail(n = 256, period = 16) {
       a *= 0.5; f *= 2;
     }
     const k = (j * n + i) * 4;
-    out[k] = s * 2 - 0.9; out[k + 1] = smooth * 2 - 1; out[k + 2] = 0; out[k + 3] = 0;
+    out[k] = s * 2 - 0.9; out[k + 1] = smooth * 2 - 1;
+  }
+  // Overlapping groups of crowns, about 17 m apart on the 270 m forest tile.
+  // Wrap each cap as it grows across the edges, keeping the tallest boughs.
+  const canopy = new Float32Array(n * n), random = rng(173), cell = n / period;
+  const at = (x, y) => ((y + n) % n) * n + (x + n) % n;
+  for (let j = 0; j < period; j++) for (let i = 0; i < period; i++) {
+    const x = (i + random()) * cell, y = (j + random()) * cell;
+    const rx = (.61 + .2 * random()) * cell, ry = (.61 + .2 * random()) * cell;
+    const height = (.43 + .2 * random()) * cell;
+    for (let v = Math.ceil(y - ry); v <= y + ry; v++) for (let u = Math.ceil(x - rx); u <= x + rx; u++) {
+      const k = at(u, v), r2 = ((u - x) / rx) ** 2 + ((v - y) / ry) ** 2;
+      canopy[k] = Math.max(canopy[k], height * (1 - r2));
+    }
+  }
+  // BA hold signed outward slopes. Opposite sides of each crown cancel in the
+  // mipmaps, so a distant forest takes its lighting from the terrain alone.
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = (j * n + i) * 4;
+    out[k + 2] = .5 * (canopy[at(i - 1, j)] - canopy[at(i + 1, j)]);
+    out[k + 3] = .5 * (canopy[at(i, j - 1)] - canopy[at(i, j + 1)]);
   }
   return { n, data: out };
 }

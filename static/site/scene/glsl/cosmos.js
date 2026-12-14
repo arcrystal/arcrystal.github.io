@@ -6,7 +6,7 @@
 // track the larger drops, a faint coordinate grid and a slow scan.
 import { GIANTS_GLSL } from '../giants.js';
 import { paletteGLSL } from '../palette.js';
-import { SKY } from '../dew-plan.js';
+import { SKY } from '../dew-config.js';
 export const COSMOS = /* glsl */ `
 ${GIANTS_GLSL}
 ${paletteGLSL()}

@@ -11,6 +11,7 @@ const { values: { base, only, size } } = parseArgs({ options: {
   size: { type: 'string' }, only: { type: 'string' },
 } });
 const cases = ['nowebgl', 'reduced', 'shader', 'pause', 'anchor', 'navigation'];
+const expectedHolds = ['cosmos', 'glass', 'folio', 'darkroom', 'ink'];
 if (only && !cases.includes(only)) throw Error('Use --only ' + cases.join(', '));
 
 function inject(mode) {
@@ -83,20 +84,27 @@ async function checkPlayAndPause(page) {
   await page.eval(() => document.querySelector('[data-motion-toggle]').click());
   await page.waitFor(() => document.querySelectorAll('[data-opening]').length === 1);
   const resumed = await page.eval(state);
-  assert.ok(!resumed.paused && resumed.holds.length === 6, 'Motion on did not restore the holds');
+  assert.ok(!resumed.paused);
+  assert.deepEqual(resumed.holds, expectedHolds, 'Motion on did not restore the holds');
   await page.eval(seek);
   await page.waitFor(atPose);
 }
 
 async function checkNavigation(page) {
   // Each frame and its preview must lead to the same destination.
+  const worlds = ['about','science','racing','outdoors','photography','chess'];
+  const sequence = await page.eval(() => ({
+    frames: [...document.querySelectorAll('.ph[data-world]')].map(el => [el.dataset.world,el.pathname]),
+    bands: [...document.querySelectorAll('[data-band]')].map(el => [el.dataset.band,el.querySelector('.band-title a').pathname]),
+  }));
+  assert.deepEqual(sequence.frames.map(([id]) => id), worlds);
+  assert.deepEqual(sequence.bands, sequence.frames);
   const dial = await page.eval(() => {
     if (!matchMedia('(hover:hover) and (pointer:fine)').matches) return null;
     const r = document.querySelector('[data-crystal]').getBoundingClientRect();
     return { x:r.x + r.width/2, y:r.y + r.height/2, radius:.32*r.width };
   });
   if (dial) {
-    const worlds = ['about','science','racing','outdoors','photography','chess','sandbox'];
     for (const [i,world] of worlds.entries()) {
       const a = 2*Math.PI*(i+.5)/worlds.length;
       await page.mouse(dial.x+dial.radius*Math.sin(a),dial.y-dial.radius*Math.cos(a));
@@ -154,8 +162,8 @@ async function run(browser, mode) {
     if (mode === 'shader') assert.ok(initial.rejected > 0, 'Opening shader failure was not injected');
     if (animated || mode === 'shader') {
       assert.ok(initial.gl, 'Global renderer lost');
-      assert.equal(initial.holds.join(), 'cosmos,glass,folio,darkroom,ink,sandbox', 'Affected a later hold');
-    }
+      assert.deepEqual(initial.holds, expectedHolds, 'Affected a later hold');
+    } else assert.deepEqual(initial.holds, [], 'A static page retained transition spacers');
     if (mode === 'pause') await checkPlayAndPause(page);
     if (mode === 'navigation') await checkNavigation(page);
     if (mode !== 'anchor') {

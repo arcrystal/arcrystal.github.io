@@ -2,7 +2,7 @@
 // stadium surface. The worker prepares records and an arrival atlas; every moving element is a
 // function of progress. Click navigation keeps its radial point sink and dawn aperture.
 import { ACCRETION_SURFACE } from './accretion.js';
-import { DEW, SN, NEB_RGB, SKY, SPOTS, FREEZE, CLICK } from '../dew-plan.js';
+import { SN, NEB_RGB, SKY, SPOTS, FREEZE, CLICK } from '../dew-config.js';
 import { PALETTE, rgb, toLinear } from '../palette.js';
 const f = x => Number(x).toFixed(6);
 const v3 = c => `vec3(${c.map(f).join(', ')})`;
@@ -22,10 +22,7 @@ vec3 dewLinear(vec3 c) { return mix(c / 12.92, pow(max((c + .055) / 1.055, 0.0),
 vec3 dewDisplay(vec3 c) { c = max(c, 0.0); return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - .055, step(vec3(.0031308), c)); }
 // Hue-preserving roll-off above .7 (the brightest channel, every channel scaled alike).
 vec3 dewCompress(vec3 c) { float m = max(c.r, max(c.g, c.b)); return m <= .7 ? c : c * ((.7 + .3 * (1.0 - exp(-(m - .7) / .3))) / m); }
-float dewPulse(float x) { if (x <= 0.0 || x >= 1.0) return 0.0; float y = 1.0 - (1.0 - x) * (1.0 - x); return 16.0 * y * y * (1.0 - y) * (1.0 - y); }
 float dewG(float x, float c, float w) { float d = (x - c) / w; return exp(-d * d); }
-float dewRidge(vec2 p) { return 1.0 - abs(2.0 * noise(p) - 1.0); }
-float dewEll(vec2 u, float a, float b, float d) { float c = cos(d), s = sin(d); return length(vec2((c * u.x + s * u.y) / a, (-s * u.x + c * u.y) / b)) - 1.0; }
 
 // ---- a click's schedules (dew-plan.js CLICK) -----------------------------------------------------------
 float gClick = 0.0;   // 1 while a click draws (dewSpots and dewScience read its clocks)
@@ -43,8 +40,9 @@ float dewClear(vec2 q, float P, bool click) { if (!click) return 0.0; float c = 
 // a planetary nebula's shell (plan: shellFrac).
 float dewRemnant(float x) {
   if (x <= 0.0) return 0.0;
-  float k = ${f(Math.pow(SN.xst, 0.6))};
-  return pow(pow(x, -3.0) + pow(k * pow(x, .4), -3.0), -1.0 / 3.0) / pow(1.0 + pow(k, -3.0), -1.0 / 3.0);
+  // Factor x out of the inverse-cube blend so the young shell has no near-zero divisors.
+  const float k3 = ${f(Math.pow(SN.xst, 1.8))};
+  return x * pow((1.0 + k3) / (k3 + pow(x, 1.8)), 1.0 / 3.0);
 }
 // A supernova's light curve: a soft breakout glow, then ⁵⁶Ni → ⁵⁶Co decay heating (plan: lightCurve).
 float dewLight(float s) {
@@ -79,9 +77,9 @@ void dewISM(vec2 p, out float ha, out float o3, out float dust) {
   dust = smoothstep(.46, .74, fbm(sp * 1.7 + w2 * 3.0 + 21.0)) * (.35 + .65 * cloud);
 }
 // The lines' colours (linear sRGB; plan: NEB_RGB).
-const vec3 N_HA = ${v3(C.ha)}, N_S2 = ${v3(C.s2)}, N_O3 = ${v3(C.o3)}, N_SYN = ${v3(C.syn)}, N_GOLD = ${v3(C.gold)}, N_PINK = ${v3(C.pink)};
+const vec3 N_HA = ${v3(C.ha)}, N_S2 = ${v3(C.s2)}, N_O3 = ${v3(C.o3)}, N_SYN = ${v3(C.syn)}, N_GOLD = ${v3(C.gold)};
 const vec3 N_ISM = ${v3(ISM)};   // the faint diffuse gas: the sky's haze colour
-const vec3 N_BLUE = ${v3(C.blue)}, N_VIOLET = ${v3(C.violet)}, N_GREEN = ${v3(C.green)}, N_YEL = ${v3(C.yellow)}, N_WHITE = ${v3(C.white)};
+const vec3 N_BLUE = ${v3(C.blue)}, N_GREEN = ${v3(C.green)}, N_WHITE = ${v3(C.white)};
 // 3D value noise on Hoskins' hash, each lattice value read through a triangle wave (uniform still, and
 // continuous where the hash wraps, so the plan's mirror, dew-plan.js noise3G, agrees with it).
 float dewH3(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -105,7 +103,7 @@ float dewFbm3(vec3 p) { float s = 0.0, a = .5; for (int i = 0; i < 3; i++) { s +
 // the shell (homologous), churning slowly as it ages; young, it is hot and white-blue.
 vec4 dewSphere(vec2 u, float x, float sd, float hot) {
   float r2 = dot(u, u), r = sqrt(r2);
-  if (r > 1.1) return vec4(0.0);
+  if (r > 1.02) return vec4(0.0);
   vec3 o = vec3(sd * 37.1, sd * 19.7, sd * 7.3 + x * .5);
   float zm = sqrt(max(.88 * .88 - r2, 0.0));
   vec3 pf = vec3(u, zm), pb = vec3(u, -zm);
@@ -127,14 +125,29 @@ vec4 dewSphere(vec2 u, float x, float sd, float hot) {
   shellC = mix(shellC, mix(N_O3, N_GREEN, .25), teal);
   vec3 em = shellC * (front + back) + N_WHITE * (pow(wf, 3.0) * cf + pow(wb, 3.0) * cb * .7) * .6;
   // The ejecta: knots in [O III] within, teal, more of them from a hotter star.
-  float ce = sqrt(max(.7 * .7 - r2, 0.0));
-  float kn = dewFbm3(vec3(u * 5.2, sd * 3.0) + o);
-  float knots = smoothstep(.5 - .06 * hot, .72, kn) * (.4 + .6 * pow(max(1.0 - dewTurb3(vec3(u * 7.0, sd) + o + 40.0), 0.0), 2.0));
-  em += mix(N_O3, N_BLUE, smoothstep(.4, .7, dewN3(vec3(u * 3.0, 1.0) + o))) * ce * knots * (1.0 + 1.6 * hot);
+  if (r2 < .49) {
+    float kn = smoothstep(.5 - .06 * hot, .72, dewFbm3(vec3(u * 5.2, sd * 3.0) + o));
+    if (kn > 0.0) {
+      float knots = kn * (.4 + .6 * pow(max(1.0 - dewTurb3(vec3(u * 7.0, sd) + o + 40.0), 0.0), 2.0));
+      em += mix(N_O3, N_BLUE, smoothstep(.4, .7, dewN3(vec3(u * 3.0, 1.0) + o))) * sqrt(.49 - r2) * knots * (1.0 + 1.6 * hot);
+    }
+  }
   // The forward shock: a thin rim, brightest at the limb, rippled.
-  float rr = r * (1.0 + .012 * (2.0 * dewN3(vec3(u * 9.0, 2.0) + o) - 1.0));
-  float rim = max(sqrt(max(1.0 - rr * rr, 0.0)) - sqrt(max(.982 * .982 - rr * rr, 0.0)), 0.0);
-  em += mix(N_HA, N_WHITE, .45) * rim * (.3 + 1.1 * dewN3(vec3(atan(u.y, u.x) * 4.0, 0.0, sd * 9.0))) * 1.3;
+  if (uA == 3) {
+    // Ionised folds, backlit on the far side. Trace a second, finer edge on the
+    // compressed face of each fold. Both travel in the expanding gas's frame.
+    float tuft = fbm3(u * 12.0 + o.xy + bf * .58);
+    float lace = r - .88 + (tuft - .45) * .19 + .085 * (bb - bf);
+    float sheet = dewG(lace, .0, .047) + 1.55 * dewG(lace, .036, .013);
+    float gap = smoothstep(.21, .69, tuft + .25 * bf - .16 * bb);
+    vec3 plasma = mix(N_S2, N_BLUE, smoothstep(.25, .85, hot + bb - bf));
+    em *= (.26 + .96 * gap) * (1.0 - .57 * smoothstep(.85, 1.0, r));
+    em += mix(plasma, N_WHITE, .18) * sheet * (.024 + .42 * gap) * (.11 + bf + .5 * bb);
+  } else {
+    float rr = r * (1.0 + .012 * (2.0 * dewN3(vec3(u * 9.0, 2.0) + o) - 1.0));
+    float rim = max(sqrt(max(1.0 - rr * rr, 0.0)) - sqrt(max(.982 * .982 - rr * rr, 0.0)), 0.0);
+    em += mix(N_HA, N_WHITE, .45) * rim * (.3 + 1.1 * dewN3(vec3(atan(u.y, u.x) * 4.0, 0.0, sd * 9.0))) * 1.3;
+  }
   // Young, it is hotter: whiter and bluer.
   em = mix(em, dot(em, vec3(.3, .4, .3)) * mix(N_WHITE, N_BLUE, .4), .3 * exp(-x / .1));
   // Dust in its front half, in lanes.
@@ -150,9 +163,10 @@ vec4 dewGasField(vec2 qp, float P) {
   int n = int(m.x), eb = int(m.y);
   vec2 WH = dewData(0).xy;
   float sc = WH.y / 900.0;
+  float ism = smoothstep(dewData(eb).z - .02, dewData(eb).z + .1, P);
+  if (ism <= 0.0) return vec4(0.0);
   float ha, o3, dust;
   dewISM(qp, ha, o3, dust);
-  float ism = smoothstep(dewData(eb).z - .02, dewData(eb).z + .1, P);
   vec3 em = vec3(0.0);
   float ionH = 0.0, ionO = 0.0, dd = 0.0, e1 = 0.0, e2 = 0.0, cav = 0.0;
   for (int k = 0; k < 7; k++) {
@@ -167,27 +181,38 @@ vec4 dewGasField(vec2 qp, float P) {
     float c = 26000.0 * sc, since = s - r / c;
     float reach = 1.0 - smoothstep(1.0, 1.6, r / Rm);
     float arrive = smoothstep(-.008, .01, since);
-    if (arrive > 0.0) {
+    if (arrive > 0.0 && reach > 0.0) {
       float sp = max(since, 0.0);
       ionO = max(ionO, arrive * exp(-sp / .07) * reach * L);
       ionH = max(ionH, arrive * (1.0 - exp(-sp / .02)) * exp(-sp / .4) * reach * L);
     }
     // The light echo: the flash lighting the dust in a thin ring racing out at c.
-    em += mix(N_WHITE, N_O3, .35) * exp(-pow((r - c * s) / (16.0 * sc + .07 * c * s), 2.0)) * exp(-s / .03) * dust * 1.2 * L;
+    float echo = dewG(r, c * s, 16.0 * sc + .07 * c * s);
+    vec3 scattered = uA == 3 ? N_SYN * (.25 * echo + .4 * echo * echo * echo) : mix(N_WHITE, N_O3, .35) * echo * 1.2;
+    em += scattered * exp(-s / .03) * dust * L;
     float x = s / E0.w, R = Rm * dewRemnant(x);
-    if (R < 1.0 || r > R * 1.1 + 4.0) continue;
+    if (R < 1.0 || r > R * 1.32) continue;
     vec2 u = d / R;
+    // Uneven pressure in the ambient gas breaks the limb into billows. Let the
+    // disturbance settle toward the planner's profile as the shell cools.
+    if (uA == 3) {
+      vec2 seed = vec2(E1.w * 27.0, E1.w * 53.0);
+      float ridge = fbm3(u * 3.4 + seed) + .13 * noise(u * 23.0 + seed);
+      u *= 1.0 + clamp(ridge - .5, -.38, .38) * mix(.56, .26, smoothstep(.36, 1.0, x));
+    }
     // The blast wave sweeps the gas round it into its shell, leaving a hot, thin cavity: dark within.
-    cav = max(cav, 1.0 - smoothstep(.96, 1.03, length(u)));
+    float rho = length(u);
+    cav = max(cav, 1.0 - (uA == 3 ? smoothstep(.65, 1.14, rho) : smoothstep(.96, 1.03, rho)));
     vec4 neb = dewSphere(u, clamp(x, 0.0, 1.0), E1.w, smoothstep(0.0, 1.0, (log(E2.z * 10000.0) - ${f(Math.log(3400))}) / ${f(Math.log(25000 / 3400))}));
     float lit = (1.0 + 2.5 * exp(-x / .06)) / (1.0 + 1.2 * x);
     em += neb.rgb * lit * L * 1.2;
     dd = max(dd, neb.a);
     // Where two shells meet, their gas collides: a brighter arc.
-    float edge = smoothstep(.9, .985, length(u)) * (1.0 - smoothstep(.995, 1.04, length(u)));
+    float edge = smoothstep(.9, .985, rho) * (1.0 - smoothstep(.995, 1.04, rho));
     e2 = max(e2, min(e1, edge)); e1 = max(e1, edge);
   }
   float open_ = 1.0 - cav;
+  if (uA == 3) open_ *= .36;
   em += N_WHITE * e2 * .12 + (N_ISM * ha * ism + (N_O3 * o3 * ionO * .9 + N_HA * ha * ionH * .85 + N_S2 * ha * ionH * smoothstep(.3, .9, dust) * .4) * .6) * open_;
   return vec4(em, max(max(dust * .5 * ism * open_, dd), cav * .62));
 }
@@ -228,8 +253,8 @@ float dewFreeFall(float tau) {
 // (The list's entry e is three texels from dewData(16).y + 3e: where the clump is, its Jeans length, how
 // far its cell reaches; when it starts to fall, when its drop snaps in, the drop's radius, its record;
 // its colour.)
-vec3 dewSpots(vec2 q, vec2 S, float P) {
-  vec3 g0 = dewGasAt(q, S).rgb;
+vec3 dewSpots(vec2 q, vec2 S, float P, vec3 g0) {
+  if (gClick < .5 && P < ${f(SPOTS.grow0)}) return g0;
   vec4 h16 = dewData(16), h17 = dewData(17);
   // (A click's clocks: the pattern after its light has passed, the falls nearest the click first.)
   float g0P = gClick > .5 ? dewClickEcho(dewUp(q)) + .01 : ${f(SPOTS.grow0)};
@@ -246,21 +271,25 @@ vec3 dewSpots(vec2 q, vec2 S, float P) {
   if (n == 0) return g0;
   // When each clump falls (τ), the nearest middle, and the pull of every clump at q (each falling off
   // over its Jeans length): the soft partition's sum for the clumps not yet falling.
-  float tmax = 0.0, dmin = 1e3, pull = 0.0;
+  float dmin2 = 1e6, pull = 0.0;
+  bool activeFall = false;
   for (int i = 0; i < 16; i++) {
     if (i >= n) break;
-    vec4 A = dewData(eb + 3 * (e0 + i)), T = dewData(eb + 3 * (e0 + i) + 1);
+    int e = eb + 3 * (e0 + i);
+    vec4 A = dewData(e);
     vec2 c = A.xy;
-    if (gClick > .5) { float ts = dewClickSpots(dewUp(c / toPlan)); T.y = ts + ${f(CLICK.kappa)} * (T.y - T.x); T.x = ts; }
-    tmax = max(tmax, clamp((P - T.x) / max(T.y - T.x, 1e-4), 0.0, 1.0));
-    float di = length(qp - c) / A.z;
-    dmin = min(dmin, di);
-    pull += exp(-di * di / .3);
+    vec2 dc = (qp - c) / A.z;
+    float d2 = dot(dc, dc);
+    dmin2 = min(dmin2, d2);
+    // Before the earliest possible fall only the nearest distance matters.
+    if (gClick < .5 && P < ${f(SPOTS.start - SPOTS.jitter)}) continue;
+    if (!activeFall) activeFall = P > (gClick > .5 ? dewClickSpots(dewUp(c / toPlan)) : dewData(e + 1).x);
+    pull += exp(-d2 / .3);
   }
   float grow = smoothstep(g0P, g1P, P);
   // Before any of them falls: only the pattern, each point brighter the nearer its clump's middle.
-  float M = 1.0 + grow * .45 * (1.6 * exp(-dmin * dmin / .2) - .5);
-  if (tmax <= 0.0) return g0 * M;
+  float M = 1.0 + grow * .45 * (1.6 * exp(-dmin2 / .2) - .5);
+  if (!activeFall) return g0 * M;
   vec3 sum = vec3(0.0), glow = vec3(0.0);
   float still = 0.0;
   for (int j = 0; j < 16; j++) {
@@ -271,15 +300,27 @@ vec3 dewSpots(vec2 q, vec2 S, float P) {
     // (As the plan's record has it: its Jeans length, when it starts to fall, when it snaps in, its reach.)
     vec4 cl = vec4(A.z, T.xy, A.w);
     if (gClick > .5) { float ts = dewClickSpots(dewUp(cc / toPlan)); cl.z = ts + ${f(CLICK.kappa)} * (cl.z - cl.y); cl.y = ts; }
-    float tau = clamp((P - cl.y) / max(cl.z - cl.y, 1e-4), 0.0, 1.0), d = length(qp - cc);
+    // Once the bead has cooled, this site has neither gas nor a visible halo.
+    if (P > cl.z + .027) continue;
+    vec2 delta = qp - cc;
+    float tau = clamp((P - cl.y) / max(cl.z - cl.y, 1e-4), 0.0, 1.0), d = length(delta);
     // Its core's glow as it nears its drop, and the bloom as the drop snaps in.
-    float late = smoothstep(.45, .95, tau) * (1.0 - smoothstep(cl.z, cl.z + .012, P)), bloom = exp(-pow((P - cl.z) / .007, 2.0));
+    float late = smoothstep(.45, .95, tau) * (1.0 - smoothstep(cl.z, cl.z + .012, P)), bloom = dewG(P, cl.z, .007);
     bool falling = tau > 0.0 && tau < 1.0;
     float rd = T.z;
     vec3 col = vec3(0.0);
     if (falling || late > 0.0 || bloom > 1e-6) {
       col = dewData(e + 2).rgb;
-      glow += col * (exp(-d * d / (rd * rd * 5.0)) * late * .5 + exp(-d / (rd * 2.5)) * bloom * .35);
+      float hot = exp(-d * d / (rd * rd * 5.0)) * late * .5 + exp(-d / (rd * 2.5)) * bloom * .35;
+      if (gClick < .5) {
+        // As a lens forms it catches the same narrow cross of light as its parent star.
+        float glint = 0.0;
+        if (bloom > .002) {
+          float gain = smoothstep(.36, .94, hash(cc));
+          glint = exp(-min(abs(delta.x), abs(delta.y)) / .64 - d / (rd * (1.2 + gain))) * (.09 + .84 * gain * gain);
+        }
+        glow += col * hot * .42 + mix(col, N_WHITE, .58) * glint * bloom;
+      } else glow += col * hot;
     }
     // Not yet falling: its cell as it was, so its share of the gas at q is its pull over the sum above.
     if (tau <= 0.0) {
@@ -289,21 +330,21 @@ vec3 dewSpots(vec2 q, vec2 S, float P) {
     }
     // Fallen in: its gas is all in its drop.
     if (!falling) continue;
-    // Falling, its cell shrinks toward its middle by sc, never below cos²(τπ/4) (β ≥ τπ/4): q beyond what
-    // the cell reaches at that size takes none of its gas.
+    // cos²(τπ/4) bounds the current radius from above since β ≥ τπ/4.
+    // Reject samples beyond it before solving for the precise free-fall angle.
     float least = rd * 1.1 / cl.x;
-    if (d > cl.w * 1.3 * max(pow(cos(tau * PI * .25), 2.0), least) * 1.001 + .01) continue;
+    if (d > cl.w * 1.3 * max(.5 + .5 * cos(tau * PI * .5), least) * 1.001 + .01) continue;
     float sc = max(dewFreeFall(tau), least);
-    vec2 p = cc + (qp - cc) / sc;
-    float dp = length(p - cc), dj = dp / cl.x;
+    float dp = d / sc, dj = dp / cl.x;
     if (dp > cl.w * 1.3) continue;
+    vec2 p = cc + delta / sc;
     // Its share of the gas at p: a soft partition (each clump's pull falling off over its Jeans length),
     // so cells have no hard borders and round off as they fall.
     // (Once the others' pull leaves it under the share it needs, below, the rest need not be added.)
     float wj = exp(-dj * dj / .3), wsum = wj;
     for (int k = 0; k < 16; k++) {
       if (k >= n || wsum * .002 > wj) break;
-      if (k != j) { vec4 o = dewData(eb + 3 * (e0 + k)); float dk = length(p - o.xy) / o.z; wsum += exp(-dk * dk / .3); }
+      if (k != j) { vec4 o = dewData(eb + 3 * (e0 + k)); vec2 dk = (p - o.xy) / o.z; wsum += exp(-dot(dk, dk) / .3); }
     }
     float own = wj / max(wsum, 1e-6);
     if (own < .002) continue;
@@ -311,15 +352,37 @@ vec3 dewSpots(vec2 q, vec2 S, float P) {
     vec3 gp = dewGasAt(p / toPlan, S).rgb;
     float sq = min(1.0 / (sc * sc), 7.0), mixd = smoothstep(.5, .95, tau);
     gp = mix(gp, col * dot(gp, vec3(.3, .5, .2)) * 1.4, mixd * .7);
+    if (gClick < .5) {
+      // Thin streams threaded through the falling gas. Evaluate the streak
+      // upstream so it travels with that gas all the way into the droplet.
+      vec2 axis = hash2(cc) - .5;
+      axis *= inversesqrt(max(dot(axis, axis), .001));
+      float along = dot(delta, axis), across = dot(delta, vec2(-axis.y, axis.x));
+      float silk = dewG(across, .35 * along * dj, .7 + 1.7 * sc) * dewG(dj, .41, .27);
+      gp *= 1.0 + smoothstep(.06, .54, tau) * (silk * 1.8 - .24);
+    }
     sum += gp * own * M * sq * (1.0 - smoothstep(.82, 1.0, tau));
   }
   sum += g0 * M * still;
   return g0 * res + sum * (1.0 - res) + glow;
 }
-// Science's sky with its gas (linear): the dust dims the stars, the gas glows. q: the screen point.
-vec3 dewGasLook(vec3 sky, vec2 q, vec2 S, float k) {
-  vec4 g = dewGasAt(q, S);
-  return sky * (1.0 - g.a * .75 * k) + g.rgb * k;
+// The fast knots of ejecta overtake the slower plumes. Each has a seed fixed
+// in angle and a speed measured against the shell, so reversing a blast
+// gathers its light back into the same star. Draw these at display resolution.
+vec3 dewKnots(vec2 d, float r, float radius, float seed, vec3 tint) {
+  if (r < 3.0 || r > radius * 1.58) return vec3(0.0);
+  vec2 v = d / r;
+  float sector = fract(atan(d.y, d.x) / TAU + seed) * 128.0;
+  vec2 rnd = hash2(vec2(floor(sector), seed * 107.0));
+  float across = fract(sector) - .3 - .4 * rnd.x;
+  float thin = dewG(across, 0.0, min(.14, 13.0 / r)) + .14 * dewG(across, 0.0, min(.22, 42.0 / r));
+  float dist = r / radius;
+  float head = .43 + 1.05 * rnd.y;
+  float wake = dewG(dist, head - .055, .082) * .21 + dewG(dist, head, .014);
+  float clump = noise(v * 7.0 + seed * 63.0);
+  float mask = smoothstep(.09, .32, dist) * smoothstep(4.0, 34.0, r) * clump * clump;
+  vec3 plume = mix(tint, N_BLUE, rnd.y * rnd.y);
+  return mask * (plume * wake * thin * 2.7 + tint * dewG(dist, .49, .35) * .22);
 }
 // What is drawn sharp over the gas (screen px): each supernova's giant pulses faster and faster, dims
 // as its core collapses, then breaks out: a white-hot point swelling into a soft bloom with four
@@ -336,7 +399,7 @@ vec3 dewFlashes(vec2 px, float P, out float glare) {
     int b = eb + 5 * k;
     vec4 E0 = dewData(b);
     float s = P - E0.z;
-    if (s < -.022 || s > .09) continue;
+    if (s < -.022 || s > .19) continue;
     vec4 E1 = dewData(b + 1), E2 = dewData(b + 2);
     vec2 d = px - E0.xy / toPlan;
     float r2 = dot(d, d), L = E1.z;
@@ -346,16 +409,23 @@ vec3 dewFlashes(vec2 px, float P, out float glare) {
       if (r2 < 400.0) c += tint * exp(-r2 / 22.0) * beat * smoothstep(-.022, -.01, s) * (1.0 - smoothstep(-.004, 0.0, s)) * 1.4 * L;
       continue;
     }
-    float Lc = dewLight(s);
+    float Lc = dewLight(s) * (1.0 - smoothstep(.12, .19, s));
     glare += Lc * L;
     if (r2 > 250000.0) continue;
+    float r = sqrt(r2), age = s / E0.w;
     vec2 ad = abs(d);
-    float core = exp(-r2 / (2.0 * pow(1.5 + 3.0 * Lc, 2.0)));
-    float bloom = exp(-sqrt(r2) / (10.0 + 34.0 * Lc)) * .55 + exp(-sqrt(r2) / (60.0 + 120.0 * Lc)) * .12;
-    float len = 30.0 + 120.0 * Lc;
-    float spikes = exp(-ad.y / .8) * exp(-ad.x / len) + exp(-ad.x / .8) * exp(-ad.y / len);
-    vec3 hot = mix(vec3(.84, .9, 1.0), mix(vec3(1.0, .93, .82), tint, .5), smoothstep(0.0, .03, s));
-    c += hot * (core * 2.0 + bloom + spikes * .55) * Lc * L;
+    float core = dewG(r, 0.0, 2.2 + 7.0 * Lc);
+    float bloom = exp(-r / (8.0 + 23.0 * Lc)) + exp(-r / (30.0 + 99.0 * Lc)) * .19;
+    float axis = min(ad.x, ad.y);
+    float spikes = exp(-axis / (.55 + Lc) - r / (22.0 + 97.0 * Lc));
+    float fringe = exp(-axis / (1.5 + 4.0 * Lc) - r / (16.0 + 40.0 * Lc));
+    vec3 hot = mix(vec3(.62, .82, 1.0), tint, smoothstep(.004, .065, s));
+    vec3 flare = vec3(1.0) * (core * 9.0 + spikes * 1.4) + hot * (bloom + fringe * .64);
+    c += flare * Lc * L * (1.0 - smoothstep(340.0, 500.0, r));
+    if (age < .84) {
+      float radius = E1.x * dewRemnant(age) / toPlan.y;
+      c += dewKnots(d, r, radius, E1.w, tint) * L * (1.0 - smoothstep(.15, .84, age)) * (1.0 - smoothstep(.12, .19, s));
+    }
   }
   return c;
 }
@@ -441,9 +511,23 @@ void dewScience(float P, vec2 S, bool click) {
 vec3 dewChromeIce(vec3 face, vec2 px) {
   int i = gIceDrop;
   float prog = gDropIce[i];
-  vec2 gc = floor(px / 2.5);
-  float frost = smoothstep(0.0, .7, prog), flash = exp(-pow((prog - .95) / .06, 2.0)) * .25;
+  float frost = smoothstep(0.0, .7, prog), flash = dewG(prog,.95,.06) * .25;
   vec3 f = mix(face, face * .75 + vec3(.55, .66, .74) * (.6 + .4 * noise(px * .04 + float(i))) * .35, frost * .5);
+  if(gClick<.5 && prog>0.0){
+    // Continue the fracture along the actual cuts of the twelve mirror
+    // sectors and four rings. The bright lip travels inward from the rim.
+    vec4 bead=dewData(4+i);
+    vec2 d=px*dewData(0).xy/R-bead.xy;
+    float r=length(d),q=r/bead.z;
+    float axis=atan(d.y,d.x+.0001)-dewData(10+i).z;
+    float seam=abs(sin(axis*6.0))*r/6.0;
+    float arc=min(abs(q-.32),min(abs(q-.58),abs(q-.80)))*bead.z;
+    float reach=smoothstep(.9,1.23,q+prog+.17*noise(d*.12));
+    float line=exp(-min(seam,arc)*.88);
+    float glow=dewG(q+prog,1.07,.083);
+    f=mix(f,f*vec3(.54,.78,1.0)+vec3(.5,.91,1.0)*line,reach*frost);
+    f+=vec3(.30,.68,.96)*glow*frost*(.22+.38*line);
+  }
   return f + vec3(1.0, .98, .94) * flash * .9;
 }
 
@@ -490,9 +574,9 @@ vec3 dewColdFront(vec3 col, vec2 qp, float P, float tf) {
   float behind = smoothstep(tf - .002, tf + .025, P);
   col = mix(col, col * vec3(.8, .94, 1.12) + vec3(.003, .008, .016), behind * .65);
   float x = (P - tf) / .0028;
-  float fib = pow(abs(sin(dot(qp, vec2(.83, .55)) * .9 + 6.0 * noise(qp * .045))), 6.0) * .7 + .3 * noise(qp * .4);
+  float fib = noise(qp * .34 + 8.0 * noise(qp * .058));
   float broken = smoothstep(.35, .75, noise(qp * .02 + 7.0));
-  col += vec3(.72, .88, 1.0) * exp(-x * x) * fib * broken * .22;
+  col += vec3(.45, .79, 1.0) * exp(-x * x) * fib * broken * .10;
   return col;
 }
 // The scroll: Science as it is until its giants end; their remnants and the gas they light; gravity's
@@ -503,18 +587,21 @@ vec3 dewColdFront(vec3 col, vec2 qp, float P, float tf) {
 // (Science lands live while it shows, its snapshot once its drops have formed.)
 vec4 dewScroll(vec2 q, vec2 px, vec2 S, float P) {
   if (P < dewData(int(dewData(25).y)).z - .025) return vec4(sceneCosmos(px), 1.0);
-  dewGiantsGone(P);
-  dewScience(P, S, false);
+  bool orbit=dewData(23).w>.5;
+  if(!orbit||P<.60){dewGiantsGone(P);dewScience(P, S, false);}
   vec2 toPlan = dewData(0).xy / S, qp = q * toPlan;
-  float tf = P > ${f(FREEZE.f0)} - .02 ? dewFreezeAt(qp) : 9.0;
+  // The latest orbital drain ends by .75. Skip the entire freeze grid during
+  // the long disc, lane and stadium shots.
+  bool drained=orbit && P>=.76;
+  float tf = !drained && P > ${f(FREEZE.f0)} - .02 ? dewFreezeAt(qp) : 9.0;
   vec4 fd = tf < 8.0 ? dewFieldAt(qp) : vec4(0.0, 0.0, 0.0, 9.0);
-  float te = fd.w + .03 * (noise(qp * .006 + 5.0) - .5);
+  float te = drained ? .65 : fd.w + .03 * (noise(qp * .006 + 5.0) - .5);
   // (The card's own glass stays dark until its shards' light fills it.)
 
   float open = smoothstep(te - .02, te + .035, P);
   vec3 col = vec3(0.0);
   if (open < 1.0) {
-    float veil = smoothstep(.5, .58, P);
+    float veil = smoothstep(.48, .545, P);
     vec3 sci = vec3(0.0);
     vec4 ga = dewGasAt(q, S);
     vec3 gas;
@@ -523,38 +610,60 @@ vec4 dewScroll(vec2 q, vec2 px, vec2 S, float P) {
       float k = smoothstep(tf, fd.w, P);
       vec3 sky;
       gas = dewDrain(q, S, fd.xy / toPlan * toPlan.y, k, sky) * ${f(SPOTS.residual)} * (1.0 - k * k);
+      // The sky is behind the chrome. A passing drain must not carve a
+      // circular hole out of the mirror before its own fracture time.
+      if(orbit&&P<.60)sky=dewLinear(cosmosDrops(dewDisplay(sky),px));
       sci = sky * (1.0 - ga.a * .75) * (1.0 - .6 * k * k);
     } else {
       if (veil < 1.0) sci = sceneCosmos(px);
       if (veil > 0.0) sci = mix(sci, cosmosDrops(textureLod(uTexA, vec2(q.x / S.x, 1.0 - q.y / S.y), 0.0).rgb, px), veil);
       sci = dewLinear(sci) * (1.0 - ga.a * .75);
-      gas = dewSpots(q, S, P);
+      gas = dewSpots(q, S, P, ga.rgb);
     }
     sci += gas;
-    if (P < .5) { float glare; vec3 fl = dewFlashes(px, P, glare); sci = sci / (1.0 + .3 * glare) + fl; }
+    if (P < ${f(SN.end + .19)}) { float glare; vec3 fl = dewFlashes(px, P, glare); sci = sci / (1.0 + .3 * glare) + fl; }
     col = tf < 8.0 ? dewColdFront(sci, qp, P, tf) : sci;
   }
   if (open > 0.0) {
-    // Emptied: Racing's world, at night (deep glacier blue, its caustics faint), a cool light at the
-    // edge where the old world has just gone. When the card has taken everything in it gives its light
-    // back: dawn sweeps out from it across Racing (a warm front), then its day.
-    gCardMix = 0.0;
-    vec3 rac = dewLinear(sceneGlacier(px));
-    // (Round, from behind the card, as a supernova's shell was.)
-    vec4 cr0 = dewData(19);
-    float far = max(length(qp - cr0.xy - cr0.zw * .5) - .3 * length(cr0.zw), 0.0) / max(dewData(18).w * ${f(FREEZE.f1 - FREEZE.f0)} + .3 * length(cr0.zw), 1.0);
-    // (The card's light goes out as a ring, as the supernovae's did at the start: its front a thin bright
-    // rim, day behind it, warm at first.)
-    float td = 1.07 + .065 * far, day = smoothstep(td - .004, td + .02, P);
-    vec3 night = rac * vec3(.002, .004, .009) + vec3(.0003, .0005, .0013);
-    vec3 dawn = rac * vec3(.72, .62, .5) + vec3(.07, .035, .0);
-    vec4 cr = dewData(19);
-    vec2 dc = qp - cr.xy - cr.zw * .5;
-    float rays = .55 + .45 * noise(vec2(atan(dc.y, dc.x) * 7.0, 3.0)) * noise(vec2(atan(dc.y, dc.x) * 23.0, 9.0) + P * 3.0);
-    vec3 world = mix(night, mix(dawn, rac, smoothstep(td + .015, td + .07, P)), day) + vec3(1.0, .84, .58) * (exp(-pow((P - td) / .0022, 2.0)) * .12 * rays + exp(-pow((P - td - .005) / .012, 2.0)) * .05) * (1.0 - .45 * far);
-    col = mix(col, world, open) + vec3(.6, .82, 1.0) * exp(-pow((P - te - .008) / .016, 2.0)) * .08 * (1.0 - day);
+    // Leave the remaining Science stars in the distance. Delay the glacier's
+    // two caustic fields and ice detail until daylight makes them visible.
+    vec2 wh=dewData(0).xy;
+    vec3 frame=acFrame(wh,dewData(19),P);
+    vec2 dc=qp-frame.xy;
+    float far=length(dc)/length(wh);
+    float td=1.05+.078*far;
+    float day=smoothstep(td-.018,td+.041,P);
+    vec3 world=vec3(0.0);
+    if(day<1.0){
+      float haze=fbm3(qp*.0036+vec2(.0,T*.011));
+      float lift=smoothstep(.96,1.076,P);
+      vec3 night=vec3(.00062,.00115,.0033)+vec3(.002,.004,.009)*haze*haze;
+      vec2 uv=vec2(q.x/S.x,1.0-q.y/S.y);
+      vec3 stars=max(textureLod(uTexA,uv,0.0).rgb-.32,0.0);
+      night+=stars*stars*.105*(1.0-lift);
+      // Soft light above the emitting plane, then a larger echo of the
+      // original supernova shell spreading across the Racing background.
+      vec2 v=vec2(dot(dc,trRotate(vec2(1,0))),dot(dc,trRotate(vec2(0,1))))/frame.z;
+      float glow=exp(-4.3*abs(v.y)-1.9*abs(v.x))*(.34+haze);
+      night+=mix(vec3(.036,.008,.002),vec3(.13,.078,.052),lift)*glow;
+      night+=vec3(.022,.041,.066)*lift*exp(-far*1.5);
+      float curl=noise(qp*.008+7.0);
+      night+=vec3(.23,.57,.95)*dewG(P,te+.006,.009)*.028*(.23+curl);
+      world=night*(1.0-day);
+    }
+    if(day>0.0){
+      gCardMix=0.0;
+      vec3 ice=dewLinear(sceneGlacier(px));
+      vec3 gold=ice*vec3(.70,.575,.455)+vec3(.084,.042,.008);
+      float sky=smoothstep(td+.017,td+.062,P);
+      world+=day*mix(gold,ice,sky);
+      vec2 dir=dc/max(1.0,length(dc));
+      float ray=.38+.62*noise(dir*51.0+P*4.0)*noise(dir*13.0);
+      world+=vec3(1.0,.70,.37)*(.084*dewG(P,td,.004)*ray+.07*dewG(P,td+.006,.014));
+    }
+    col=mix(col,world,open);
   }
-  if(dewData(23).w>.5)return vec4(acSurface(dewDisplay(col),qp,P),1.0);
+  if(orbit)return vec4(acSurface(dewDisplay(col),qp,P),1.0);
   vec3 frame=trFrame(dewData(0).xy,dewData(19),P);
   vec2 tp=trLocal(qp,frame);
   float r=trRadius(tp),phase=trShapePhase(tp,TR_A,max(r,TR_IN));
@@ -611,7 +720,7 @@ vec4 dewClick(vec2 q, vec2 px, vec2 S, float P) {
       for (int j = 0; j < 5; j++) gas += dewGasAt(q - dir * (dd + L * float(j) / 4.0), S).rgb;
       gas *= .2 * ${f(SPOTS.residual)} * (1.0 - k * k);
       sky *= 1.0 - .7 * k;
-    } else gas = dewSpots(q, S, P);
+    } else gas = dewSpots(q, S, P, ga.rgb);
     col = sky * (1.0 - ga.a * .75) + gas * (1.0 + 1.4 * exp(-max(P - te, 0.0) / .03));
     col = dewColdFront(col, q, P, tf);
   }

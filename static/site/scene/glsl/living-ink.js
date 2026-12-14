@@ -461,7 +461,7 @@ void main(){
 
 // Material sheets are indexed periodic grids. Their thickness and folds travel
 // with the mesh. Brightness comes from transmission and the grazing wet rim.
-// Each late head's study (ink-tank.js LATE): its tile in data/ink-density.webp and whether it is mirrored;
+// Each late head's study (ink-tank.js LATE): its atlas index and mirror flag,
 // −1 for the other drops.
 const lateStudy=Array.from({length:32},(_,id)=>{const l=LATE.find(l=>l.id===id);return l?l.study+4*l.flip:-1;});
 const LATE_GLSL=`const float LATE[32]=float[32](${lateStudy.map(v=>v.toFixed(1)).join(',')});`;

@@ -11,7 +11,7 @@ const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x
 const cubic=(a,b,c,d,t)=>a.map((_,i)=>.5*(2*b[i]+(-a[i]+c[i])*t+(2*a[i]-5*b[i]+4*c[i]-d[i])*t*t+(-a[i]+3*b[i]-3*c[i]+d[i])*t*t*t));
 const sub=(a,b)=>a.map((x,c)=>x-b[c]);
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-const files=['static/site/scene/ink-material-plan.js','static/site/scene/ink-material-membrane.js','static/site/scene/ink-tank.js','static/site/scene/ink-tiles-plan.js','tools/site/ink_material_audit_fields.mjs','static/site/scene/glsl/ink-material.js','static/site/scene/glsl/ink-material-optics.js'];
+const files=['static/site/scene/ink-material-plan.js','static/site/scene/ink-material-sampling.js','static/site/scene/ink-sculpture.js','static/site/scene/ink-assembly.js','static/site/scene/ink-material-config.js','static/site/scene/ink-material-membrane.js','static/site/scene/ink-tank.js','static/site/scene/ink-tiles-plan.js','tools/site/ink_material_audit_fields.mjs','static/site/scene/glsl/ink-material.js','static/site/scene/glsl/ink-material-optics.js'];
 const hash=()=>Object.fromEntries(files.map(p=>[p,crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')]));
 const hashes=hash(),results=[],depths=(process.argv.find(x=>x.startsWith('--depths='))?.split('=')[1]||'2,3,5').split(',').map(Number);
 if(!depths.length||depths.some(x=>!Number.isFinite(x)||x<=0))throw Error('Water depth multipliers must be positive and finite');

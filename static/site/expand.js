@@ -75,8 +75,7 @@ export function createExpand({ motion }) {
     if (kind === 'glass' && (reduced || !(scene?.iceClickReady?.() ?? scene?.iceReady?.()))) kind = 'fade';
     // (Into Photography, the lens's click, a light defocused, stopped down and reopened, fades too.)
     if (kind === 'darkroom' && reduced) kind = 'fade';
-    if (kind === 'sandbox' && reduced) kind = 'fade';
-    const run = scene?.ready && kind !== 'fade' && kind !== 'sandbox'
+    const run = scene?.ready && kind !== 'fade'
       ? scene.open(kind, { rect, point: at, from, to, cardR })
       : open(kind, { rect, point: at, vw, vh, from, to });
     current = run;

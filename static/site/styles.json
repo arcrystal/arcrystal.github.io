@@ -1,14 +1,13 @@
 {
   "version": 1,
-  "about": "Styles for the site builder, the homepage and tools/site/contrast.mjs. Each style has page colours and a WebGL scene id. Sandbox prints its own layers on the same paper scene as House.",
+  "about": "Styles for the site builder, the homepage and tools/site/contrast.mjs. Each style has page colours and a WebGL scene id.",
   "order": [
     "house",
     "ink",
     "glass",
     "cosmos",
     "folio",
-    "darkroom",
-    "sandbox"
+    "darkroom"
   ],
   "styles": {
     "house": {
@@ -100,21 +99,6 @@
         "rule": "#F2EEE624"
       },
       "scene": 5
-    },
-    "sandbox": {
-      "name": "Boston in Print",
-      "scheme": "light",
-      "colors": {
-        "bg": "#FFF0CB",
-        "surface": "#FFF8E5",
-        "ink": "#10343C",
-        "mute": "#415957",
-        "accent": "#B33218",
-        "accent2": "#247973",
-        "accent3": "#FFCF58",
-        "rule": "#10343C40"
-      },
-      "scene": 0
     }
   },
   "contrast": [

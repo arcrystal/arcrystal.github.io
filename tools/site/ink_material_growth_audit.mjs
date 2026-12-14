@@ -1,4 +1,5 @@
 // Actual prepared attachment history, not the nominal site formStart/formEnd.
+import {intakeFrame} from '../../static/site/scene/ink-material-sampling.js';
 import fs from 'node:fs';
 import {dirname} from 'node:path';
 import {loadAuditPlans} from './ink_material_fixture.mjs';
@@ -26,13 +27,14 @@ for(const {label,plan}of snapshot.plans){
  let maxGlobalShortfall=0,maxNonSheetLoss=0;const samples=[];
  for(let index=0;index<=72;index++){
   const P=.58+index*(1.04-.58)/72,points=Array.from({length:m.count},(_,id)=>sampleInkMaterial(plan,P,id).slice(0,3)),accepted=new Float64Array(32),prepared=new Float64Array(32);let nonSheetLoss=0;
+  const frames=m.sites.map(s=>intakeFrame(s,P));
   for(let id=0;id<m.count;id++){
    const k=id*16,owner=n[k+2],a=materialEase((P-n[k+9])/(n[k+10]-n[k+9]));if(a<=0)continue;
    let retention=0;
    if(charts.has(id)){
     const c=charts.get(id),chartPoints=points.slice(c.base,c.base+c.dims[0]*c.dims[1]),packets=membraneTransferPackets(chartPoints,c.dims,c.own,a);
-    for(const packet of packets)retention+=packet.weight*membraneBodyAcceptance(tankToFigure(m.sites[owner],m.aspect,packet.position),extents[owner],cells);
-   }else{retention=membraneBodyAcceptance(tankToFigure(m.sites[owner],m.aspect,points[id]),extents[owner],cells);nonSheetLoss+=n[k]*a*(1-retention);}
+    for(const packet of packets)retention+=packet.weight*membraneBodyAcceptance(tankToFigure(frames[owner],m.aspect,packet.position),extents[owner],cells);
+   }else{retention=membraneBodyAcceptance(tankToFigure(frames[owner],m.aspect,points[id]),extents[owner],cells);nonSheetLoss+=n[k]*a*(1-retention);}
    prepared[owner]+=n[k]*a;accepted[owner]+=n[k]*a*retention;
   }
   const totalMass=total.reduce((a,b)=>a+b,0),shortfall=prepared.reduce((sum,v,i)=>sum+v-accepted[i],0)/totalMass;

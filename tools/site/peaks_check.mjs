@@ -35,7 +35,7 @@ async function playback() {
     const { leadIn, leadOut } = holdFor(style, pin);
     const start = (wrap || el).getBoundingClientRect().top + scrollY - leadIn * innerHeight;
     const span = el.offsetHeight + (leadIn + leadOut - (wrap ? 0 : 1)) * innerHeight;
-    const raw = style === 'folio' ? folioRaw(P, pin) : darkroomRaw(P);
+    const raw = style === 'folio' ? folioRaw(P, pin) : darkroomRaw(P, pin);
     const top = start + raw * span;
     scrollTo({ top: P === 1.2 ? Math.ceil(top) + 1 : top, behavior: 'instant' });
   }
@@ -55,12 +55,16 @@ async function playback() {
       await frame();
       const program = gl.getParameter(gl.CURRENT_PROGRAM);
       const get = name => gl.getUniform(program, gl.getUniformLocation(program, name));
+      // Before Photography opens, transit.js draws the settled glass directly
+      // (mode 0, h = 1 - p). Only the incoming flight binds the terrain.
+      const flight = style === 'folio';
       state = {
-        mode: get('uMode'), from: get('uA'), to: get('uB'), P: transitP(get('uH')),
+        mode: get('uMode'), from: get('uA'), to: get('uB'), P: transitP(flight ? get('uH') : 1 - get('uH')),
         ready: get('uIceReady'), plate: get('uPlateOn'), speed: get('uVel'),
       };
-      const route = style === 'folio' ? state.from === 2 && state.to === 4 : state.from === 4 && state.to === 5;
-      if (state.mode !== 8 || !route || !state.ready || !state.plate || Math.abs(state.P - P) > .001 ||
+      const route = flight ? state.mode === 8 && state.from === 2 && state.to === 4 && state.ready
+                           : state.mode === 0 && state.from === 4 && state.to === 5;
+      if (!route || !state.plate || Math.abs(state.P - P) > .001 ||
           (glass && Math.abs(state.speed) > .005)) continue;
       const w = canvas.width, h = canvas.height;
       ctx.drawImage(canvas, 0, glass ? h * .84 : 0, w, glass ? h * .08 : h, 0, 0, tile.width, tile.height);
@@ -90,6 +94,18 @@ function compare(a, b) {
   return total / (a.bytes.length * .75);
 }
 
+// Camera movement alone can change the entire frame. Sample well clear of the
+// skyline so both the wide and portrait flights catch the same seasonal cues.
+function share(bytes, start, end, match) {
+  let hits = 0;
+  for (let i = start; i < end; i += 4) {
+    if (match(bytes[i], bytes[i + 1], bytes[i + 2])) hits++;
+  }
+  return hits * 4 / (end - start);
+}
+const landShare = ({ bytes }, match) => share(bytes, bytes.length / 2, bytes.length, match);
+const skyShare = ({ bytes }, match) => share(bytes, 0, bytes.length / 4, match);
+
 async function exercise(page, mode) {
   await page.eval(playback);
   const at = (P, style) => page.eval((p, s) => peaks.at(p, s), P, style || 'folio');
@@ -102,9 +118,24 @@ async function exercise(page, mode) {
   assert.ok(compare(autumn, winter) > 10, 'autumn and winter should look distinct');
   assert.ok(compare(winter, held) < 5, 'the view should hold on the same ridge');
   if (mode === 'missing') return;
-  const spring = await at(.636), summer = await at(.73);
+  const thaw = await at(.63), spring = await at(.645), summer = await at(.73);
   assert.ok(compare(spring, summer) > 10, 'spring and summer should look distinct');
-  const reverse = await page.eval(() => peaks.glide(.73, .55));
+  const green = (r, g, b) => g > r + 8 && g > b + 10;
+  const pale = (r, g, b) => green(r, g, b) && r > 95;
+  const blossom = (r, g, b) => r > g + 12 && r > b + 5 && b > g - 20;
+  const blue = (r, g, b) => b > r + 54 && b > g + 18;
+  assert.ok(landShare(autumn, (r, g, b) => r > g + 10 && g > b + 8) > .4, 'warm autumn hardwoods');
+  assert.ok(landShare(winter, (r, g, b) => b > r + 20 && b > g + 10) > .4, 'blue winter shadows');
+  assert.ok(landShare(thaw, (r, g, b) => Math.min(r, g, b) > 162 && b > g - 12) > .06 &&
+    landShare(thaw, green) > .15, 'snow still on the ridge as the valleys turn green');
+  assert.ok(landShare(summer, green) > .55 && landShare(spring, pale) > landShare(summer, pale) + .12,
+    'pale new leaves deepen to summer green');
+  assert.ok(landShare(spring, blossom) > .04 && landShare(summer, blossom) < .01,
+    'flowering stands are visible across the spring slopes and gone by summer');
+  assert.ok(skyShare(summer, blue) > skyShare(spring, blue) + .25, 'summer clears to a blue sky');
+  assert.ok(compare(spring, await page.eval(() => peaks.glide(.73, .645))) < 5,
+    'blossoms return to the same groves when scrolling back');
+  const reverse = await page.eval(() => peaks.glide(.645, .55));
   const retraced = compare(winter, reverse);
   assert.equal(reverse.P, winter.P);
   assert.ok(retraced < 5, `reversing to winter changed the view by ${retraced}`);

@@ -1,6 +1,7 @@
 // Measure the actual spatial supports on each side of membrane attachment.
 // The frozen prepared plans let planner geometry continue changing while this
 // evidence remains tied to the exact captured source hashes.
+import {intakeFrame} from '../../static/site/scene/ink-material-sampling.js';
 import fs from 'node:fs';
 import {loadAuditPlans} from './ink_material_fixture.mjs';
 import {sampleInkMaterial,materialEase,figureToTank,tankToFigure} from '../../static/site/scene/ink-material-plan.js';
@@ -40,10 +41,10 @@ for(const {label,W,H,plan}of snapshot.plans){
   for(let id=0;id<m.count;id++){
     const k=id*16;if(n[k+14]>=0)continue;
     const uid=-n[k+14]-1,vid=n[k+15],step=[n[uid*16+12]-n[k+12],n[vid*16+13]-n[k+13]],dims=step.map(x=>Math.round(1/Math.abs(x))+1),own=[Math.round(n[k+12]*(dims[0]-1)),Math.round(n[k+13]*(dims[1]-1))],base=id-own[1]*dims[0]-own[0];
-    const span=[own[0]>=dims[0]-2?.5:1,own[1]>=dims[1]-2?.5:1],sign=step.map(Math.sign),owner=n[k+2],site=m.sites[owner],height=TALL[TYPES[site.piece.type]],extent=[1.5,Math.max(1.4,height*1.4),1.5].map(x=>x*BODY_KERNEL_EXTENT_SCALE);
+    const span=[own[0]>=dims[0]-2?.5:1,own[1]>=dims[1]-2?.5:1],sign=step.map(Math.sign),owner=n[k+2],height=TALL[TYPES[m.sites[owner].piece.type]],extent=[1.5,Math.max(1.4,height*1.4),1.5].map(x=>x*BODY_KERNEL_EXTENT_SCALE);
     for(let stage=0;stage<stages.length;stage++){
       const P=lerp(n[k+9],n[k+10],fractions[stage]),camera=tankCamera(P),points=Array.from({length:dims[0]*dims[1]},(_,j)=>sampleInkMaterial(plan,P,base+j).slice(0,3));
-      const node=points[id-base],nodeLocal=tankToFigure(site,m.aspect,node);
+      const site=intakeFrame(m.sites[owner],P),node=points[id-base],nodeLocal=tankToFigure(site,m.aspect,node);
       const project=p=>{const q=projectTank(...p,camera,m.aspect);return[q[0]*W,q[1]*H];},nodePixel=project(node);
       const at=nodeLocal.map((p,c)=>(p/extent[c]+.5)*cells-.5),lower=at.map(Math.floor);
       // Cubic deposit covers four voxel centres; linear reconstruction adds

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openingScreens, openingProgress, openingPose, reelView, slideAngle, slideRadius, slideSize } from '../../../static/site/scene/opening-plan.js';
+import { openingScreens, openingProgress, openingPose, reelView, sealRadius, lakeCamera } from '../../../static/site/scene/opening-plan.js';
+import { fingerprintPlan } from '../../../static/site/scene/fingerprint-plan.js';
 
 test('the reel starts on the actual cover, turns smoothly and retraces every pose', () => {
   for (const [w,h] of [[1440,900],[390,844],[2200,900],[844,390]]) {
@@ -14,7 +15,7 @@ test('the reel starts on the actual cover, turns smoothly and retraces every pos
       if(i>0){
         const prev=path.at(-1);
         assert.ok(zoom>=prev[2] && zoom/prev[2]<1.04);
-        assert.ok(turn<=prev[3] && prev[3]-turn<.019);
+        assert.ok(Math.abs(turn-prev[3])<.019);
         assert.ok(Math.abs(x-prev[0])<.005*w);
       }
       path.push(pose);
@@ -23,15 +24,47 @@ test('the reel starts on the actual cover, turns smoothly and retraces every pos
   }
 });
 
-test('the selected slide stays centred through magnification and covers every viewport at the splice', () => {
+test('the reel centre stays on axis and the seal covers every corner at the splice', () => {
   for (const [w,h] of [[1440,900],[390,844],[2200,900],[844,390],[320,568]]) {
     const dial=[.5*w,.24*h,Math.min(.31*w,.165*h)];
-    for(let i=187;i<=267;i++){
+    for(let i=154;i<=216;i++){
       const [x,y,zoom,turn]=reelView(i/1000,w,h,dial);
-      assert.equal(turn,-slideAngle);
+      assert.ok(Math.abs(turn)<1e-10);
       assert.ok(Math.abs(x-w/2)<1e-6);
-      assert.ok(Math.abs(y-slideRadius*zoom-h/2)<1e-6);
-      if(i===267) assert.ok(slideSize[0]*zoom>w && slideSize[1]*zoom>h);
+      assert.ok(Math.abs(y-h/2)<1e-6);
+      if(i===216) assert.ok((sealRadius-3)*zoom>Math.hypot(w,h)/2);
+    }
+  }
+});
+
+test('the moving lake and its lifting ridges agree on the point of impact and the water plane', () => {
+  for (const [w,h] of [[1440,900],[390,844],[2200,900],[844,390],[320,568]]) {
+    for(let i=410;i<=775;i++){
+      const p=i/1000;
+      const {lens:[f,d,c,s],aim:[x,y,yaw,roll]}=lakeCamera(p,w,h);
+      assert.ok([f,d,c,s,x,y,yaw,roll].every(Number.isFinite));
+      assert.ok(f>0 && d>0 && c>0 && Math.abs(c*c+s*s-1)<1e-12);
+      // Project a point on the rotated lake (before screen roll) and
+      // reconstruct it with the inverse used for the reflected sky.
+      for (const [a,b] of [[0,0],[-.31,.4],[.2,-.64]]) {
+        const u=f*a/(d-s*b), v=f*b*c/(d-s*b);
+        assert.ok(Math.abs(d*u*c/(c*f+v*s)-a)<1e-10);
+        assert.ok(Math.abs(d*v/(c*f+v*s)-b)<1e-10);
+      }
+    }
+  }
+});
+
+test('the entire print fits overhead before the paper arrives', () => {
+  const print=fingerprintPlan();
+  for (const [w,h] of [[1440,900],[390,844],[2200,900],[844,390],[320,568]]) {
+    const {lens:[f,d,c,s],aim:[x,y,yaw]}=lakeCamera(.724,w,h);
+    for(let i=0;i<print.length;i+=4) {
+      const u=Math.cos(yaw)*print[i]-Math.sin(yaw)*print[i+1];
+      const v=Math.sin(yaw)*print[i]+Math.cos(yaw)*print[i+1];
+      const scale=f/(d-v*s);
+      assert.ok(Math.abs(x+u*scale)*Math.min(w,h)<.46*w);
+      assert.ok(Math.abs(y+v*c*scale)*Math.min(w,h)<.46*h);
     }
   }
 });

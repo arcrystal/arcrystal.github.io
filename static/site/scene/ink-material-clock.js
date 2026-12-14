@@ -1,22 +1,25 @@
 // Camera travel follows scroll. Rain and its submerged pigment share one
 // preparation clock, which can advance while the underwater view is held.
-import { integratedRamp, smoothstep } from '../lerp.js';
+import { integratedRamp } from '../lerp.js';
 import { CAMERA } from './ink-tank.js';
 export const INK_BREATH = Object.freeze({period:9, amplitude:.008, delay:.25, response:.45, excursion:.06});
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const quintic=x=>{x=clamp(x);return x*x*x*(10+x*(-15+6*x));};
 const smooth=(a,b,x)=>quintic((x-a)/(b-a));
 const TAU=2*Math.PI;
-const PLUNGE_SECONDS=12, MATURE=.675, COLLECT=.69, REJOIN=.745;
+const PLUNGE_SECONDS=12, MATURE=.675, ROLL=.47, COLLECT=.69, REJOIN=.745, STILL=.913;
 const WATERLINE=(CAMERA.start+CAMERA.end)/2;
-const inkPlungeRate=P=>1/(1-.6*smoothstep((P-.53)/(CAMERA.end-.53)));
+const inkPlungeRate=P=>1+.72*smooth(CAMERA.start,.63,P);
 // The current stirs as the camera dives. Give the heads two complete rolls
 // at either scroll scale, then ease out as the first deposits bind.
 function flowAt(P){
-  const dive=integratedRamp(P,CAMERA.start,.46);
-  const roll=integratedRamp(P,.55,.585);
+  const dive=integratedRamp(P,CAMERA.start,.55);
+  const roll=integratedRamp(P,ROLL,.62);
   const bind=integratedRamp(P,COLLECT,REJOIN);
-  return 10*(dive-roll)+48*(roll-bind);
+  // The first sculpture can already be moving while another plume is
+  // still feeding. Let those last curls coast for their whole intake.
+  const coast=integratedRamp(P,REJOIN,STILL);
+  return 30*(dive-roll)+44*(roll-bind)+22*(bind-coast);
 }
 export const SCULPTURE_PERIOD=16;
 // One turn of the slow internal current spans the recognizable floating form.
@@ -24,14 +27,20 @@ export const SCULPTURE_PERIOD=16;
 const SCULPTURE_RATE=SCULPTURE_PERIOD/.235;
 const sculptureTravel=P=>(P-.745)*SCULPTURE_RATE;
 
-// Ease the source clock from normal speed into slow motion as the rain
-// starts. At the settled camera the first impacts are only ~.12 units old.
-function precipitationAt(P,plungeSeconds){
+// As the airborne streams thin, sustain the flow of dye along the water.
+// The extra travel counters the longer scroll through the rising surface.
+// The second current picks up the falling heads before the lens levels off.
+const FALL=.19,DRAG=.077,SURFACE=.29,BANK=.645;
+const rainAt=P=>.10+FALL*(P-.10)-(1-FALL)*DRAG*Math.expm1(-(P-.10)/DRAG)
+  +SURFACE*integratedRamp(P,.27,.51);
+// Solve the area under the velocity ramps so both position and velocity
+// agree with the original material clock at the first deposit.
+const catchUp=1-(FALL+SURFACE+(1-FALL)*Math.exp(-(COLLECT-.10)/DRAG));
+const plungeGain=(2*(COLLECT-rainAt(COLLECT))-catchUp*(COLLECT-BANK))/(COLLECT-ROLL);
+export function precipitationAt(P,plungeSeconds=0){
   if(P<=.10 || P>=COLLECT)return P;
-  const sinceRain=P-.10;
-  const rain=.10+.19*sinceRain+.062*(-Math.expm1(-sinceRain/.077));
-  const release=smoothstep((P-CAMERA.end)/(COLLECT-CAMERA.end));
-  const scrub=rain+(P-rain)*release;
+  const scrub=rainAt(P)+plungeGain*integratedRamp(P,ROLL,BANK)
+    +(catchUp-plungeGain)*integratedRamp(P,BANK,COLLECT);
   // The settling law already gives a young head more travel per unit
   // of material time. Keep the clock moving through the later turns too.
   const t=clamp(plungeSeconds/PLUNGE_SECONDS),ramp=t*t*(3-2*t);
@@ -152,11 +161,11 @@ export function createInkMaterialClock(){
     if(lastP===null||changed||input)lastInput=elapsed;
     if(P<=CAMERA.start){
       plungeSeconds=heldFlow=0;
-    }else if(!changed&&!input&&P<REJOIN){
+    }else if(!changed&&!input&&P<STILL){
       // Only a held view accrues extra flow. During scroll, forward and
       // backward passes see the same curl even at different frame rates.
       const plungeDt=dt*inkPlungeRate(P);
-      heldFlow+=plungeDt*(1-smooth(COLLECT,REJOIN,P));
+      heldFlow+=plungeDt*(1-smooth(COLLECT,STILL,P));
       // Let a stopped camera just inside the water play the plunge too.
       // A very slow approach keeps its head start until the camera settles.
       if(P<COLLECT && (P>=CAMERA.end || (P>=WATERLINE && elapsed-lastInput>=INK_BREATH.delay))){

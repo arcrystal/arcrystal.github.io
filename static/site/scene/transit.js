@@ -34,7 +34,7 @@ import { INK_IMPACT_VERTEX, INK_IMPACT_FRAGMENT, INK_RIPPLE_VERTEX, INK_RIPPLE_F
 import { VERTEX } from './glsl/index.js';
 import { UNIT_PROGRAMS } from './glsl/units.js';
 import { transitP, carveMaze, vortexPlan, vortexPlanTexels } from '../lerp.js';
-import { SPOTS, FREEZE, CLICK } from './dew-plan.js';
+import { SPOTS, FREEZE, CLICK } from './dew-config.js';
 
 // Upper style id - lower style id (scene.js STYLE_ID) → the seam, each told apart by its process.
 // plan: its choreography is worked out ahead in lerp.js (PLANS below) and read from unit 5. mips: the
@@ -42,13 +42,13 @@ import { SPOTS, FREEZE, CLICK } from './dew-plan.js';
 // worlds are drawn live where they show, so no snapshots are kept.
 const KINDS = {
   '0-3': { id: 'cubes', units: ['cubes:back', 'flow', 'cubes:front'], plan: true, mips: true },   // About Me → Science: a vortex
-  '3-2': { id: 'dew', units: ['fieldlines', 'drops', 'shards'], mips: true, mipsA: true },   // Science → Racing: remnants, gravity's spots, cold from the card, the vacuum
+  '3-2': { id: 'dew', units: ['fieldlines', 'drops', 'shards'], mipsA: true },   // Racing draws its destination live. Only the Science sky is sampled.
   '2-4': { id: 'peaks', units: [], live: true },                     // Racing → Outdoors: paint into the White Mountains into art glass
   '4-5': { id: 'lens', units: ['lensDiscs'], live: true },           // Outdoors → Photography: Afterimage with a thin-lens fallback
   '5-1': { id: 'unmix', units: [], live: true },                     // Photography → Chess: ink, unmixed
 };
 // Cell sizes in CSS px (fine pointer, touch).
-const CELL = { cubes: [18, 22], streaks: [26, 36], flow: [30, 44], clickCubes: [13, 17], clickStreaks: [28, 38], glitter: [7, 11] };
+const CELL = { cubes: [18, 22], streaks: [26, 36], flow: [30, 44], clickCubes: [13, 17], clickStreaks: [20, 24], glitter: [7, 11] };
 const FLY = 420;   // how far, CSS px, a unit can stray from its row
 // Outdoors' layers of sheets (glsl/flight.js layerGrid): [cols, rows] of layer k.
 const SHEET_LAYERS = 3;
@@ -65,7 +65,14 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   const terrain = createTerrainResources(gl, coarse);
   // Where Racing's card sits during its hold (home.js measures it and says so): its fragments' field
   // lines end there. Read from the page too, in case that was said before this was listening.
-  const updateCard = e => { if (Array.isArray(e.detail)) dew.request(document.documentElement.clientWidth, innerHeight, e.detail); };
+  function prepareHolds(w, h, card) {
+    dew.request(w, h, card);
+    terrain.request(w, h);
+    if (!lensPending) ahead(20);
+  }
+  const updateCard = e => {
+    if (Array.isArray(e.detail)) prepareHolds(document.documentElement.clientWidth, innerHeight, e.detail);
+  };
   document.addEventListener('dew:card', updateCard);
   const heldCard = () => {
     const card = document.querySelector('.seam-wrap > .band--racing .r-band-race'), band = card?.closest('.band--racing');
@@ -138,8 +145,10 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     { name: 'inkTile', vs: INK_TILE_VERTEX, fs: INK_TILE_FRAGMENT },
     { name: 'inkFinish', vs: VERTEX, fs: INK_FINISH_FS },
   ];
+  let completed = 0;
   function finish(j, L) {
     programs[j.name] = settle(j.name,L);
+    completed++;
     if (OPENING_JOBS.includes(j) && opening.ready()) {
       queueMicrotask(() => document.dispatchEvent(new Event('opening:ready')));
     }
@@ -219,26 +228,24 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   const gasOn = P => P > -0.12 && P < 1.0;
   function gasPass(snap, s, w, h, P) {
     const sc = w * h > 2.5e6 ? 0.32 : w * h > 0.6e6 ? 0.6 : 0.75, tw = Math.max(1, Math.round(w * sc)), th = Math.max(1, Math.round(h * sc));
-    let fresh = false;
     if (!snap.gas || snap.gas.tw !== tw || snap.gas.th !== th) {
       if (snap.gas) { gl.deleteTexture(snap.gas.t); gl.deleteFramebuffer(snap.gas.fb); }
       const t = texture(tw, th, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
-      snap.gas = { t, fb: target(t), tw, th, tick: 0, still: false };
-      fresh = true;
+      snap.gas = { t, fb: target(t), tw, th };
     }
-    const still = P >= GAS_STILL;
-    if (still && snap.gas.still && !fresh) return;
-    // It changes smoothly with P: every other frame is plenty.
-    if (!fresh && !still && !snap.gas.still && ++snap.gas.tick % 2) return;
-    snap.gas.still = still;
+    // Shock fronts must travel with the flash even on a fast seek or reversal.
+    // The field is a function of progress only, including before it freezes.
+    const at = Math.min(P, GAS_STILL);
+    if (snap.gas.at === at) return;
+    snap.gas.at = at;
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
-    renderPane({ ...s, mode: 9, h: still ? (GAS_STILL + 0.2) / 1.4 : s.p ?? 0, e: 0, clip: null }, snap.gas.fb, tw, th);
+    renderPane({ ...s, mode: 9, h: (at + 0.2) / 1.4, e: 0, clip: null }, snap.gas.fb, tw, th);
   }
   function snapFor(K, w, h) {
     let snap = snaps.get(K.id);
     if (snap && (snap.w !== w || snap.h !== h)) { dropSnap(snap); snap = null; }
     if (!snap) {
-      const tex = [0, 1].map(() => texture(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE));
+      const tex = Array.from({ length: K.id === 'dew' ? 1 : 2 }, () => texture(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE));
       // The world below read blurred, from its mipmaps (glsl/flight.js vortexBlur).
       for (const [i, on] of [[1, K.mips], [0, K.mipsA]]) {
         if (!on) continue;
@@ -356,18 +363,27 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     if (gl.isContextLost()) return;
     const w = document.documentElement.clientWidth, h = innerHeight;
     planTexture('cubes', w, h, grid('cubes', w, h, { scale: 1 }));
-    dew.request(w, h, heldCard());
-    terrain.request(w, h);
+    // Direct visits still need the click effects, but never fly over the
+    // terrain. A later router return or motion resume measures the holds.
+    const card = heldCard();
+    if (card) prepareHolds(w, h, card);
+    else if (!document.documentElement.classList.contains('motion-paused')) dew.clickReady(w, h);
   });
 
   // Fallback for Outdoors → Photography (glsl/lens.js): the lens's plan (lens-plan.js, from Outdoors' plate, built in
   // lens-worker.js) and the window's field, which the ground gathers through the aperture. Asked for
   // ahead, for this screen, once the plate has arrived.
   const lens = createLens(gl, { terrain, later, coarse });
-  (function ahead(tries) {
+  let lensPending = false;
+  function ahead(tries) {
+    lensPending = true;
     // (At the canvas's size, which is the seam's: scene.js vpW × vpH.)
-    later(() => { if (!gl.isContextLost() && !lens.failed() && !lens.ready(gl.canvas.clientWidth, gl.canvas.clientHeight) && tries > 0) setTimeout(() => ahead(tries - 1), 500); });
-  })(20);
+    later(() => {
+      if (!gl.isContextLost() && !lens.failed() && !lens.ready(gl.canvas.clientWidth, gl.canvas.clientHeight) && tries > 0)
+        setTimeout(() => ahead(tries - 1), 500);
+      else lensPending = false;
+    });
+  }
   // Its pipelines, built at rest like the snapshots' above: the field is the scene's whole shader drawn into
   // a half float (tier A), a format nothing else draws it into, which a cold shader cache takes seconds to
   // build; then its mipmaps, and the discs into the acc and onto the canvas in their three blends. Left to
@@ -488,7 +504,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       if (key !== inkB.key) { inkB.key = key; inkB.at = box; inkB.mask = b3.renderMask(box, bw, bh, 1024, Math.round(1024 * bh / bw)); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
     }
     // The fluid, for the homepage's seam only.
-    if (!inkB.box) return;
+    if (!inkB.box || document.body.dataset.page !== 'home') return;
     liquid.prepare(W,H,inkB.box,b3);
   }
   function unmixPass(s,f) {
@@ -538,7 +554,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       if (U.uGas) gl.uniform1i(U.uGas, 3);
       gl.enable(gl.BLEND);
       if (def.blend === 'add') gl.blendFunc(gl.ONE, gl.ONE); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, def.verts, count);
+      gl.drawArraysInstanced(def.strip ? gl.TRIANGLE_STRIP : gl.TRIANGLES, 0, def.verts, count);
     }
     gl.disable(gl.BLEND);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null);
@@ -546,10 +562,11 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     gl.enable(gl.SCISSOR_TEST);
   }
   return {
+    // A fallback lens or an unfinished unit can still warm the default buffer.
+    canHoldFrame: () => completed === jobs.length && afterimage.ready() &&
+      (!inkB.box || liquid.fallback() || (inkFits() && (liquid.printReady() || programs.mountainPrint === null))),
     loadingStatus(w, h, home) {
-      const linked = jobs.filter(j => programs[j.name] !== undefined).length;
-      const compiled = linked === jobs.length;
-      if (!compiled) return { stage: 'light', ready: false, percent: 4 + (home ? 10 : 94) * linked / jobs.length };
+      if (completed < jobs.length) return { stage: 'light', ready: false, percent: 4 + (home ? 10 : 94) * completed / jobs.length };
       if(home) { opening.warm(); vortex.warm(); afterimage.warm(); }
       const inkWater = ['inkImpact','inkRipple','inkEmerge','inkTile'];
       if(home && !liquid.fallback() && inkWater.some(name=>programs[name]===null))
@@ -589,7 +606,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     inkState: detailed => liquid.stats(detailed),
     // The board for a click into Chess: where it stands, and its ink (null until drawn).
     inkClick: (W, H) => (inkB.mask ? { box: inkB.at || inkBox(W, H), mask: inkB.mask } : null),
-    inkBoard(box, W, H) { if (box) { inkB.box = box; inkB.W = W; inkB.H = H; } },
+    inkBoard(box, W, H) { inkB.box = box; inkB.W = W; inkB.H = H; },
     dispose() { opening.dispose(); vortex.dispose(); afterimage.dispose(); document.removeEventListener('dew:card', updateCard); liquid.dispose(); dew.dispose(); terrain.dispose(); lens.dispose(); snaps.forEach(dropSnap); snaps.clear(); plans.forEach(p=>gl.deleteTexture(p.t)); if (lead) gl.deleteTexture(lead.t); lead = null; },
     // What a click's cover reads (opens.js), made once per click from its origin O and far corner:
     // the maze (house), the lead's run (Outdoors); null for processes computed on the fly.
@@ -642,18 +659,19 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const drew = [snap.fresh, snap.fresh];
       if (snap.fresh) {
         renderWorld(s.a, snap.fb[0], tw, th, s.region, s.vel, K.id === 'dew' ? transitP(s.p ?? 0) : false);
-        renderWorld(s.b, snap.fb[1], tw, th, s.region, s.vel);
+        if (snap.fb[1]) renderWorld(s.b, snap.fb[1], tw, th, s.region, s.vel);
         snap.fresh = false;
       } else if (K.id === 'dew') {
-        // The scroll reads only Science's snapshot (the drops' lenses, then its sky once the cloud
-        // veils it), and only from the drops' condensing until the cloud has closed (P .33 to .86): at
-        // 15 Hz then, half that while the page is held still (the region unchanged). Racing is drawn
-        // live (glsl/dew.js dewWinter).
-        snap.tick = (snap.tick ?? 0) + 1;
-        const at = s.region.join(' '), still = snap.at === at, P = transitP(s.p ?? 0);
-        snap.at = at;
-        if (P > 0.33 && P < 0.86 && snap.tick % (still ? 8 : 4) === 0) {
+        // Refresh the sky immediately on entry or a large seek, then at
+        // 15 Hz during flight, half that at rest. Dawn needs no new sky.
+        const P = transitP(s.p ?? 0);
+        const still = snap.lastP === P;
+        snap.lastP = P;
+        if (P > .29 && P < .86 && (snap.skyP == null || Math.abs(P - snap.skyP) > .046 ||
+            f.now - snap.skyAt >= (still ? 128 : 64))) {
           renderWorld(s.a, snap.fb[0], tw, th, s.region, s.vel, P);
+          snap.skyP = P;
+          snap.skyAt = f.now;
           drew[0] = true;
         }
       } else if (K.id === 'cubes' && transitP(s.p) >= .895) {
@@ -721,8 +739,13 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       // The drops from the first until the last has split, the shards and their lines until the last has
       // fused (the drops' lenses read Science's snapshot, unit 0, and its gas, unit 3).
       const P = transitP(s.p ?? 0), st = K.id === 'dew' && iceReady && renderPane ? dew.stats(w, h) : null;
-      const nRecords = st && P > 0.15 && P < FREEZE.f1 + 0.05 ? st.records ?? 0 : 0;
-      const nShards = st && P > .49 && P < 1.19 ? st.shards ?? 0 : 0;
+      // Stop issuing whole instanced passes as each material disappears. The
+      // simpler non-orbital bake keeps its own, longer fracture schedule.
+      const orbits = st?.accretion;
+      const nRecords = st && P > .15 && P < (orbits ? .60 : FREEZE.f1 + .05) ? st.records : 0;
+      const nShards = st && P > .49 && P < (orbits ? .935 : 1.19) ? st.shards : 0;
+      const nTrails = st && P > .502 && P < 1.035 ? st.shards : 0;
+      const secondary = orbits && P > .62 ? Math.ceil(nShards / 8) : 0;
       // The gas, while it shows: drawn now (it needs the plan, bound above), sampled by the ground.
       const gas = K.id === 'dew' && iceReady && renderPane && gasOn(P);
       if (gas) { gasPass(snap, s, w, h, P); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, snap.gas.t); gl.activeTexture(gl.TEXTURE0); }
@@ -784,13 +807,13 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       for (const unit of K.units) {
         // name:pass, where a kind draws in passes (Science's cubes: behind the wind, then in front).
         const [name, pass] = unit.split(':');
-        const snow = name === 'drops' || name === 'shards' || name === 'fieldlines';
-        if (snow && !(name === 'drops' ? nRecords : nShards)) continue;
+        const snow = name === 'drops' ? nRecords : name === 'shards' ? nShards + secondary : name === 'fieldlines' ? nTrails : null;
+        if (snow === 0) continue;
         const prog = programs[name], def = UNIT_PROGRAMS[name];
         const g = name === 'sheets' || snow ? [1, 1, 1, 1] : name === 'cubes' ? ground : grid(name, w, h, f);
         // The vortex carries its cubes the whole height of the screen, one a cell. The sheets draw a
         // layer at a time, the lowest first.
-        const [first, count] = name === 'sheets' ? [0, 1] : snow ? [0, name === 'drops' ? nRecords : nShards + (name === 'shards' && st?.accretion && P>.62 && P<1.04 ? Math.ceil(nShards/8) : 0)] : name === 'flow' ? [0, g[0] * g[1]]
+        const [first, count] = name === 'sheets' ? [0, 1] : snow ? [0, snow] : name === 'flow' ? [0, g[0] * g[1]]
           : name === 'cubes' ? [0, g[0] * g[1]] : span(g, s, f);
         if (!count) continue;
         const { p, U } = prog;
@@ -820,7 +843,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
             gl.uniform1i(U.uLayer, k);
             gl.drawArraysInstanced(gl.TRIANGLES, 0, def.verts, (cols + 1) * rows);
           }
-        } else gl.drawArraysInstanced(gl.TRIANGLES, 0, def.verts, count);
+        } else gl.drawArraysInstanced(def.strip ? gl.TRIANGLE_STRIP : gl.TRIANGLES, 0, def.verts, count);
       }
       gl.disable(gl.BLEND);
       unbindGas();
@@ -845,7 +868,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       s.grid = grid('clickCubes', w, h, f);
       return true;
     },
-    // After the cover: the streamlines, then the cubes, on the whole screen.
+    // After the cover: the cubes, then the luminous streamlines over them.
     drawEffect(s, f) {
       if (s.a === 2) { drawDewClick(s, f); return; }
       const snap = snaps.get('click');
@@ -854,7 +877,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, snap.tex[1]);
       gl.activeTexture(gl.TEXTURE0);
       gl.disable(gl.SCISSOR_TEST);
-      for (const name of ['streaks', 'cubes']) {
+      for (const name of ['cubes', 'streaks']) {
         const { p, U } = programs[name], def = UNIT_PROGRAMS[name];
         const g = name === 'cubes' ? s.grid : grid('clickStreaks', w, h, f);
         gl.useProgram(p);
@@ -880,9 +903,9 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     },
 
     // Let go of the snapshots of seams that have been off screen for a while.
-    sweep(now) {
+    sweep(now, showingOpening = false) {
       if (++frame % 120) return;
-      opening.sweep(now);
+      if (!showingOpening) opening.sweep(now);
       vortex.sweep(now);
       lens.sweep(now);
       afterimage.sweep(now);

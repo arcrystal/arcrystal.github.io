@@ -1,32 +1,76 @@
 // Cancellation-aware worker preparation. Card changes reuse exactly the same physics.
-import { makeDewPlan, aimShards, packDew } from './dew-plan.js';
-import { prepareAccretion } from './accretion-plan.js';
-let current=null,version=0;
-self.onmessage=async ({data:{key,token,W,H,phone,card}})=>{
-  const size=`${W}x${H}x${phone}`;
+// A worker has no page import map. Revalidate the solver graph on a miss,
+// so a cached older dependency cannot populate the new revision's store.
+const revision = new URL(import.meta.url).searchParams.get('plan');
+const helper = import('./worker-cache.js' + (revision ? '?v=' + revision : '')).catch(() => null);
+let plans, modules, current;
+
+async function loadModules(cache) {
+  const planner = new URL('./dew-plan.js', import.meta.url);
+  if (cache && revision) {
+    planner.searchParams.set('v', revision);
+    try { await cache.refreshDewDependencies(planner); }
+    catch { plans = null; } // A failed refresh can still use HTTP cache, never persist it.
+  }
+  return Promise.all([import(planner.href), import('./accretion-plan.js')]);
+}
+
+self.onmessage = async ({ data: { key, token, W, H, phone, card, clickOnly } }) => {
+  const size = `${W}x${H}x${phone}`;
+  const budget = (phone ? 16 : 32) * 1024 * 1024;
   try {
-    if(current?.size!==size){
-      const generation=++version,plan=makeDewPlan(W,H,{phone,card});
-      const bake = current = { size, plan, key, token, percent: -1 };
-      bake.promise = prepareAccretion(plan, {
-        cancelled: () => generation !== version,
-        onProgress(fraction) {
-          const percent = Math.floor(100 * fraction);
-          if (percent <= bake.percent || bake !== current) return;
-          bake.percent = percent;
-          self.postMessage({key: bake.key, token: bake.token, stage: 'progress', percent});
-        },
-      });
+    if (current?.size !== size) current = { size, percent: -1 };
+    const task = current;
+    task.key = key;
+    task.token = token;
+    const cache = await helper;
+    if (plans === undefined && cache) plans = cache.planCache('dew', import.meta.url);
+    const id = `${key}|${phone}`;
+    if (!clickOnly && !task.promise) {
+      const cached = await plans?.load(id);
+      if (task !== current) return;
+      if (cached?.data instanceof Float32Array && cached.data.length === cached.width * cached.height * 4 &&
+          cached.stats?.bytes === cached.data.byteLength && cached.stats.bytes <= budget) {
+        self.postMessage({ key, token, ...cached }, [cached.data.buffer]);
+        return;
+      }
     }
-    const task=current;
-    task.key = key; task.token = token;
-    if (task.percent >= 0) self.postMessage({key, token, stage: 'progress', percent: task.percent});
-    // The abbreviated click needs only fractures, so it is available before the longer orbit bake.
-    if(!task.plan.accretion){const fast=packDew(task.plan);self.postMessage({key,token,stage:'click',...fast},[fast.data.buffer]);}
-    await task.promise;if(task!==current)return;
-    if(card)aimShards(task.plan,card);
-    const packed=packDew(task.plan),budget=(phone?16:32)*1024*1024;
-    if(packed.data.byteLength>budget)throw new Error(`Accretion texture cache exceeds ${budget} bytes`);
-    self.postMessage({key,token,...packed},[packed.data.buffer]);
-  }catch(error){if(!String(error).includes('cancelled'))self.postMessage({key,token,error:String(error.stack||error)});}
+    modules ??= loadModules(cache);
+    const [{ makeDewPlan, packDew, forDewCard }, { prepareAccretion }] = await modules;
+    if (task !== current) return;
+    if (!task.promise || task.fast) {
+      task.plan ??= makeDewPlan(W, H, { phone, samplePaths: false });
+      // Freeze the click snapshot before the integrator modifies the seed shards.
+      task.fast ??= packDew(task.plan);
+      const fast = { ...task.fast, data: task.fast.data.slice() };
+      self.postMessage({ key, token, stage: 'click', ...fast }, [fast.data.buffer]);
+      // A direct visit needs only the fractures. A router return can resume here.
+      if (clickOnly) return;
+    }
+    task.promise ??= prepareAccretion(task.plan, {
+      retainHistory: false,
+      cancelled: () => task !== current,
+      onProgress(fraction) {
+        const percent = Math.floor(100 * fraction);
+        if (percent <= task.percent || task !== current) return;
+        task.percent = percent;
+        self.postMessage({ key: task.key, token: task.token, stage: 'progress', percent });
+      },
+    }).then(() => {
+      // Keep just the packed default-card texture for the active viewport.
+      // Drop all fit segments and the click snapshot once the orbit is ready.
+      const packed = packDew(task.plan);
+      task.plan = task.fast = null;
+      if (packed.data.byteLength > budget) throw Error(`Accretion texture cache exceeds ${budget} bytes`);
+      return packed;
+    });
+    if (task.percent >= 0) self.postMessage({ key, token, stage: 'progress', percent: task.percent });
+    const template = await task.promise;
+    if (task !== current) return;
+    const packed = forDewCard(template, card);
+    if (token === task.token) await plans?.save(id, packed);
+    if (task === current) self.postMessage({ key, token, ...packed }, [packed.data.buffer]);
+  } catch (error) {
+    if (!String(error).includes('cancelled')) self.postMessage({ key, token, error: String(error.stack || error) });
+  }
 };

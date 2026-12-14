@@ -9,7 +9,7 @@ import {parseArgs} from 'node:util';
 import {launch,parseSize,REPO_ROOT} from './cdp.mjs';
 
 function sources(){
-  const files=['ink-assembly.js','ink-material.js','ink-material-plan.js','ink-material-config.js','ink-material-layout.js','ink-material-support.js','ink-material-anatomy.js','ink-material-membrane.js','ink-material-transfer.js','ink-material-bounds.js','ink-material-clock.js','ink-material-worker.js','ink-material-worker-cache.js','scene.js','transit.js','living-ink.js','ink-tank.js','ink-tiles.js','ink-tiles-plan.js','glsl/ink-tiles.js','glsl/unmix.js','staunton.js','board3d.js','board-piece-state.js','glsl/ink-material.js','glsl/ink-material-head.js','glsl/ink-material-mask.js','glsl/ink-material-head-light.js','glsl/ink-material-light.js','glsl/ink-material-optics.js','glsl/ink-material-sheet-light.js','glsl/ink-material-volume-sampling.js','glsl/ink-material-water-light.js','glsl/board3d.js'];
+  const files=['ink-assembly.js','ink-material.js','ink-material-plan.js','ink-material-sampling.js','ink-sculpture.js','ink-material-config.js','ink-material-layout.js','ink-material-support.js','ink-material-anatomy.js','ink-material-membrane.js','ink-material-transfer.js','ink-material-bounds.js','ink-material-clock.js','ink-material-worker.js','worker-cache.js','scene.js','transit.js','living-ink.js','ink-tank.js','ink-tiles.js','ink-tiles-plan.js','glsl/ink-tiles.js','glsl/unmix.js','staunton.js','board3d.js','board-piece-state.js','glsl/ink-material.js','glsl/ink-material-head.js','glsl/ink-material-mask.js','glsl/ink-material-head-light.js','glsl/ink-material-light.js','glsl/ink-material-optics.js','glsl/ink-material-sheet-light.js','glsl/ink-material-volume-sampling.js','glsl/ink-material-water-light.js','glsl/board3d.js'];
   return Object.fromEntries(files.map(file=>[file,createHash('sha256').update(fs.readFileSync(path.join(REPO_ROOT,'static/site/scene',file))).digest('hex')]));
 }
 
@@ -35,7 +35,7 @@ try{
   const setup=await page.eval(async()=>{
     const L=await import('/static/site/lerp.js');
     const {inkScreenPoint,inkLens,inkAssemblyBox}=await import('/static/site/scene/ink-assembly.js');
-    const {materialPoses}=await import('/static/site/scene/ink-material-plan.js');
+    const {materialPoses}=await import('/static/site/scene/ink-material-sampling.js');
     const {TYPES}=await import('/static/site/scene/staunton.js');
     const scene=(await import('/static/site/scene/scene.js')).getScene();
     const canvas=document.querySelector('canvas.scene'),sites=scene.inkState().sites;

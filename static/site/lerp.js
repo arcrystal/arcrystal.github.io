@@ -72,7 +72,7 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 // scale on the pin; leadIn, leadOut). A negative leadOut finishes before the next band enters.
 export const HOLD = {
   pin: 1.75, pinTouch: 0.9, leadIn: 0.95, leadOut: 0.2,
-  by: { sandbox: { pin: 3.8, leadIn: .9 }, cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 6.04 } },
+  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 6.04 } },
 };
 // Racing's, Photography's and Chess's bands surface in place inside their transitions (home.js wraps
 // each with its hold): the hold ends, and the band scrolls on, at the transition's very end. HELD: the P
@@ -81,7 +81,7 @@ export const GLASS_RELEASE = 1.2;
 // (Chess's page dries from the back as its water drains away behind the board: scene/ink-drain.js.)
 export const PRINT_CLEAR = Object.freeze([1.08, 1.17]);
 export const INK_CLEAR = Object.freeze([1.04, 1.196]);
-export const HELD = Object.freeze({ sandbox: [1.084, .11], glass: [1.08, 0.10], darkroom: [PRINT_CLEAR[0], PRINT_CLEAR[1] - PRINT_CLEAR[0]], ink: [INK_CLEAR[0], INK_CLEAR[1] - INK_CLEAR[0]] });
+export const HELD = Object.freeze({ glass: [1.08, 0.10], darkroom: [PRINT_CLEAR[0], PRINT_CLEAR[1] - PRINT_CLEAR[0]], ink: [INK_CLEAR[0], INK_CLEAR[1] - INK_CLEAR[0]] });
 export const holdFor = (style, pin = HOLD.pin) => {
   const h = { pin: 1, leadIn: HOLD.leadIn, leadOut: HOLD.leadOut, ...HOLD.by[style] };
   if (style === 'cosmos' && pin !== HOLD.pin) h.pin = cosmosPacing(pin).pin;
@@ -240,28 +240,26 @@ export function cosmosRaw(P, pin = HOLD.pin) {
 export const cosmosEase = (raw, pin = HOLD.pin) => invertHold(raw, pin, cosmosRaw);
 const cosmosTouchEase = raw => cosmosEase(raw, HOLD.pinTouch);
 const inkOpeningSpan=pin=>3.75*pin+HOLD.leadIn;
-function makeInkPacing(pin,total,drain,board){
-  // Budget in screens, including the lead-in. Keep both the absolute distance
-  // to the water and the time allotted to the receding waterline.
-  const enter=.53,clear=INK_CLEAR[0],coast=1.085;
+function makeInkPacing(pin,dive,board,drain){
+  // Give the last long threads of the prints and the camera's descent
+  // one continuous change of pace, already underway as the lens moves.
+  const enter=.32,clear=INK_CLEAR[0],coast=1.085;
   const opening=P=>INK_TABLE.inverse(P)*inkOpeningSpan(pin);
   const start=opening(enter),entryRate=(start-opening(enter-.00001))/.00001;
-  // Keep a single speed all the way from the folds through assembly. Each
-  // smooth ramp spends half its distance at either rate, so we can solve
-  // for its end exactly without introducing a brake as the board forms.
+  // Keep the underwater current moving through the first sculptures.
+  // A longer glide gives their separate turns and landings room to read.
   const cruise=board/(clear-.90);
-  const settle=enter+2*(cruise*(clear-enter)-(total-drain-start))/(cruise-entryRate);
   const exitRate=(drain-cruise*(coast-clear)/2)/(1.2-(clear+coast)/2);
   const distance=P=>{
     if(P<=enter)return opening(P);
-    if(P>=1.2)return total;
-    return start+entryRate*(P-enter)+(cruise-entryRate)*integratedRamp(P,enter,settle)
+    return start+entryRate*(P-enter)+(dive-entryRate)*integratedRamp(P,enter,.555)
+      +(cruise-dive)*integratedRamp(P,.60,.69)
       +(exitRate-cruise)*integratedRamp(P,clear,coast);
   };
-  return {distance,total};
+  return {distance,total:distance(1.2)};
 }
-const inkDesktop=makeInkPacing(HOLD.pin,12,2.919787,1.44);
-const inkTouch=makeInkPacing(HOLD.pinTouch,6.6,1.54217,.81);
+const inkDesktop=makeInkPacing(HOLD.pin,13.2,1.932,2.919787);
+const inkTouch=makeInkPacing(HOLD.pinTouch,7.35,1.176,1.54217);
 HOLD.by.ink={pin:(inkDesktop.total-HOLD.leadIn)/HOLD.pin};
 function inkPacing(pin){
   if(pin===HOLD.pin)return inkDesktop;
@@ -272,17 +270,17 @@ function inkPacing(pin){
 }
 export function inkRaw(P,pin=HOLD.pin){
   const pace=inkPacing(pin);
-  return pace.distance(P)/pace.total;
+  return P>=1.2?1:pace.distance(P)/pace.total;
 }
 export const inkEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,inkRaw);
 // A wheel notch can move the pinned scene several pixels in a single frame.
-// Filter small steps only while the pieces are gathering. The response fades
-// away at both ends so the water entry and the released DOM line up exactly.
+// Damp small steps from the first hanging prints through assembly. Fade the response
+// before the released DOM takes over. Direct seeks are still exact.
 export function inkScrollFollower(){
   let position=0,velocity=0,previous=null;
   return (target,dt)=>{
     const P=transitP(target);
-    const blend=smoothstep((P-.68)/.075)*(1-smoothstep((P-1.145)/.05));
+    const blend=smoothstep((P+.08)/.08)*(1-smoothstep((P-1.145)/.05));
     if(previous===null || !blend || Math.abs(target-previous)>.025 || dt>.25){
       position=target;velocity=0;
     }else{
@@ -299,8 +297,6 @@ export function inkScrollFollower(){
 }
 const inkTouchEase=raw=>inkEase(raw,HOLD.pinTouch);
 export function easeFor(style,pin=HOLD.pin) {
-  // The Boston print has a separate camera curve for each moving layer.
-  if (style === 'sandbox') return clamp01;
   if (style === 'cosmos') return pin === HOLD.pin ? cosmosEase : pin === HOLD.pinTouch ? cosmosTouchEase : raw => cosmosEase(raw, pin);
   if(style==='ink')return pin===HOLD.pinTouch?inkTouchEase:pin===HOLD.pin?inkEase:raw=>inkEase(raw,pin);
   if (style === 'folio') return pin === HOLD.pin ? folioEase : pin === HOLD.pinTouch ? folioTouchEase : raw => folioEase(raw, pin);
@@ -421,8 +417,15 @@ export function vortexPlan(cols, rows, seed = 7) {
   const V = VORTEX, rand = vrand(seed), scale = Math.max(3, cols / 12), lagField = vfield(cols, rows, scale, rand), keyField = vfield(cols, rows, scale * 0.7, rand);
   const N = cols * rows, leave = new Float64Array(N), land = new Float64Array(N), key = new Float64Array(N), dest = new Int32Array(N);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const i = r * cols + c, up = 1 - (r + 0.5) / rows, inward = 1 - Math.abs((c + 0.5) / cols - 0.5) * 2;
-    const lag = clamp01(0.5 + 1.32 * (lagField(c, r) - 0.5) + 0.4 * (rand() - 0.5)) ** 1.3;
+    const i = r * cols + c, up = 1 - (r + .5) / rows;
+    // The rising funnel cuts the centre first. Sweep the cut out along
+    // two curved fronts, with neighbouring tiles peeling in small groups.
+    const wing = 2 * (c + .5) / cols - 1;
+    const inward = 1 - Math.abs(wing);
+    const bow = .95 * wing * wing + .12 * Math.sin(11 * up + 4 * wing);
+    // The wide skirt catches a larger handful at the foot of the page.
+    const skirt = .24 * (1 - smoothstep(up / .235)) * (1 - wing * wing);
+    const lag = clamp01(.065 + bow - skirt + .47 * (lagField(c, r) - .5) + .09 * (rand() - .5));
     leave[i] = V.c0 + V.c1 * up + V.lc * lag;
     key[i] = V.byUp * up + V.byIn * inward + 0.06 * (keyField(c, r) - 0.5);
   }

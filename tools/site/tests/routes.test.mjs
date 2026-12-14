@@ -2,7 +2,7 @@
 // Run: node --test tools/site/tests/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRoutes, absolutizeAttr, absolutizeSrcset, decodePath } from '../../../static/site/lib/routes.js';
 
@@ -161,14 +161,19 @@ test('absolutizeSrcset rewrites each candidate and keeps descriptors', () => {
 test('the site registry routes every page to itself', () => {
   const registry = JSON.parse(readFileSync(`${ROOT}static/site/destinations.json`, 'utf8'));
   const real = createRoutes(registry);
-  assert.equal(real.places.length, 9);
+  assert.deepEqual(real.places.map(p => p.page), ['home', 'about', 'science', 'racing', 'outdoors', 'photography', 'chess', 'resume']);
   for (const place of real.places) {
     const route = real.routeOf(place.url, HOME);
     assert.ok(route, place.url);
     assert.equal(route.page, place.page);
+    assert.ok(real.hasPage(place.page), place.page);
     assert.match(route.url, /^\/[^ ]*$/, 'canonical URLs are %20-encoded');
+    if (place.url.endsWith('/') && place.url !== '/') {
+      for (const alias of [place.url.slice(0, -1), place.url + 'index.html']) {
+        assert.equal(real.routeOf(alias, HOME).url, place.url);
+      }
+    }
   }
-  for (const page of ['home', 'about', 'science', 'racing', 'outdoors', 'photography', 'chess', 'sandbox', 'resume']) assert.ok(real.hasPage(page), page);
   assert.equal(real.routeOf('/coding%20projects/BirkieAnalysis/birkie.html', HOME), null, 'standalone apps are never routed');
   // Pages that moved are plain redirects, never routed; each has its forwarding file.
   for (const r of registry.redirects) {
@@ -180,18 +185,13 @@ test('the site registry routes every page to itself', () => {
   }
 });
 
-test('the destination numbers, Next links and primary navigation follow one loop through Sandbox', () => {
+test('the destination numbers, Next links and primary navigation loop from Chess back to About', () => {
   const registry = JSON.parse(readFileSync(`${ROOT}static/site/destinations.json`, 'utf8'));
-  const ids = ['about', 'science', 'racing', 'outdoors', 'photography', 'chess', 'sandbox'];
+  const ids = ['about', 'science', 'racing', 'outdoors', 'photography', 'chess'];
   assert.deepEqual(registry.destinations.map(d => d.id), ids);
   assert.deepEqual(registry.nav, [...ids, 'resume', 'contact']);
   for (const [i, d] of registry.destinations.entries()) {
     assert.equal(d.number, String(i + 1).padStart(2, '0'));
     assert.equal(d.next, ids[(i + 1) % ids.length]);
-  }
-  const routes = createRoutes(registry);
-  for (const url of ['/sandbox/', '/sandbox', '/sandbox/index.html']) {
-    assert.equal(routes.routeOf(url, HOME).page, 'sandbox');
-    assert.equal(routes.routeOf(url, HOME).url, '/sandbox/');
   }
 });

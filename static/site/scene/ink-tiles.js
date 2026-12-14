@@ -1,12 +1,11 @@
 import {INK_ASSEMBLY} from './ink-assembly.js';
 import {PLUMES,tankCamera,projectTank,smooth,mix} from './ink-tank.js';
-import {project} from './staunton.js';
-import {sampleInkMaterial} from './ink-material-plan.js';
+import {project,startSlots} from './staunton.js';
+import {sampleInkMaterial} from './ink-material-sampling.js';
 import {SCULPTURE_PERIOD} from './ink-material-clock.js';
 import {TILE_SCHEDULES, TILE_FIRST_RELEASE, TILE_LAST_DOCK, TILE_RESERVE, TILE_SEGMENTS, tilePoolSection, tileFormation, tileTransfer, plumeTileFraction} from './ink-tiles-plan.js';
 
-// The last two attributes are the moving tangent plane of the plinth.
-// Its center is the perspective projection of the actual piece's foot.
+// Project the foot before the square's charge detaches from it.
 export const TILE_INSTANCE_STRIDE = 24;
 export function footingFrame(pose,footing=true){
   const {roll,elev,tall,distance,pixels,slopeX,slopeY}=pose;
@@ -19,9 +18,25 @@ export function footingFrame(pose,footing=true){
 }
 const STRIDE = TILE_INSTANCE_STRIDE;
 export const TILE_INSTANCE_BYTES = 64 * STRIDE * Float32Array.BYTES_PER_ELEMENT;
-const emptyBoard = {slots:Array(32).fill(null), marks:null};
+const home = startSlots();
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const pigmentOfSquare = i => ((i % 8 + (i >> 3)) & 1) === 0 ? 1 : 0;
+
+// A rotating control point bends the flight away from the chord to the
+// landing. The shader interpolates from here to the actual board, so the
+// displacement is proportional to 4t(1-t) and disappears at both ends.
+function bankPool(frame,t,seed,footing,target,w,h,box){
+  const dx=box[0]+(.5+.5*target[0])*box[2]-frame.x;
+  const dy=h-box[1]-(.5-.5*target[1])*box[3]-frame.y;
+  const hand=Math.sin(seed*3.71)<0?-1:1;
+  const phase=seed+hand*t*(1.7+.67*Math.cos(2.4*seed));
+  const arc=Math.min(Math.min(w,h)*.14,.46*frame.scale+.23*Math.hypot(dx,dy));
+  const sweep=4*t*arc*(footing?.63:1.);
+  const edgeX=smooth(0,arc*1.4,Math.min(frame.x,w-frame.x));
+  const edgeY=smooth(0,arc*1.4,Math.min(frame.y,h-frame.y));
+  frame.x+=edgeX*sweep*Math.cos(phase);
+  frame.y+=edgeY*sweep*(.77*Math.sin(phase)+.18*Math.cos(2*phase+seed));
+}
 
 // Each instance carries its moving pool center, scale, material state and roll.
 export function createInkTiles(gl, programs) {
@@ -37,6 +52,7 @@ export function createInkTiles(gl, programs) {
   const data = new Float32Array(64 * STRIDE), reserve = new Float32Array(PLUMES.length);
   const ids = Array.from({length:64}, (_, i) => PLUMES.find(p=>p.file === i%8 && Number(p.white) === pigmentOfSquare(i)));
   let seeds = [], siteAspect = 0, sourceMass = null, cam = null, boardWidth = 0, boardHeight = 0, needsInkBoard = true;
+  const arrived={slots:Array(32).fill(null),marks:null};
   let active = false, deposited = new Float32Array(64), moving = 0, wet = 0, spreading = 0, docked = 0, lastP = 0, time = 0;
   let viewportW=0,viewportH=0,boardBox=null;
 
@@ -71,10 +87,14 @@ export function createInkTiles(gl, programs) {
     const aspect=w/h;
     if (aspect!==siteAspect || plan.meta.tileMass!==sourceMass) rebuild(aspect,plan);
     if(box[2]!==boardWidth||box[3]!==boardHeight){boardWidth=box[2];boardHeight=box[3];needsInkBoard=true;}
-    // Make the source for the wafers' cured surface the very same empty board
-    // used for a landing. An initial direct seek can otherwise find a replay
-    // position with men standing over the texels a suspended tile samples.
-    if(needsInkBoard)needsInkBoard=!board.render(box,emptyBoard);
+    // A new pool must spread behind the silhouette of any piece already
+    // seated in front of it. Refresh that geometry on each crossing in
+    // either direction, before the tile draw samples the shared board.
+    for(let slot=0;slot<32;slot++){
+      const piece=P>=INK_ASSEMBLY.pieces[slot].land?home[slot]:null;
+      if(arrived.slots[slot]!==piece){arrived.slots[slot]=piece;needsInkBoard=true;}
+    }
+    if(needsInkBoard)needsInkBoard=!board.render(box,arrived);
     cam=board.camera;
     docked=moving=wet=spreading=0;
     for(let i=0;i<64;i++){
@@ -119,17 +139,36 @@ export function createInkTiles(gl, programs) {
   }
   function draw({w,h,box,foldTexture,sculptureSeconds=0,poses},board) {
     if(!active || !cam || !board.texture)return;
-    // Draw both skins on the same moving plane until the inner one
-    // peels away. A high piece and its file may use different dyes.
+    // Some pools slip from the foot, others split directly from a
+    // nearby current. Interior cells keep their original donor in view
+    // until launch, even when the associated piece has already landed.
+    const view=tankCamera(lastP);
     if(poses)for(const pose of poses){
       const group=INK_ASSEMBLY.pieces[pose.slot];
       for(const square of [group.square,group.inside]){
         const j=square*STRIDE;
-        const {footing}=TILE_SCHEDULES[square];
+        const {footing,depart,bias}=TILE_SCHEDULES[square];
         const frame=footingFrame(pose,footing);
-        data[j+15]=footing?1:-1;
+        if(!footing){
+          const free=projectTank(data[j],data[j+1],data[j+2],view,w/h);
+          frame.x=mix(frame.x,w*free[0],.74);
+          frame.y=mix(frame.y,h*free[1],.74);
+        }
+        const flight=data[j+6];
+        if(flight>0&&flight<1){
+          const target=project(cam,[square%8-3.5,0,(square>>3)-3.5]);
+          bankPool(frame,flight,data[j+7],footing,target,w,h,box);
+        }
+        // Keep unseparated ink in the parent mist until its own eddy
+        // stirs. Sign carries the origin and magnitude its visibility.
+        const start=depart-(footing?.052:.031)*(1+bias);
+        data[j+15]=(footing?1:-1)*smooth(start,depart+.027,lastP);
         data[j+16]=frame.x;data[j+17]=frame.y;data[j+18]=frame.scale;data[j+19]=frame.z;
-        data[j+20]=Math.sin(pose.elev);data[j+21]=Math.cos(pose.elev);
+        // Roll the free face towards the light while it stretches.
+        // This keeps the jet's folds legible even in the shallow view.
+        const tip=footing?smooth(0,.45,flight):1;
+        const elev=mix(pose.elev,.84+.24*Math.sin(data[j+7]),tip);
+        data[j+20]=Math.sin(elev);data[j+21]=Math.cos(elev);
         data[j+22]=Math.sin(pose.roll);data[j+23]=Math.cos(pose.roll);
       }
     }
@@ -137,12 +176,13 @@ export function createInkTiles(gl, programs) {
     gl.bufferSubData(gl.ARRAY_BUFFER,0,data);gl.bindBuffer(gl.ARRAY_BUFFER,null);
     const {U,p}=programs.inkTile;
     gl.useProgram(p);
-    gl.uniform4fv(U.uCam,tankCamera(lastP));gl.uniform1f(U.uAspect,w/h);
+    gl.uniform4fv(U.uCam,view);gl.uniform1f(U.uAspect,w/h);
     gl.uniform4fv(U.uBox,box);gl.uniform3fv(U.uEye,cam.eye);
     gl.uniform4f(U.uBoardBasis,cam.up[1],cam.up[2],cam.fwd[1],cam.fwd[2]);
     gl.uniform2f(U.uBoardTan,cam.tanY*cam.aspect,cam.tanY);gl.uniform2f(U.uScreen,w,h);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,board.texture);gl.uniform1i(U.uBoard,0);
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,foldTexture);gl.uniform1i(U.uFolds,1);
+    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,board.geometry);gl.uniform1i(U.uGeometry,2);
     gl.uniform1f(U.uPhase,2*Math.PI*sculptureSeconds/SCULPTURE_PERIOD);
     gl.drawArraysInstanced(gl.TRIANGLES,0,48*TILE_SEGMENTS,64);
     gl.activeTexture(gl.TEXTURE0);
@@ -156,31 +196,18 @@ export function createInkTiles(gl, programs) {
     return ids.map((plume,square)=>{
       if(time<=TILE_SCHEDULES[square].release)return null;
       const j=square*STRIDE,arrived=lastP>=TILE_SCHEDULES[square].dock;
-      const mass=arrived?1:data[j+8],seed=data[j+7],scale=data[j+4],width=data[j+3];
+      const mass=arrived?1:data[j+8],seed=data[j+7];
       const flight=arrived?1:data[j+6],spread=arrived?1:data[j+12],cure=arrived?1:data[j+13];
-      const shape=arrived?1:data[j+14],loose=1-shape;
-      const pulse=4*spread*(1-spread),bend=seed-1.5*mass;
-      const lx=scale*loose*(.21*Math.sin(bend)+.11*Math.sin(2*bend+.8*seed))*Math.exp(.20*pulse*Math.sin(seed+2.1*spread));
-      const ly=.18*pulse*lx*Math.cos(1.6*seed);
-      const h=scale*loose*(.15*Math.sin(bend)-.10*Math.sin(seed))+.48*loose*data[j+5]*mix(1.48,1,shape);
-      const turn=.68*Math.sin(seed)+.32*Math.cos(2*seed),pitch=1.08+.28*Math.sin(3.17*seed)-.36*mass;
-      const rx=lx*Math.cos(turn)-ly*Math.sin(turn),ry=lx*Math.sin(turn)+ly*Math.cos(turn);
-      const depth=ry*Math.sin(pitch)-h*Math.cos(pitch),roll=.29*Math.sin(.7*seed);
-      const free=projectTank(data[j]+width*(rx*Math.cos(roll)-depth*Math.sin(roll))/aspect,
-        data[j+1]+width*(rx*Math.sin(roll)+depth*Math.cos(roll)),
-        data[j+2]+width*(ry*Math.cos(pitch)+h*Math.sin(pitch))*1.32,view,aspect);
-      const board=project(cam,[square%8-3.5+lx,h*(1-flight)+.053*(1-cure)*flight,(square>>3)-3.5+ly]);
+      // Curl, bank and rim motion all vanish at the material origin.
+      const free=projectTank(data[j],data[j+1],data[j+2],view,aspect);
+      const board=project(cam,[square%8-3.5,.053*(1-cure)*flight,(square>>3)-3.5]);
       const landingX=boardBox[0]+(.5+.5*board[0])*boardBox[2],landingY=boardBox[1]+(.5-.5*board[1])*boardBox[3];
-      const footing=data[j+15]>0;
-      const coupling=Math.abs(data[j+15])*smooth(.018,.83,mass);
-      const join=footing?smooth(.96,1,flight):flight;
-      const plateScale=data[j+18]*(footing?1:.77),yLocal=h*data[j+23]-lx*data[j+22];
-      const baseX=data[j+16]+plateScale*(lx*data[j+23]+h*data[j+22]);
-      const baseY=data[j+17]+plateScale*(yLocal*data[j+21]-ly*data[j+20]);
+      const coupling=smooth(.018,.83,mass);
+      const baseX=data[j+16],baseY=data[j+17];
       const spanX=free[0]*viewportW-baseX,spanY=free[1]*viewportH-baseY;
       const eddy=.19*Math.sin(seed+coupling*4.6)*4*coupling*(1-coupling)*data[j+18]/Math.max(1,Math.hypot(spanX,spanY));
-      const x=mix(mix(free[0]*viewportW,baseX,coupling)-spanY*eddy,landingX,footing?join:smooth(.32,1,join));
-      const y=mix(mix((1-free[1])*viewportH,viewportH-baseY,coupling)-spanX*eddy,landingY,join);
+      const x=mix(mix(free[0]*viewportW,baseX,coupling)-spanY*eddy,landingX,flight);
+      const y=mix(mix((1-free[1])*viewportH,viewportH-baseY,coupling)-spanX*eddy,landingY,flight);
       return {square,plume:plume.id,donor:seeds[square]?.donor,white:plume.white,x,y,flight,spread,cure};
     });
   }

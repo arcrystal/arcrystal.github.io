@@ -1,8 +1,8 @@
-# Seven views
+# Six views
 
-Alex’s picture reel opens onto seven sections. Each has its own visual style. The fixed WebGL
-canvas draws the transitions and the scenes behind the pages. Sandbox draws its Boston print
-on a separate 2D canvas. The cover uses Alex’s photographs in both the moving and still versions.
+Alex’s picture reel opens onto six sections. Each has its own visual style. The fixed WebGL
+canvas draws the transitions and the scenes behind the pages. The cover uses Alex’s photographs
+in both the moving and still versions.
 
 | # | Destination | Style | Palette | Type | World (scene) | The band's piece |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -12,19 +12,27 @@ on a separate 2D canvas. The cover uses Alex’s photographs in both the moving 
 | 04 | Outdoors | **Naturalist's Folio** | forest `#0F1913`, parchment `#EEE4CE`, brass `#CDA562` | Cormorant | The White Mountains as a Frank Lloyd Wright art-glass window at dusk, with a lantern | The 48 as an engraved skyline, lit in the order climbed |
 | 05 | Photography | **Darkroom** | black `#0B0A09`, print white `#F2EEE6`, safelight `#E5483F` | DM Sans 300, JetBrains Mono | A red safelight, the tray's ripples and glints, dust in the beam (the nearest out of focus) | Twelve prints on two sweeping rows, three in portrait. Select a print to open its photograph |
 | 06 | Chess | **Ink & Mist** | paper `#F3EEE3`, ink `#1C1A17`, indigo `#2F4A6B` | Shippori Mincho | Ink-wash ridges and mist, with no cultural motifs | The Scotch playing on a brushed board, live ratings |
-| 07 | Sandbox | **Boston in Print** | cream `#FFF0CB`, petrol `#10343C`, vermilion `#E54828` | DM Sans and JetBrains Mono | Paper | An elevated train and an underground stadium in one vertical cut through Boston |
 
 ## The picture reel
 
-Each of the seven frames links to a section. Hover or focus a frame for a preview. On a
+Each of the six frames links to a section. Hover or focus a frame for a preview. On a
 touch screen the first tap previews the section and a second tap opens it.
 
-Scroll or choose **Play the page** to turn the reel. A sunset in Patagonia fills the screen.
-Two mirrors fold the moving film into a kaleidoscope. The sunrise from the Presidential
-Traverse separates into the 224 dated marks of the AI Power Map. Clicking About Me still
-takes the shorter maze route.
+Scroll or choose **Play the page** for **First impression**. The central label opens onto
+a mountain lake. A crystal turns in the sunlight and drops through its reflection. The camera
+skims the swell and then rises above it. From overhead the waves form a fingerprint.
+A second pulse of light presses the pattern onto paper. Its 224 lengths of copper unfurl
+and land on the dated marks of the AI Power Map. Clicking About Me still takes the shorter
+maze route.
 
-`tools/site/build_pages.py` places the seven photographs over the artwork in
+The camera, wavefront, spray and landing all run from scroll position. The lake and the
+lifting curves share a perspective projection. The crystal uses 24 clipping planes, refraction
+and up to three internal bounces against an approximate sky. The spectrum is stylised.
+`scene/fingerprint-plan.js` draws a fictional whorl, splits the ridges by arc length and
+orders them by horizontal centre. Each row of the path texture holds 65 samples.
+The final pass aligns the curves to the measured SVG rectangles, including coincident dates.
+
+`tools/site/build_pages.py` places the six photographs over the artwork in
 `static/site/scene/data/reel.svg`. The renderer in `scene/opening.js` reads this same list of
 images into a texture array and `cover.js` measures the real SVG timeline. The camera in
 `scene/opening-plan.js` uses six screens of travel (3.9 on touch or narrow screens), which
@@ -46,9 +54,8 @@ click through to the page (`flight.js` and each process's plan hold the maths, `
 | Outdoors | **The mountains rise** as Racing’s white ice becomes a primed canvas. Wet pigment splashes and spreads along the valleys and ridgelines until the brushstrokes resolve into forest and granite. A single flight climbs out of Franconia Notch, banks around Lafayette as the snow arrives, crosses the Pemi in the spring thaw and looks past the Twins toward Mount Washington in summer. As the view lifts to the north-up map, water catches the light, gold contours climb the slopes and the Pemi Loop and the 48 appear. The lines straighten into the window’s came. The last sunlight crosses the glass and the summits glow red in the order climbed. A click sends molten lead out from the point of contact along the same came. |
 | Photography | **Afterimage** begins with amber light travelling along the lead seams of the stained glass. Two currents leave the summit panes. Copper tracks grow across the window, and the mountain contours inside each new socket give way to a photograph developing from its centre. Copper traces rise into rooftops along a canal. The camera banks under two railway bridges, past air cars and figures in orange doorways half hidden by blue fog. A floodgate leads to a factory city in a cavern. The tiny sensor on the board reappears as a giant mechanical eye. It follows the lights, turns to the viewer and opens onto a red negative of the mountain surrounded by the other eleven photographs. The two lights meet beneath the mountain photograph. The prints lift from the glass in pairs and regain their colors as the safelight fills the room. A click plays a shorter exposure in which a single light contracts to a fourteen-point star and opens into the safelight. |
 | Chess | **Living ink** spills from all twelve photographs in two sweeping rows, three on portrait screens. Sixteen submerged plumes supply the entire chess set. The camera follows the first dark fold into the b8 knight. Knights, rooks, bishops and royalty travel home in overlapping waves, accompanied by their pawns. Each piece rides its own square as a second sheet opens into the interior of the same file. The last sunlight travels across the wet seams and the water recedes to reveal the live Scotch Game. |
-| Sandbox | **Above and below**. Follow a line across a pocket map. The station opens onto an elevated train. Follow a lantern down the switchbacks and watch the island stadium light up on the underground lake. A click punches out three rings of colour and peels them away to uncover the page. |
 
-**Clicks** (a menu item, a band, a reel frame, a next-page card) usually cover in 1.3 s and reveal in 1.2 s. The ticket punch into Sandbox takes about 1.4 s in total.
+**Clicks** (a menu item, a band, a reel frame, a next-page card) usually cover in 1.3 s and reveal in 1.2 s.
 Escape or a click skips to the end. **History steps** roll fog in and out in the destination's
 colours (0.9 s each); **back to the homepage** still folds the page into its band.
 
@@ -61,8 +68,8 @@ Science lists every algorithm on the site, by field (`#algorithms`). Both come f
 
 With motion on, each seam has a stretch of page of its own, its **hold** (`home.js`, `HOLD` in
 `lerp.js`). The renderer draws a full screen from the start. Scrolling reveals it from the
-foot of the screen over the first 0.95 screens of travel (0.9 for Sandbox). Science starts to scroll in
-with 0.75 screens left, while Outdoors enters with 0.06 screens left. Sandbox, Racing, Photography
+foot of the screen over the first 0.95 screens of travel. Science starts to scroll in
+with 0.75 screens left, while Outdoors enters with 0.06 screens left. Racing, Photography
 and Chess wait in place under their transitions and surface as the holds end (`HELD`).
 Each transition has its own pacing curve (`cosmosEase`, `glassEase`, `folioEase`,
 `darkroomEase` and `inkEase`).
@@ -90,18 +97,8 @@ Each transition has its own pacing curve (`cosmosEase`, `glassEase`, `folioEase`
 | Racing → Outdoors | paint into four seasons in the White Mountains, then art glass | none. A worker decodes the local USGS elevation and water grids and plans the splashes and camera together | Each ray meets the same surface in every season. Snow and foliage follow elevation and exposure. The low flight lasts four screens on desktop and 2.5 on touch. The ascent ends directly above the original stained glass. |
 | Outdoors → Photography | Afterimage | The lights start on Lafayette and Washington, with visible substitute peaks for narrow screens. The glass and the motherboard share one projection. A coverage mask keeps the unetched glass sharp. Only the etching gains scroll distance, with 1.47 additional screens on desktop and 0.756 on phones. They follow the copper by distance, then lift from the terminals onto cubic Hermite splines. The city and its reflection share instanced geometry. The floodgate, bore, rock, hanging city and monitor bank share a static mesh. A moving shutter sits in front of the bank at the same depth as the factory machinery. The flight uses a coarse painted surface while the window and developed prints retain their original resolution. A texture atlas holds the twelve photographs. | At `P = 0.925` the camera has settled and each sheet begins on its projected glass face. At `P = 1.17` the real links take over on the same curved rows that open Chess. These links also work when motion or WebGL is unavailable. |
 | Photography → Chess | Living ink | All 128 finite drops feed sixteen spreading ink blooms at three depths. A worker prepares 8,192 desktop / 4,096 phone fixed-mass parcels at 96 times. Instanced surfaces and bounded volumes render the history through all 32 pieces. A separate pigment ledger drives their 64 squares. | Rolled heads and trailing curtains enter the rising perspective pool. Matching pigment follows spiral approaches into independently growing bodies; mass controls volume and anatomical guidance. The camera settles as short plumes begin their descent. Ink keeps falling while the camera holds, and scrolling onward brings the plumes into collection. The same water plane falls back past the board, uncovering the actual tile. |
-| Chess → Sandbox | Above and below | A map, a railway, a lantern, a cavern and a reflected city of lights | The camera, switchbacks, falling water, arena and poster all follow the same scroll fraction. The station opens as an iris. The last frame becomes the linked poster. |
 
 Each WebGL world also sweeps a prismatic sheen across itself once, the first time it scrolls in.
-
-### Boston in Print
-
-`static/site/scene/sandbox.js` prepares the print layers as Chess approaches. A few ranks
-of the checkerboard become city blocks on a map of Boston. The train, descent and cave
-share a single scroll position. `sandbox/page/page.js` draws the same train and stadium in the
-interactive prints at `/sandbox/`. The third page lets visitors sketch their own routes.
-Each page keeps its own palette, style and background, and exports a PNG.
-Run `node tools/site/sandbox_check.mjs` to check scrolling, editing and return navigation.
 
 ## How it works
 
@@ -120,7 +117,7 @@ Run `node tools/site/sandbox_check.mjs` to check scrolling, editing and return n
 
   | File | What it holds |
   | --- | --- |
-  | `opening.js` | The reel, kaleidoscope, and strips of the sunrise |
+  | `opening.js`, `opening-lake.js`, `opening-crystal.js`, `opening-ridges.js` | First impression, from the reel through the lake to the 224 dates |
   | `house.js` | Paper and the reel’s destination previews |
   | `ink.js`, `glacier.js`, `cosmos.js`, `folio.js`, `darkroom.js` | The worlds |
   | `seams.js` | The plain seams (reduced motion, and while the transits compile) |

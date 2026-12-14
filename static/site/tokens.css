@@ -1,11 +1,10 @@
-/* Shared tokens, fonts and base rules. Every page loads this first. The seven styles
+/* Shared tokens, fonts and base rules. Every page loads this first. The six styles
    (styles/*.css) set the colour tokens and type families on [data-style]; page stylesheets only
    use these names, so a page re-themes by changing its style. */
 
 @font-face { font-family: 'DM Sans'; font-style: normal; font-weight: 100 1000; font-display: swap; src: url('/static/fonts/dm-sans-latin-1.woff2') format('woff2'); }
 @font-face { font-family: 'Shippori Mincho'; font-style: normal; font-weight: 500; font-display: swap; src: url('/static/fonts/shippori-mincho-500-latin.woff2') format('woff2'); }
 @font-face { font-family: 'Shippori Mincho'; font-style: normal; font-weight: 800; font-display: swap; src: url('/static/fonts/shippori-mincho-800-latin.woff2') format('woff2'); }
-@font-face { font-family: 'Krona One'; font-style: normal; font-weight: 400; font-display: swap; src: url('/static/fonts/krona-one-latin.woff2') format('woff2'); }
 @font-face { font-family: 'Unbounded'; font-style: normal; font-weight: 200 900; font-display: swap; src: url('/static/fonts/unbounded-latin.woff2') format('woff2'); }
 @font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 100 800; font-display: swap; src: url('/static/fonts/jetbrains-mono-latin.woff2') format('woff2'); }
 @font-face { font-family: 'Cormorant'; font-style: normal; font-weight: 300 700; font-display: swap; src: url('/static/fonts/cormorant-latin.woff2') format('woff2'); }
@@ -115,7 +114,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
-img, svg, video, picture { display: block; max-width: 100%; }
+img, svg { display: block; max-width: 100%; }
 img { height: auto; }
 h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote { margin: 0; }
 ul[role="list"], ol[role="list"] { list-style: none; padding: 0; }
@@ -153,10 +152,6 @@ table { border-collapse: collapse; }
   transform: translateY(-160%); transition: transform var(--d-short) var(--ease-out);
 }
 .skip-link:focus { transform: none; }
-
-/* Scroll reveals (common.js adds .is-visible). Content never waits for JavaScript. */
-.js:not(.motion-paused) .reveal { opacity: 0; transform: translateY(18px); transition: opacity 700ms var(--ease-out), transform 700ms var(--ease-out); }
-.js:not(.motion-paused) .reveal.is-visible { opacity: 1; transform: none; }
 
 .motion-paused *, .motion-paused *::before, .motion-paused *::after { scroll-behavior: auto !important; }
 .motion-paused *, .motion-paused *::before, .motion-paused *::after { animation-play-state: paused !important; }

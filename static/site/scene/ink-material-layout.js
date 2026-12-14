@@ -1,7 +1,19 @@
 import {INK_HEAD_MOMENT_BINS,INK_PLUME_COUNT} from './ink-material-config.js';
 import {INK_EDDY_BYTES} from './ink-material-eddies.js';
-import {capGridLayout} from './ink-cap-grid.js';
 import {INK_STUDY_BYTES} from './ink-material-folds.js';
+
+// Four foreground columns occupy the first rank. Pack each Z slice as a
+// separate square tile: the distant ranks can then use their own pitch
+// without leaving rows of unused high-resolution voxels.
+const NEAR=4,COLUMNS=12;
+function capGridLayout(mobile,plumes){
+ const close=mobile?30:56,far=mobile?17:24;
+ const width=COLUMNS*(close+2);
+ const closeHeight=Math.ceil(Math.min(NEAR,plumes)*close/COLUMNS)*(close+2);
+ const farColumns=Math.floor(width/(far+2));
+ const height=closeHeight+Math.ceil(Math.max(0,plumes-NEAR)*far/farColumns)*(far+2);
+ return {capN:close,capFarN:far,capW:width,capH:height};
+}
 
 // Exact texture/buffer accounting is independent of screen shape. Reserve the
 // not-yet-uploaded history too, so preparation cannot exceed the eventual cap.

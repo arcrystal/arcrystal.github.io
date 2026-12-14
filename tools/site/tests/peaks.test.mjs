@@ -72,6 +72,29 @@ test('half floats: the texture keeps heights to a few metres', () => {
   for (let k = 0; k < 32; k++) near(d.data[k * 4], d.data[(31 * 32 + k) * 4], 0.35, 'the detail tile repeats');
 });
 
+test('forest crown slopes repeat without a seam and flatten at a distance', () => {
+  const { data, n } = makeDetail(), levels = mipChain(data, n);
+  assert.deepEqual(data, makeDetail().data, 'the same forest on every visit');
+  for (const c of [2, 3]) {
+    const at = (i, j) => data[4 * (c === 2 ? j * n + i : i * n + j) + c];
+    let seam = 0, total = 0;
+    for (let j = 0; j < n; j++) {
+      let sum = 0;
+      for (let i = 0; i < n; i++) {
+        sum += at(i, j);
+        total += (at(i, j) - at((i + 1) % n, j)) ** 2;
+      }
+      near(sum, 0, 1e-5, 'a full row or column returns to its starting height');
+      seam += (at(0, j) - at(n - 1, j)) ** 2;
+    }
+    assert.ok(seam / n < 2 * total / (n * n), 'no sharp jump at the tile boundary');
+    const rms = level => Math.sqrt(level.reduce((s, v, k) => k % 4 === c ? s + v * v : s, 0) * 4 / level.length);
+    near(rms(data), .5, .1, 'visible relief up close');
+    assert.ok(rms(levels[2]) > .3, 'crowns persist across a four-texel footprint');
+    near(levels.at(-1)[c], 0, 1e-7, 'no tilt in the last mip');
+  }
+});
+
 test('water: lakes lie level, held in their hollows; the tarns where they really are; no summit cut', () => {
   // A flood fills every hollow to its spill point: never below the ground, and from every cell water
   // can run off the map without climbing.
