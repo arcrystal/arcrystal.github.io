@@ -1,11 +1,11 @@
-// The cover and the About band share the fixed scene, but the text and
-// the real timeline remain in the page. Measure the landing points once
+// The cover and the About band share the fixed scene. The text and the
+// printed wave remain in the page. Measure the landing points once
 // per layout. During the flight they move together with the incoming type.
 import { openingPose, openingProgress, openingScreens } from './scene/opening-plan.js';
 import { measureOpeningType } from './scene/opening-type.js';
 
 export function createCover(hero, about, header, scope) {
-  const strip = about.querySelector('.pm-strip');
+  const strip = about.querySelector('.thread-wave');
   const heading = about.querySelector('.band-title a');
   const inner = about.querySelector('.band-inner');
   const dial = hero.querySelector('[data-crystal]');
@@ -88,7 +88,7 @@ export function createCover(hero, about, header, scope) {
     const pose = openingPose(p,y,h,lead,compact);
     // The compositor can advance a scrolling element one frame ahead of
     // the fixed canvas. Use the canvas's viewport and scroll sample for
-    // both copies of the type and dates until the page takes over.
+    // both copies of the type and wave until the page takes over.
     const pin = pose.phase >= .908 && pose.phase < 1;
     if (pin !== pressing) {
       pressing = pin;
@@ -137,8 +137,8 @@ export function createCover(hero, about, header, scope) {
   scope.on(about, 'focusin', () => {
     if (tabbing && spacer && top - scrollY > 1) scrollTo({top,behavior:'instant'});
   });
-  scope.on(hero,'focusin', e => {
-    if (tabbing && spacer && last > .06 && !e.target.closest('.is-playing')) scrollTo({top:0,behavior:'instant'});
+  scope.on(hero,'focusin', () => {
+    if (tabbing && spacer && last > .06) scrollTo({top:0,behavior:'instant'});
   });
   return { enable, measure, size, frame, get enabled() { return !!spacer; } };
 }

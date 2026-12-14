@@ -1,6 +1,5 @@
-// Racing → Outdoors begins as paint (glsl/peaks.js draws it): Racing's white ice settles into a primed
-// canvas seen from straight above, and thick paint lands on it a drop at a time, green, white-ish,
-// yellow, orange and red; the blotches look random, but each is the colour of the land where it falls,
+// Racing → Outdoors. Thick paint lands on the easel in birch gold, russet, spruce and granite.
+// Each blotch carries the colour of the land where it falls,
 // and soon the paint creeps out along its own kind of land until the canvas is the painted map of the
 // White Mountains, and the painting rises into them. This works out, for a screen's shape, where and
 // when each drop lands and how it splashes, and when the paint reaches every part of the map.
@@ -11,7 +10,7 @@
 //   The spread of the paint is a multi-source Dijkstra on a 256² grid of the map (fronts that stop
 //   where another arrived first), fast through land of the paint's own kind and slow across others,
 //   so each blotch's paint fills the shapes of its own: the forest's green up the slopes, the
-//   hardwoods' colours down the valleys, the white along the high ridges. The lakes are struck in
+//   hardwoods' colours down the valleys, the granite along the high ridges. The lakes are struck in
 //   last, in blue.
 //   Artistic: the count, sizes and colours of the drops, the pace, the cost of crossing, the canvas.
 import { TERRAIN, FAMILY, coverAt } from './terrain-plan.js';
@@ -29,7 +28,7 @@ import { HOLD, holdFor, folioEase, transitP } from '../lerp.js';
 //   goes in; real: the painting turning into the land; heave: it rising from flat into relief.
 export const PAINT = Object.freeze({
   seed: 48, grid: 256, desk: 52, phone: 32, canvas: 0.03, start: 0.03, first: -0.04, last: 0.15, quicken: 0.62,
-  fall: 0.008, spread: 0.007, fingers: 0.012, pinch: 0.016, own: [0.04, 0.1], melt: 0.06, mold: [0.06, 0.3], lakes: [0.215, 0.255],
+  fall: 0.026, spread: 0.007, fingers: 0.012, pinch: 0.016, own: [0.04, 0.1], melt: 0.06, mold: [0.06, 0.3], lakes: [0.215, 0.255],
   real: [0.26, 0.44], heave: [0.12, 0.4], cross: 2.6, cover: [0.995, 0.28], top: 62, focal: 1.07, quota: [0, 0.18, 0.34, 0.48], maxSplash: 80,
   cells: 32,
 });
@@ -58,19 +57,29 @@ function rng(seed) {
   };
 }
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-// Paint (linear RGB): titanium and zinc whites, a little cool or warm, and a granite grey; sap green,
-// viridian, Hooker's green, olive; the cadmiums from yellow through orange to red, and a crimson;
-// ultramarine and cerulean for the water.
-const WHITES = [[0.84, 0.87, 0.9], [0.9, 0.88, 0.82], [0.76, 0.8, 0.86], [0.6, 0.62, 0.64]];
-const GREENS = [[0.1, 0.26, 0.04], [0.02, 0.2, 0.12], [0.03, 0.13, 0.05], [0.2, 0.24, 0.05]];
-const AUTUMN = [[0.88, 0.64, 0.04], [0.82, 0.44, 0.03], [0.86, 0.25, 0.02], [0.64, 0.05, 0.02], [0.44, 0.02, 0.04]];
-const BLUES = [[0.03, 0.08, 0.42], [0.04, 0.26, 0.52]];
-export function paintColour(family, hue, r) {
-  if (family === FAMILY.water) return mix(BLUES[0], BLUES[1], r);
-  if (family === FAMILY.white) return r < 0.82 ? mix(WHITES[0], WHITES[(r * 4.5 | 0) % 3], (r * 7.3) % 1 * 0.8) : WHITES[3];
-  if (family === FAMILY.green) { const i = Math.min(3, r * 4 | 0); return mix(GREENS[i], GREENS[(i + 1) % 4], (r * 9.1) % 1 * 0.5); }
-  const x = Math.min(0.999, Math.max(0, hue + (r - 0.5) * 0.35)) * (AUTUMN.length - 1), i = Math.floor(x);
-  return mix(AUTUMN[i], AUTUMN[i + 1], x - i);
+// Pigments in linear light. October's mixed forest extends above the old
+// hard 2,400 ft boundary. Follow it up the mountain to the spruce, weathered
+// granite and the first dusting of snow. Vary the load, not the site's hue.
+export const OCTOBER = Object.freeze({
+  birch: [.65, .318, .045], maple: [.58, .136, .027], russet: [.39, .031, .016],
+  fir: [.082, .109, .042], spruce: [.024, .051, .038],
+  granite: [.214, .189, .167], rime: [.69, .715, .79],
+  deep: [.02, .055, .086], shoal: [.076, .15, .186],
+});
+export function paintColour(family, hue, r, ft = 0) {
+  const p = OCTOBER;
+  if (family === FAMILY.water) return mix(p.deep, p.shoal, r);
+  const rise = (start, span) => Math.max(0, Math.min(1, (ft - start) / span));
+  const leaf = hue < .5 ? mix(p.birch, p.maple, hue * 2) : mix(p.maple, p.russet, 2 * hue - 1);
+  let c = leaf;
+  if (family === FAMILY.green) {
+    const pine = mix(p.fir, p.spruce, .44 * r + .56 * rise(2400, 1260));
+    c = mix(pine, leaf, .34 * (1 - rise(2400, 620)));
+  } else if (family === FAMILY.white) {
+    const crag = mix(p.spruce, p.granite, .38 + .62 * rise(3900, 680));
+    c = mix(crag, p.rime, rise(4860, 1080));
+  }
+  return c.map(v => v * (.87 + .26 * r));
 }
 // Allen's fingers for a Weber number, and Clanet's spread.
 export const fingerCount = We => Math.max(4, Math.min(13, Math.round(Math.sqrt(We) / (4 * Math.sqrt(3)))));
@@ -95,19 +104,37 @@ export function makeSplashes(field, W, H, phone) {
       const x = win.x0 + 1.5 + random() * (win.x1 - win.x0 - 3), z = win.z0 + 1.5 + random() * (win.z1 - win.z0 - 3);
       const c = coverAt(field, x, z);
       if (c.family !== f || out.some(s => Math.hypot(s.x - x, s.z - z) < dmin)) continue;
-      out.push({ x, z, family: f, hue: c.hue });
+      out.push({ x, z, family: f, hue: c.hue, ft: c.ft });
       counts[f]++;
     }
   }
-  // The order they land in: shuffled; the first few big, the last small.
+  // Open with three distinct notes of colour. Keep the first, largest
+  // drop near the centre, where its whole descent can be seen. Select
+  // existing groves so no splash ever has to move off its own ground.
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+  const opening = [[FAMILY.autumn, .47, .53, .68], [FAMILY.green, .67, .40, 0], [FAMILY.autumn, .31, .68, .09]];
+  opening.forEach(([family, u, v, hue], i) => {
+    let best = i, score = Infinity;
+    for (let j = i; j < out.length; j++) {
+      const s = out[j];
+      if (s.family !== family) continue;
+      const dx = (s.x - win.x0) / (win.x1 - win.x0) - u;
+      const dy = (win.z1 - s.z) / (win.z1 - win.z0) - v;
+      const d = dx * dx + dy * dy + (family === FAMILY.autumn ? .15 * (s.hue - hue) ** 2 : 0);
+      if (d < score) { score = d; best = j; }
+    }
+    if (best !== i) [out[i], out[best]] = [out[best], out[i]];
+  });
   return out.map((s, i) => {
     const u = out.length > 1 ? i / (out.length - 1) : 0;
     const We = Math.exp(Math.log(700) + random() * Math.log(9000 / 700));
-    const R = sizeK * (3.3 - 1.9 * Math.sqrt(u)) * (0.8 + 0.4 * random());
+    // The opening beads land at a distance. Give them more paint before
+    // the camera pushes in far enough to resolve the smaller droplets.
+    const load = 1 + (phone ? .40 : .27) * Math.exp(-.42 * i);
+    const R = sizeK * (3.3 - 1.9 * Math.sqrt(u)) * (0.8 + 0.4 * random()) * load;
     return {
       ...s, t: t0 + (t1 - t0) * Math.pow(u, PAINT.quicken), R, We, N: fingerCount(We), beta: spreadFactor(We),
-      seed: random(), skew: 0.4 * random() ** 2, dir: random() * Math.PI * 2, colour: paintColour(s.family, s.hue, random()),
+      seed: random(), skew: 0.4 * random() ** 2, dir: random() * Math.PI * 2, colour: paintColour(s.family, s.hue, random(), s.ft),
     };
   });
 }

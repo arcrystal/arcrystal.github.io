@@ -84,6 +84,7 @@ body[data-style="chrome"] {
 [data-destination="about"] :is(.ab-bio-text, .ab-cv-note) a:hover { text-decoration-thickness: 2px; }
 
 /* Quotes and inspirations */
+[data-destination="about"] .ab-quotes .ab-h2 { grid-column: 1 / -1; }
 [data-destination="about"] .ab-quote-list {
   grid-column: 1 / -1; list-style: none; padding: 0; margin-top: clamp(12px, 3vw, 40px);
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--ab-gutter);

@@ -1,9 +1,13 @@
 {
   "docTitle": "Photography — Alex Crystal",
-  "description": "Photographs by Alex Crystal from Patagonia, Japan, Vietnam and New Hampshire: three places, a run of single frames and every photograph I’ve kept.",
+  "description": "Photographs by Alex Crystal from Patagonia, Japan, Vietnam and New Hampshire. Explore the album or pick your favorites in the Picture Ranker.",
   "line": "Patagonia, Japan, Vietnam and home: fifty-six photographs, developed.",
   "lede": "Granite and ice in Patagonia, volcanic valleys in Japan, karst in Vietnam and ridgelines at home. Fifty-six photographs I’ve kept.",
   "index": [
+    [
+      "#picture-ranker",
+      "Picture Ranker"
+    ],
     [
       "#patagonia",
       "Patagonia"

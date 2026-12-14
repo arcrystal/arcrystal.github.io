@@ -10,6 +10,7 @@ import { onTick, motion } from '../lib/util.js';
 import { inkLens } from './ink-assembly.js';
 import { CAMERA as INK_CAMERA } from './ink-tank.js';
 import { transitP } from '../lerp.js';
+import { EASEL, EASEL_WORDS, easelPose } from './easel-plan.js';
 import { startSlots } from './staunton.js';
 import { inkFineDisplay, INK_UHD_PIXELS } from './ink-material-layout.js';
 import { CLOUD_GATHER_END } from './ink-material-config.js';
@@ -18,7 +19,7 @@ export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkr
 const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uOrbitSeconds', 'uStorm', 'uFormation', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
   'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uFlow', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On', 'uInkAir', 'uPrintAir', 'uPrecipitationP', 'uInkPigmentOnly', 'uInkDetail', 'uInkWaterCache', 'uInkLens', 'uBathRoom', 'uB3Geo', 'uB3Eye',
-  'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool'];
+  'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uEasel'];
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
 const EFFECT_PX = 6e6;
@@ -135,7 +136,7 @@ function createScene() {
         transit = createTransit(gl, { renderWorld, renderPane, coarse, board3d: () => board3d, restored });
         // Chess's board, in three dimensions (board3d.js): the tile's, and its transition's.
         board3d = createBoard3D(gl, { coarse });
-        requestAnimationFrame(() => root.classList.add('gl'));
+        requestAnimationFrame(() => { if (ready && !gl.isContextLost()) root.classList.add('gl'); });
         resolve(true);
       };
       check();
@@ -184,6 +185,7 @@ function createScene() {
     canvas.height = Math.max(1, Math.round(h * d));
   }
 
+  const easel = new Float32Array(EASEL_WORDS * 4);
   // s.clip, where given, is the part of the region to show (a held seam scrolling in or out).
   function draw(s) {
     const [x, y, w, h] = s.region;
@@ -223,6 +225,10 @@ function createScene() {
     const lp = s.lensPool;
     gl.uniform4f(U.uLensPool, lp ? lp[0] : 0, lp ? lp[1] : 0, lp ? lp[2] : 0, lp ? lp[3] : 0);
     const c = s.card;
+    if (s.mode === 8 && s.a === STYLE_ID.glass && s.b === STYLE_ID.folio && c) {
+      const P = transitP(s.h);
+      if (P <= EASEL.close + .001) gl.uniform4fv(U.uEasel, easelPose(w,h,c,P,easel));
+    }
     gl.uniform4f(U.uCard, c ? c[0] : 0, c ? c[1] : 0, c ? c[2] : 0, c ? c[3] : 0);
     gl.uniform1f(U.uCardR, s.cardR ?? 24);
     // (The text over a darkroom, which its motes leave clear: glsl/darkroom.js drKeep.)
@@ -345,7 +351,7 @@ function createScene() {
     const hero = !effect && list.length === 1 && list[0].mode === 7 ? list[0] : null;
     const reel = hero?.opening;
     const reusable = hero && (!reel || (!paused && (reel.phase >= .095 || hero.hover < 0))) &&
-      !root.classList.contains('site-loading') && transit.canHoldFrame();
+      transit.canHoldFrame();
     if (reusable && still === hero) {
       transit.sweep(performance.now(), !!reel);
       adapt(dt, false);
@@ -375,9 +381,6 @@ function createScene() {
       // selects its textures, so a frame cannot sample a retired allocation.
       transit.inkBoard(inkBoardBox, cssW, cssH);
       transit.bake(cssW, cssH);
-      // The loader is opaque until the reveal. Keep preparing the passes
-      // without repainting the hidden full-screen cover on every tick.
-      if (hero && root.classList.contains('site-loading') && !root.classList.contains('visuals-ready')) return;
       for (const u of [0, 1, 2, 5, 14, 15]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
       gl.activeTexture(gl.TEXTURE0);
       for (const s of list) {
@@ -618,14 +621,15 @@ function createScene() {
   const api = {
     get ready() { return ready; },
     compiled: null,
-    // A lost context can return while the opening is still preparing.
-    // Keep the loader active until the restored resources are ready.
+    // Background readiness is independent of opening playback and navigation.
     loadingStatus: () => ready && transit && !gl.isContextLost()
       ? transit.loadingStatus(vpW, vpH, document.body.dataset.page === 'home')
       : { stage: 'light', ready: false, failed: root.classList.contains('no-gl') },
     add(host) { hosts.add(host); wake(); return () => { hosts.delete(host); sleepIfIdle(); }; },
     open,
     openingReady: () => !!transit?.opening.ready(),
+    openingFailed: () => root.classList.contains('no-gl') || !!transit?.opening.unavailable(),
+    chapterReady: style => root.classList.contains('no-gl') || !!transit?.chapterReady(style, vpW, vpH),
     openingState: () => openingState,
     cosmosState: () => transit?.cosmosState(),
     iceReady: () => !!transit?.iceReady(vpW,vpH),

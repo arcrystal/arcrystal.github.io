@@ -12,7 +12,7 @@
      "what": "Every square of paper must give up its cube before a new one can land there. A priority queue keeps track of the available squares, favouring those near the bottom corners. The cubes rebuild the sky from there, working upward and inward to the last square at the top.",
      "where": "Arriving at Science, scrolled", "bands": {"science": "arrival"}},
     {"id": "molding", "field": "Computer science", "name": "Paint finding its own land: competing fronts",
-     "what": "The blotches look random, but each is the colour of the land where it fell (the hardwoods’ yellows, oranges and reds; the spruce and fir’s green; white high up), and soon its paint creeps out over a 256 × 256 grid of the map by a multi-source Dijkstra: each cell taken by whichever front reaches it first, a front moving fast through land of its own kind and 2.6 times slower across any other, never into water; its speed found by the secant method so that the canvas is painted by a fixed moment. Meanwhile each blotch draws back off land not its own, its edge sliding along the contour lines, and melts into the paint around it; a glossy bead rides each front, and behind it the colour it brought gives way to the land’s own, laid on in strokes along the contours. The lakes are struck in last, in blue, each from its deepest point. Then the painting rises into relief and becomes the land.",
+     "what": "Each drop takes its colour from the land where it will fall. Birch gold and maple red fill the valleys. Spruce gives way to granite on the ridges. A multi-source Dijkstra search sends the wet edges racing across a 256 × 256 grid. The first colour to reach a cell claims it. Paint travels 2.6 times faster over its own kind of terrain and stops at the water. As the edges follow the contours, the October forest shows through. The blue of each lake spreads from its deepest point.",
      "where": "Arriving at Outdoors, scrolled", "bands": {"outdoors": "arrival"}},
     {"id": "baking", "field": "Computer science", "name": "Precomputed fields",
      "what": "The ice’s geometry and padded arrival atlases are prepared in a worker. Chess’s ink is prepared as fixed-mass material trajectories with shared position and tangent records. Only neighboring records are uploaded for playback. The cube landing schedule, click maps and sculpture profiles are also prepared once.",
@@ -95,8 +95,11 @@
     {"id": "caustics", "field": "Physics", "name": "Caustics",
      "what": "Light focused by moving water or rippled ice: an iterated trigonometric warp under the glacier.",
      "where": "Racing’s world", "bands": {"racing": "world"}},
+    {"id": "easel", "field": "Mathematics", "name": "Unrolling a circular arc",
+     "what": "Follow a lane round either bend of the track. As the curve straightens into an easel leg, each mark keeps its place along the arc. The outer lanes form the trim. The two straights split into the upright, rear support, brace, clamp and shelf. The infield turns over to reveal the canvas. Scroll back to see where each piece came from.",
+     "where": "Arriving at Outdoors, scrolled", "bands": {"outdoors": "arrival"}},
     {"id": "splash", "field": "Physics", "name": "A drop of paint on a canvas",
-     "what": "Racing’s white ice settles into a primed canvas, and thick paint lands on it a drop at a time, slowly at first and then quicker. Each drop spreads to about 0.9 We^¼ times its own radius (Clanet’s scaling, We the Weber number: how hard its inertia pushes against its surface tension), fast and then slowing as √t, overshooting a little and drawing back; its rim, decelerating, breaks into N ≈ √We / (4√3) fingers (Allen: the Rayleigh–Taylor instability of the rim), whose tips pinch off satellite drops (Rayleigh–Plateau), with a fine spray thrown farther; a drop that comes in at a slant stretches its splash and throws its spray downrange. Before it lands, its shadow closes in on it. The paint is impasto: its thickness, built up at the rim, lit as relief from the upper left (its slope from the screen’s derivatives), with a wet gloss that dries and the shadow its rim casts. Artistic: the drops’ count, sizes and colours, the canvas’s weave.",
+     "what": "A bead falls towards the canvas, its shadow closing in. On impact it spreads to about 0.9 We^¼ times its radius. The Weber number We measures inertia relative to surface tension. As the rim slows, it breaks into fingers that pinch off smaller droplets. A glancing impact throws the spray farther in the direction of travel. Light from the upper left catches the raised rim and glints off the wet paint.",
      "where": "Arriving at Outdoors, scrolled", "bands": {"outdoors": "arrival"}},
     {"id": "terrain", "field": "Physics", "name": "The White Mountains and their water",
      "what": "The artist’s canvas spans 74 km of the White Mountains. Its heights come from two USGS 3DEP elevation tiles. We average the measurements over squares about 48 m across on desktop and 72 m on phones. The National Hydrography Dataset supplies the lakeshores and drainage. Each lake takes a single level from the elevations inside its shore, with a shallow bed beneath it for the reflections. The view exaggerates relief by a quarter. The contour lines use the original heights.",
@@ -164,8 +167,8 @@
     {"id": "voronoi", "field": "Mathematics", "name": "Voronoi cells",
      "what": "Each point belongs to its nearest seeded nucleus. Voronoi cells shape the caustics under Racing’s glacier, the cells (in Jeans lengths) a remnant’s gas falls into its clumps from, and the crowns of the White Mountains’ forest, each a tree.",
      "where": "Racing, Outdoors", "bands": {"racing": "arrival", "outdoors": "arrival"}},
-    {"id": "linear", "field": "Mathematics", "name": "Time scales and arc length",
-     "what": "The Power Map places 224 moments by date along one line; the Birkie route is drawn to the point the race clock has reached, by arc length along its path.",
+    {"id": "linear", "field": "Mathematics", "name": "Sine waves and arc length",
+     "what": "On About Me, 224 fine lines span two crossing sine waves. The Birkie route follows the distance covered along the course as the race clock runs.",
      "where": "The homepage’s About Me band, Racing", "bands": {"about": "piece", "racing": "piece"}},
     {"id": "phyllotaxis", "field": "Mathematics", "name": "Vogel’s phyllotaxis",
      "what": "Seed n sits at radius c√n, turned n times the golden angle (137.508°); the seeds pack without gaps in 34 and 55 spirals.",
@@ -201,7 +204,7 @@
      "what": "The fabric separates into 224 threads of light. Each thread follows a slightly different path around a curve that circles twice and winds three times around a ring. The knot opens into a travelling wave.",
      "where": "Scrolling into About Me", "bands": {"about": "arrival"}},
     {"id": "greeting", "field": "Mathematics", "name": "Lettering by arc length",
-     "what": "The threads write “hello” in four strokes. Flecks lift from the ink and gather at points sampled inside the letters of “About Me”. Dividing the pen’s path by distance gives 224 threads. A wave carries them from left to right, each to its date on the AI Power Map.",
-     "where": "Arriving at the AI Power Map", "bands": {"about": "arrival"}}
+     "what": "The threads write “hello” in four strokes. Flecks lift from the ink and gather at points sampled inside the letters of “About Me”. Dividing the pen’s path by distance gives 224 threads. A wave carries them from left to right, each to a matching line in the printed wave.",
+     "where": "Arriving at About Me", "bands": {"about": "arrival"}}
   ]
 }

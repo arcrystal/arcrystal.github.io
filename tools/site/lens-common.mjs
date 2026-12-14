@@ -76,7 +76,7 @@ export const UNIT7 = `(() => {
 export async function openHome(page, base, { ink = false } = {}) {
   await page.goto(`${base}/`, { waitUntil: 'load', timeout: 30000 });
   await page.waitFor(() => /\bgl\b/.test(document.documentElement.className), { timeout: 20000 });
-  await page.waitFor(() => !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+  await page.waitFor(() => document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
   if (ink) await page.waitFor(async () => (await import('/static/site/scene/scene.js')).getScene()?.inkReady?.(), { timeout: 90000 });
   await sleep(3000);
   await page.eval(async () => {

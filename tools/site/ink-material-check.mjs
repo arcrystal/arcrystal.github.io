@@ -48,7 +48,7 @@ const browser=await launch({preset:'gpu'});
 try{
  const page=await browser.newPage({...parseSize(o.size),init:[`(${installTimers.toString()})();`]});
  await page.goto(o.base+'/',{waitUntil:'load',timeout:30000});
- await page.waitFor(()=>!document.documentElement.classList.contains('site-loading'),{timeout:125000});
+ await page.waitFor(()=>document.documentElement.classList.contains('visuals-ready'),{timeout:125000});
  await page.waitFor(async()=>(await import('/static/site/scene/scene.js')).getScene()?.inkReady?.(),{timeout:60000});
  const result=await page.eval(async seconds=>{
   const L=await import('/static/site/lerp.js'),el=document.querySelector('.seam-hold[data-to="ink"]');

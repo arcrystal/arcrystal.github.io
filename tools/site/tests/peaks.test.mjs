@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PEAKS48, PEMI, peak, TERRAIN, FT, makeTerrain, makeDetail, sample, toHalf, erode, flood, TARNS, COVER, FAMILY, coverAt, HIKED, makePlate, mipChain } from '../../../static/site/scene/terrain-plan.js';
-import { PAINT, makeSplashes, makeMold, makePaint, paintClock, paintHoldP, paintWindow, fingerCount, spreadFactor } from '../../../static/site/scene/paint-plan.js';
+import { PAINT, makeSplashes, makeMold, makePaint, paintClock, paintHoldP, paintWindow, paintColour, fingerCount, spreadFactor } from '../../../static/site/scene/paint-plan.js';
 import { seasonAt } from '../../../static/site/scene/glsl/peaks-weather.js';
 import { DIVE, FLY, RISE, appendFlight, sampleFlight } from '../../../static/site/scene/peaks-flight.js';
 import { PEAKS_GLSL } from '../../../static/site/scene/glsl/peaks.js';
@@ -140,6 +140,8 @@ test('the drops: none before the hold, landing quicker and quicker, each the col
     const s = makeSplashes(T, W, Hh, phone), [t0, t1] = paintClock(phone), win = paintWindow(W, Hh);
     assert.ok(t0 >= paintHoldP(phone) + 0.02, 'the hold has begun');
     assert.equal(s.length, phone ? PAINT.phone : PAINT.desk);
+    assert.deepEqual(s.slice(0, 3).map(d => d.family), [FAMILY.autumn, FAMILY.green, FAMILY.autumn]);
+    assert.ok(t0 - PAINT.fall >= paintHoldP(phone), 'the first bead falls only once the canvas is in view');
     near(s[0].t, t0, 1e-9); near(s.at(-1).t, t1, 1e-9);
     for (let i = 2; i < s.length; i++) assert.ok(s[i].t - s[i - 1].t <= s[i - 1].t - s[i - 2].t + 1e-9, 'quickening');
     for (const d of s) {
@@ -152,6 +154,20 @@ test('the drops: none before the hold, landing quicker and quicker, each the col
   }
   // Allen's fingers and Clanet's spread.
   near(fingerCount(48 * 64), 8, 0); near(spreadFactor(16 * 600) / spreadFactor(600), 2, 1e-9);
+});
+
+test('October pigments follow the hardwood hue and reserve pale rime for the highest granite', () => {
+  for (const load of [0, .5, 1]) {
+    const leaf = hue => paintColour(FAMILY.autumn, hue, load);
+    const warmth = ([r, g]) => r / g;
+    assert.ok(warmth(leaf(0)) < warmth(leaf(.5)) && warmth(leaf(.5)) < warmth(leaf(1)));
+    assert.ok(leaf(0)[0] > leaf(0)[1] && leaf(0)[1] > leaf(0)[2]);
+    const fir = paintColour(FAMILY.green, .3, load, 3400);
+    assert.ok(fir[1] > fir[0] && fir[1] > fir[2]);
+    const granite = paintColour(FAMILY.white, .1, load, 4460);
+    const rime = paintColour(FAMILY.white, .1, load, 6000);
+    assert.ok(Math.max(...granite) < .3 && Math.min(...rime) > .5);
+  }
 });
 
 test('the fronts: every cell reached once, from a front of its own kind where it can be, the view painted on time, the lakes last', () => {

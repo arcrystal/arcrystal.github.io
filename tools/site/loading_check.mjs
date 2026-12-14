@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Opening readiness, focus/scroll isolation, ambient circulation and the larger resting artwork.
+// Immediate access, progressive playback readiness, ambient circulation and the resting artwork.
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -11,15 +11,15 @@ fs.mkdirSync(o.out,{recursive:true});
 const browser=await launch({preset:o.mode==='no-gl'?'nowebgl':'gpu'});
 try {
  const page=await browser.newPage({width,height,deviceScaleFactor:1,mobile:width<600});
- if(o.mode==='normal')await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`
-   window.__openingMeter=[];
-   addEventListener('DOMContentLoaded',()=>{
-     const meter=document.querySelector('#site-loading [role=progressbar]');
-     if(!meter)return;
-     const record=()=>window.__openingMeter.push([meter.getAttribute('aria-valuenow'),meter.textContent]);
-     record();new MutationObserver(record).observe(meter,{attributes:true,attributeFilter:['aria-valuenow']});
-   },{once:true});
- `});
+ // Hold back the renderer independently of the worker for a later chapter.
+ // A cold visitor can explore while either request is still pending.
+ let allowScene, allowRacing;
+ if(o.mode==='normal'||o.mode==='skip'){
+   const scene=new Promise(resolve=>{allowScene=resolve;});
+   const racing=new Promise(resolve=>{allowRacing=resolve;});
+   await page.intercept('*/site/scene/transit.js*',async()=>{await scene;return 'continue';});
+   await page.intercept('*/site/scene/dew-worker.js*',async()=>{await racing;return 'continue';});
+ }
  if(['ink-resize','slow-ink','failed-ink','failed-ink-late','failed-ink-budget'].includes(o.mode)){
    await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`
      window.__ink = {jobs:0, cancelled:0, packets:0, metadata:0, draws:0};
@@ -95,7 +95,7 @@ try {
        window.__coldInkLosses++;
        const extension=this.getExtension('WEBGL_lose_context');
        this.canvas.addEventListener('webglcontextlost',()=>setTimeout(()=>{
-         window.__coldKeptLoading=document.documentElement.classList.contains('site-loading');
+         window.__coldKeptLoading=!document.documentElement.classList.contains('visuals-ready');
          extension.restoreContext();
        },450),{once:true});
        extension.loseContext();
@@ -117,7 +117,7 @@ try {
    assert.notEqual(forced,source,'budget fixture must replace the actual allocation limit');
    await page.intercept('*ink-material-layout.js*',()=>({body:forced,headers:{'Content-Type':'text/javascript'}}));
  }
- const start=Date.now();await page.goto('http://localhost:8100/',{waitUntil:'load'});
+ const start=Date.now();await page.goto('http://localhost:8100/',{waitUntil:allowScene?'domcontentloaded':'load'});
  if(o.mode==='ink-resize'){
    await page.waitFor(()=>window.__ink.metadata>0);
    await page.setViewport({width:width+112,height,mobile:width<600});
@@ -125,25 +125,45 @@ try {
    await page.setViewport({width,height,mobile:width<600});
  }
  await sleep(700);await page.screenshot(path.join(o.out,'loading.png'));
- const initial=await page.eval(()=>({loading:document.documentElement.classList.contains('site-loading'),inert:document.querySelector('main').inert,focus:document.activeElement?.className,status:document.querySelector('[data-loading-status]')?.textContent}));
- if(o.mode==='normal'||o.mode==='skip'){
-   assert.equal(initial.loading,true);assert.equal(initial.inert,true);
-   await page.wheel(600,{x:width/2,y:height/2});await sleep(100);
-   assert.equal(await page.eval(()=>scrollY),0,'the opening screen prevents hidden scrolling');
+ const initial=await page.eval(()=>({
+   blocked:!!document.querySelector('#site-loading,main[inert],.site-header[inert]'),
+   reel:getComputedStyle(document.querySelector('.crystal-still')).opacity,
+   links:document.querySelectorAll('.ph[href]').length,
+   playDisabled:document.querySelector('[data-autoscroll]').disabled,
+   ready:document.documentElement.classList.contains('visuals-ready'),
+ }));
+ assert.equal(initial.blocked,false);
+ if(allowScene){
+   assert.equal(initial.reel,'1');
+   assert.equal(initial.links,6);
+   assert.equal(initial.ready,false);
+   assert.equal(initial.playDisabled,true);
+   await page.wheel(600,{x:width/2,y:height/2});
+   await page.waitFor(()=>scrollY>0,{timeout:2500});
+   if(o.mode==='skip')await page.click('[data-motion-toggle]');
+   else await page.eval(()=>document.querySelector('#band-racing').scrollIntoView({behavior:'instant'}));
+   allowScene();
+   if(o.mode==='normal'){
+     await page.waitFor(()=>!!document.querySelector('[data-opening]') && !document.querySelector('[data-autoscroll]').disabled);
+     assert.equal(await page.eval(()=>document.documentElement.classList.contains('visuals-ready')),false,
+       'Play should not wait for Racing');
+     await page.waitFor(()=>{
+       const link=document.querySelector('#band-racing .band-title a'),r=link.getBoundingClientRect();
+       return link.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+     },{timeout:3500});
+   }
+   allowRacing();
  }
- if(o.mode==='skip')await page.click('.loading-enter');
- await page.waitFor(()=>!document.documentElement.classList.contains('site-loading'),{timeout:125000});
+ if(o.mode==='failed-shell')await page.waitFor(()=>!document.documentElement.classList.contains('js'));
+ else await page.waitFor(()=>document.documentElement.classList.contains('visuals-ready'),{timeout:125000});
  const elapsedMs=Date.now()-start;
  const loaded=await page.eval(async()=>{
   const {getScene}=await import('/static/site/scene/scene.js');const s=getScene();
   return {status:s?.loadingStatus(),ice:s?.iceReady(),ink:s?.inkReady(),staticInk:document.documentElement.classList.contains('ink-static'),
-    percentages:window.__openingMeter,inert:document.querySelector('main').inert,paused:document.documentElement.classList.contains('motion-paused')};
+    inert:document.querySelector('main').inert,paused:document.documentElement.classList.contains('motion-paused')};
  });
  assert.equal(loaded.inert,false);if(o.mode==='normal'){
    assert.equal(loaded.status.ready,true);assert.equal(loaded.ice,true);assert.equal(loaded.ink,true);assert.equal(loaded.staticInk,false);
-   let prior=0;
-   for(const [value,text] of loaded.percentages){assert.ok(+value>=prior&&+value<=100);assert.equal(text,value+'%');prior=+value;}
-   assert.equal(prior,100);assert.ok(loaded.percentages.length>1);
  }
  if(['no-gl','paused','reduced'].includes(o.mode)){
    assert.equal(await page.eval(()=>!!document.querySelector('.seam-hold[data-to="ink"]')),false);
@@ -235,7 +255,7 @@ try {
      assert.equal(await page.eval(()=>window.__coldInkLosses),1);
      assert.equal(await page.eval(()=>window.__coldKeptLoading),true);
    }
-   assert.equal(loaded.status.ready,true,'opening must wait for the resources at the final viewport size');
+   assert.equal(loaded.status.ready,true,'background preparation must finish at the final viewport size');
    if(o.mode==='slow-ink')await page.eval(()=>{window.__ink.slow=true;});
    const result=await page.eval(async()=>{
      const { getScene }=await import('/static/site/scene/scene.js');

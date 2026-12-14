@@ -2,7 +2,7 @@
 // per destination in its own style. The scene draws each band's world behind it and a seam where two styles meet. With
 // motion on, each seam has a stretch of page of its own (its hold): the seam fills the screen and
 // stays put while the scroll plays its transit, then lets go of the next band. Each band has one piece that shows
-// something true (the Power Map strip, TRAPPIST-1, the Birkie at race pace, the 48, the prints, the
+// something true (the printed wave, TRAPPIST-1, the Birkie at race pace, the 48, the prints, the
 // board), and arrives as it scrolls in.
 //
 // Per frame this reads scrollY and writes only the header's ink (when the band under it changes)
@@ -13,7 +13,7 @@ import { onTick, clamp } from './lib/util.js';
 import { approach, smoothstep, HOLD, HELD, holdAt, holdFor, easeFor, darkroomScrollFollower, inkScrollFollower, transitP } from './lerp.js';
 import { getScene, STYLE_ID } from './scene/scene.js';
 import { skyline } from './skyline.js';
-import { powermap } from './powermap.js';
+import { mountPlayer } from './player.js';
 import { mountSims } from './sims.js';
 import { playChess, loadRatings, layoutStart, layoutBuilt } from './previews.js';
 import { scotchAt, scotchBuilt, startSlots, builtAt } from './scene/staunton.js';
@@ -24,6 +24,7 @@ import { printOpacity } from './scene/afterimage-plan.js';
 
 const TAU = Math.PI * 2;
 const CYCLE_MS = 5000;
+const PROCESS = { cosmos: 'A vortex', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order' };
 
 export function mount(main, ctx) {
   const { scope, motion } = ctx;
@@ -38,34 +39,6 @@ export function mount(main, ctx) {
   const factT = fact?.querySelector('[data-fact-t]');
   const restK = factK?.textContent, restT = factT?.textContent;
   const apis = [];
-
-  // ---- Play the page: scrolls it at a steady pace (AUTOSCROLL screens a second), so every
-  // transition plays through evenly; any wheel, touch or key of the visitor's own stops it, as does
-  // the end of the page.
-  const play = hero?.querySelector('[data-autoscroll]');
-  if (play) {
-    const AUTOSCROLL = .6, label = play.querySelector('[data-autoscroll-label]');
-    let raf = 0, last = 0, carry = 0;
-    const set = on => { play.classList.toggle('is-playing', on); play.setAttribute('aria-pressed', String(on)); label.textContent = on ? 'Pause' : 'Play the page'; };
-    const stop = () => { if (!raf) return; cancelAnimationFrame(raf); raf = 0; set(false); };
-    const step = t => {
-      // (Whole pixels, the fraction carried: an even pace at any frame rate.)
-      const dt = last ? (t - last) / 1000 : 0; last = t;
-      carry += AUTOSCROLL * innerHeight * dt;
-      const px = Math.floor(carry); carry -= px;
-      if (px) scrollBy({ top: px, behavior: 'instant' });
-      if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2) { stop(); return; }
-      raf = requestAnimationFrame(step);
-    };
-    // Discard time spent in the background while keeping visible playback on tempo.
-    scope.on(document, 'visibilitychange', () => { last = 0; });
-    play.hidden = false;
-    scope.on(play, 'click', () => { if (raf) { stop(); return; } last = 0; carry = 0; set(true); raf = requestAnimationFrame(step); });
-    for (const type of ['wheel', 'touchstart', 'keydown']) scope.on(window, type, e => { if (e.target !== play) stop(); }, { passive: true });
-    // Keep the prints in place behind the open lightbox.
-    scope.on(main, 'click', e => { if (e.target.closest('[data-lightbox-item]')) stop(); });
-    scope.add(stop);
-  }
 
   // The last airborne sheet and the first paper print share a pose.
   // Measure once, before the camera moves, including direct seeks.
@@ -97,6 +70,7 @@ export function mount(main, ctx) {
 
   // ---- layout, measured on resize -------------------------------------------------------------
   let vw = 1, vh = 1, heroTop = 0, heroH = 0, headH = 64, disc = [0, 0, 0], sections = [];
+  let chapterTimes;
   const coarse = matchMedia('(pointer: coarse)');
   const racingReduced = matchMedia('(prefers-reduced-motion: reduce)');
   // Reserve the orbit plot below its caption before the experiment loads.
@@ -253,6 +227,16 @@ export function mount(main, ctx) {
       }
       s.seam = a && a.style !== s.style && !s.hold ? Math.min(vh * 0.85, 820, 0.9 * Math.min(a.h, s.h)) : 0;
     });
+    // Keep the player on the same scroll coordinates as the renderer, including
+    // the lead-in before each sticky region and the final camera lift on Chess.
+    chapterTimes = sections.map(({ style, hold, top }, i) => {
+      if (!hold) {
+        const start = i ? sections[i - 1].top : heroTop + Math.max(0, heroH - vh);
+        return { name: !i && cover.enabled ? 'In color' : '', start, end: top };
+      }
+      return { name: PROCESS[style], start: hold.top - hold.leadIn * vh,
+        end: hold.top + hold.h - vh + hold.leadOut * vh };
+    });
   }
   measure();
   // Sizing the holds can change the observed main element's height. Apply
@@ -376,40 +360,8 @@ export function mount(main, ctx) {
 
   // ---- each band's piece -------------------------------------------------------------------------
   const pieceCtx = { scope, motion };
-  main.querySelectorAll('[data-pm]').forEach(el => apis.push(powermap(el, pieceCtx)));
   main.querySelectorAll('[data-skyline]').forEach(el => apis.push(skyline(el, pieceCtx)));
   mountSims(main, pieceCtx);
-
-  // About Me: a picture of the project follows the pointer along its row.
-  const peekRows = [...main.querySelectorAll('[data-preview]')];
-  if (peekRows.length && matchMedia('(hover: hover) and (pointer: fine)').matches) {
-    const peek = document.createElement('div');
-    peek.className = 'ab-peek';
-    peek.setAttribute('aria-hidden', 'true');
-    const img = document.createElement('img');
-    img.alt = '';
-    peek.append(img);
-    document.body.append(peek);
-    scope.add(() => peek.remove());
-    let px = 0, py = 0, tx = 0, ty = 0, on = false, stopPeek = null;
-    const follow = dt => {
-      const k = 1 - Math.exp(-dt / 0.09);
-      px += (tx - px) * k; py += (ty - py) * k;
-      peek.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
-      if (!on && Math.abs(tx - px) < 0.5) { stopPeek?.(); stopPeek = null; }
-    };
-    peekRows.forEach(row => {
-      scope.on(row, 'pointerenter', e => {
-        img.src = row.dataset.preview;
-        tx = px = e.clientX + 28; ty = py = e.clientY - 120;
-        on = true; peek.classList.add('is-on');
-        if (!stopPeek && !motion.paused) stopPeek = onTick(follow);
-      });
-      scope.on(row, 'pointermove', e => { tx = e.clientX + 28; ty = e.clientY - 120; if (motion.paused) follow(1); });
-      scope.on(row, 'pointerleave', () => { on = false; peek.classList.remove('is-on'); });
-    });
-    scope.add(() => stopPeek?.());
-  }
 
   // Chess: the Scotch plays while the band is in view; the ratings are read once. Where the band waits
   // under the transition that builds its board (the starting position), the board is laid out at the
@@ -462,10 +414,10 @@ export function mount(main, ctx) {
 
   // ---- header ink: the ink of whatever passes under it ---------------------------------------------
   const inks = Object.fromEntries(Object.entries(ctx.styles?.styles || {}).map(([k, s]) => [k, s.colors.ink]));
-  let headInk = null, wetEdge = false, submergedHeader = false, scienceShade = null, dawnShade = 0;
+  let headInk = null, wetEdge = false, submergedHeader = false, scienceShade = null, dawnShade = 0, studioShade = 0;
   function headerInk(sy) {
     const y = sy + headH / 2;
-    let style = 'house', filterOverhead = false, submerged = false, shade = null, dawn = 0;
+    let style = 'house', filterOverhead = false, submerged = false, shade = null, dawn = 0, studio = 0;
     for (let i = 0; i < sections.length; i++) {
       const s = sections[i];
       if (y >= s.top && y < s.top + s.h) {
@@ -488,6 +440,9 @@ export function mount(main, ctx) {
         } else if(s.style==='glass'){
           style=P<1.115?'cosmos':'glass';
         }else if(s.style==='folio'){
+          // Keep the mast, clamp and darker paint clear of the navigation.
+          const start = vh < 600 ? -.12 : .004;
+          studio = smoothstep((P-start)/.032)*(1-smoothstep((P-.35)/.075));
           // The sky stays light through summer. Switch to parchment over the darkening map.
           style=P<.86?'glass':'folio';
         }else if(s.style==='darkroom'){
@@ -506,6 +461,12 @@ export function mount(main, ctx) {
       }
     }
     const ink = inks[style] || null;
+    if (studio !== studioShade) {
+      studioShade = studio;
+      if (studio) header?.style.setProperty('--studio', studio.toFixed(3));
+      else header?.style.removeProperty('--studio');
+      header?.toggleAttribute('data-studio', studio > 0);
+    }
     if (dawn !== dawnShade) {
       dawnShade = dawn;
       if (dawn) header?.style.setProperty('--dawn', dawn.toFixed(3));
@@ -531,6 +492,8 @@ export function mount(main, ctx) {
   scope.add(() => {
     header?.style.removeProperty('--l-ink');
     header?.style.removeProperty('--dawn');
+    header?.style.removeProperty('--studio');
+    header?.removeAttribute('data-studio');
     header?.removeAttribute('data-wet-filter');
     header?.removeAttribute('data-immersed');
     header?.removeAttribute('data-cosmos');
@@ -559,7 +522,7 @@ export function mount(main, ctx) {
     else if (fill < 0.01) shown = -1;
     // Touch screens: the reel tours the worlds by itself until someone picks one.
     if (coarse.matches && !userTouched && !motion.paused && !racingReduced.matches &&
-        !root.classList.contains('site-loading') && frameY < heroTop + vh * .045) {
+        frameY < heroTop + vh * .045) {
       cycleAt += dt * 1000;
       if (cycleAt > CYCLE_MS) { cycleAt = 0; setWorld((world + 1) % windows.length); }
     }
@@ -599,13 +562,14 @@ export function mount(main, ctx) {
         // The seams above and below draw their halves of the band, so the band leaves them out.
         const cutTop = s.seam / 2, cutBot = (sections[i + 1]?.seam ?? 0) / 2;   // 0 beside a hold
         const y = s.top - frameY + cutTop, h = s.h - cutTop - cutBot;
-        if (s.style === 'folio') {
-          // Let the lettering disappear at the header while the map stays lit.
+        if (s.style === 'folio' || s.style === 'glass' || s.style === 'house') {
+          // Fade the outgoing tile's lettering under the fixed navigation.
+          // The map, paper and track keep drawing on the canvas below it.
           const edge = sections[i + 1]?.hold && y < headH + 24 && y > -h ? Math.round(headH - y) : null;
           if (s.edge !== edge) {
             s.edge = edge;
-            if (edge === null) b.style.removeProperty('--map-edge');
-            else b.style.setProperty('--map-edge', edge + 'px');
+            if (edge === null) b.style.removeProperty('--band-edge');
+            else b.style.setProperty('--band-edge', edge + 'px');
           }
         }
         // (Chess's board is made a screen and a half before it shows, so the tile gives way off screen; its
@@ -644,6 +608,18 @@ export function mount(main, ctx) {
           if (c.hold) {
             const { y, raw, target } = holdState(c.hold);
             const p = c.style === 'ink' ? followInk(target,dt) : target;
+            // The track detaches before its tile leaves. Clear the text while
+            // the lanes coast to a stop so the short phone layout stays legible.
+            const lift = c.style === 'folio' && a.card && raw > 0;
+            const travel = lift ? (frameY - c.hold.top) / vh + c.hold.leadIn : 0;
+            if (c.style === 'folio') {
+              const opacity = 1 - smoothstep(travel / (vw < 900 ? .112 : .28));
+              if (opacity !== a.departure) {
+                a.departure = opacity;
+                a.el.style.opacity = opacity === 1 ? '' : String(opacity);
+                a.el.style.pointerEvents = opacity === 0 ? 'none' : '';
+              }
+            }
             if (c.style === 'cosmos') lightScience(transitP(p), c.top - frameY);
             const photo = c.style === 'ink'
               ? print?.update(c.hold.top - frameY, transitP(p), vw, vh, scene.printReady()) : null;
@@ -692,6 +668,13 @@ export function mount(main, ctx) {
             // Keep drawing the full clearing curve behind it until the transition finishes.
             const science = c.style === 'cosmos' || c.style === 'glass';
             let card = [0, y, vw, vh], cardR, cardRot = 0, board;
+            if (lift) {
+              // Match both position and scroll speed at the handoff. Measure
+              // from the start of the hold, including on a reverse seek.
+              const coast = .075 * (1 - Math.exp(-travel / .075));
+              const top = a.top - c.hold.top + (c.hold.leadIn - coast) * vh;
+              card = [a.card[0], a.card[1] + top, a.card[2], a.card[3]];
+            }
             if (c.stick) {
               // The caption goes as the band begins to surface (Racing's shader crystallizes its card
               // from the ice a little before).
@@ -702,7 +685,7 @@ export function mount(main, ctx) {
               // draws it itself (glsl/unmix.js), so it is not laid over the seam (alpha 0).
               if (c.board && chessView) board = { rect: [c.board[0], c.board[1] + bandY, c.board[2], c.board[3]], pos: { slots: startSlots(), marks: null }, alpha: 0 };
             } else if (science && cap) hideCaption(cap, c.top - frameY < vh);
-            const clipY = photo && raw > 0 ? 0 : science && raw < 1 ? Math.max(0, y) : y;
+            const clipY = (photo && raw > 0) || (lift && y > 0) ? 0 : science && raw < 1 ? Math.max(0, y) : y;
             // Drawn on the whole screen as if held; the strip's place on screen (clip) reveals it.
             return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, board, photo, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
               archive: c.el === archive ? archive : null,
@@ -727,7 +710,6 @@ export function mount(main, ctx) {
   const wantHolds = () => !!scene && root.classList.contains('gl') && !root.classList.contains('motion-paused');
   // Each hold names its transition while it plays, at the foot of the screen, with a thin line
   // for how far it has come: the process (glsl/flight.js) and where it is going.
-  const PROCESS = { cosmos: 'A vortex', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order' };
   const captions = new Map();   // band index → { el, p, hidden }
   function hideCaption(cap, hidden) {
     if (cap.hidden === hidden) return;
@@ -735,7 +717,8 @@ export function mount(main, ctx) {
     cap.el.style.visibility = hidden ? 'hidden' : '';
   }
   function setHolds(on) {
-    const flight = on && !racingReduced.matches && scene.openingReady();
+    on = on && !racingReduced.matches;
+    const flight = on && scene.openingReady();
     const same = on === (holds.size > 0);
     if (same && cover.enabled === flight) return;
     // The initial anchor is the cover. Compensating for the new spacer at
@@ -745,21 +728,29 @@ export function mount(main, ctx) {
     // visitors reach Contact, even if part of the board is still visible.
     const contact = document.getElementById('contact');
     const atEnd = scrollY + vh >= document.documentElement.scrollHeight - 2;
+    // Native anchors leave the previous band's last few pixels below the
+    // header. Keep the band the visitor is reading in the middle of the
+    // screen, including when they scrolled before WebGL became available.
     const anchor = contact && (atEnd || contact.getBoundingClientRect().top < vh / 2)
-      ? contact : bands.find(b => b.getBoundingClientRect().bottom > headH);
+      ? contact : bands.find(b => b.getBoundingClientRect().bottom > vh / 2);
     const before = anchor?.getBoundingClientRect().top ?? 0;
     const inside = cover.enabled && anchor === bands[0] && before >= innerHeight && scrollY > heroH * .5;
     const onCover = anchor === bands[0] && before > headH && scrollY < heroH * .5;
+    // If the reel finishes decoding after the other holds were inserted,
+    // the sticky band's own top may be pinned at zero for several screens.
+    // Its wrapper stays in document flow and records the full change.
+    const flow = same && (anchor?.closest('.seam-wrap') || anchor);
+    const flowTop = flow && flow.getBoundingClientRect().top;
     cover.enable(flight);
     if (same) {
       measure();
-      if (anchor && !onCover) scrollBy(0, anchor.getBoundingClientRect().top - before);
+      if (flow && !onCover) scrollBy({ top: flow.getBoundingClientRect().top - flowTop, behavior: 'instant' });
       return;
     }
     if (on) {
       bands.forEach((b, i) => {
         if(b.dataset.style==='ink' && root.classList.contains('ink-static'))return;
-        if (!i || bands[i - 1].dataset.style === b.dataset.style || racingReduced.matches) return;
+        if (!i || bands[i - 1].dataset.style === b.dataset.style) return;
         const el = document.createElement('div');
         el.className = 'seam-hold';
         el.dataset.to = b.dataset.style;
@@ -807,13 +798,16 @@ export function mount(main, ctx) {
           wrap.remove();
         } else el.remove();
       });
+      const racing = main.querySelector('.band--racing');
+      racing.style.removeProperty('opacity');
+      racing.style.removeProperty('pointer-events');
       holds.clear();
       captions.clear();
     }
     measure();
     if (inside) scrollTo({top: heroTop + heroH, behavior:'instant'});
-    else if (on && (anchor === archive || anchor?.dataset.style === 'ink') && anchor.classList.contains('is-in')) {
-      // Keep finished prints and the final board at the end of their new
+    else if (on && sections[bands.indexOf(anchor)]?.stick) {
+      // Keep the track, prints and chessboard at the end of their new
       // spacers. Restoring the sticky top would rewind the entire transition.
       const band = sections[bands.indexOf(anchor)];
       scrollTo({ top: band.top - Math.min(-(band.stick?.shift || 0), before), behavior: 'instant' });
@@ -827,6 +821,14 @@ export function mount(main, ctx) {
   const mo = new MutationObserver(() => setHolds(wantHolds()));
   mo.observe(root, { attributes: true, attributeFilter: ['class'] });
   scope.add(() => { mo.disconnect(); setHolds(false); });
+
+  mountPlayer(main, {
+    scope, motion,
+    chapters: () => chapterTimes,
+    ready: () => !scene || root.classList.contains('no-gl') ||
+      (root.classList.contains('gl') && (scene.openingReady() || scene.openingFailed())),
+    chapterReady: i => !scene || !sections[i]?.hold || scene.chapterReady(sections[i].style),
+  });
 
   return {
     unmount() { clearTimeout(swapTimer); windows.forEach(p => p.classList.remove('is-on')); },

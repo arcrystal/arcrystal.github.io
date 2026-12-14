@@ -34,7 +34,6 @@ const PROCESS = {
 const PAGES = {
   home: { title: 'Alex Crystal', style: 'house', art: 'crystal', kicker: 'arcrystal.github.io' },
   resume: { title: 'Résumé', style: 'house', art: 'maze', url: '/resume/resume.html', pick: d => d.querySelector('.d-lede')?.textContent },
-  timeline: { title: 'The AI Power Map', style: 'house', art: 'timeline', url: '/ai-timeline/', kicker: 'Alex Crystal <span aria-hidden="true">·</span> <b>2021 – 2026</b>', pick: d => d.querySelector('meta[property="og:description"]')?.content },
 };
 for (const d of reg.destinations) PAGES[d.id] = { title: d.title, style: d.style, art: d.style === 'house' ? 'maze' : d.style, dir: d.dir };
 
@@ -590,23 +589,6 @@ ART.ink = () => {
     <g fill="${WHITE_INK}" fill-opacity="0.9">${motes}</g></g>`;
 };
 
-// The AI Power Map: 224 moments on one line from 2021 to 2026, stacked where they crowd.
-ART.timeline = () => {
-  const x0 = 640, x1 = 1150, base = 470, r = rng(2), bins = new Map();
-  let dots = '', ticks = '';
-  for (let i = 0; i < 224; i++) {
-    const t = Math.pow(r(), 0.62), x = x0 + t * (x1 - x0), b = Math.round(x / 11), k = bins.get(b) || 0;
-    bins.set(b, k + 1);
-    dots += `<circle cx="${b * 11}" cy="${base - 14 - k * 11}" r="4.2" fill="${k % 3 === 2 ? C.accent2 : C.ink}" fill-opacity="${f(0.85 - (r() * 0.35))}"/>`;
-  }
-  for (let y = 2021; y <= 2026; y++) {
-    const x = x0 + (y - 2021) / 5 * (x1 - x0);
-    ticks += `<path d="M${f(x)} ${base}v10" stroke="${C.ink}"/><text x="${f(x)}" y="${base + 34}" text-anchor="middle">${y}</text>`;
-  }
-  return `<defs>${fade(560, 700)}</defs><g mask="url(#fade)">${dots}<path d="M${x0 - 20} ${base}H${x1 + 20}" stroke="${C.ink}" stroke-width="1.5"/>
-    <g fill="${C.mute}" font-family="DM Sans" font-size="16" font-weight="500">${ticks}</g></g>`;
-};
-
 // Reuse the printed face and photo windows, including the generator's
 // real frame crops. Wait for every layer before taking the screenshot.
 if (id === 'home') {
@@ -633,7 +615,7 @@ const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const kicker = P.kicker || (P.style === 'house' ? 'Alex Crystal' : `Alex Crystal <span aria-hidden="true">·</span> <b>${esc(S.name)}</b>`);
 const foot = id === 'home'
   ? `<ul class="dests">${reg.destinations.map(d => `<li style="--dot:${styles[d.style].colors.accent}">${esc(d.title)}</li>`).join('')}</ul>`
-  : `<span>arcrystal.github.io</span>${P.art === 'timeline' ? '' : `<i></i><span>Transition · <b>${esc(PROCESS[P.style])}</b></span>`}`;
+  : `<span>arcrystal.github.io</span><i></i><span>Transition · <b>${esc(PROCESS[P.style])}</b></span>`;
 const art = `<svg class="art" viewBox="0 0 ${W} ${H}" aria-hidden="true">${ART[P.art]()}</svg>`;
 card.innerHTML = `${art}<div class="scrim"></div>
   <div class="text"><p class="kicker">${kicker}</p><h1 class="title">${esc(P.title)}</h1><p class="line">${esc(line)}</p><div class="foot">${foot}</div></div>`;

@@ -45,7 +45,7 @@ vec2 signAt(Strand k,float t) {
   return p;
 }
 // The stroke's centreline expands into a wake of long filaments under
-// the forming title. The far end of each filament reaches its date first.
+// the forming title. The far end of each filament reaches its mark first.
 vec3 inscription(Strand k,float t) {
   float free=settle(k);
   float scale=uFrame.z*(1.-.082*ramp(.708,.824));
@@ -203,7 +203,7 @@ void main(){
   enamel+=vec3(.79,.45,.09)*keylight;
   light=mix(light,enamel,gloss);
   // Preserve the pen's light on separation. As the strands gather,
-  // a gold glint runs from the underline to the leading tip of each date.
+  // a gold glint runs from the underline to the leading tip of each stroke.
   float gild=ramp(.829,.903);
   float fire=bell(10.*(t-ramp(.846,.933)));
   vec3 spark=mix(dye(.5+.5*cos(4.9*k.rank+2.*t+P*17.)),
@@ -213,7 +213,7 @@ void main(){
   float power=(.29+.75*k.seed+at.z)*ends;
   power=mix(power,1.,smoothstep(.58,.92,land));
   vHue=vec4(light,mix(mix(lit*taper,1.,gloss),power,pull));
-  vTone=vec4(gloss*(1.-pull),dry,land,mix(.55,1.,step(.82,k.mark.w)));
+  vTone=vec4(gloss*(1.-pull),dry,land,.55);
   vEdge=vec4(sideSign*extent,width,aa,t);
 }
 `;
@@ -256,7 +256,7 @@ void main(){
   float align=smoothstep(.56,.99,travel);
   c=mix(c,vec3(.078,.078,.086),align);
   // The SVG covers this layer as it appears. Compensate the remaining
-  // ink for that coverage so the dates keep their printed weight.
+  // ink for that coverage so the lines keep their printed weight.
   float svg=ramp(.982,.999);
   alpha*=mix(1.,vTone.w,align)*(1.-svg)/max(.12,1.-svg*vTone.w);
   color=vec4(c*alpha,min(1.,mix(.26,1.,max(gloss,dry))*alpha));

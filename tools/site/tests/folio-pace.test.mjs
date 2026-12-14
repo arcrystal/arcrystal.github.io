@@ -1,26 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HOLD, holdFor, holdAt, easeFor, folioEase, folioRaw, transitP } from '../../../static/site/lerp.js';
-import { paintClock, paintHoldP } from '../../../static/site/scene/paint-plan.js';
+import { PAINT, paintClock, paintHoldP } from '../../../static/site/scene/paint-plan.js';
+import { EASEL } from '../../../static/site/scene/easel-plan.js';
 
 const near = (actual, expected, tolerance = 1e-7) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} differs from ${expected}`);
 
-// Original distances from the opening to .32, and from .90 to the end of the glass.
-for (const [device, pin, flight, opening, ending, firstDrop] of [
-  ['desktop', HOLD.pin, 4, 3.00680273, 1.72080248, -0.04],
-  ['touch', HOLD.pinTouch, 2.5, 1.76951023, 1.01269616, -0.01050343],
+// Distances from the track to .32, and from .90 to the end of the glass.
+for (const [device, pin, flight, opening, ending] of [
+  ['desktop', HOLD.pin, 4, 4.35518428, 1.72080248],
+  ['touch', HOLD.pinTouch, 2.5, 3.29822418, 1.01269616],
 ]) {
   const phone = pin === HOLD.pinTouch, hold = holdFor('folio', pin), ease = easeFor('folio', pin);
   const total = hold.leadIn + hold.pin * pin + hold.leadOut;
   const distance = P => folioRaw(P, pin) * total;
 
-  test(`Outdoors on ${device} leaves paint and glass in place and gives the flight ${flight} screens`, () => {
+  test(`Outdoors on ${device} assembles the easel before painting and gives the flight ${flight} screens`, () => {
     near(distance(0.32), opening);
     near(distance(0.76) - distance(0.42), flight);
     near(total - distance(0.90), ending);
     const [first, last] = paintClock(phone);
-    near(first, firstDrop);
+    near(first, -.04);
+    assert.ok(first - PAINT.fall > EASEL.set);
+    assert.ok(distance(first) - distance(EASEL.set) > .2);
+    assert.ok(first < EASEL.push && EASEL.close < PAINT.heave[0]);
     near(last, 0.15);
     near(paintHoldP(phone), transitP(ease(hold.leadIn / total)));
     assert.ok(first > paintHoldP(phone));
@@ -45,7 +49,7 @@ for (const [device, pin, flight, opening, ending, firstDrop] of [
 
   test(`Outdoors on ${device} eases into and out of the flight without a speed jump`, () => {
     const h = 0.0001;
-    for (const P of [0.32, 0.42, 0.76, 0.90]) {
+    for (const P of [-.115, -.06, .08, .15, 0.32, 0.42, 0.76, 0.90]) {
       const before = distance(P) - distance(P - h), after = distance(P + h) - distance(P);
       near(after / before, 1, 0.005);
     }

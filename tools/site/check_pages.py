@@ -20,7 +20,6 @@ STYLES = json.load(open(os.path.join(ROOT, 'static/site/styles.json'), encoding=
 PAGES = ['index.html', 'resume/resume.html'] + [
     unquote(urlsplit(d['url']).path).lstrip('/') + ('index.html' if d['url'].endswith('/') else '') for d in REG['destinations']]
 FORBIDDEN = re.compile(r'<video\b|/media/|\.mp4\b|\.webm\b|static/film|static/worlds|static/world/|static/cinema|/cinema/|posters/', re.I)
-STANDALONE = ('/ai-timeline/', '/coding projects/BirkieAnalysis/', '/coding projects/bubbletrouble/')
 
 
 class Page(HTMLParser):
@@ -120,10 +119,6 @@ def check(rel):
             continue
         if f == 'relative':
             problems.append(f'relative URL {url}')
-            continue
-        if any(('/' + f).startswith(s) for s in STANDALONE):
-            if not os.path.exists(os.path.join(ROOT, f)):
-                problems.append(f'missing {url}')
             continue
         if not os.path.exists(os.path.join(ROOT, f)):
             problems.append(f'missing {url}')

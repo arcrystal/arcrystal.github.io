@@ -1,14 +1,28 @@
 #!/usr/bin/env node
 // node tools/site/peaks_check.mjs [--only desktop|touch|missing|paused|reduced|nowebgl]
+// node tools/site/peaks_check.mjs --out /tmp/easel --size 390x844@2 [--base URL] [--at=-.2,-.1,0,.1,.4]
 // Exercise the homepage's live Outdoors renderer and its fallbacks in disposable browser contexts.
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseSize, withBrowser } from './cdp.mjs';
 import { createServer } from './serve.mjs';
 
-const { values: { only } } = parseArgs({ options: { only: { type: 'string' } } });
+const { values: { only, out, size, at: positions, base } } = parseArgs({ options: {
+  only: { type: 'string' }, out: { type: 'string' }, size: { type: 'string' },
+  at: { type: 'string' }, base: { type: 'string' },
+} });
 const cases = ['desktop', 'touch', 'missing', 'paused', 'reduced', 'nowebgl'];
 if (only && !cases.includes(only)) throw Error('Choose --only ' + cases.join(', '));
+const viewport = size && parseSize(size);
+const focused = out || positions || size || base;
+const selected = only || (focused && (viewport?.mobile ? 'touch' : 'desktop'));
+const frames = positions ? positions.split(',').map(Number) : [
+  -.2, -.18, -.16, -.14, -.12, -.10, -.075, -.04, 0, .04, .07, .115, .18, .30, .40, .46, .55,
+];
+if (frames.some(p => !(p >= -.2 && p <= 1.2))) throw Error('Use numeric Outdoors progress from -.2 through 1.2');
+if (base && only === 'missing') throw Error('Omit --base to simulate missing terrain with the built-in test server');
+if ((out || positions) && ['paused', 'reduced', 'nowebgl'].includes(only)) throw Error('Captures need an animated Outdoors transition');
 const dataFile = /\/static\/site\/scene\/data\/whites-v1-(1024|1536)\.bin(?:\?|$)/;
 
 // The grid size delivered by the worker distinguishes a decoded DEM from the illustrated fallback.
@@ -31,7 +45,8 @@ async function playback() {
   function seek(P, style = 'folio') {
     const el = document.querySelector(`.seam-hold[data-to="${style}"]`);
     const wrap = el.closest('.seam-wrap');
-    const pin = matchMedia('(pointer: coarse)').matches || innerWidth < 700 ? HOLD.pinTouch : HOLD.pin;
+    const pin = matchMedia('(pointer: coarse)').matches || document.querySelector('main').clientWidth < 700
+      ? HOLD.pinTouch : HOLD.pin;
     const { leadIn, leadOut } = holdFor(style, pin);
     const start = (wrap || el).getBoundingClientRect().top + scrollY - leadIn * innerHeight;
     const span = el.offsetHeight + (leadIn + leadOut - (wrap ? 0 : 1)) * innerHeight;
@@ -65,7 +80,8 @@ async function playback() {
       const route = flight ? state.mode === 8 && state.from === 2 && state.to === 4 && state.ready
                            : state.mode === 0 && state.from === 4 && state.to === 5;
       if (!route || !state.plate || Math.abs(state.P - P) > .001 ||
-          (glass && Math.abs(state.speed) > .005)) continue;
+          (glass && Math.abs(state.speed) > .005) ||
+          (P === -.2 && Math.abs(state.speed) > .1)) continue;
       const w = canvas.width, h = canvas.height;
       ctx.drawImage(canvas, 0, glass ? h * .84 : 0, w, glass ? h * .08 : h, 0, 0, tile.width, tile.height);
       const bytes = ctx.getImageData(0, 0, tile.width, tile.height).data;
@@ -106,8 +122,45 @@ function share(bytes, start, end, match) {
 const landShare = ({ bytes }, match) => share(bytes, bytes.length / 2, bytes.length, match);
 const skyShare = ({ bytes }, match) => share(bytes, 0, bytes.length / 4, match);
 
+// Compare the actual canvas, excluding the page text and scroll indicators.
+// Ice caustics and the track lights keep moving when scrolling stops.
+async function easel(page, points) {
+  const seen = new Map();
+  let maxDiff = 0;
+  const errors = [];
+  for (const reverse of [false, true]) {
+    for (const P of reverse ? [...points].reverse() : points) {
+      const shot = await page.eval(p => peaks.at(p), P);
+      if (out) {
+        const file = (reverse ? 'reverse' : 'p') + P + '.png';
+        await page.screenshot(path.join(out, file));
+        console.log(' ', file, 'rendered', shot.P.toFixed(5), 'at', shot.y);
+      }
+      if (!reverse) { seen.set(P, shot); continue; }
+      const prior = seen.get(P);
+      assert.equal(shot.y, prior.y, 'scroll position shifted on reversal at P=' + P);
+      const diff = compare(shot, prior);
+      maxDiff = Math.max(maxDiff, diff);
+      // Allow the moving light on the glacier, but flag a displaced
+      // silhouette even if the rest of the picture scarcely changes.
+      let moved = 0;
+      const delta = i => Math.abs(shot.bytes[i] - prior.bytes[i]);
+      for (let i = 0; i < shot.bytes.length; i += 4)
+        if (delta(i) + delta(i + 1) + delta(i + 2) > 3 * 58) moved++;
+      const fraction = moved * 4 / shot.bytes.length;
+      if (diff > (P < 0 ? 15 : 8) || fraction > .05) {
+        errors.push('P=' + P + ' changed by ' + diff.toFixed(2) + ' RGB, ' + (100 * fraction).toFixed(1) + '% displaced');
+      }
+    }
+  }
+  console.log('  maximum reverse RGB difference', maxDiff.toFixed(3));
+  assert.deepEqual(errors, [], 'Reversal drift: ' + errors.join(', '));
+}
+
 async function exercise(page, mode) {
   await page.eval(playback);
+  if (out || positions) return easel(page, frames);
+  await easel(page, [-.2, -.14, -.075, .04, .115, .3]);
   const at = (P, style) => page.eval((p, s) => peaks.at(p, s), P, style || 'folio');
   const autumn = await at(.46);
   assert.equal(autumn.ink, '#0A1E2C');
@@ -164,16 +217,16 @@ async function run(browser, mode) {
   const faults = missing ? [{ match: dataFile.source, status: 404 }] : [];
   const init = [`(${observeTerrain})()`];
   if (mode === 'paused') init.push("localStorage.setItem('ac-motion', 'paused')");
-  const page = await browser.newPage({ ...parseSize(mode === 'touch' ? '390x844@2' : '1280x800'),
+  const page = await browser.newPage({ ...(viewport || parseSize(mode === 'touch' ? '390x844@2' : '1280x800')),
     isolate: true, reducedMotion: mode === 'reduced', init });
-  const server = await createServer({ port: 0, faults });
+  const server = !base && await createServer({ port: 0, faults });
   const started = performance.now();
   try {
     console.log('Outdoors', mode);
-    await page.goto(server.url, { waitUntil: 'load' });
+    await page.goto(base || server.url, { waitUntil: 'load' });
     await page.waitFor(() => {
       const classes = document.documentElement.classList;
-      return classes.contains('app-ready') && !classes.contains('site-loading') &&
+      return classes.contains('app-ready') && classes.contains('visuals-ready') &&
         (classes.contains('gl') || classes.contains('no-gl'));
     }, { timeout: 125000 });
     const loaded = await page.eval(async () => {
@@ -183,6 +236,7 @@ async function run(browser, mode) {
         hold: !!document.querySelector('.seam-hold[data-to="folio"]'),
         paused: document.documentElement.classList.contains('motion-paused'),
         noGL: document.documentElement.classList.contains('no-gl'),
+        compact: matchMedia('(pointer:coarse)').matches || document.querySelector('canvas.scene')?.clientWidth < 700,
         grid: window.terrainSizes.at(-1), readiness: getScene()?.loadingStatus(),
       };
     });
@@ -193,7 +247,7 @@ async function run(browser, mode) {
     assert.equal(loaded.noGL, mode === 'nowebgl');
     if (moving) {
       assert.ok(loaded.readiness.ready && !loaded.readiness.failed);
-      assert.equal(loaded.grid, missing ? 512 : mode === 'touch' ? 1024 : 1536);
+      assert.equal(loaded.grid, missing ? (loaded.compact ? 384 : 512) : (loaded.compact ? 1024 : 1536));
       if (missing) assert.equal(server.stats.faults, 1);
       await exercise(page, mode);
     } else {
@@ -213,14 +267,15 @@ async function run(browser, mode) {
     throw error;
   } finally {
     await page.close();
-    await server.close();
+    if (server) await server.close();
   }
 }
 
 for (const preset of ['gpu', 'nowebgl']) {
-  const modes = cases.filter(mode => (!only || only === mode) && (mode === 'nowebgl') === (preset === 'nowebgl'));
+  const modes = cases.filter(mode => (!selected || selected === mode) && (mode === 'nowebgl') === (preset === 'nowebgl'));
   if (modes.length) await withBrowser({ preset }, async browser => {
     for (const mode of modes) await run(browser, mode);
   });
 }
 console.log('Outdoors checks passed');
+process.exit(process.exitCode ?? 0);

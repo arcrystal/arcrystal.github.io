@@ -17,7 +17,7 @@ try{
  await page.goto('http://localhost:8100/',{waitUntil:'load'});
  await page.waitFor(()=>document.documentElement.classList.contains('app-ready'));
  if(!o.paused&&!o['reduced-motion']&&o.preset!=='nowebgl')await page.waitFor(async()=>{const {getScene}=await import('/static/site/scene/scene.js');return getScene()?.iceReady();},{timeout:120000});
- await page.waitFor(()=>!document.documentElement.classList.contains('site-loading'),{timeout:125000});
+ await page.waitFor(()=>document.documentElement.classList.contains('visuals-ready'),{timeout:125000});
  await wait(1000);
  const seek=async P=>page.eval(async P=>{
    const {glassRaw,holdFor,HOLD}=await import('/static/site/lerp.js');
@@ -68,7 +68,7 @@ try{
  }
  if(o['context-loss']){
    if(!(await page.eval(()=>!!document.querySelector('[data-band="racing"]')))){await page.goto('http://localhost:8100/',{waitUntil:'load'});await page.waitFor(async()=>{const {getScene}=await import('/static/site/scene/scene.js');return getScene()?.iceReady();},{timeout:120000});}
-   await page.waitFor(()=>!document.documentElement.classList.contains('site-loading'),{timeout:125000});
+   await page.waitFor(()=>document.documentElement.classList.contains('visuals-ready'),{timeout:125000});
    await page.eval(()=>{const c=document.querySelector('canvas.scene'),gl=c.getContext('webgl2');window.__lostGL=gl.getExtension('WEBGL_lose_context');window.__lostGL.loseContext();});
    await wait(300);await page.screenshot(path.join(o.out,'context-lost.png'));
    await page.eval(()=>window.__lostGL.restoreContext());

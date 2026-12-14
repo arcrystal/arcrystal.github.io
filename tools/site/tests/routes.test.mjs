@@ -81,7 +81,7 @@ test('other origins and non-http schemes are not routable', () => {
   assert.equal(createRoutes(REGISTRY).routeOf('/about/', 'file:///Users/x/index.html'), null);
 });
 
-test('standalone applications, unknown paths and files are not routable', () => {
+test('retired projects, unknown paths and files are not routable', () => {
   for (const url of ['/ai-timeline/', '/ai-timeline', '/ai-timeline/index.html', '/ai-timeline/?q=x#y',
     '/coding%20projects/BirkieAnalysis/birkie.html', '/coding projects/BirkieAnalysis/', 'BirkieAnalysis/birkie.html',
     '/work/', '/work/index.html', '/chess/', '/CHESS/chess.html', '/image%20portfolio/', '/athletics/calculator.js',
@@ -89,13 +89,6 @@ test('standalone applications, unknown paths and files are not routable', () => 
     '/static/world/posters/mountains.webp', '/404.html']) {
     assert.equal(routes.routeOf(url, PROJECTS), null, url);
   }
-  // The exclusion wins even over a registry entry that names a standalone app.
-  const bad = createRoutes({ places: [...REGISTRY.places,
-    { key: 'coding', page: 'birkie', url: '/coding%20projects/BirkieAnalysis/birkie.html' },
-    { key: 'coding', page: 'timeline', url: '/ai-timeline/' }] });
-  assert.equal(bad.routeOf('/coding%20projects/BirkieAnalysis/birkie.html', HOME), null);
-  assert.equal(bad.routeOf('/ai-timeline/', HOME), null);
-  assert.equal(bad.hasPage('birkie'), false);
 });
 
 test('malformed input never throws', () => {
@@ -174,7 +167,12 @@ test('the site registry routes every page to itself', () => {
       }
     }
   }
-  assert.equal(real.routeOf('/coding%20projects/BirkieAnalysis/birkie.html', HOME), null, 'standalone apps are never routed');
+  for (const url of ['/ai-timeline/', '/coding%20projects/BirkieAnalysis/birkie.html']) {
+    assert.equal(real.routeOf(url, HOME), null);
+    for (const file of ['index.html', 'about/index.html', 'athletics/athletics.html', 'sitemap.xml']) {
+      assert.ok(!readFileSync(ROOT + file, 'utf8').includes(url), file + ' still links to ' + url);
+    }
+  }
   // Pages that moved are plain redirects, never routed; each has its forwarding file.
   for (const r of registry.redirects) {
     assert.equal(real.routeOf(r.from, HOME), null, r.from);

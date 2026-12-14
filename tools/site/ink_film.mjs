@@ -33,7 +33,7 @@ const b = await launch({ preset: 'gpu' });
 try {
   const p = await b.newPage({ width, height, deviceScaleFactor: Number(dpr), mobile: Math.min(width, height) <= 500, timeout: 120000, init: o.init });
   await p.goto(`${o.base}/`, { waitUntil: 'load', timeout: 30000 });
-  await p.waitFor(() => !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+  await p.waitFor(() => document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
   await p.waitFor(async () => (await import('/static/site/scene/scene.js')).getScene()?.inkReady?.(), { timeout: 60000 });
   await p.eval(async () => {
     const { holdFor, HOLD, inkRaw } = await import('/static/site/lerp.js');

@@ -7,6 +7,7 @@ import { PAINT } from '../paint-plan.js';
 import { EXAG, FLIGHT_GLSL } from '../peaks-flight.js';
 import { WEATHER_GLSL } from './peaks-weather.js';
 import { PAINT_GLSL } from './paint.js';
+import { EASEL_GLSL } from './easel.js';
 
 const f = x => Number(x).toFixed(4);
 const pemi = [];
@@ -322,16 +323,25 @@ vec3 pkFinale(vec2 px, float P) {
   float shade = .54 * (1. - smoothstep(.0, 95., px.y)) * (1. - smoothstep(1.08, 1.17, P));
   return mix(dewDisplay(M), fgDisp(col), smoothstep(1., 1.047, P)) * (1. - shade);
 }
+${EASEL_GLSL}
 vec3 groundPeaks(vec2 q, vec2 px, float P) {
   vec2 Sz = uRegion.zw;
-  if (uIceReady < .5) return mix(sceneGlacier(px), sceneFolio(px), smoothstep(.08, .89, P));
   if (P >= 1.2) return sceneFolio(px);
-  // Racing's ice until the hold has begun, then it settles into the canvas.
-  float first = ptHead().y, cf = smoothstep(first - .045, first - .01, P);
-  if (cf <= 0.0) return sceneGlacier(px);
   gPkHeave = smoothstep(PK_HEAVE0, PK_HEAVE1, P) * (1.0 - smoothstep(.94, 1., P));
   gPkRelief = max(gPkHeave, smoothstep(.86, .94, P));
   pkWeather(P);
+  // The shape of the track and the unpainted linen are already available
+  // during a cold seek. Only pigment and relief need the terrain worker.
+  float pitch = 3.2 * fgSpan() / Sz.y;
+  if (P < ES_CLOSE) return esStudio(q,px,P,fgSpan(),pitch);
+  if (uIceReady < .5) {
+    // If the worker is unavailable, let the window spread over the linen.
+    float edge = length((q/Sz-.5)*1.38)+.19*fbm3(q*.009);
+    float wet = smoothstep(edge-.04,edge+.04,(P-ES_CLOSE)*1.55);
+    float hw;
+    vec3 cloth=ptCanvas(fgMap(q),pitch,1.,hw);
+    return mix(dewDisplay(pkTone(cloth)),sceneFolio(px),wet);
+  }
   // The shared scene offsets px with scroll velocity. Keep the map in the same fixed
   // coordinates as the camera, easing that offset back in only as the glass settles.
   if (P >= 1.) return pkFinale(mix(q + uRegion.xy, px, smoothstep(1.12, 1.2, P)), P);
@@ -340,16 +350,12 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
   pkCamera(P, ro, fw, rt, up, focal);
   vec2 uv = vec2(q.x - Sz.x * .5, Sz.y * .5 - q.y) / Sz.y;
   vec3 rd = normalize(fw * focal + rt * uv.x + up * uv.y);
-  // The canvas's thread: a few pixels at the top view.
-  float pitch = 3.2 * min(${f(PAINT.top)}, 1.07 * PK_SIZE * min(1.0, Sz.y / Sz.x) * .97) / (${f(PAINT.focal)} * Sz.y);
   // Before it rises, the painting is flat under the camera straight above it: drawn in two dimensions.
   if (gPkHeave <= 0.0) {
     vec2 xz = ro.xz + uv * ro.y / focal;
     float fp = ro.y / (focal * Sz.y);
     vec4 tt = pkT(xz);
-    vec2 g = vec2(pkT(xz + vec2(.15, 0.0)).r - pkT(xz - vec2(.15, 0.0)).r, pkT(xz + vec2(0.0, .15)).r - pkT(xz - vec2(0.0, .15)).r) * PK_EX / .3;
-    vec3 c = pkTone(ptStudio(xz, P, fp, pitch, tt, g));
-    if (cf < 1.0) c = mix(dewLinear(sceneGlacier(px)), c, cf);
+    vec3 c = pkTone(ptStudio(xz, P, fp, pitch, tt));
     return dewDisplay(c);
   }
   // Clip to the measured rectangle and the height of Washington. Never march a clamped texel
@@ -384,7 +390,8 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
     t = .5 * (a + b);
     vec3 p = ro + rd * t;
     // At the overhead view all map pixels span the same distance, including at the edges.
-    float fp = mix(t, ro.y - p.y, plan) / (Sz.y * focal);
+    float overhead = max(1. - smoothstep(PK_HEAVE0, .2, P), plan);
+    float fp = mix(t, ro.y - p.y, overhead) / (Sz.y * focal);
     vec3 n = pkNormal(p.xz, fp);
     vec4 tt = pkT(p.xz);
     float water = tt.g - tt.r;
@@ -436,12 +443,11 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
       if (real < 1.0) {
         vec2 g = vec2(-n.x, -n.z) / max(n.y, .2);
         float hw;
-        vec3 pc = ptCanvas(p.xz, pitch, smoothstep(.0, .2, pitch / fp - 2.0) * (1.0 - gPkHeave), hw);
+        vec3 pc = ptCanvas(p.xz, pitch, smoothstep(1.9, 3.2, pitch / fp) * (1.0 - gPkHeave), hw);
         float ph = 0.0, sh_ = 0.0;
         ptPaint(p.xz, P, fp, tt.r / PK_KMFT, tt.g - tt.r, ptLand(p.xz, tt, g, fp), pc, ph, pGloss, sh_);
-        float relief = (ph * 2.2 + hw * .35) * (1.0 - smoothstep(.14, .38, P));
-        vec2 dh = vec2(dFdx(relief), dFdy(relief));
-        nl = normalize(mix(nl, normalize(n - (rt * dh.x + up * dh.y) * .8), 1.0 - real));
+        vec2 dh = ptSlope(ph, hw, P);
+        nl = normalize(mix(nl, normalize(n - (rt * dh.x + up * dh.y)), 1.0 - real));
         alb = mix(pc * (1.0 - sh_), alb, real);
         pGloss *= 1.0 - real;
       }
@@ -451,7 +457,7 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
       if (real < 1.0) {
         float difS = max(dot(nl, PK_SUN), 0.0) / max(PK_SUN.y, .35) * mix(1.0, sh, gPkHeave);
         float sheen = max(.0, dot(reflect(rd, nl), PK_SUN));
-        studio = alb * (.2 + .88 * difS) + vec3(1., .955, .83) * (pow(sheen, 126.) + .48 * pow(sheen, 16.)) * pGloss;
+        studio = alb * (.2 + .88 * difS) + ptGloss(sheen, pGloss);
       }
       if (real <= .0) return dewDisplay(pkTone(studio));
       float ha = .25 * (pkT(p.xz + vec2(.6, 0.)).r + pkT(p.xz - vec2(.6, 0.)).r + pkT(p.xz + vec2(0., .6)).r + pkT(p.xz - vec2(0., .6)).r);

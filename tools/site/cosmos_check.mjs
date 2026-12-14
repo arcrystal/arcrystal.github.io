@@ -135,7 +135,7 @@ try {
   const report = { size, states, errors };
   try {
     await page.goto(o.base + '/', { waitUntil: 'load' });
-    await page.waitFor(() => !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+    await page.waitFor(() => document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
     await page.eval(async () => { await document.fonts.ready; });
     const hold = report.hold = await page.eval(prepare);
     console.log('Science', o.size, hold.screens.toFixed(3), 'screens', hold.seconds.toFixed(2), 's');

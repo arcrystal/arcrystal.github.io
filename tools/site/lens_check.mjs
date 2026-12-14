@@ -79,7 +79,7 @@ try {
   if (gallery) {
     await page.goto(`${o.base}/image%20portfolio/gallery.html`, { waitUntil: 'load', timeout: 30000 });
     await page.waitFor(() => /\bgl\b/.test(document.documentElement.className), { timeout: 20000 });
-    await page.waitFor(() => !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+    await page.waitFor(() => document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
     await sleep(4000);
   } else await openHome(page, o.base, { ink: o.roundtrip || style === 'ink' });
   if (o.pointer) { const [fx, fy] = o.pointer.split(',').map(Number); await page.mouse(fx * size.width, fy * size.height); }

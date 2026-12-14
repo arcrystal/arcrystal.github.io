@@ -1,3 +1,37 @@
+<section id="picture-ranker" class="mt-rank wrap" aria-labelledby="rank-title" tabindex="-1">
+  <header class="mt-rank-head">
+    <h2 id="rank-title">Picture Ranker</h2>
+    <p class="label" data-round></p>
+  </header>
+  <p data-rank-intro>Pick your favorite from each pair to find your top three.</p>
+  <noscript><p>Turn on JavaScript to compare photos, or <a href="#top-50">browse the album</a>.</p></noscript>
+  <div data-rank-game hidden>
+    <progress aria-label="Choices made"></progress>
+    <div class="mt-rank-grid" data-pair>
+      <button type="button" class="mt-print" data-pick="0" aria-keyshortcuts="A"></button>
+      <button type="button" class="mt-print" data-pick="1" aria-keyshortcuts="B"></button>
+    </div>
+    <div class="mt-rank-grid" data-results hidden>
+      <a class="mt-print" data-lightbox-item data-lightbox-group="favorites"></a>
+      <a class="mt-print" data-lightbox-item data-lightbox-group="favorites"></a>
+      <a class="mt-print" data-lightbox-item data-lightbox-group="favorites"></a>
+    </div>
+    <div class="mt-rank-foot">
+      <p data-saved></p>
+      <div data-actions>
+        <button type="button" data-undo>Undo</button>
+        <button type="button" data-restart>Start over</button>
+      </div>
+      <div data-confirm hidden>
+        <span>Clear your picks?</span>
+        <button type="button" data-cancel>Cancel</button>
+        <button type="button" data-clear>Start over</button>
+      </div>
+    </div>
+    <p class="sr-only" role="status" data-rank-status></p>
+  </div>
+</section>
+
 <section id="stories" class="mt-open wrap" aria-labelledby="stories-title">
   <div class="mt-open-grid">
     <h2 id="stories-title">Three places</h2>

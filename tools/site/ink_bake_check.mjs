@@ -18,7 +18,7 @@ for (const pace of paces) {
     const page = await browser.newPage(size);
     await page.goto(`${o.base}/`, { waitUntil: 'load', timeout: 60000 });
     await page.waitFor(() => /\bgl\b/.test(document.documentElement.className), { timeout: 20000 });
-    await page.waitFor(() => !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+    await page.waitFor(() => document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
     const r = await page.eval(async pace => {
       const m = await import('/static/site/scene/scene.js'), L = await import('/static/site/lerp.js');
       const el = document.querySelector('.seam-hold[data-to="ink"]');

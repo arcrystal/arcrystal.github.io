@@ -32,7 +32,7 @@ async function loadPrint(art) {
 
 export function createOpening(gl, programs, renderPane) {
   let print, preparing, failed = false, lastUse = 0;
-  let stock, photos, dates, marks, preview, previewFB, paths, plan;
+  let stock, photos, markTexture, marks, preview, previewFB, paths, plan;
   let plate, soft;
   let lettering, die, fontKey, lastType, samples, relief, uploaded;
   // No mask readback on the scroll path. Warm the font used by About
@@ -62,11 +62,12 @@ export function createOpening(gl, programs, renderPane) {
     if (!print && !failed) prepare();
     return !failed && !!print && OPENING_JOBS.every(job => programs[job.name]);
   }
+  const unavailable = () => failed || OPENING_JOBS.some(job => programs[job.name] === null);
   function dispose() {
-    for (const tex of [stock, photos, dates, preview, paths, lettering, die]) if (tex) gl.deleteTexture(tex);
+    for (const tex of [stock, photos, markTexture, preview, paths, lettering, die]) if (tex) gl.deleteTexture(tex);
     if (previewFB) gl.deleteFramebuffer(previewFB);
     release();
-    stock = photos = dates = marks = preview = previewFB = paths = null;
+    stock = photos = markTexture = marks = preview = previewFB = paths = null;
     lettering=die=null;
     uploaded=false;
   }
@@ -138,7 +139,7 @@ export function createOpening(gl, programs, renderPane) {
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,preview,0);
     if (!previewFB || gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)
       throw Error('No reel preview surface');
-    dates=allocate(3,tex,gl.NEAREST);
+    markTexture=allocate(3,tex,gl.NEAREST);
     paths=allocate(4,tex,gl.NEAREST);
     lettering=allocate(5,tex,gl.NEAREST);
     die=allocate(6,tex,gl.LINEAR);
@@ -168,7 +169,7 @@ export function createOpening(gl, programs, renderPane) {
           bind(4,paths);
           gl.texImage2D(tex,0,gl.RGBA32F,count,2,0,gl.RGBA,gl.FLOAT,plan);
         }
-        bind(3,dates);
+        bind(3,markTexture);
         gl.texImage2D(tex,0,gl.RGBA32F,count,1,0,gl.RGBA,gl.FLOAT,points);
         marks=points;
       }
@@ -178,7 +179,7 @@ export function createOpening(gl, programs, renderPane) {
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       gl.disable(gl.SCISSOR_TEST);
       gl.viewport(0,0,warm?1:gl.drawingBufferWidth,warm?1:gl.drawingBufferHeight);
-      bind(0,stock); bind(1,photos,array); bind(2,preview); bind(3,dates); bind(4,paths);
+      bind(0,stock); bind(1,photos,array); bind(2,preview); bind(3,markTexture); bind(4,paths);
       const {lens,aim,frame}=ribbonCamera(p,w,h,dial);
       const use = name => {
         const {p:shader,U}=programs[name];
@@ -299,5 +300,5 @@ export function createOpening(gl, programs, renderPane) {
     const type=measureOpeningType(document.querySelector('#band-about-title a'));
     draw({opening:{phase:.6,dial:[16,12,5],strip:[1,1,30,2],type,marks:new Float32Array(224*4)}},f,true);
   }
-  return {ready, prepare, warm, draw, dispose, sweep(now) { if (stock && now-lastUse>4500) dispose(); }};
+  return {ready, unavailable, prepare, warm, draw, dispose, sweep(now) { if (stock && now-lastUse>4500) dispose(); }};
 }

@@ -31,7 +31,7 @@ try {
   if(Number(o.cpu)>1)await page.send('Emulation.setCPUThrottlingRate',{rate:Number(o.cpu)});
   await page.goto(`${o.base}/`, { waitUntil: 'load', timeout: 30000 });
   await page.waitFor(() => /\bgl\b/.test(document.documentElement.className), { timeout: 20000 });
-  await page.waitFor(() => !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+  await page.waitFor(() => document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
   if (o.seam === 'ink') await page.waitFor(async () => (await import('/static/site/scene/scene.js')).getScene()?.inkReady?.(), { timeout: 60000 });
   await sleep(3000);
   for (let pass = 1; pass <= Number(o.passes); pass++) {

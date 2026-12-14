@@ -24,7 +24,7 @@ try {
   const page = await browser.newPage(size);
   await page.goto(`${o.base}/`, { waitUntil: 'load', timeout: 30000 });
   await page.waitFor(() => /\bgl\b/.test(document.documentElement.className), { timeout: 20000 });
-  await page.waitFor(() => !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+  await page.waitFor(() => document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
   await page.waitFor(async () => (await import('/static/site/scene/scene.js')).getScene()?.inkReady?.(), { timeout: 60000 });
   if(await page.eval(()=>document.documentElement.classList.contains('ink-static')))throw Error('Handoff requires the animated ink hold');
   await page.eval(async () => {

@@ -179,10 +179,17 @@ function makeFolioPacing(pin) {
   const leads = HOLD.leadIn + HOLD.by.folio.leadOut, original = FOLIO_BASE * pin + leads;
   const fly = 0.42, rise = 0.76, screens = pin === HOLD.pinTouch ? 2.5 : 4;
   const base = P => FOLIO_TABLE.inverse(P) * original;
-  // Add a constant stretch through the flight, easing into and out of it on the approach
-  // and ascent. The start of the painting and the time left for glass stay put.
+  // Let the runners' lanes unfold at a steady rate, then hold the easel still
+  // for the first drops. Join the original brushwork clock at its own speed.
+  const touch = pin === HOLD.pinTouch, lift = touch ? 12 : 15, drops = touch ? 7.4 : 9.4;
+  const brush = (base(.14) - base(.10)) / .04;
+  const studio = P => lift * (P + .2) + (drops - lift) * integratedRamp(P, -.115, -.06)
+    + (brush - drops) * integratedRamp(P, .08, .15);
+  const extra = studio(.15) - base(.15);
+  // Keep the speed through the four seasons and the final glass unchanged.
   const stretch = (screens - (base(rise) - base(fly))) / (rise - fly);
-  const distance = P => base(P) + stretch * (integratedRamp(P, 0.32, fly) - integratedRamp(P, rise, 0.90));
+  const distance = P => P <= .15 ? studio(P) : base(P) + extra
+    + stretch * (integratedRamp(P, 0.32, fly) - integratedRamp(P, rise, 0.90));
   const total = distance(1.2);
   return { distance, total, pin: (total - leads) / pin };
 }

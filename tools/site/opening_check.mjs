@@ -74,7 +74,7 @@ function installTimers() {
 async function prepare() {
   const { getScene } = await import('/static/site/scene/scene.js');
   const hero = document.querySelector('[data-home-hero]'), about = document.querySelector('#band-about');
-  const title = about.querySelector('.band-title a'), strip = about.querySelector('.pm-strip');
+  const title = about.querySelector('.band-title a'), strip = about.querySelector('.thread-wave');
   if (!hero.nextElementSibling?.matches('[data-opening]')) throw Error('No opening after the cover');
   const start = Math.max(0, hero.offsetHeight - innerHeight);
   const travel = about.getBoundingClientRect().top + scrollY - start;
@@ -202,7 +202,7 @@ try {
   const page = await browser.newPage({ ...size, init: o.perf ? ['(' + installTimers + ')()'] : [] });
   try {
     await page.goto(o.base + '/', { waitUntil: 'load' });
-    await page.waitFor(() => !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+    await page.waitFor(() => document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
     await page.eval(async () => { await document.fonts.ready; });
     await sleep(400);
     const hold = report.hold = await page.eval(prepare);
@@ -210,7 +210,7 @@ try {
     if (hold.scrollY > 1) errors.push('The opening skipped the front page');
     if (Math.abs(hold.screens - (hold.touch ? 5.1 : 7.2)) > .005) errors.push('Unexpected travel');
     if (hold.holds.join() !== 'cosmos,glass,folio,darkroom,ink') errors.push('Unexpected later holds');
-    if (hold.ticks !== 224) errors.push('AI Power Map tick count changed');
+    if (hold.ticks !== 224) errors.push('the printed wave tick count changed');
     const rewind = async () => {
       await page.eval(() => window.openingCheck.seek(0));
       await sleep(400);
@@ -252,7 +252,7 @@ try {
         errors.push(label + ' missing or stale opening');
       if (s.p >= .85 && s.p < .998 && (s.rendered?.marks !== hold.ticks ||
           s.strip.some((v,i) => Math.abs(v - s.rendered.strip[i]) > .6)))
-        errors.push(label + ' landing targets disagree with AI Power Map');
+        errors.push(label + ' landing targets disagree with the printed wave');
       if ((p === .8 || p === .86) && (!s.foil || s.type.some((v,i) => Math.abs(v - s.foil[i]) > .6)))
         errors.push(label + ' gilded type does not target the live About Me text');
       // Advance one scroll sample before the next canvas frame. In this
@@ -270,7 +270,7 @@ try {
           errors.push(label + ' ink moved ahead of the canvas during scrolling');
       }
       if (s.p >= .89 && s.p <= 1 && s.strip[1] + s.strip[3] > hold.height)
-        errors.push(label + ' AI Power Map lands offscreen');
+        errors.push(label + ' the printed wave lands offscreen');
       if (Math.abs(s.about[1] + s.scrollY - hold.start - hold.travel) > 1) errors.push(label + ' About moved in the document');
       if (p === 1 && (!s.titleHit || s.titlePath !== '/about/' || s.title[1] < 0 || s.title[1] + s.title[3] > hold.height))
         errors.push(label + ' About Me link unavailable');

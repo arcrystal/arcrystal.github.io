@@ -147,7 +147,7 @@ async function run(browser, mode) {
   try {
     await page.goto(base + '/', { waitUntil: 'load' });
     await page.waitFor(() => document.documentElement.classList.contains('app-ready') &&
-      !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+      document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
     const initial = await page.eval(state);
     assert.equal(initial.gl, mode !== 'nowebgl');
     if (mode === 'reduced' || mode === 'nowebgl') {

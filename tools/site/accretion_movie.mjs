@@ -12,7 +12,7 @@ const ink=o.seam==='ink';
 const b=await launch({preset:'gpu'});
 try{
  const p=await b.newPage({width,height,mobile:width<600,timeout:o.quarter?145000:40000});await p.goto('http://127.0.0.1:8100/');
- await p.waitFor(()=>!document.documentElement.classList.contains('site-loading'),{timeout:125000});
+ await p.waitFor(()=>document.documentElement.classList.contains('visuals-ready'),{timeout:125000});
  await p.eval(async seam=>{
    const {getScene}=await import('/static/site/scene/scene.js');
    const {holdFor,HOLD,glassRaw,inkRaw}=await import('/static/site/lerp.js');

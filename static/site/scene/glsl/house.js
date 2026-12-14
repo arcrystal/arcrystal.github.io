@@ -7,17 +7,17 @@ vec3 housePaper(vec2 px) {
   return PAPER * (0.988 + 0.024 * (g - 0.5));
 }
 
-// About Me's world: paper ruled with the AI Power Map's ticks, one of them iridescent.
+// About Me's world: iridescent strokes between the contours of the printed wave.
 vec3 aboutWorld(vec2 px) {
   vec3 col = housePaper(px);
   float x = px.x / 7.0;
   float id = floor(x);
-  float base = R.y * 0.64;
-  float h = 24.0 + 150.0 * pow(hash(vec2(id, 1.0)), 2.0);
-  float tick = step(fract(x), 0.26) * step(base - h, px.y) * step(px.y, base);
+  float phase = id*7.0/R.x * 6.2831853;
+  float a = 0.6 + .22*sin(phase*2.1 - .7);
+  float b = 0.6 + .19*cos(phase*1.36 - .24);
+  float tick = step(fract(x), 0.32) * step(min(a,b)*R.y, px.y) * step(px.y, max(a,b)*R.y);
   float hot = max(step(0.985, hash(vec2(id, 4.0))), step(0.72, hash(vec2(id, 4.0))) * uPtrOn * smoothstep(150.0, 20.0, abs(px.x - PTR.x)));
   col = mix(col, mix(vec3(0.12), spectrum(px.y * 0.004 + T * 0.05) * 0.8, hot), tick * 0.8);
-  col = mix(col, vec3(0.08), smoothstep(1.2, 0.0, abs(px.y - base - 3.0)) * 0.4);
   return col;
 }
 

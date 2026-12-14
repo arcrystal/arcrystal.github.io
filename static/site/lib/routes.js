@@ -2,8 +2,6 @@
 // needed): the browser router and the Node tests share it. Paths contain spaces, so routes are
 // matched on decoded pathnames and written back %20-encoded, as the registry spells them.
 
-// Standalone applications: never routed, whatever the registry says.
-const STANDALONE = ['/ai-timeline/', '/coding projects/BirkieAnalysis/'];
 // Attribute values that are already fragment-, scheme- or root-relative stay as they are.
 const ABSOLUTE = /^(#|[a-z][a-z0-9+.-]*:|\/)/i;
 const PAGE_FILE = /\.html?$/i;
@@ -18,10 +16,6 @@ function aliases(path) {
   if (path === '/') return ['/', '/index.html'];
   if (path.endsWith('/')) return [path, path + 'index.html', path.slice(0, -1)];
   return [path];
-}
-
-function standalone(path) {
-  return STANDALONE.some(prefix => path.startsWith(prefix) || path === prefix.slice(0, -1));
 }
 
 // The final path segment names a document that is not a page (.pdf, .apk, .md, images …).
@@ -53,7 +47,7 @@ export function createRoutes(registry) {
     if (!place?.page || !place.url) continue;
     const canonical = new URL(String(place.url).split('#')[0], 'https://routes.invalid/');
     const path = decodePath(canonical.pathname);
-    if (path == null || standalone(path)) continue;
+    if (path == null) continue;
     const entry = Object.freeze({
       key: place.page,                  // the page key (data-page); unique per route
       page: place.page,
@@ -74,7 +68,7 @@ export function createRoutes(registry) {
     try { b = new URL(base); u = new URL(url, b); } catch (_) { return null; }
     if (u.origin === 'null' || u.origin !== b.origin || !/^https?:$/.test(u.protocol)) return null;
     const path = decodePath(u.pathname);
-    if (path == null || standalone(path) || isFile(path)) return null;
+    if (path == null || isFile(path)) return null;
     const entry = table.get(path);
     if (!entry) return null;
     return {

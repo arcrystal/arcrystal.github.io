@@ -10,7 +10,7 @@ try {
  await page.waitFor(()=>document.documentElement.classList.contains('app-ready'));
  await page.waitFor(async()=>{const {getScene}=await import('/static/site/scene/scene.js');return getScene().iceClickReady();},{timeout:10000});
  const fullBakeReadyAtFirstClickTexture=await page.eval(async()=>{const {getScene}=await import('/static/site/scene/scene.js');return getScene().iceReady();});
- await page.waitFor(()=>!document.documentElement.classList.contains('site-loading'),{timeout:125000});
+ await page.waitFor(()=>document.documentElement.classList.contains('visuals-ready'),{timeout:125000});
  await page.eval(()=>window.__earlyShards=0);const start=performance.now();
  await page.click('.site-nav [data-nav="racing"]');
  await page.waitFor(()=>location.pathname.includes('/athletics/'),{timeout:12000});

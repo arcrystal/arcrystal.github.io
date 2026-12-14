@@ -1,22 +1,20 @@
 // The site shell. Every URL is a complete static page; this module enhances it once per document:
 // the header controls, the page's modules (the homepage, a destination's hero and its own
 // module from meta.json), and the router, which swaps pages in place behind each style's expand
-// effect. The opening screen waits for the visuals; if this module cannot load, ordinary links simply
-// load pages for real.
+// effect. Ordinary links work before the renderer is available and if this module cannot load.
 import { motion, scope as makeScope } from './lib/util.js';
 import { mountCommon } from './lib/common.js';
 import { createRouter } from './lib/router.js';
 import { mountChrome } from './chrome.js';
 import { createExpand } from './expand.js';
 import { getScene } from './scene/scene.js';
-import { mountLoading } from './loading.js';
+import { prepareVisuals } from './loading.js';
 
 let data = {};
 try { data = JSON.parse(document.getElementById('site-data')?.textContent || '{}'); } catch (err) { console.error(err); }
 const { registry, styles } = data;
 
-// The scene canvas lives for the whole visit, outside <main>; it compiles once the page has painted.
-const scene = getScene();
+// Install the header and router before any page needs a graphics context.
 const shellScope = makeScope();
 const chrome = mountChrome({ scope: shellScope });
 const expand = createExpand({ motion });
@@ -59,6 +57,10 @@ function mountPage(main) {
         if (api) entry.apis.push(api);
       } catch (err) { console.error(`${url} failed to mount:`, err); }
     }
+    if (current === entry) {
+      const scene = main.querySelector('[data-home-hero], [data-hero]') ? getScene() : null;
+      prepareVisuals({ scene, scope: sc, motion });
+    }
     return entry.apis;
   })();
   return entry.ready;
@@ -78,8 +80,7 @@ motion.subscribe(paused => {
 });
 
 // ---- router -------------------------------------------------------------------------------------
-const mounted = mountPage(document.querySelector('main#main'));
-mountLoading({ scene, mounted, motion });
+mountPage(document.querySelector('main#main'));
 document.documentElement.classList.add('app-ready');
 
 try {

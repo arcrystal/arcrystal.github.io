@@ -124,8 +124,7 @@ async function main() {
           javaScript: !values['no-js'],
           textZoom,
           zoom,
-          // The retired first-visit preloader blocks the page for seconds; harmless once it is gone.
-          init: ["sessionStorage.setItem('ac-loaded', '1')", ...values.init],
+          init: values.init,
         });
         const chess = fixtures ? await fixtures.useChessFixtures(page, values.chess) : null;
         try {

@@ -11,7 +11,7 @@ Sources:
 - Each destination's package, <dir>/page/: meta.json (copy, on-page index, module, stylesheets,
   old fragment ids, homepage band data) and content.html (the page body: no <html>, <head>,
   <body>, <main>, <h1> or <script>). Markers in content.html are filled here (generated()): the
-  Birkie route, the race list, the 48 skyline and its hikes, the Power Map strip, About's
+  Birkie route, the race list, the 48 skyline and its hikes, About's
   timeline (timeline.html) and the Science experiments that exist.
 - resume/content.html: the résumé body.
 
@@ -153,10 +153,10 @@ def boot_script():
     visitor paused it: motion is on by default, whatever the system setting). If the shell
     never reports html.app-ready, html.js is dropped after 6 s so JavaScript-only states cannot
     hide content."""
-    return ("(function(){var d=document.documentElement;d.classList.add('js','site-loading');try{"
+    return ("(function(){var d=document.documentElement;d.classList.add('js');try{"
             "if(localStorage.getItem('ac-motion')==='paused')d.classList.add('motion-paused');"
             "}catch(e){}"
-            "setTimeout(function(){if(!d.classList.contains('app-ready'))d.classList.remove('js','site-loading')},6000)})()")
+            "setTimeout(function(){if(!d.classList.contains('app-ready'))d.classList.remove('js')},6000)})()")
 
 
 def site_data():
@@ -291,21 +291,6 @@ def page(*, title, description, canonical, style, styles, current, page_id, main
         styles = [*styles, 'image portfolio/page/lightbox.css']
     return f'''{head(title, description, canonical, theme, styles, preload, head_extra, card=page_id)}
 <body data-page="{page_id}" data-style="{style}">
-<div class="site-loading-screen" id="site-loading" role="dialog" aria-modal="true" aria-labelledby="loading-title" aria-describedby="loading-description">
-  <div class="loading-brand"><span class="brand-mark" aria-hidden="true"></span> Alex Crystal</div>
-  <div class="loading-center">
-    <div class="loading-art" aria-hidden="true">
-      <span class="loading-orbit"></span>
-      <svg viewBox="0 0 120 140"><path d="M60 8 106 43 93 102 60 132 27 102 14 43Z" fill="#d6e5de"/><path d="m60 8 46 35-46 17-46-17Z" fill="#eff4ec"/><path d="m60 60 46-17-13 59-33 30Z" fill="#91b3ac"/><path d="m60 8 0 124M14 43l46 17 46-17M27 102l33-42 33 42" fill="none" stroke="#426b67" stroke-opacity=".4" stroke-width=".8"/></svg>
-    </div>
-    <h2 id="loading-title">Setting the scene</h2>
-    <p id="loading-description">Preparing the visuals for your visit.</p>
-    <ol class="loading-steps" aria-hidden="true"><li data-loading-step data-state="active">Light</li><li data-loading-step>Motion</li><li data-loading-step>Ready</li></ol>
-    <div class="loading-progress" role="progressbar" aria-label="Visual preparation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">0%</div>
-    <p class="loading-status" data-loading-status role="status" aria-live="polite">Finding the light</p>
-  </div>
-  <button class="loading-enter" type="button">Enter without motion <span aria-hidden="true">→</span></button>
-</div>
 <a class="skip-link" href="#main">Skip to content</a>
 {header(current)}
 <main id="main" tabindex="-1" data-page="{page_id}" data-style="{style}" data-title="{esc(title)}"{main_attrs}>
@@ -497,35 +482,20 @@ def route_svg(rel, cls):
             f'<circle class="rt-end" cx="{ex}" cy="{ey}" r="4.5"/><circle class="rt-dot" cx="{sx}" cy="{sy}" r="6"/></svg>')
 
 
-def json_attr(value):
-    return esc(json.dumps(value, separators=(',', ':'), ensure_ascii=False))
-
-
-def powermap_strip():
-    """The AI Power Map as one strip: a tick per dated moment across 2021–2026, the two moments the
-    map marks as inflections taller. home.js and the About page read the titles from data-pm-events."""
-    from datetime import date
-    data = load_json('ai-timeline/timeline-data.json')
-    ev = sorted(data['events'], key=lambda e: e['date'])
-    t0, t1 = date(2021, 1, 1), date(2026, 12, 31)
-    span = (t1 - t0).days
-
-    def x(iso):
-        parts = [int(v) for v in iso.split('-')] + [15]   # a month-only date sits mid-month
-        return (date(*parts[:3]) - t0).days / span * 1000
-    ticks = []
-    for i, e in enumerate(ev):
-        tall = str(e.get('inflection')).lower() == 'true'
-        h = 56 if tall else 22 + (i * 37 % 13)
-        ticks.append(f'<rect x="{x(e["date"]):.1f}" y="{60 - h}" width="2" height="{h}"{" class=\"is-tall\"" if tall else ""}/>')
-    years = ''.join(f'<span style="--x:{x(f"{y}-01-01") / 10:.2f}%">{y}</span>' for y in range(2021, 2027))
-    events = [[e['displayDate'], e['title']] for e in ev]
-    last = ev[-1]
-    return f'''<div class="pm" data-pm data-pm-events="{json_attr(events)}">
-  <svg class="pm-strip" viewBox="0 0 1000 60" preserveAspectRatio="none" aria-hidden="true">{''.join(ticks)}</svg>
-  <p class="pm-years" aria-hidden="true">{years}</p>
-  <p class="pm-read" aria-hidden="true"><b data-pm-date>{esc(last['displayDate'])}</b> <span data-pm-title>{esc(last['title'])}</span></p>
-</div>'''
+def thread_wave():
+    """The 224 strands of the opening print a wave on the About Me paper.
+    The renderer measures these same strokes to land at any viewport size."""
+    strokes = []
+    for i in range(224):
+        t = (i + .5) / 224
+        phase = math.tau * t
+        # Two crossing contours, tapered together at both ends.
+        envelope = math.sin(phase / 2) ** .65
+        a = 50 + 46 * envelope * math.sin(phase * 2.1 - .7)
+        b = 50 + 40 * envelope * math.cos(phase * 1.36 - .24)
+        height = abs(a - b) + 2
+        strokes.append(f'<rect x="{1000*t-1:.2f}" y="{min(a,b)-1:.2f}" width="2" height="{height:.2f}"/>')
+    return f'<svg class="thread-wave" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">{"".join(strokes)}</svg>'
 
 
 def skyline_svg():
@@ -733,7 +703,7 @@ def gallery_item(ident):
 
 # The six frames are also direct links. A label appears on hover, focus or first tap.
 REEL_NOTES = {
-    'about': 'My work and the AI Power Map',
+    'about': 'My path into AI and what inspires me',
     'science': 'Seven worlds around TRAPPIST-1',
     'racing': 'Skiing the American Birkebeiner',
     'outdoors': 'All 48 of New Hampshire’s 4,000-footers',
@@ -797,10 +767,7 @@ def band_about(pkg):
     return f'''    <div class="band-body ab-band">
       <p class="ab-band-role">{esc(p['role'])}.</p>
       <p class="ab-band-interest">{esc(p['interest'])}</p>
-      <ol class="ab-band-built" role="list">
-        <li><a class="ab-band-row" href="/ai-timeline/" data-router="off" data-preview="/coding%20projects/page/images/pv-aimap-top.webp"><span class="ab-band-k">AI Power Map</span><span class="ab-band-v">A sourced history of AI: 224 moments, 312 citations</span></a>
-{powermap_strip()}</li>
-      </ol>
+      {thread_wave()}
     </div>'''
 
 
@@ -905,7 +872,7 @@ def home_page(packages):
 {bands}
 </div>
 {home_lightbox(packages['photography'])}'''
-    return page(title='Alex Crystal', description=HOME_DESCRIPTION, canonical='/', style='house', styles=[],
+    return page(title='Alex Crystal', description=HOME_DESCRIPTION, canonical='/', style='house', styles=['static/site/player.css'],
                 current='home', page_id='home', main_attrs='', main_html=main_html, head_extra=person_ld())
 
 
@@ -926,9 +893,8 @@ def person_ld():
 
 
 def sitemap():
-    """Every page of the site, for search engines: the homepage, the destinations, the résumé and
-    the AI Power Map. Redirects are left out."""
-    urls = ['/'] + [d['url'] for d in DESTS] + ['/resume/resume.html', '/ai-timeline/']
+    """Every page of the site, for search engines: the homepage, the destinations and the résumé. Redirects are left out."""
+    urls = ['/'] + [d['url'] for d in DESTS] + ['/resume/resume.html']
     rows = ''.join(f'  <url><loc>{SITE}{u}</loc></url>\n' for u in urls)
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{rows}</urlset>\n'
 
@@ -965,7 +931,7 @@ def sims_ready(content):
 
 def generated(content, pkg):
     """Fills the markers in a page's content: the Birkie route (Racing), every race, the 48 skyline
-    and its hikes and Earth's Extremes (Outdoors), the Power Map strip and the path (About), and the experiments that
+    and its hikes and Earth's Extremes (Outdoors), the path (About), and the experiments that
     exist (Science and the homepage)."""
     fills = {
         '<!--gen:route-->': lambda: route_svg(pkg.meta['preview']['route'], 'r-route-svg'),
@@ -974,7 +940,6 @@ def generated(content, pkg):
         '<!--gen:hikes-->': hikes_list,
         '<!--gen:extremes-->': extremes_list,
         '<!--gen:algorithms-->': algorithms_list,
-        '<!--gen:powermap-->': powermap_strip,
         '<!--gen:timeline-->': lambda: f'''<section class="ab-section ab-timeline" id="timeline" aria-labelledby="timeline-title">
   <div class="wrap ab-grid">
     <p class="label ab-kick">Path</p>

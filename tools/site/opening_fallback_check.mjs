@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { setTimeout as wait } from 'node:timers/promises';
 import { launch, parseSize } from './cdp.mjs';
+import { useChessFixtures } from './fixtures/chess/index.mjs';
 
 const { values: { base, only, size } } = parseArgs({ options: {
   base: { type: 'string', default: 'http://127.0.0.1:8100' },
@@ -41,7 +42,7 @@ function state() {
   const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   const gl = document.querySelector('canvas.scene')?.getContext('webgl2');
   return {
-    ink: Number(getComputedStyle(about.querySelector('.pm-strip')).opacity),
+    ink: Number(getComputedStyle(about.querySelector('.thread-wave')).opacity),
     scrollY, gap: a.top - h.bottom, bandTop: a.top, height: innerHeight, overflow: document.documentElement.scrollWidth - innerWidth,
     opening: document.querySelectorAll('[data-opening]').length, paused: document.documentElement.classList.contains('motion-paused'),
     gl: document.documentElement.classList.contains('gl'), glError: gl?.getError(), rejected: window.rejectedOpening ?? 0,
@@ -66,6 +67,31 @@ async function checkPlayAndPause(page) {
   assert.ok(stopped.hit, 'The Pause control is offscreen during playback');
   await wait(180);
   assert.ok(Math.abs(stopped.scrollY - (await page.eval(state)).scrollY) <= 1, 'Play the page did not stop');
+  await page.click('[data-player] [data-autoscroll]');
+  await page.waitFor(y => scrollY > y + 20, { args: [stopped.scrollY], timeout: 4000 });
+  // Check the actual transition positions, not just the text in the dock.
+  const chapters = await page.eval(async () => {
+    const { HOLD } = await import('/static/site/lerp.js');
+    return [...document.querySelectorAll('[data-band]')].map((band, i) => {
+      const hold = document.querySelector('.seam-hold[data-to="' + band.dataset.style + '"]');
+      const region = band.closest('.seam-wrap') || hold;
+      return [band.dataset.band, i ? region.getBoundingClientRect().top + scrollY - innerHeight * HOLD.leadIn : 0];
+    });
+  });
+  assert.equal(chapters.length, 6);
+  for (const [name, top] of [...chapters.slice(1), chapters[0]]) {
+    await page.click('[data-chapter="' + name + '"]');
+    await page.waitFor(id => document.querySelector('[data-chapter][aria-current]')?.dataset.chapter === id,
+      { args: [name], timeout: 4000 });
+    const at = await page.eval(() => scrollY);
+    assert.ok(Math.abs(at - top) < 120, name + ' jumped to ' + at + ' instead of ' + top);
+  }
+  await page.waitFor(() => scrollY > innerHeight * .25, { timeout: 4000 });
+  await page.click('[data-replay]');
+  await page.waitFor(() => scrollY < innerHeight * .15, { timeout: 4000 });
+  await page.press('Escape');
+  await page.waitFor(() => document.querySelector('[data-player]').hidden);
+  assert.equal(await page.eval(() => document.querySelector('[data-autoscroll]').getAttribute('aria-pressed')), 'false');
   const seek = () => {
     const start = Math.max(0, document.querySelector('[data-home-hero]').offsetHeight - innerHeight);
     const end = scrollY + document.querySelector('#band-about').getBoundingClientRect().top;
@@ -148,9 +174,10 @@ async function run(browser, mode) {
   });
   console.log('Checking', mode);
   try {
+    if (mode === 'pause') await useChessFixtures(page, 'success');
     await page.goto(base + '/' + (mode === 'anchor' ? '#band-about' : ''), { waitUntil: 'load' });
     await page.waitFor(() => document.documentElement.classList.contains('app-ready') &&
-      !document.documentElement.classList.contains('site-loading'), { timeout: 125000 });
+      document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
     await page.eval(async () => { await document.fonts.ready; });
     await wait(300);
     const initial = await page.eval(state);
@@ -173,7 +200,7 @@ async function run(browser, mode) {
     const settled = await page.eval(state);
     console.log(mode, settled);
     assert.ok(settled.reachable && !settled.glError && settled.overflow <= 0, 'About Me unavailable');
-    assert.equal(settled.ink, 1, 'The direct link stopped before the dates landed');
+    assert.equal(settled.ink, 1, 'The direct link stopped before the strokes landed');
     if (mode === 'anchor') assert.ok(Math.abs(initial.bandTop) < .45 * initial.height, 'Direct link skipped About Me');
     const problems = page.problems();
     for (const key of ['exceptions', 'consoleErrors', 'logErrors', 'failedRequests', 'httpErrors'])

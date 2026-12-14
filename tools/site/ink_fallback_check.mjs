@@ -13,7 +13,7 @@ try{
   api.getExtension=function(name){return name==='EXT_color_buffer_float'?null:extension.call(this,name);};
  `});
  await page.goto(o.base+'/',{waitUntil:'load'});
- await page.waitFor(()=>!document.documentElement.classList.contains('site-loading'),{timeout:125000});
+ await page.waitFor(()=>document.documentElement.classList.contains('visuals-ready'),{timeout:125000});
  await page.waitFor(()=>document.documentElement.classList.contains('ink-static'),{timeout:10000});
  const stages=[];
  for(const where of ['top','chess','top','chess']){
@@ -47,7 +47,7 @@ try{
    await view.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   }
   await view.goto(o.base+'/',{waitUntil:'load'});
-  await view.waitFor(()=>!document.documentElement.classList.contains('site-loading'),{timeout:125000});
+  await view.waitFor(()=>document.documentElement.classList.contains('visuals-ready'),{timeout:125000});
   const result=await view.eval(async()=>{
    const count=document.querySelectorAll('.seam-hold[data-to="ink"]').length;
    const reel=document.querySelector('[data-reel]');

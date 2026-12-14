@@ -71,7 +71,10 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     if (!lensPending) ahead(20);
   }
   const updateCard = e => {
-    if (Array.isArray(e.detail)) prepareHolds(document.documentElement.clientWidth, innerHeight, e.detail);
+    // A reserved scrollbar can put the canvas in a narrower content box
+    // than the root. Use its painted size for both the worker and playback
+    // so measuring the card never cancels the plan currently being drawn.
+    if (Array.isArray(e.detail)) prepareHolds(gl.canvas.clientWidth, gl.canvas.clientHeight, e.detail);
   };
   document.addEventListener('dew:card', updateCard);
   const heldCard = () => {
@@ -82,6 +85,9 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   };
   const programs = {};
   const opening = createOpening(gl, programs, renderPane);
+  // Decode the six images while their shaders link. Later chapters can
+  // still be compiling or running their workers when the reel is usable.
+  opening.prepare();
   const afterimage = createAfterimage(gl, programs, renderPane, coarse);
   const vortex = createVortex(gl, programs, coarse);
   const snaps = new Map();
@@ -148,7 +154,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   function finish(j, L) {
     programs[j.name] = settle(j.name,L);
     completed++;
-    if (OPENING_JOBS.includes(j) && opening.ready()) {
+    if (OPENING_JOBS.includes(j) && (programs[j.name] === null || opening.ready())) {
       queueMicrotask(() => document.dispatchEvent(new Event('opening:ready')));
     }
   }
@@ -360,7 +366,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   // Made ahead, while the page is idle, for this screen, so the seams start without the work.
   later(() => {
     if (gl.isContextLost()) return;
-    const w = document.documentElement.clientWidth, h = innerHeight;
+    const w = gl.canvas.clientWidth, h = gl.canvas.clientHeight;
     planTexture('cubes', w, h, grid('cubes', w, h, { scale: 1 }));
     // Direct visits still need the click effects, but never fly over the
     // terrain. A later router return or motion resume measures the holds.
@@ -564,6 +570,22 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     // A fallback lens or an unfinished unit can still warm the default buffer.
     canHoldFrame: () => completed === jobs.length && afterimage.ready() &&
       (!inkB.box || liquid.fallback() || (inkFits() && (liquid.printReady() || programs.mountainPrint === null))),
+    // A direct seek can beat a worker to its chapter. Wait only for that
+    // chapter's resources, and accept the existing fallbacks on failure.
+    chapterReady(style, w, h) {
+      const settled = job => programs[job.name] !== undefined;
+      switch (style) {
+        case 'house': return opening.ready() || opening.unavailable();
+        case 'cosmos': return VORTEX_JOBS.every(settled) && programs.cubes !== undefined && programs.flow !== undefined;
+        case 'glass': return dew.failed(w, h) || (dew.ready(w, h) &&
+          ['fieldlines', 'drops', 'shards'].every(name => programs[name] !== undefined));
+        case 'folio': return terrain.ready(w, h) || terrain.failed();
+        case 'darkroom': return afterimage.ready() || (AFTERIMAGE_JOBS.every(settled) &&
+          (programs.lensDiscs === null || terrain.failed() || lens.failed() || lens.ready(w, h)));
+        case 'ink': return inkFits() || liquid.failed();
+        default: return true;
+      }
+    },
     loadingStatus(w, h, home) {
       if (completed < jobs.length) return { stage: 'light', ready: false, percent: 4 + (home ? 10 : 94) * completed / jobs.length };
       if(home) { opening.warm(); vortex.warm(); afterimage.warm(); }
@@ -631,14 +653,11 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       // already latches its explicit static fallback in the renderer. Once
       // the live cache is ready, sample this scroll position immediately.
       const whole = can && (K.id === 'unmix' || fresh || was.whole);
-      // (Under the opening screen, which is opaque until it starts to fade, the seam has not been seen: a
-      // page restored mid-hold plays whole if what it needs is in by the time the screen lifts.)
-      const root = document.documentElement, covered = root.classList.contains('site-loading') && !root.classList.contains('visuals-ready');
-      // (Nor while this transit, rebuilt after a lost context, re-links its programs and re-uploads what it
+      // (While this transit, rebuilt after a lost context, re-links its programs and re-uploads what it
       // kept: the restore has already broken the picture, so a seam in view then plays whole once they are
       // in, as it did before the loss. For a few seconds at most; after that it latches as ever.)
       const settling = restored && !whole && f.now - born < SETTLE_MS;
-      tiers.set(K.id, { whole, seen: covered || settling ? -Infinity : f.now });
+      tiers.set(K.id, { whole, seen: settling ? -Infinity : f.now });
       if (!whole) return false;
       if (K.id === 'unmix') {
         const ready = unmixPass(s, f);

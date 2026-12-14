@@ -24,7 +24,7 @@ if (points.some(p => !(p >= 0 && p <= 1)) || !Number.isFinite(+o.time)) throw Er
 fs.mkdirSync(o.out, { recursive: true });
 
 // Only the generated About markup and its style sheets. This preserves the
-// actual map coordinates and word wrapping without starting the site shell.
+// actual wave coordinates and word wrapping without starting the site shell.
 const reel = fs.readFileSync(path.join(REPO_ROOT, "index.html"), "utf8").match(/<svg class="crystal-still"[\s\S]*?<\/svg>/)[0];
 const about = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8')
   .match(/<section class="band band--about[\s\S]*?<\/section>/)?.[0];
@@ -73,7 +73,7 @@ async function mount(baseTime) {
   }
   const renderer = createOpening(gl, programs);
   await renderer.prepare();
-  const band = document.querySelector('#band-about'), map = band.querySelector('.pm-strip');
+  const band = document.querySelector('#band-about'), map = band.querySelector('.thread-wave');
   band.classList.add('from-cover', 'is-in');
   await document.fonts.ready;
   const view = map.viewBox.baseVal, box = map.getBoundingClientRect();

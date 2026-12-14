@@ -138,13 +138,12 @@ main[data-destination="racing"] .r-hike-where b { font-weight: var(--w-medium); 
 
 /* ---- 04 explore the data ---- */
 main[data-destination="racing"] .r-explore { padding-block: var(--section-gap); }
-main[data-destination="racing"] .r-explore-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--r-gap); }
 main[data-destination="racing"] .r-card h3 { margin: 0 0 var(--s-3, 12px); font-size: var(--t-h3); font-weight: var(--w-medium); line-height: 1.12; letter-spacing: var(--tracking-heading); }
 main[data-destination="racing"] .r-card .label { margin: 0 0 var(--s-4, 16px); color: var(--c-fg-mute); }
 main[data-destination="racing"] .r-card p { margin: 0 0 var(--s-4, 16px); font-size: var(--t-body); line-height: 1.5; }
 main[data-destination="racing"] .r-card p.label { font-size: var(--t-label); line-height: 1.3; }
-main[data-destination="racing"] .r-card--app { --c-fg: var(--r-ice); --c-fg-mute: #A7BACB; --c-rule: rgb(238 243 246 / 0.16); --r-link: var(--r-link-dark); background: var(--r-forest); color: var(--c-fg); border-color: transparent; }
-main[data-destination="racing"] .r-card--log { background: var(--r-card); }
+main[data-destination="racing"] .r-card--log { display: flex; align-items: center; justify-content: space-between; gap: var(--r-gap); flex-wrap: wrap; }
+main[data-destination="racing"] .r-card--log p { margin: 0; }
 main[data-destination="racing"] .r-note { font-size: var(--t-small) !important; color: var(--c-fg-mute); margin-bottom: 0 !important; }
 main[data-destination="racing"] a.r-button {
   display: inline-flex; align-items: center; gap: 0.6em; min-height: 48px; padding: 0 22px; border-radius: 999px;
@@ -275,7 +274,6 @@ main[data-destination="racing"] a.palace-card:hover { border-color: var(--c-fg);
 @media (min-width: 1024px) {
   main[data-destination="racing"] .r-feature-body { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(48px, 7vw, 128px); }
   main[data-destination="racing"] .r-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  main[data-destination="racing"] .r-explore-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
 }
 
 /* ---- phones: result rows become cards ---- */

@@ -26,7 +26,7 @@ try{
    };
  `});
  await page.goto(o.base+'/',{waitUntil:'load'});
- await page.waitFor(()=>!document.documentElement.classList.contains('site-loading'),{timeout:125000});
+ await page.waitFor(()=>document.documentElement.classList.contains('visuals-ready'),{timeout:125000});
  await page.waitFor(async()=>(await import('/static/site/scene/scene.js')).getScene()?.inkReady(),{timeout:60000});
  assert.equal(await page.eval(()=>document.documentElement.classList.contains('ink-static')),false,'live checks require the animated ink renderer');
  await page.eval(async()=>{

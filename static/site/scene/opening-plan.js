@@ -9,7 +9,7 @@ export function openingPhase(travel, lead, touch) {
   const ratio=openingScreens(touch)/originalScreens(touch);
   const raw=ratio*travel;
   // Match the incoming speed, coast through a short deceleration, then
-  // spend the rest of the distance on the type and the timeline.
+  // spend the rest of the distance on the type and the printed wave.
   const x=ratio*clamp01(travel+lead*smoothstep((raw-.74)/(ratio*.925-.74)));
   const slope=(1-.78)/(ratio-.78);
   const coast=Math.min(.08,Math.max(0,x-.74));
