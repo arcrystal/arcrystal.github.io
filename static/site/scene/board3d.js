@@ -122,7 +122,7 @@ export function createBoard3D(gl, { coarse = false } = {}) {
   // ---- the target -----------------------------------------------------------------------------------
   // tex/fb: the averaged picture; w, h its pixels; cam the camera that frames it; n the passes averaged
   // over the rectangle being refined (refine), or done.
-  // geo: what each pixel sees (world y, z), for the water draining off the board (glsl/unmix.js umSeen).
+  // geo: what each pixel sees (world y, z), for the underwater lighting and wet squares (glsl/unmix.js umSeen).
   const T = { tex: null, geo: null, fb: null, w: 0, h: 0, cam: null, n: 0, refine: null, key: '' };
   const M = { tex: null, fb: null, w: 0, h: 0, cam: null };   // the starting board mask for click navigation
   function size(w, h) {

@@ -2,11 +2,13 @@
 // medium clock. It changes the surrounding illumination, never pigment mass,
 // opacity, or the amount of anatomy present.
 import { CAMERA } from '../ink-tank.js';
-const ENTER=[CAMERA.start,CAMERA.end-.044],LEAVE=[.92,1.065];
+import { INK_PAPER } from '../../lerp.js';
+const ENTER=[CAMERA.start,CAMERA.end-.044],LEAVE=INK_PAPER;
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 export const inkWaterImmersion=P=>smooth(...ENTER,P)*(1-smooth(...LEAVE,P));
 export const INK_MATERIAL_WATER_CLOCK=/*glsl*/`
-float inkWaterImmersion(float P){return smoothstep(${ENTER.join(',')},P)*(1.-smoothstep(${LEAVE.join(',')},P));}
+float inkWaterEntry(float P){return smoothstep(${ENTER.join(',')},P);}
+float inkWaterImmersion(float P){return inkWaterEntry(P)*(1.-smoothstep(${LEAVE.join(',')},P));}
 `;
 
 // Linear light, prior to the shared inkDisplay exposure. N, V and L must be

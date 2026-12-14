@@ -56,7 +56,7 @@ test('outward mask rounding remains conservative at cell boundaries and Float32 
  }
 });
 
-test('the projected box encloses its contents through immersion and drain',()=>{
+test('the projected box encloses its contents through immersion and descent',()=>{
  const center=[.4,.5,.5],half=[.12,.2,.1];
  for(const P of [.12,.46,.50,.54,.70,1.07,1.12,1.18]){
   const view=tankCamera(P),bounds=projectedBox(center,half,1.6,view);

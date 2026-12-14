@@ -12,7 +12,7 @@ Google Chrome already on the machine over the DevTools protocol.
 | `og_cards.mjs` | the share cards, `static/og/<page>.jpg`, each drawn by `og/card.html` in its page's style; run it after changing a page's name or line: `node tools/site/og_cards.mjs [id ...]` |
 | `perf.mjs` | wheels down the homepage past the last band and reports frame times, style recalculation and layout, on the GPU, with the CPU throttled 4× and on SwiftShader: `node tools/site/perf.mjs [--strict]` |
 | `preparation_check.mjs` | Compare the worker buffers on first load, reload and with storage disabled. Check that the stationary cover stops drawing and wakes up on scroll. |
-| `opening_study.mjs` | Render First impression with `node tools/site/opening_study.mjs --range 0,1,41 --out /tmp/reel`. Add `--roundtrip` to compare the exact WebGL pixels in reverse after releasing the textures. |
+| `opening_study.mjs` | Render **In color** with `node tools/site/opening_study.mjs --range 0,1,41 --out /tmp/reel`. Add `--roundtrip` to compare the exact WebGL pixels in reverse after releasing the textures. |
 | `opening_check.mjs` | Capture the flight into About Me and check the timeline, reverse scrolling and handoff to Science. Run `node tools/site/opening_check.mjs --size 1440x900@2 --out /tmp/opening --perf --film` or use `--size 390x844@2` for phone emulation. |
 | `opening_fallback_check.mjs` | Verify the static cover, reduced motion, shader failure, Play and Pause, and direct links to About Me. |
 | `scene_check.mjs` | the WebGL scene headless: screenshots of the hero, the six slide previews, each band, each seam with the meeting line at a quarter, half and three quarters of the screen, and each destination's hero: `node tools/site/scene_check.mjs --out DIR [--only NAME] [--preset nowebgl] [--reduced-motion] [--size 390x844]` |
@@ -27,6 +27,7 @@ Google Chrome already on the machine over the DevTools protocol.
 | `ink_fluid_check.mjs`, `ink_phase_check.mjs`, `ink_occupancy_check.mjs`, `ink_piece_check.mjs` | Isolated checks for the former live solver; these are not acceptance tests for the active homepage material renderer. |
 | `ink_live_check.mjs` | First-entry framebuffer safety, bounded breathing at fixed scroll, reverse/direct seeks and material collection; accepts `--size` and `--out`. |
 | `ink_fallback_check.mjs` | Finished static Chess and removal of its long hold when float rendering is unavailable. |
+| `seabed_look.mjs`, `handoff_check.mjs` | Sample the light and color as the camera descends to the sand, then compare the assembled board with the live game. Both accept `--size` and `--out`. |
 | `ink_film.mjs` | Records forward scroll, pauses and reverse scroll with the browser's frame timestamps. Use `--follow b8,b8` to save the projected centers of the b8 knight and its square alongside the film for synchronized close-ups. |
 | `ink_formation_check.mjs` | Captures actual material collection and crops every piece near 20%, 50% and 80% mass into rank contact sheets, using the renderer's finalized sites. |
 | `ink-material-check.mjs` | Actual elapsed GPU queries, reported separately from animation-frame cadence; accepts `--size`, `--secs`, `--base` and `--out`. |

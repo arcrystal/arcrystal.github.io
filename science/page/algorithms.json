@@ -194,14 +194,14 @@
     {"id": "artglass", "field": "Physics", "name": "Light through art glass",
      "what": "Outdoors’ world is the White Mountains as a Frank Lloyd Wright window seen from inside as night falls. What comes through each pane is the light outside times the glass’s transmission: the lowland clear antique glass, as his fields are, a little wavy (it refracts what is behind it) and seedy with bubbles; the colour gathered on the mountains, sage and forest green, cream opalescent that scatters the light and takes up the lantern’s, iridized gold; each summit a Cherokee-red square (neighbours share a rectangle), each named tarn an iridized jewel. Outside, the last light low behind far trees and the shadows of leaves drifting across the glass; once it has gone the colour glows only faintly, the red like embers, and the lantern brings it up where it passes; the light halates over the came, and the lantern (your pointer) catches its crown and the solder. Drawn from a 32 KB plate of the heights, the moment a page opens.",
      "where": "Outdoors’ world", "bands": {"outdoors": "world"}},
-    {"id": "reel", "field": "Graphics", "name": "A lake inside the reel",
-     "what": "The camera centres on the spindle. The mountains on the label separate into four ridgelines that move at different speeds. Each ridge has its own channel in a single row of pixels. The lake reads that row a second time, bending the reflection as the ripples pass.",
+    {"id": "reel", "field": "Graphics", "name": "From printed stripes to silk",
+     "what": "Six ribbons start on the same curves as the stripes on the reel. As the ribbons lift, the light catches the threads running lengthwise through the fabric. Close up, each fold casts a soft shadow on the next.",
      "where": "The cover", "bands": {"about": "arrival"}},
-    {"id": "facets", "field": "Physics", "name": "Light inside a crystal",
-     "what": "Each face of the crystal cuts a viewing ray down to the part inside the stone. Light bends on entry, then either escapes through another face or reflects back inside. The renderer follows up to three internal encounters. The coloured fringes and the shafts of light are artistic approximations.",
+    {"id": "trefoil", "field": "Mathematics", "name": "A trefoil knot",
+     "what": "The fabric separates into 224 threads of light. Each thread follows a slightly different path around a curve that circles twice and winds three times around a ring. The knot opens into a travelling wave.",
      "where": "Scrolling into About Me", "bands": {"about": "arrival"}},
-    {"id": "whorl", "field": "Mathematics", "name": "A fingerprint in 224 pieces",
-     "what": "The crystal’s impact lifts a set of curves out of the lake. From above they form an invented fingerprint, with a spiral at its centre and forks where neighbouring ridges meet. Cutting along the curves by distance gives one piece for each dated event. The pieces straighten and settle onto the AI Power Map.",
+    {"id": "greeting", "field": "Mathematics", "name": "Lettering by arc length",
+     "what": "The threads write “hello” in four strokes. Flecks lift from the ink and gather at points sampled inside the letters of “About Me”. Dividing the pen’s path by distance gives 224 threads. A wave carries them from left to right, each to its date on the AI Power Map.",
      "where": "Arriving at the AI Power Map", "bands": {"about": "arrival"}}
   ]
 }

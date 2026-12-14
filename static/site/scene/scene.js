@@ -15,9 +15,9 @@ import { inkFineDisplay, INK_UHD_PIXELS } from './ink-material-layout.js';
 import { CLOUD_GATHER_END } from './ink-material-config.js';
 
 export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkroom: 5 };
-const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uOrbitSeconds', 'uStorm', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
+const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uOrbitSeconds', 'uStorm', 'uFormation', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
-  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uFlow', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On', 'uInkAir', 'uPrintAir', 'uPrecipitationP', 'uInkPigmentOnly', 'uInkDetail', 'uInkWaterCache', 'uInkLens', 'uBathRoom', 'uB3Geo', 'uB3Eye', 'uDrain',
+  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uFlow', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On', 'uInkAir', 'uPrintAir', 'uPrecipitationP', 'uInkPigmentOnly', 'uInkDetail', 'uInkWaterCache', 'uInkLens', 'uBathRoom', 'uB3Geo', 'uB3Eye',
   'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool'];
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
@@ -161,9 +161,9 @@ function createScene() {
     const detail = fineInk && (focusInk || w*h*(devicePixelRatio || 1)**2 >= 2560*1440);
     if (largeInk !== detail) { slow = fast = slowShare = 0; largeInk = detail; }
     let d = Math.min(devicePixelRatio || 1, w < 900 ? 1.25 : 1.5) * scale;
-    // Limit the lake's ray work on large displays. Keep the still reel,
+    // Limit the silk close-up on large displays. Keep the still reel,
     // live previews and the final subpixel marks at the normal resolution.
-    if (opening?.phase > .104 && opening.phase < .846)
+    if (opening?.phase > .048 && opening.phase < .715)
       d = Math.min(d,scale*Math.sqrt(OPENING_PX/Math.max(1,w*h)));
     // A click's transition is all motion: on big screens it draws at no more than about 6 megapixels.
     if (effect) d = Math.min(d, Math.sqrt(EFFECT_PX / Math.max(1, w * h)));
@@ -239,9 +239,7 @@ function createScene() {
       gl.uniform1i(U.uInkPigmentOnly, s.pigmentOnly);
       gl.uniform1i(U.uInkDetail,s.inkDetail);
     }
-    // (Photography → Chess's drain, in the board's world: ink-drain.js.)
     gl.uniform3fv(U.uB3Eye, s.b3eye ?? [0, 16, 13]);
-    gl.uniform4fv(U.uDrain, s.drain ?? [99, 0, 0, 0]);
     // (A click into Chess binds the board's picture and its ink itself; a seam's transit has bound them.)
     if (s.b3on && (s.mode === 2 || s.mode === 3)) {
       const ink = transit?.inkClick(cssW, cssH);
@@ -258,7 +256,10 @@ function createScene() {
     const g = s.grid;
     gl.uniform4f(U.uGrid, g ? g[0] : 1, g ? g[1] : 1, g ? g[2] : 1, g ? g[3] : 1);
     gl.uniform1f(U.uSimOn, s.simOn ? 1 : 0);
-    if (s.storm) gl.uniform4fv(U.uStorm, s.storm);
+    if (s.storm) {
+      gl.uniform4fv(U.uStorm, s.storm.wave);
+      gl.uniform4fv(U.uFormation, s.storm.formation);
+    }
     if (iceEffect) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (iceEffect) gl.disable(gl.BLEND);
@@ -381,7 +382,6 @@ function createScene() {
       gl.activeTexture(gl.TEXTURE0);
       for (const s of list) {
         s.transit = s.mode === 6 && s.p !== undefined && transit.prepare(s, dt, info);
-        s.revealInk?.(s.transit, s.p, s.board?.rect);
         // What a click's cover reads (opens.js): from the card's centre while covering, the click while revealing.
         if ((s.mode === 2 || s.mode === 3) && !s.h) {
           const c = s.card, O = s.mode === 2 ? (c ? [c[0] + c[2] / 2, c[1] + c[3] / 2] : [cssW / 2, cssH / 2]) : (s.point || [cssW / 2, cssH / 2]);

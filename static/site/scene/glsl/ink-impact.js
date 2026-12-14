@@ -1,5 +1,4 @@
 import { DROPS,PRECIPITATION,TANK_GLSL,projectTank,tankCamera } from '../ink-tank.js';
-import { BOARD } from '../staunton.js';
 
 // The same instance attributes supply flight and waves. Record zero is the
 // wet edge of the filter. Subdraws use local bounds, even during long falls.
@@ -331,7 +330,6 @@ void main(){
 export const INK_RIPPLE_VERTEX=/* glsl */`#version 300 es
 precision highp float;
 uniform vec2 uSize;uniform float uProgress,uCameraP;
-uniform float uAgeScale; // the clock's pace: 1 for the rain; quicker for rings on the returning water, so they live as many screens
 
 ${TANK_GLSL}
 ${attributes}
@@ -339,7 +337,7 @@ out vec2 plane;
 flat out vec3 wave;
 void main(){
  vec4 cam=waterCamera(uCameraP);
- float age=(uProgress-clock.z)*uAgeScale,extent=.016+1.64*max(0.,age);
+ float age=uProgress-clock.z,extent=.016+1.64*max(0.,age);
  plane=(corner(int(vertexNumber))*2.-1.)*extent;
  float aspect=uSize.x/uSize.y;
  float z=outlet.y+.66*plane.y,w=tankW(z,cam);
@@ -364,37 +362,4 @@ void main(){
  signal*=.75*sqrt(wave.y/(wave.y+r))*exp(-11.*age)*smoothstep(0.,.004,age)*(1.-smoothstep(.18,.245,age));
  vec2 grad=plane/max(.0001,r)*signal;
  o=vec4(max(grad.x,0.),max(-grad.x,0.),max(grad.y,0.),max(-grad.y,0.));
-}`;
-
-// The drain (ink-drain.js): each crown breaking the falling plane rings it with the same capillary
-// packets as a drop, laid on the board's plane and seen by the board's camera. One record a piece:
-// where it stands (world x, z), the moment its crown is uncovered, a radius in wave units.
-export const INK_EMERGE_VERTEX=/* glsl */`#version 300 es
-precision highp float;
-uniform vec2 uScreen;  // CSS px
-uniform vec4 uBox;     // the board's box, CSS px from the top left
-uniform vec3 uEye;
-uniform vec4 uDrain;   // the plane's height and tilt (ink-drain.js), wave units per world unit, on
-uniform float uProgress;
-layout(location=0) in vec4 crown;
-layout(location=1) in float vertexNumber;
-out vec2 plane;
-flat out vec3 wave;
-const vec3 FWD=vec3(0.,${(-Math.sin(.9)).toFixed(6)},${(-Math.cos(.9)).toFixed(6)}),UP=vec3(0.,${Math.cos(.9).toFixed(6)},${(-Math.sin(.9)).toFixed(6)});
-const float TANY=${Math.tan(.21).toFixed(6)},FRONT=${(BOARD.half+BOARD.frame).toFixed(6)};
-void main(){
- int k=int(vertexNumber)%6;
- vec2 c=vec2(k==1||k==2||k==4?1.:-1.,k==2||k==4||k==5?1.:-1.);
- // A ring spreads over the drop's clock, quickened to the drain's pace so it lives as many screens.
- float age=(uProgress-crown.z)*2.6,extent=.016+1.64*max(0.,age);
- plane=c*extent;
- vec3 p=vec3(crown.x,0.,crown.y)+vec3(plane.x,0.,plane.y)/max(uDrain.z,1e-4);
- p.y=uDrain.x+uDrain.y*(p.z-FRONT);
- vec3 v=p-uEye;
- float depth=dot(v,FWD),aspect=uBox.z/uBox.w;
- vec2 px=uBox.xy+vec2(1.+v.x/(depth*TANY*aspect),1.-dot(v,UP)/(depth*TANY))*.5*uBox.zw;
- // Keep clip W, so the wave's plane coordinates interpolate on the water.
- gl_Position=vec4(vec2(2.*px.x/uScreen.x-1.,1.-2.*px.y/uScreen.y)*depth,0.,depth);
- wave=vec3(age,crown.w,crown.x*3.1+crown.y*1.7);
- if(age<0. || age>.245 || depth<=0. || uDrain.w<=0.)gl_Position=vec4(-2,-2,0,1);
 }`;

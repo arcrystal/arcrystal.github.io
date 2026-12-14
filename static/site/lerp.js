@@ -78,10 +78,11 @@ export const HOLD = {
 // each with its hold): the hold ends, and the band scrolls on, at the transition's very end. HELD: the P
 // at which a band's content begins to surface, and over how much of P it comes.
 export const GLASS_RELEASE = 1.2;
-// (Chess's page dries from the back as its water drains away behind the board: scene/ink-drain.js.)
 export const PRINT_CLEAR = Object.freeze([1.08, 1.17]);
 export const INK_CLEAR = Object.freeze([1.04, 1.196]);
-export const HELD = Object.freeze({ glass: [1.08, 0.10], darkroom: [PRINT_CLEAR[0], PRINT_CLEAR[1] - PRINT_CLEAR[0]], ink: [INK_CLEAR[0], INK_CLEAR[1] - INK_CLEAR[0]] });
+// Chess lettering resolves as the sand becomes paper, after the last landing.
+export const INK_PAPER = Object.freeze([1.14, INK_CLEAR[1]]);
+export const HELD = Object.freeze({ glass: [1.08, 0.10], darkroom: [PRINT_CLEAR[0], PRINT_CLEAR[1] - PRINT_CLEAR[0]], ink: [INK_PAPER[0], INK_PAPER[1] - INK_PAPER[0]] });
 export const holdFor = (style, pin = HOLD.pin) => {
   const h = { pin: 1, leadIn: HOLD.leadIn, leadOut: HOLD.leadOut, ...HOLD.by[style] };
   if (style === 'cosmos' && pin !== HOLD.pin) h.pin = cosmosPacing(pin).pin;
@@ -240,7 +241,7 @@ export function cosmosRaw(P, pin = HOLD.pin) {
 export const cosmosEase = (raw, pin = HOLD.pin) => invertHold(raw, pin, cosmosRaw);
 const cosmosTouchEase = raw => cosmosEase(raw, HOLD.pinTouch);
 const inkOpeningSpan=pin=>3.75*pin+HOLD.leadIn;
-function makeInkPacing(pin,dive,board,drain){
+function makeInkPacing(pin,dive,board,descent){
   // Give the last long threads of the prints and the camera's descent
   // one continuous change of pace, already underway as the lens moves.
   const enter=.32,clear=INK_CLEAR[0],coast=1.085;
@@ -249,7 +250,7 @@ function makeInkPacing(pin,dive,board,drain){
   // Keep the underwater current moving through the first sculptures.
   // A longer glide gives their separate turns and landings room to read.
   const cruise=board/(clear-.90);
-  const exitRate=(drain-cruise*(coast-clear)/2)/(1.2-(clear+coast)/2);
+  const exitRate=(descent-cruise*(coast-clear)/2)/(1.2-(clear+coast)/2);
   const distance=P=>{
     if(P<=enter)return opening(P);
     return start+entryRate*(P-enter)+(dive-entryRate)*integratedRamp(P,enter,.555)

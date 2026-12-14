@@ -95,7 +95,7 @@ try{
    await page.eval(P=>window.__seek(P),P);await sleep(600);
    const s=await state();assert.equal(s.error,0,`seek P${P}`);assert.equal(s.ready,true);phases.push({P,...s});
    assert.equal(s.static,false);
-   assert.equal(s.tiles.docked,TILE_SCHEDULES.filter(tile=>tile.dock<=s.clock.anchor).length,'board ownership follows each square through the drain');
+   assert.equal(s.tiles.docked,TILE_SCHEDULES.filter(tile=>tile.dock<=s.clock.anchor).length,'board ownership follows each square through the descent to the seabed');
    assert.equal(s.tiles.wet,TILE_SCHEDULES.filter(tile=>tile.outline<=s.clock.anchor&&s.clock.anchor<tile.dock).length,'aligned squares keep their wet material during absorption');
    assert.equal(s.tiles.spreading,TILE_SCHEDULES.filter(tile=>tile.contact<=s.clock.anchor&&s.clock.anchor<tile.outline).length,'contact precedes the spreading footprint');
    if(P>=1.04){assert.equal(s.completed,32,'all32 pieces finish before arrival');assert.ok(s.fractions.every(x=>x>.995));}

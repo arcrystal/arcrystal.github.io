@@ -1,7 +1,7 @@
 // Private colour and depth for the rotating paper. The default framebuffer
 // has no depth attachment. The original cube passes can draw directly onto
 // it if any optional lighting program or attachment fails.
-import { stormPlan, stormTurns, stormCurrents, stormRelease, IGNITION } from './vortex-plan.js';
+import { stormPlan, stormTurns, stormCurrents, stormRelease, stormFormation, IGNITION } from './vortex-plan.js';
 import { SUN_VS, SUN_FS, EJECTA_VS } from './glsl/vortex-release.js';
 import { transitP, vortexPlan, vortexPlanTexels } from '../lerp.js';
 import { VERTEX } from './glsl/index.js';
@@ -91,7 +91,11 @@ export function createVortex(gl, programs, coarse) {
     if(U.uTurn)gl.uniform1f(U.uTurn,state.angle);
     if(U.uTurnRate)gl.uniform1f(U.uTurnRate,state.turnRate);
     if(U.uStorm)gl.uniform4fv(U.uStorm,state.wave);
-    if(U.uArc)gl.uniform3f(U.uArc,arc.phase,arc.light,arc.heat);
+    if(U.uFormation)gl.uniform4fv(U.uFormation,state.formation);
+    if(U.uArc){
+      const light=arc.kind===0?state.formation[2]:1;
+      gl.uniform3f(U.uArc,arc.phase,arc.light*light,arc.heat*light);
+    }
     if(U.uPass)gl.uniform1i(U.uPass,pass);
     if(U.uClick)gl.uniform1f(U.uClick,0);
     if(U.uGrid)gl.uniform4fv(U.uGrid,grid);
@@ -127,7 +131,8 @@ export function createVortex(gl, programs, coarse) {
       const angle=turns*Math.PI*2-10+1.4*f.time;
       // Sample the actual device-dependent spin over the longest wake.
       const turnRate=(turns-stormTurns(P-WAKE_SPAN,phone))*Math.PI*2/WAKE_SPAN;
-      state={active:true,cols,rows,stars:plan.stars,P,turns,angle,turnRate,wave:stormRelease(P,w,h)};
+      const formation=stormFormation(P,(s.clip?.[1] ?? 0)/h,phone);
+      state={active:true,cols,rows,stars:plan.stars,P,turns,angle,turnRate,formation,wave:stormRelease(P,w,h)};
       gl.bindFramebuffer(gl.FRAMEBUFFER,surface.fb);
       gl.viewport(0,0,W,H);
       gl.disable(gl.SCISSOR_TEST);
@@ -156,6 +161,7 @@ export function createVortex(gl, programs, coarse) {
       gl.depthMask(false);
       if(P<1.081)ribbon('stormWind',soft?6:12,BRAID_STEPS,1);
       for(const arc of stormCurrents(P,angle)) {
+        if(arc.kind===0 && !formation[2])continue;
         ribbon('stormCrest',soft?3:7,CREST_STEPS,arc.kind,arc);
         if(arc.heat>0 && programs.stormSteel){
           const grains=soft?118:phone?204:360;

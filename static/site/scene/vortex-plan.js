@@ -7,6 +7,22 @@ export function stormTurns(P, touch) {
   return (P + .2) * 50 / (2 * Math.PI) + (touch ? 1 : 2) * cosmosStorm(P);
 }
 
+// Tips in fractions of viewport height, upper visibility, then the
+// opening of the joined throat. The moving edge of About Me can still
+// mask the crown on short screens. Wait until it clears before lighting it.
+export const CONTACT = .25;
+export function stormFormation(P, clipTop = 0, touch = false) {
+  const rise = clamp01((P + .2) / (CONTACT + .2));
+  // The shorter hold clears the header later. Start its descent just
+  // as the space opens so a fully formed funnel never pops into view.
+  const start = touch ? .068 : -.014;
+  const drop = clamp01((P - start) / (CONTACT - start));
+  const bottom = .5 + .515 * (1 - rise) * (1 - .48 * rise);
+  const top = .5 - .415 * (1 - drop) * (1 + .36 * drop);
+  const light = smoothstep(drop * 4) * (1 - smoothstep(clipTop / .048));
+  return [bottom, top, light, smoothstep((P - CONTACT) / .114)];
+}
+
 // Three strands catch the light in succession. Their unwrapped angles are
 // also the spark clock. Rewinding doesn't leave a shower behind on the sky.
 export function stormCurrents(P, turn) {

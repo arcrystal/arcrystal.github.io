@@ -23,7 +23,11 @@
     <clipPath id="stamp"><circle r="218"/></clipPath>
     <path id="label" d="M-226 0a226 226 0 0 1 452 0"/>
     <path id="caption" d="M-240 0a240 240 0 0 0 480 0"/>
-    <path id="spruce" d="M0 0l-2-22-22 4 12-11-10 2 14-19-9 3 11-20-7 4 9-19-5 3L0-105l8 29-5-3 10 21-8-6 12 23-9-5 13 19-11-4 15 16-22-6L2 0Z"/>
+    <!-- A constant vertical pitch for all six bands, including in the moving reel. -->
+    <path id="band" d="M-240-32C-192-32-144-116-96-116C-32-116 32-42 96-42C144-42 192-126 240-126v26C192-100 144-16 96-16C32-16-32-90-96-90C-144-90-192-6-240-6Z"/>
+    <pattern id="coolDots" width="4" height="4" patternTransform="rotate(-26)" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.05" fill="#102f39"/>
+    </pattern>
   </defs>
   <circle r="495" cy="4" fill="#968f7d"/>
   <circle r="495" fill="url(#stock)" stroke="#ccc5b1" stroke-width="2"/>
@@ -45,26 +49,17 @@
     <text><textPath xlink:href="#caption" startOffset="50%">2024   —   2026</textPath></text>
   </g>
   <g clip-path="url(#stamp)">
-    <rect x="-220" y="-220" width="440" height="440" fill="#ffefc7"/>
-    <path d="M-230-220H230V-48H-230Z" fill="url(#dots)" opacity=".7"/>
-    <circle cx="70" cy="-93" r="80" fill="#e6491e"/>
-    <path d="M-230-30L-190-61-139-74-90-67-35-82 40-43 87-53 128-89 155-90 202-132 240-92V20H-230Z" fill="#da5726"/>
-    <path d="M-230-10L-198-82-175-85-144-128-126-122-103-169-80-147-70-151-42-116-10-85 25-78 117-31 167-63 222-72V46H-230Z" fill="#234651"/>
-    <path d="M-198-82l23-3 31-43 18 6 23-47-12 49 8 21-25-7-26 40-1-24-45 55zM-103-169l23 22 10-4 28 35 32 31 35 7 92 47-68-13-28-20 9 11-52-14-38-54-4 22-9-27-9-3zM-92-104l17 15-9 5 32 35-55-22z" fill="#fff4d4"/>
-    <path d="M-220-28L-188-52-129-39-106-42-66-24-34-18 12-41 47-53 81-45 98-48 143-73 171-62 222-86V142H-230Z" fill="#548d8b"/>
-    <path d="M-221 46l94-41 34 4 48-17 33 3 91 44 141-12v180h-441" fill="#102f39"/>
-    <path d="M-225 27L-165 6-120 5-80-14-49-9 0-13 60-3 95-6 143-25 190-33 230-64V198H-221Z" fill="#102f39"/>
-    <path d="M-79-2L90 1 29 11 59 14 80 24 26 31-3 38-62 43-44 27-98 27-10 17Z" fill="#f6be66"/>
-    <path d="M-34 17H72M-45 32H-6M-81 25H7" stroke="#102f39" stroke-width="3"/>
-    <g fill="#102f39">
-      <use xlink:href="#spruce" transform="translate(158 40) scale(1.45)"/>
-      <use xlink:href="#spruce" transform="translate(203 36) scale(1.6)"/>
-      <use xlink:href="#spruce" transform="translate(125 34) scale(.8)"/>
-      <use xlink:href="#spruce" transform="translate(-198 36) scale(1.08)"/>
-      <use xlink:href="#spruce" transform="translate(-157 34) scale(.8)"/>
-      <use xlink:href="#spruce" transform="translate(-178 34) scale(.63)"/>
-      <rect x="-230" y="53" width="460" height="168"/>
-    </g>
+    <circle r="220" fill="#102f39"/>
+    <use xlink:href="#band" y="-78" fill="#ef4728"/>
+    <use xlink:href="#band" y="-52" fill="#ff8c30"/>
+    <use xlink:href="#band" y="-26" fill="#ffcf54"/>
+    <use xlink:href="#band" fill="#fff1ce"/>
+    <use xlink:href="#band" y="26" fill="#7ad0bd"/>
+    <use xlink:href="#band" y="52" fill="#23878c"/>
+    <use xlink:href="#band" y="-26" fill="url(#dots)" opacity=".21"/>
+    <use xlink:href="#band" y="-52" fill="url(#dots)" opacity=".17"/>
+    <use xlink:href="#band" y="52" fill="url(#coolDots)" opacity=".26"/>
+    <use xlink:href="#band" y="26" fill="url(#coolDots)" opacity=".11"/>
     <g transform="rotate(-7 0 118)" fill="none" stroke="#fff2ce" stroke-linejoin="round" stroke-linecap="round">
       <!-- Hand-lettered '6 views'. The exit strokes join at the baseline. -->
       <path d="M-85 72C-109 62-138 104-136 131C-134 158-99 148-92 123C-85 97-114 97-134 123" stroke-width="14"/>
@@ -73,5 +68,4 @@
       <path d="M-67 166Q27 146 110 160" stroke="#ed5521" stroke-width="7"/>
     </g>
   </g>
-  <circle r="34" fill="#fbefd0"/><circle r="24" fill="#6d614d"/><circle cy="5" r="22" fill="#d9d6d0"/>
 </svg>

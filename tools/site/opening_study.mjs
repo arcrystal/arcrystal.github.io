@@ -81,11 +81,15 @@ async function mount(baseTime) {
     const r = rect.getBBox();
     return [r.x / view.width, r.y / view.height, r.width / view.width, r.height / view.height];
   }));
-  const travel = h * openingScreens(matchMedia('(pointer:coarse)').matches || w < 700);
+  const touch = matchMedia('(pointer:coarse)').matches || w < 700;
+  const travel = h * openingScreens(touch);
+  const { measureOpeningType } = await import('/static/site/scene/opening-type.js');
+  const type = measureOpeningType(band.querySelector('.band-title a'));
+  if (type) type.box[1] -= box.y;
   const lead = Math.min(.067, (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 1) / travel);
   const dial = w < h && w < 900 ? [.5*w, .24*h, Math.min(.31*w, .165*h)] : [.75*w, .48*h, Math.min(.195*w, .33*h, 316)];
   window.seekOpening = p => {
-    const y = (1-p)*travel, pose = openingPose(p, y, h, lead);
+    const y = (1-p)*travel, pose = openingPose(p, y, h, lead, touch);
     const strip = [box.x, box.y + y + pose.shift, box.width, box.height];
     band.style.setProperty('--paper-rise', y + pose.shift + 'px');
     band.style.setProperty('--heading', pose.title);
@@ -94,7 +98,7 @@ async function mount(baseTime) {
     band.classList.toggle('in-flight', pose.phase < .955);
     const f = { now: performance.now(), vpW: w, vpH: h, ptr: { x: .62*w, y: .4*h, on: 0 },
       time: baseTime + p * travel / (.6*h), scale: 1 };
-    const drawn = renderer.draw({ opening: { p, phase: pose.phase, dial, marks, strip }, hover: -1, e: 0 }, f);
+    const drawn = renderer.draw({ opening: { p, phase: pose.phase, dial, marks, strip, type }, hover: -1, e: 0 }, f);
     const error = gl.getError();
     if (!drawn || error || gl.isContextLost()) throw Error('Opening draw failed at ' + p + ' (' + error + ')');
   };

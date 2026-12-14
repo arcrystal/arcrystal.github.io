@@ -1,17 +1,8 @@
-import { CRYSTAL } from './opening-crystal.js';
-import { LAKE } from './opening-lake.js';
-import { NOISE } from './common.js';
+import { BASE } from './opening-flight.js';
 
-const BASE=/* glsl */ `#version 300 es
-precision highp float;
-precision highp sampler2D;
-precision highp sampler2DArray;
-uniform float P;
-uniform vec2 uView;
-uniform sampler2DArray uFilm;
-const float PI=3.14159265359;
-const float TAU=6.28318530718;
-${NOISE}
+export const PRINT=BASE+/* glsl */ `
+// DIAL_OPENING
+uniform highp sampler2DArray uFilm;
 vec3 paper(vec2 px) {
   float g=noise(px*.9)*.6+noise(px*.23)*.4;
   return vec3(.957,.949,.933)*(.988+.024*(g-.5));
@@ -20,16 +11,7 @@ vec3 photograph(float index,vec2 uv,float lod) {
   return textureLod(uFilm,vec3(clamp(uv,0.,1.),index),lod).rgb;
 }
 
-uniform vec4 uLens,uAim;
-vec2 footOfRay(vec2 q) {
-  float d=max(.0001,uLens.z*uLens.x+q.y*uLens.w);
-  return uLens.y*vec2(q.x*uLens.z,q.y)/d;
-}
-`;
-
-export const PRINT=BASE+/* glsl */ `
-// DIAL_OPENING
-uniform vec2 uPixels,uChoice;
+uniform vec2 uChoice;
 uniform vec4 uReel;
 uniform sampler2D uStock,uWindow;
 out vec4 color;
@@ -42,13 +24,16 @@ vec3 reel(vec2 px) {
   vec2 q=rot(-uReel.w)*(px-uReel.xy)/uReel.z;
   float d=length(q);
   float aa=max(.1,uView.x/uPixels.x/uReel.z);
-  float down=smoothstep(.055,.17,P-.023*length((px-uView*.5)/uView));
+  float down=smoothstep(.061,.15,P+.014*(px.y/uView.y-.5));
   vec3 desk=mix(paper(px),vec3(.082,.109,.126),down);
   float shadow=length(px-uReel.xy-vec2(11.,20.)*uReel.z)/uReel.z;
   desk*=1.-.22*(1.-smoothstep(475.,552.,shadow))-.19*(1.-smoothstep(482.,505.,shadow));
   if (d>502.) return desk;
   vec4 card=textureLod(uStock,q*.001+.5,log2(aa*1.8));
-  vec3 ink=card.rgb;
+  // Lift the original ink out of the label as the silk takes its
+  // place. Leave the paper and lettering visible underneath.
+  float blank=(1.-smoothstep(215.,218.,d))*(1.-smoothstep(37.,52.,q.y));
+  vec3 ink=mix(card.rgb,vec3(.063,.184,.224),blank*ramp(.072,.095));
   float seed=noise(q*.59)*.52+noise(q*.124)*.48;
   ink+=.053*(seed-.5)+.043*(hash(floor(px))-.5);
   ink*=1.-.12*down;
@@ -71,53 +56,65 @@ vec3 reel(vec2 px) {
   return mix(desk,ink,card.a);
 }
 
-${CRYSTAL}
-${LAKE}
-
-void main() {
+void main(){
   vec2 px=vec2(gl_FragCoord.x,uPixels.y-gl_FragCoord.y)*uView/uPixels;
+  vec2 q=(px-.5*uView)/side();
   float grain=hash(gl_FragCoord.xy)-.5;
-  vec3 c=vec3(0.);
-  float r=length(px-uReel.xy)/uReel.z;
-  // Burnish the spindle and open the label out from the punch hole.
-  float boundary=262.*smoothstep(.052,.149,P);
-  float enter=smoothstep(-34.,34.,boundary-r)*smoothstep(.046,.077,P);
-  float portal=(1.-smoothstep(215.,218.,r))*enter;
-  if(P<.216 && portal<1.) c=reel(px);
-  if(portal>0.) {
-    // The pulse which began at the spindle reaches the surface again.
-    // Expand across the last corners faster on long or tall screens.
-    float side=min(uView.x,uView.y);
-    vec2 q=(px-uView*.5)/side-vec2(.028,-.007);
-    float radius=length(q);
-    float front=6.12*(P-.739)+175.*sq(max(P-.79,0.))*length(uView)/side;
-    float printEdge=front-radius;
-    float light=smoothstep(-.084,.086,printEdge);
-    vec3 view=vec3(0.);
-    if(light<1.) {
-      view=lake(px-uReel.xy+.5*uView,grain);
-    }
-    if(light>0.) view=mix(view,paper(px),light);
-    if(P>.65 && P<.89) {
-      float rim=smoothstep(.729,.765,P)*(1.-smoothstep(.838,.886,P));
-      float water=fbm3(q*12.);
-      float d=printEdge+.068*(water-.42);
-      float angle=atan(q.y,q.x);
-      float rays=fbm3(vec2(cos(angle),sin(angle))*43.);
-      float gleam=(.36+.91*rays)*bell((d+.036)*6.)+.85*bell(d*68.);
-      gleam+=.28*bell((d+.048)*110.)+.19*bell((d+.076)*202.);
-      vec3 tint=mix(vec3(.21,.77,1.),vec3(1.,.54,.13),smoothstep(-.35,.25,q.x+.44*q.y));
-      view+=rim*gleam*tint;
-      view+=vec3(1.,.74,.48)*star(q,.12)*bell((P-.737)*46.);
-    }
-    c=mix(c,view,portal);
+  vec3 c=vec3(.016,.012,.03);
+  if(P<.194) {
+    vec3 print=reel(px);
+    vec2 uv=rot(-uReel.w)*(px-uReel.xy)/uReel.z;
+    float beam=dot(uv,vec2(.87,.48))+270.-600.*ramp(.036,.142);
+    float shine=bell(beam*.027)+.46*bell(beam*.14);
+    print+=vec3(1.,.73,.31)*.48*shine*exp(-abs(length(uv)-153.)*.008)*ramp(.035,.079);
+    // Let the unprinted margins disappear first. This keeps the outer
+    // edge of the reel from leaving two arcs behind the unfurling cloth.
+    float night=mix(ramp(.096,.187),ramp(.079,.134),smoothstep(216.,466.,length(uv)));
+    c=mix(print,c,night);
   }
-  if(P<.216) {
-    float arclight=exp(-abs(r-218.)*.17)*sin(enter*PI*.91);
-    float ring=exp(-abs(r-boundary)*.102)*smoothstep(.051,.084,P)*(1.-smoothstep(.13,.147,P));
-    float line=star((px-uReel.xy)/min(uView.x,uView.y),-.15)*bell((P-.074)*66.);
-    c+=vec3(1.,.66,.22)*(arclight+.91*ring+line);
-  }
+  if(P>.101 && P<.966) {
+    vec2 fog=q+.14*vec2(sin(14.*P),cos(12.*P));
+    float halo=bell(length(fog)*1.29);
+    c+=(vec3(.068,.031,.061)*halo+.019*grain)*ramp(.101,.251);
+    c+=vec3(.08,.094,.17)*bell(length(fog-vec2(-.42,-.22))*1.87)*ramp(.33,.488);
+    c+=vec3(.108,.014,.041)*bell(length(fog-vec2(.47,.08))*2.)*ramp(.339,.507);
+    if(P>.758) {
+      vec2 r=px/uView;
+      float e=exposure(r);
+      float flare=bell((P-.824)*38.);
+      float sweep=r.x*5.-P*29.;
+      float curl=r.y-.53+.19*sin(sweep);
+      c+=flare*mix(vec3(.06,.16,.35),vec3(.51,.102,.048),r.x)*bell(4.2*curl);
+      if(e>.99) c=paper(px);
+      else if(e>-.52) {
+        // The last threads split the advancing light into fine lines,
+        // like reflections on the turned edge of a sheet of gold leaf.
+        float strike=fbm3(vec2(r.x*3.,e*12.));
+        float rim=e+.038*(strike-.5);
+        float fold=r.x*9.4-64.*(P-.894);
+        float bend=sin(fold)+.49*sin(1.78*fold+.9);
+        float arc=e-.426+.034*bend;
+        float focus=.5+.5*cos(fold*2.1);
+        float aa=max(.0022,2.6/uPixels.y);
+        float cord=bell(arc/aa)+.59*bell((arc-.028*cos(fold))/aa)
+                  +.36*bell((arc+.036*bend+.027)/aa);
+        vec3 colour=mix(vec3(.52,.13,.4),vec3(.97,.368,.084),.5+.5*sin(fold*.59));
+        c+=colour*(.33*bell((rim-.369)*5.)+.24*bell(arc*23.));
+        c=mix(c,paper(px),smoothstep(.254,.789,rim));
+        c+=vec3(1.,.78,.49)*(.39*bell((rim-.534)*13.)+.38*strike*bell((rim-.494)*6.));
+        c+=vec3(1.,.72,.39)*cord*(.27+.5*focus);
+        // Steepen the light falloff under the navigation. The ink
+        // inverts locally as the bright edge passes behind each link.
+        float veil=(1.-smoothstep(36.,100.,px.y))*bell((e-.37)*3.2);
+        vec3 backing=mix(vec3(.045,.037,.076),vec3(1.,.958,.86),smoothstep(.35,.388,e));
+        c=mix(c,backing,.74*veil);
+      }
+    }
+  } else if(P>=.966) c=paper(px);
+  float light=ramp(.123,.209)*(1.-ramp(.322,.405));
+  vec2 pt=rot(.35)*(q+vec2(.29,-.2));
+  c+=light*vec3(.147,.031,.074)*bell(length(pt)*2.23);
+  c+=light*vec3(.014,.085,.128)*bell(length(q-vec2(-.388,.21))*1.89);
   color=vec4(c,1.);
 }
 `;

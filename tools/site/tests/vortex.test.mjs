@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { vortexPlan, vortexPlanTexels, vortexSharp, VORTEX, transitP, cosmosEase, HOLD } from '../../../static/site/lerp.js';
+import { vortexPlan, vortexPlanTexels, vortexSharp, VORTEX, transitP, cosmosEase, HOLD, holdFor } from '../../../static/site/lerp.js';
 import { GIANTS } from '../../../static/site/scene/giants.js';
 import {
-  stormPlan, stormTurns, stormCurrents, IGNITION, stormRelease, waveDistance, orbitPulse,
+  stormPlan, stormTurns, stormCurrents, stormFormation, CONTACT, IGNITION, stormRelease, waveDistance, orbitPulse,
 } from '../../../static/site/scene/vortex-plan.js';
 
 for (const [w, h, touch, count] of [
@@ -109,6 +109,37 @@ test('Turn count includes the original spin and a smooth, reversible boost in th
     }
   }
 });
+
+for (const [device, pin] of [['desktop', HOLD.pin], ['phone', HOLD.pinTouch]]) {
+  test(`The ${device} spirals approach from opposite ends and join smoothly in either direction`, () => {
+    const hold = holdFor('cosmos', pin);
+    const screens = hold.leadIn + pin * hold.pin + hold.leadOut;
+    const frames = Math.round(60 * screens / .6);
+    const sample = i => {
+      const raw = i / frames;
+      // The leading scissor follows the strip in raw scroll distance.
+      const clip = Math.max(0, hold.leadIn - raw * screens);
+      const P = transitP(cosmosEase(raw, pin));
+      const [bottom, top, light, bridge] = stormFormation(P, clip, pin === HOLD.pinTouch);
+      if (clip >= .05) assert.equal(light, 0);
+      if (P < CONTACT) assert.ok(top < .5 && bottom > .5 && bridge === 0);
+      else assert.ok(top === .5 && bottom === .5);
+      return [bottom, top, light, bridge];
+    };
+    const run = Array.from({length: frames + 1}, (_, i) => sample(i));
+    assert.ok(run.some(([bottom, top, light]) => light > .9 && bottom < 1 && bottom - top > .15),
+      'Both tips should be visible with open space between them');
+    assert.deepEqual(stormFormation(CONTACT), [.5, .5, 1, 0]);
+    assert.equal(run.at(-1)[3], 1);
+    for (let i = frames; i > 0; i--) {
+      const [bottom, top, light, bridge] = run[i - 1];
+      const [b, t, l, joined] = run[i];
+      assert.ok(b <= bottom && t >= top && l >= light && l - light < .15);
+      assert.ok(joined >= bridge && joined - bridge < .1);
+      assert.deepEqual(sample(i - 1), run[i - 1]);
+    }
+  });
+}
 
 test('The crown, cube crest and skirt shed sparks in sequence and clear before the sky', () => {
   const current = P => stormCurrents(P, 7);

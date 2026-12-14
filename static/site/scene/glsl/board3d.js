@@ -392,7 +392,7 @@ vec3 pieceColour(int s, vec3 p, vec3 rd, bool cheap) {
 `;
 
 export const BOARD3D_FS = PIECE_SHAPES + PIECE_VISIBILITY + PIECE_MATERIAL + PIECE_BOARD_LIGHT + /* glsl */ `
-// What the pixel sees, for the water draining off the board (glsl/unmix.js umSeen): its world y and z.
+// What the pixel sees, for the underwater lighting and wet squares (glsl/unmix.js umSeen): its world y and z.
 // Averaged over the passes like the picture, so the waterline across a piece is smooth at its edge.
 layout(location = 1) out vec4 g;
 // The board's face at p (on y = 0): its squares, the frame and inlay, the last move's indigo wash, a drop

@@ -17,7 +17,6 @@ import { powermap } from './powermap.js';
 import { mountSims } from './sims.js';
 import { playChess, loadRatings, layoutStart, layoutBuilt } from './previews.js';
 import { scotchAt, scotchBuilt, startSlots, builtAt } from './scene/staunton.js';
-import { dryEdge } from './scene/ink-drain.js';
 import { trappistLayout } from './scene/trappist-layout.js';
 import { IGNITION, orbitPulse, stormRelease, waveDistance } from './scene/vortex-plan.js';
 import { createLightbox } from '/image%20portfolio/page/lightbox.js';
@@ -272,6 +271,7 @@ export function mount(main, ctx) {
   scope.add(() => { ro.disconnect(); cancelAnimationFrame(measureFrame); });
   scope.on(window, 'resize', scheduleMeasure);
   scope.on(coarse, 'change', scheduleMeasure);
+  scope.on(document.fonts, 'loadingdone', scheduleMeasure);
   scope.on(document, 'visuals:ready', measure);
 
   // ---- the reel and its previews --------------------------------------------------------------
@@ -491,8 +491,8 @@ export function mount(main, ctx) {
           style='darkroom';
           filterOverhead=true;
         }else if(s.style==='ink'){
-          // The pane above the pieces stays dark until the drain opens.
-          const underwater=P<HELD.ink[0];
+          // Keep the header light until the sand brightens behind it.
+          const underwater=P<HELD.ink[0]+.25*HELD.ink[1];
           submerged=P>=.50 && underwater;
           style=underwater?'darkroom':'ink';
           filterOverhead=P>0 && underwater;
@@ -614,19 +614,6 @@ export function mount(main, ctx) {
     // top, 1 at the bottom); the seam leans with it.
     bands.forEach((b, i) => {
       if (i === 0) return;
-      // Expose the typography where the page has drained: the waterline across the page under the board,
-      // which sweeps from the back toward the viewer (scene/ink-drain.js). The live seam reports its actual
-      // renderer selection, including fallback, and the board's box it drains.
-      const revealInk = (wet, p, box) => {
-        const c = sections[i];
-        let edge = null;
-        if (wet && box && c.surface > 0 && c.surface < 1) edge = Math.round(c.stick.shift + dryEdge(transitP(p), box, vh));
-        if (edge === c.dryEdge) return;
-        c.dryEdge = edge;
-        b.classList.toggle('is-draining', edge !== null);
-        if (edge === null) b.style.removeProperty('--dry-edge');
-        else b.style.setProperty('--dry-edge', edge + 'px');
-      };
       const followInk = inkScrollFollower();
       scope.add(scene.add({
         update(dt) {
@@ -697,7 +684,7 @@ export function mount(main, ctx) {
             // Drawn on the whole screen as if held; the strip's place on screen (clip) reveals it.
             return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, board, photo, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
               archive: c.el === archive ? archive : null,
-              revealInk: board ? revealInk : null, p, h: 1 - p, vel: clamp(vel, -3, 3), keep: darkKeep(a, c) };
+              p, h: 1 - p, vel: clamp(vel, -3, 3), keep: darkKeep(a, c) };
           }
           if (!c.seam) return null;
           const S = c.seam;
@@ -787,8 +774,7 @@ export function mount(main, ctx) {
         const wrap = el.parentElement?.classList.contains('seam-wrap') ? el.parentElement : null;
         if (wrap) {
           const b = wrap.querySelector('.band');
-          b.classList.remove('is-held', 'is-surfacing', 'is-draining');
-          b.style.removeProperty('--dry-edge');
+          b.classList.remove('is-held', 'is-surfacing');
           b.style.removeProperty('--surface');
           if (b === archive) reel.inert = false;
           b.classList.remove('has-archive');

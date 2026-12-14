@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {PLUMES, CLEAR} from '../../../static/site/scene/ink-tank.js';
-import {FRONT, waterPlane} from '../../../static/site/scene/ink-drain.js';
+import {clearanceAt} from '../../../static/site/scene/ink-seabed.js';
 import {frameCamera,project} from '../../../static/site/scene/staunton.js';
 import {INK_ASSEMBLY,inkLens,inkScreenPoint,inkAssemblyBox} from '../../../static/site/scene/ink-assembly.js';
 import {materialSites,materialPoses,sampleInkMaterial} from '../../../static/site/scene/ink-material-plan.js';
@@ -337,7 +337,7 @@ test('the full sculpture stays inside the lens during the turn, flight and landi
   }
 });
 
-test('tracking the approaching set retains perspective and returns to the live box before the drain',()=>{
+test('tracking the approaching set retains perspective and reaches the live box before the sand comes into view',()=>{
   const box=[755,242,548,457],frame=P=>inkAssemblyBox(P,1440,900,box);
   const centre=frame(.895);
   near(centre[0]+centre[2]/2,720,1e-9);
@@ -349,11 +349,7 @@ test('tracking the approaching set retains perspective and returns to the live b
   }
   assert.deepEqual(frame(CLEAR[0]),box);
   for(let i=sweep.length-1;i>=0;i--)assert.deepEqual(frame(.89+i*.001),sweep[i]);
-  for(const [W,H,rect] of [[1440,900,box],[390,844,[20,396,350,292]],[844,390,[377,57,346,288]]]){
-    for(const [square,{dock}] of TILE_SCHEDULES.entries()){
-      if(dock<=CLEAR[0])continue;
-      const {h,s}=waterPlane(dock,rect,W,H);
-      assert.ok(h+s*((square>>3)-4-FRONT)>0,'cell opens before the surface passes over its far edge');
-    }
+  for (const {dock} of TILE_SCHEDULES) {
+    assert.ok(clearanceAt(dock)>0, 'the square docks while the frame is still suspended');
   }
 });

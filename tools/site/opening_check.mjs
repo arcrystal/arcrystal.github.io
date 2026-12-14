@@ -92,14 +92,18 @@ async function prepare() {
   const read = () => {
     const r = title.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const run = document.createRange();
+    run.selectNodeContents(title);
     return {
       scrollY, p: (scrollY - start) / travel, rendered: getScene()?.openingState?.(),
       hero: box(hero), about: box(about), title: box(title), strip: box(strip),
+      type: box(run), foil: window.foil,
       titleHit: !!hit && title.contains(hit), titlePath: title.pathname,
       glError: gl?.getError(), lost: gl?.isContextLost(), scrollWidth: document.documentElement.scrollWidth,
     };
   };
   const seek = p => {
+    window.foil = null;
     const y = start + p * travel;
     scrollTo({ top: p === 1 ? Math.ceil(y) : y, behavior: 'instant' });
   };
@@ -204,7 +208,7 @@ try {
     const hold = report.hold = await page.eval(prepare);
     console.log('Opening', o.size, hold.screens.toFixed(3), 'screens', hold.seconds.toFixed(2), 's');
     if (hold.scrollY > 1) errors.push('The opening skipped the front page');
-    if (Math.abs(hold.screens - (hold.touch ? 3.9 : 6)) > .005) errors.push('Unexpected travel');
+    if (Math.abs(hold.screens - (hold.touch ? 5.1 : 7.2)) > .005) errors.push('Unexpected travel');
     if (hold.holds.join() !== 'cosmos,glass,folio,darkroom,ink') errors.push('Unexpected later holds');
     if (hold.ticks !== 224) errors.push('AI Power Map tick count changed');
     const rewind = async () => {
@@ -219,6 +223,18 @@ try {
       if (perf.glError || (perf.available && (perf.disjoint || perf.pending || !perf.gpu.samples))) errors.push('Invalid WebGL timing run');
     }
     if (o.film) { await rewind(); await record(page, hold); }
+    // Inspect the actual target of the gilded type, after timing and recording.
+    await page.eval(() => {
+      const gl = document.querySelector('canvas.scene').getContext('webgl2');
+      const draw = gl.drawArrays.bind(gl);
+      gl.drawArrays = (...args) => {
+        draw(...args);
+        if (args[0] !== gl.TRIANGLE_STRIP || args[2] !== 4) return;
+        const program = gl.getParameter(gl.CURRENT_PROGRAM);
+        const location = gl.getUniformLocation(program,'uHeading');
+        if (location) window.foil = Array.from(gl.getUniform(program,location));
+      };
+    });
 
     async function sample(label, p, capture = false) {
       if (p != null) await page.eval(p => window.openingCheck.seek(p), p);
@@ -237,6 +253,22 @@ try {
       if (s.p >= .85 && s.p < .998 && (s.rendered?.marks !== hold.ticks ||
           s.strip.some((v,i) => Math.abs(v - s.rendered.strip[i]) > .6)))
         errors.push(label + ' landing targets disagree with AI Power Map');
+      if ((p === .8 || p === .86) && (!s.foil || s.type.some((v,i) => Math.abs(v - s.foil[i]) > .6)))
+        errors.push(label + ' gilded type does not target the live About Me text');
+      // Advance one scroll sample before the next canvas frame. In this
+      // interval a document-relative title would show up as a second print.
+      if (p === .91 && s.foil) {
+        const next = await page.eval(dy => {
+          const top = scrollY;
+          scrollBy({top:dy, behavior:'instant'});
+          const {type,strip} = window.openingCheck.read();
+          scrollTo({top, behavior:'instant'});
+          return {type,strip};
+        }, label.startsWith('reverse') ? -9 : 9);
+        if (next.type.some((v,i) => Math.abs(v - s.foil[i]) > .6) ||
+            next.strip.some((v,i) => Math.abs(v - s.rendered.strip[i]) > .6))
+          errors.push(label + ' ink moved ahead of the canvas during scrolling');
+      }
       if (s.p >= .89 && s.p <= 1 && s.strip[1] + s.strip[3] > hold.height)
         errors.push(label + ' AI Power Map lands offscreen');
       if (Math.abs(s.about[1] + s.scrollY - hold.start - hold.travel) > 1) errors.push(label + ' About moved in the document');
@@ -246,7 +278,7 @@ try {
       return s;
     }
 
-    const checks = [.16, .42, .67, .91, .975], forward = new Map();
+    const checks = [.16, .42, .67, .8, .86, .91, .975], forward = new Map();
     for (const p of [...new Set([...points, ...checks, 0, 1])].sort((a, b) => a - b))
       forward.set(p, await sample('p' + p, p, points.includes(p)));
     // Jump past the last frame directly into the cube storm, then rewind.

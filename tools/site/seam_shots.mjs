@@ -58,3 +58,6 @@ try {
   const pr = page.problems();
   if (pr.exceptions.length || pr.consoleErrors.length) { console.log('problems', JSON.stringify(pr).slice(0, 1500)); process.exitCode = 1; }
 } finally { await browser.close(); }
+// Return the captures to callers such as seabed_look as soon as Chrome
+// has closed, even when a DevTools pipe is still holding the loop open.
+process.exit(process.exitCode ?? 0);

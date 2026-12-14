@@ -29,8 +29,8 @@ import { inkAssemblyBox } from './ink-assembly.js';
 import { createLivingInk } from './living-ink.js';
 import { INK_TILE_VERTEX, INK_TILE_FRAGMENT } from './glsl/ink-tiles.js';
 import { INK_FINISH_FS } from './glsl/ink-pigment-resolve.js';
-import { drainUniforms, boxCamera } from './ink-drain.js';
-import { INK_IMPACT_VERTEX, INK_IMPACT_FRAGMENT, INK_RIPPLE_VERTEX, INK_RIPPLE_FRAGMENT, INK_EMERGE_VERTEX } from './glsl/ink-impact.js';
+import { boxCamera } from './ink-seabed.js';
+import { INK_IMPACT_VERTEX, INK_IMPACT_FRAGMENT, INK_RIPPLE_VERTEX, INK_RIPPLE_FRAGMENT } from './glsl/ink-impact.js';
 import { VERTEX } from './glsl/index.js';
 import { UNIT_PROGRAMS } from './glsl/units.js';
 import { transitP, carveMaze, vortexPlan, vortexPlanTexels } from '../lerp.js';
@@ -141,7 +141,6 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     { name: 'mountainPrint', vs: PRINT_VERTEX, fs: PRINT_FRAGMENT },
     { name: 'inkImpact', vs: INK_IMPACT_VERTEX, fs: INK_IMPACT_FRAGMENT },
     { name: 'inkRipple', vs: INK_RIPPLE_VERTEX, fs: INK_RIPPLE_FRAGMENT },
-    { name: 'inkEmerge', vs: INK_EMERGE_VERTEX, fs: INK_RIPPLE_FRAGMENT },
     { name: 'inkTile', vs: INK_TILE_VERTEX, fs: INK_TILE_FRAGMENT },
     { name: 'inkFinish', vs: VERTEX, fs: INK_FINISH_FS },
   ];
@@ -494,7 +493,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   const inkB = { box: null, W: 0, H: 0, mask: null, key: '' };
   // (Away from the homepage, a click into Chess still builds the board: the tile's size, in the middle.)
   const inkBox = (W, H) => { if (inkB.box) return inkB.box; const w = Math.min(560, W * 0.86), h = w / 1.2; return [(W - w) / 2, (H - h) / 2, w, h]; };
-  const inkFits = () => liquid.fallback() || (liquid.ready() && !!inkB.mask && !!programs.inkImpact && !!programs.inkRipple && !!programs.inkEmerge);
+  const inkFits = () => liquid.fallback() || (liquid.ready() && !!inkB.mask && !!programs.inkImpact && !!programs.inkRipple);
   function bake(W,H) {
     if (gl.isContextLost() || !W || !H) return;
     const b3 = board3d?.();
@@ -568,7 +567,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     loadingStatus(w, h, home) {
       if (completed < jobs.length) return { stage: 'light', ready: false, percent: 4 + (home ? 10 : 94) * completed / jobs.length };
       if(home) { opening.warm(); vortex.warm(); afterimage.warm(); }
-      const inkWater = ['inkImpact','inkRipple','inkEmerge','inkTile'];
+      const inkWater = ['inkImpact','inkRipple','inkTile'];
       if(home && !liquid.fallback() && inkWater.some(name=>programs[name]===null))
         liquid.prepare(w,h,inkB.box,board3d?.());
       const failed = jobs.some(j => !programs[j.name] && !OPENING_JOBS.includes(j) && !VORTEX_JOBS.includes(j) &&
@@ -757,10 +756,9 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
         const bind = [[1,waterShadow],[4,chart??null],[7,folds],[5,ripples],[8,rear],[3,front],[0,figures],[9,air],[10,room], [11, on ? b3.texture : null], [12, on ? inkB.mask : null], [13, on ? b3.geometry : null]];
         bind.forEach(([u, t]) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); });
         gl.activeTexture(gl.TEXTURE0);
-        // (The drain, in the board's own world: ink-drain.js.)
-        const box = s.inkBox ?? s.board?.rect ?? inkB.box, drain = box ? drainUniforms(transitP(s.p ?? 0), box, w, h) : null;
+        const box = s.inkBox ?? s.board?.rect ?? inkB.box;
         const groundState = { ...s, mode: 8, h: s.p ?? 0, iceReady: true, b3box: box, b3on: on, precipitationP: liquid.precipitationP, printAir: liquid.printAir, pigmentOnly: liquid.pigmentOnly, inkDetail: Boolean(chart),
-          b3eye: box ? boxCamera(box).eye : null, drain: drain ?? undefined };
+          b3eye: box ? boxCamera(box).eye : null };
         // Once submerged, reuse the airborne layer for the chamber and its
         // depth-composited ink. Fine pigment relief is applied at display pitch.
         const t=liquid.waterPlate;
@@ -794,7 +792,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       }
       const simOn = K.id === 'cubes' && vortex.prepare(s, f, ground, plans.get('cubes').plan, snap.tex, reach);
       const drew = drawGround({ ...s, mode: 8, h: s.p ?? 0, grid: ground, simOn, iceReady,
-        storm: simOn ? vortex.inspect().wave : null });
+        storm: simOn ? vortex.inspect() : null });
       if (drew && simOn) {
         vortex.composite();
         restore();

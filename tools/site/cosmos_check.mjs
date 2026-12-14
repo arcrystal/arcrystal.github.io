@@ -16,7 +16,7 @@ const { values: o } = parseArgs({ options: {
   size: { type: 'string', default: '1280x800@1' },
   out: { type: 'string', default: '/tmp/cosmos' },
   film: { type: 'boolean' },
-  at: { type: 'string', default: '0,.08,.14,.21,.28,.35,.42,.51,.57,.62,.69,.75,.81,.86,.91,.955,.985,.999,1' },
+  at: { type: 'string', default: '0,.08,.14,.21,.28,.321,.35,.42,.51,.57,.62,.69,.75,.81,.86,.91,.955,.985,.999,1' },
   wait: { type: 'string', default: '180' },
 } });
 const size = parseSize(o.size), points = o.at.split(',').map(Number);
@@ -181,9 +181,14 @@ try {
     }
 
     const forward = new Map();
-    for (const p of [...new Set([...points, .22, .51, .85, .92, .999, 1])].sort((a, b) => a - b)) {
+    const reversePoints = [.92, .85, .51, .35, .22];
+    for (const p of [...new Set([...points, ...reversePoints, .999, 1])].sort((a, b) => a - b)) {
       forward.set(p, await sample('p' + p, p, points.includes(p)));
     }
+    const [bottom, top, light] = forward.get(.22).projected?.formation ?? [];
+    const [lower, upper, , opening] = forward.get(.35).projected?.formation ?? [];
+    if (!(bottom > .5 && top < .5 && light > .8 && lower === .5 && upper === .5 && opening > 0 && opening < 1))
+      errors.push('Expected two visible spirals followed by a joined, opening throat');
     const landed = forward.get(1), before = forward.get(.999);
     const pageY = s => s.band[1] + s.scrollY;
     if (Math.abs(pageY(before) - pageY(landed)) > 1) errors.push('Science band jumped at release');
@@ -202,11 +207,12 @@ try {
       }
     });
     await sample('rapid', .51, false);
-    for (const p of [.92, .85, .51, .22]) {
+    for (const p of reversePoints) {
       const back = await sample('reverse' + p, p), first = forward.get(p);
       if (Math.abs(first.scrollY - back.scrollY) > 1 ||
           !(Math.abs(first.projected?.turns - back.projected?.turns) < .002) ||
           JSON.stringify(first.projected?.stars) !== JSON.stringify(back.projected?.stars) ||
+          JSON.stringify(first.projected?.formation) !== JSON.stringify(back.projected?.formation) ||
           JSON.stringify(first.projected?.wave) !== JSON.stringify(back.projected?.wave) ||
           Math.abs(first.pulse - back.pulse) > .004 || first.shine !== back.shine) {
         errors.push('Storm or Science lighting changed on reversal at ' + p);

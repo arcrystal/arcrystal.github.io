@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openingScreens, openingProgress, openingPose, reelView, sealRadius, lakeCamera } from '../../../static/site/scene/opening-plan.js';
-import { fingerprintPlan } from '../../../static/site/scene/fingerprint-plan.js';
+import { openingScreens, openingProgress, openingPose, reelView, sealRadius, ribbonCamera } from '../../../static/site/scene/opening-plan.js';
+import { signaturePlan } from '../../../static/site/scene/signature-plan.js';
 
 test('the reel starts on the actual cover, turns smoothly and retraces every pose', () => {
   for (const [w,h] of [[1440,900],[390,844],[2200,900],[844,390]]) {
@@ -24,56 +24,57 @@ test('the reel starts on the actual cover, turns smoothly and retraces every pos
   }
 });
 
-test('the reel centre stays on axis and the seal covers every corner at the splice', () => {
-  for (const [w,h] of [[1440,900],[390,844],[2200,900],[844,390],[320,568]]) {
-    const dial=[.5*w,.24*h,Math.min(.31*w,.165*h)];
-    for(let i=154;i<=216;i++){
-      const [x,y,zoom,turn]=reelView(i/1000,w,h,dial);
-      assert.ok(Math.abs(turn)<1e-10);
-      assert.ok(Math.abs(x-w/2)<1e-6);
-      assert.ok(Math.abs(y-h/2)<1e-6);
-      if(i===216) assert.ok((sealRadius-3)*zoom>Math.hypot(w,h)/2);
-    }
-  }
-});
-
-test('the moving lake and its lifting ridges agree on the point of impact and the water plane', () => {
-  for (const [w,h] of [[1440,900],[390,844],[2200,900],[844,390],[320,568]]) {
-    for(let i=410;i<=775;i++){
+const screens=[[1440,900],[390,844],[2200,900],[844,390],[320,568]];
+test('the ribbons start at the size, rotation and position of the actual print', () => {
+  for (const [w,h] of screens) {
+    const dial=[.5*w,.24*h,Math.min(.31*w,.165*h)],side=Math.min(w,h);
+    for(let i=61;i<=85;i++){
       const p=i/1000;
-      const {lens:[f,d,c,s],aim:[x,y,yaw,roll]}=lakeCamera(p,w,h);
-      assert.ok([f,d,c,s,x,y,yaw,roll].every(Number.isFinite));
-      assert.ok(f>0 && d>0 && c>0 && Math.abs(c*c+s*s-1)<1e-12);
-      // Project a point on the rotated lake (before screen roll) and
-      // reconstruct it with the inverse used for the reflected sky.
-      for (const [a,b] of [[0,0],[-.31,.4],[.2,-.64]]) {
-        const u=f*a/(d-s*b), v=f*b*c/(d-s*b);
-        assert.ok(Math.abs(d*u*c/(c*f+v*s)-a)<1e-10);
-        assert.ok(Math.abs(d*v/(c*f+v*s)-b)<1e-10);
-      }
+      const [x,y,zoom,turn]=reelView(p,w,h,dial);
+      const {lens:[f,d,c,s],aim,frame}=ribbonCamera(p,w,h,dial);
+      assert.ok(c===1 && s===0);
+      assert.ok(aim[0]===0 && aim[1]===0 && aim[2]===0 && aim[3]===turn);
+      assert.ok(Math.abs(x-w/2-frame[0]*side)<1e-6);
+      assert.ok(Math.abs(y-h/2-frame[1]*side)<1e-6);
+      assert.ok(Math.abs(zoom*sealRadius-side*f/d)<1e-6);
     }
   }
 });
 
-test('the entire print fits overhead before the paper arrives', () => {
-  const print=fingerprintPlan();
-  for (const [w,h] of [[1440,900],[390,844],[2200,900],[844,390],[320,568]]) {
-    const {lens:[f,d,c,s],aim:[x,y,yaw]}=lakeCamera(.724,w,h);
-    for(let i=0;i<print.length;i+=4) {
-      const u=Math.cos(yaw)*print[i]-Math.sin(yaw)*print[i+1];
-      const v=Math.sin(yaw)*print[i]+Math.cos(yaw)*print[i+1];
-      const scale=f/(d-v*s);
-      assert.ok(Math.abs(x+u*scale)*Math.min(w,h)<.46*w);
-      assert.ok(Math.abs(y+v*c*scale)*Math.min(w,h)<.46*h);
+test('the camera retraces its close pass and stays continuous as the cloth separates', () => {
+  for (const [w,h] of screens) {
+    const dial=[.75*w,.48*h,Math.min(.195*w,.33*h,316)];
+    const at=i=>ribbonCamera(i/1000,w,h,dial);
+    const poses=Array.from({length:489},(_,i)=>at(i));
+    for(let i=488;i>=61;i--){
+      const {lens:[f,d,c,s],aim:[x,y,pitch,roll]}=at(i);
+      assert.deepEqual(at(i),poses[i]);
+      assert.ok([f,d,c,s,x,y,pitch,roll].every(Number.isFinite));
+      assert.ok(f>1 && d>1 && c>0 && Math.abs(c*c+s*s-1)<1e-12);
+      assert.ok(Math.abs(d/poses[i-1].lens[1]-1)<.042);
+      assert.ok(Math.abs(roll-poses[i-1].aim[3])<.018);
+    }
+  }
+});
+
+test('the lettering fits on the sheet and clears both edges in portrait and landscape', () => {
+  const pen=signaturePlan();
+  for (const [w,h] of screens) {
+    const {frame:[,,size]}=ribbonCamera(.741,w,h,[w/2,h/2,200]);
+    const scale=size*Math.min(w,h);
+    for(let i=0;i<pen.length;i+=4) {
+      const radius=.009*pen[i+3];
+      assert.ok((Math.abs(pen[i])+radius)*scale<.46*w);
+      assert.ok((Math.abs(pen[i+1])+radius)*scale<.41*h);
     }
   }
 });
 
 for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
   const length = openingScreens(touch) * h;
-  const poseAt = y => openingPose(openingProgress(y,length,0),y,h);
+  const poseAt = y => openingPose(openingProgress(y,length,0),y,h,0,touch);
   test(view + ' opening gives a tall cover room before the flight', () => {
-    assert.equal(length/(h*.6), touch ? 6.5 : 10);
+    assert.ok(Math.abs(length/(h*.6)-(touch ? 8.5 : 12)) < 1e-8);
     for (const excess of [0,100,320]) {
       const top = length+excess;
       assert.equal(openingProgress(top,top,excess),0);
@@ -97,7 +98,7 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
     assert.equal(poses[500].body,0);
     assert.ok(poses[440].night > .36);
     assert.equal(poses[215].night,1);
-    assert.equal(poses[215].caption,1);
+    assert.equal(poses[250].caption,1);
     assert.equal(poses[215].title,0);
     assert.equal(poses[0].body,1);
     assert.equal(poses[0].ink,1);
@@ -119,10 +120,21 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
   test(view + ' dates are readable when the header stops a direct link early', () => {
     const padding = 80;
     const lead = (padding + 1)/length;
-    const linked = openingPose(1 - padding/length,padding,h,lead);
+    const linked = openingPose(1 - padding/length,padding,h,lead,touch);
     assert.equal(linked.phase,1);
     assert.equal(linked.ink,1);
     assert.equal(linked.body,1);
-    assert.equal(openingPose(.58,length*.42,h,lead).phase,.58);
+  });
+  test(view + ' keeps the reel, ribbon and pen on their original scroll distances', () => {
+    for(let i=0; i<=740; i++) {
+      const travelled=h*(touch ? 3.9 : 6)*i/1000;
+      const pose=openingPose(travelled/length,length-travelled,h,80/length,touch);
+      assert.ok(Math.abs(pose.phase-i/1000)<1e-8);
+    }
+    for (let i=1; i<=1000; i++) {
+      const before=poseAt(length*(1-(i-1)/1000)).phase;
+      const after=poseAt(length*(1-i/1000)).phase;
+      assert.ok(after>before && after-before<.00131);
+    }
   });
 }

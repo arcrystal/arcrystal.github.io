@@ -25,8 +25,8 @@ export function birthSites(aspect){
     const duration=i===0?.118:.050+.018*random(),depart=birth+duration+.009+.012*random();
     const formPeak=i===0?.824:birth-.023-.006*Math.cos(drop.seed);
     const formStart=i===0?.775:Math.max(.802+.003*random(),formPeak-.061-.010*Math.sin(1.7*drop.seed));
-    // Every piece is down before the water sinks (ink-tank.js DRAIN): the last flights are eased shorter,
-    // never under LANDED.flight, all down by LANDED.by, while the waterline is still falling.
+    // Shorten late flights so every piece arrives before the board
+    // reaches the floor. Keep at least LANDED.flight for the approach.
     const land=landBy(depart,depart+.071+.029*random());
     const tip=projectTank(drop.x,drop.plunge,drop.z,view,aspect);
     const x=clamp(tip[0]+(i===0?.074*clamp(1.35-aspect)-.006:(random()-.5)*.18),.085,.915);

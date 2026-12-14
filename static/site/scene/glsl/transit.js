@@ -3,7 +3,8 @@
 // or has been torn open reads the half-resolution snapshots (uTexA above, uTexB below). q is the
 // point in the strip (CSS px, y down), px the same point on screen (for the worlds), F the front.
 import { SHOCK } from './vortex-release.js';
-export const TRANSIT = SHOCK + /* glsl */ `
+import { FORMATION } from './vortex-formation.js';
+export const TRANSIT = SHOCK + FORMATION + /* glsl */ `
 vec2 tUV(vec2 q) { return vec2(q.x / uRegion.z, 1.0 - q.y / uRegion.w); }
 vec3 texA(vec2 q) { return texture(uTexA, tUV(q)).rgb; }
 vec3 texB(vec2 q) { return texture(uTexB, tUV(q)).rgb; }
@@ -12,8 +13,8 @@ vec3 texB(vec2 q) { return texture(uTexB, tUV(q)).rgb; }
 // condensation for Racing, the mountains rising for Outdoors, circles of confusion for Photography, ink
 // finding order for Chess. P = transitP(p); uH is p itself.
 
-// About Me → Science. A vortex stands on the foot of the screen and grows up it (flight.js
-// vortexBand), gathering the page into cubes behind its top and throwing them down and out to build
+// About Me → Science. The two spirals meet as the wind gathers the page into cubes
+// from the foot of the screen. It throws the pieces down and out to build
 // Science from the bottom corners, upward and inward (lerp.js vortexPlan, in uReach, a texel a cell:
 // when its own cube leaves, when the cube bound for it lands). A cell is paper until its cube leaves,
 // then an empty socket in the paper until its new cube lands. The wind curls
@@ -29,7 +30,7 @@ vec3 stormGround(vec2 q, vec2 px, float P, vec4 plan) {
   float bevel = 1.0-smoothstep(.15,1.25,edge);
   float lip = (xy.y<.5 && inner.y<inner.x || xy.x<.5 && inner.x<inner.y) ? 1.0 : -1.0;
   float lift = P-plan.y, land = P-plan.z;
-  vec2 band = vortexBand(P,S);
+  vec2 band = stormBand(P,S);
   vec3 col;
   if (land >= 0.) {
     // Each landed face holds a piece of frosted sky. The collapsing
@@ -126,7 +127,7 @@ vec3 stormGround(vec2 q, vec2 px, float P, vec4 plan) {
     float ring=rim-1.-.063*sin(2.*phase);
     float ripple=sin(ring*42.+noise(q*.018))*exp(-4.*abs(ring));
     float catchLight=exp(-10.*abs(ring))*(.12+.88*bevel);
-    float power=smoothstep(-.20,-.121,P)*(1.-smoothstep(.17,.31,P))*smoothstep(0.,.04,-lift);
+    float power=uFormation.z*(1.-smoothstep(.17,.31,P))*smoothstep(0.,.04,-lift);
     vec3 glint=mix(vec3(.028,.48,1.),vec3(1.,.39,.024),.5+.5*cos(phase));
     col+=power*(vec3(.071,.059,.043)*ripple+catchLight*(glint-.32));
   }
@@ -142,11 +143,32 @@ vec3 stormGround(vec2 q, vec2 px, float P, vec4 plan) {
   // filaments from the bright paper. It recedes before the disk folds.
   float radius=vortexWide(band,S);
   float width=radius*(.23+.55*vortexFunnel(q.y,band));
+  float y=q.y/S.y;
+  float forming=1.-uFormation.w;
+  float upper=1.-smoothstep(.44,.56,y);
+  float light=mix(1.,uFormation.z,upper);
+  float distanceToTip=tipDistance(y);
+  float glow=mix(light*smoothstep(-.102,.075,distanceToTip),1.,uFormation.w);
+  width=mix(radius*(.112+.69*tipRadius(y)),width,uFormation.w);
   float x=(q.x-axis)/max(width,1.);
   float shade=rise*smoothstep(band.x-.15*S.y,band.x+.09*S.y,q.y)*exp(-.58*x*x);
+  shade=mix(shade,rise*exp(-.79*x*x),forming)*glow;
   col=mix(col,vec3(.009,.026,.071)+col*.115,shade);
+  amt*=glow;
   vec3 heart = vortexCore(q,axis,-1.,vortexRc(S)*1.48,amt);
   col += heart*vec3(.59,.65,.86) + vec3(.65,.27,.07)*exp(-abs(wave)*10.-dx*1.6)*amt;
+  if(forming>0.){
+    // Warm overhead light and cold updraft converge on the same axis.
+    vec2 d=vec2(q.x-axis,distanceToTip*S.y)/min(S.x,S.y);
+    vec3 tint=mix(vec3(.04,.65,1.),vec3(1.,.34,.036),upper);
+    float spot=exp(-length(d)*25.);
+    float tip=exp(-length(d)*139.);
+    col+=forming*rise*light*(.64*tint*spot+vec3(1.,.97,.84)*tip);
+    // A short white seam bridges the two points, then opens into the spray.
+    float flash=exp(-abs(P-contactP)*87.);
+    vec2 delta=abs(q-.5*S)/min(S.x,S.y);
+    col+=flash*vec3(.92,.95,1.)*(1.35*exp(-delta.x*13.-delta.y*360.)+exp(-length(delta)*47.));
+  }
   return col;
 }
 vec3 groundCubes(vec2 q, vec2 px, float P) {

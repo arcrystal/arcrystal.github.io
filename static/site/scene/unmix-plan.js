@@ -1,11 +1,11 @@
-// The falling meniscus on scroll and the abbreviated click cure.
+// The sinking board on scroll and the abbreviated click cure.
 import { pieceAt, START } from './ink-plan.js';
 import { TALL, TYPES } from './staunton.js';
 import { CLEAR } from './ink-tank.js';
 
 export const UNMIX = Object.freeze({
   squares: [0.84, 0.9], harden: [0.88, 1.02], span: 0.075,
-  // The water clears to the band's world.
+  // The seabed resolves into the Chess page.
   clear: CLEAR,
 });
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));

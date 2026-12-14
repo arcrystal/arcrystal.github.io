@@ -1,7 +1,7 @@
 // Photography → Chess hands over to the tile's own board: the board the transition cures in place must be the
 // board the band then draws. Seeks the seam to moments near its end, photographs each, and compares the
 // board's box in each with the settled band's (P 1.2, the band let go): the mean difference (0 … 255) and the
-// share of pixels off by more than 24. The moment the water has drained off the page (P 1.196, scene/ink-drain.js)
+// share of pixels off by more than 24. The moment the sand has blended into the Chess paper (P 1.196)
 // must be close (at 1.2 the band's game has begun, so not 0).
 //   node tools/site/handoff_check.mjs [--size 1440x900@2] [--base URL]
 // The photographs go to scene-shots/handoff (served from the repo, for the comparison in the page). Exits 1

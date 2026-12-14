@@ -276,17 +276,16 @@ html.gl .band-art { opacity: 0; }
 .seam-wrap > .band--chess { align-items: start; top: calc(-1 * var(--held-shift, 0px)); }
 .seam-wrap > .band--chess .band-body { opacity: 1; filter: none; }
 .seam-wrap > .band--chess :is(.pv-cap, .ch-band-ratings) { opacity: clamp(0, calc(var(--surface, 1) * 1.7 - .1), 1); }
-.gl .band--chess.is-surfacing.is-draining {
-  clip-path: inset(0 0 max(0px, calc(100% - var(--dry-edge))) 0);
-  /* Soften the lettering behind the uneven crest. The last film
-     thins to zero as the live Chess band takes over. */
-  --wet-fringe: min(1.8vmin, calc((1 - var(--surface)) * 55vmin));
-  --drain-mask: linear-gradient(black calc(var(--dry-edge) - var(--wet-fringe)), transparent var(--dry-edge));
-  -webkit-mask-image: var(--drain-mask);
-  mask-image: var(--drain-mask);
+/* The print settles out of suspended sand. Keep type clear of the
+   moving board and let the smaller labels follow the heading. */
+.gl .band--chess.is-surfacing :is(.band-head > *, .pv-cap, .ch-band-ratings) {
+  --settle: clamp(0, calc(1.4 * var(--surface) - .12), 1);
+  opacity: var(--settle);
+  filter: blur(calc(6px * (1 - var(--settle))));
+  translate: 0 calc(1.9vmin * (1 - var(--settle)));
 }
-.gl .band--chess.is-surfacing.is-draining :is(.band-head > *, .pv-cap, .ch-band-ratings, .band-info) {
-  opacity: 1; filter: none;
+.gl .band--chess.is-surfacing :is(.band-line, .band-cta, .pv-cap, .ch-band-ratings) {
+  --settle: clamp(0, calc(1.57 * var(--surface) - .46), 1);
 }
 .seam-wrap > .band--chess .pv-board-wrap { opacity: clamp(0.002, calc(var(--surface, 1) * 5 - 4), 1); will-change: opacity; }
 /* The links take over only once the prints have finished moving. */
@@ -592,6 +591,25 @@ html.gl .band-art { opacity: 0; }
 .gl .ch-band-ratings { padding: 10px 18px 12px; border-radius: 12px; background: color-mix(in srgb, var(--c-bg) 88%, transparent); box-shadow: 0 0 0 1px rgb(28 26 23 / 0.06); }
 .gl .ch-band .pv-board-wrap { aspect-ratio: 1.2; padding: 0; background: none; box-shadow: none; rotate: none; }
 .gl .pv-board-wrap.is-gl > .pv-board { visibility: hidden; }
+/* In a short landscape hold, fit the caption and the whole landing
+   between the header and the lower edge. The live board uses this box too. */
+@media (orientation: landscape) and (min-width: 540px) and (max-height: 650px) {
+  .gl .seam-wrap > .band--chess { padding-top: calc(var(--header-h) + 10px); }
+  .gl .band--chess .band-inner { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); align-items: start; gap: 4vw; }
+  .gl .band--chess .band-head { position: relative; isolation: isolate; padding-top: clamp(6px, 13svh - 30px, 58px); gap: 8px; }
+  /* Leave a lighter wash behind the link where the low ridge crosses it. */
+  .gl .band--chess .band-head::before {
+    content: ""; position: absolute; z-index: -1; inset: 0 -8% -56% calc(-1 * var(--gutter)); pointer-events: none;
+    background: radial-gradient(ellipse 87% 50% at 21% 50%, var(--c-bg) 9%, transparent 89%);
+    opacity: clamp(0, calc(1.5 * var(--surface, 1) - .35), .89);
+  }
+  .gl .band--chess .band-title { font-size: clamp(2.25rem, 12svh, 4rem); }
+  .gl .band--chess .band-line { font-size: clamp(1rem, 4.5svh, 1.25rem); }
+  .gl .band--chess .ch-band { justify-items: center; gap: 38px; }
+  .gl .band--chess .pv--chess { width: min(100%, 560px, (100svh - var(--header-h) - 86px) * 1.2); gap: 9px; }
+  .gl .band--chess .pv-cap { font-size: 1rem; }
+  .gl .band--chess .ch-band-ratings { gap: 12px; }
+}
 .ch-band-ratings { display: grid; grid-auto-flow: column; gap: var(--s-5); margin: 0; }
 .ch-band-ratings dt { font-size: var(--t-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-fg-mute); }
 .ch-band-ratings dd { margin: 0; font-family: var(--font-display); font-size: clamp(2rem, 1.2rem + 2vw, 3.2rem); font-variant-numeric: tabular-nums; }
@@ -712,6 +730,9 @@ html.gl .d-hero-art, html.gl .d-next-art { opacity: 0; }
   color: #fff; text-shadow: 0 1px 4px #0f171e;
   background: linear-gradient(#0e181fde, #0e181f87 70%, transparent);
 }
+html:not([data-menu="open"]) .site-header[data-prism="exposing"] {
+  background: none; text-shadow: none; mix-blend-mode: difference;
+}
 @media (max-width: 1099px) {
   .site-header[data-prism] .site-nav { text-shadow: none; }
 }
@@ -724,13 +745,32 @@ html.gl .d-hero-art, html.gl .d-next-art { opacity: 0; }
 .band--about.from-cover :is(.band-inner,.band-info) { translate: 0 var(--paper-rise, 0); }
 .band--about.in-flight { pointer-events: none; }
 .js:not(.motion-paused) .band.from-cover > .band-inner > * {
-  transition: none; translate: none; opacity: var(--details,0);
+  transition: none; translate: none; opacity: 1;
 }
 .js:not(.motion-paused) .band.from-cover > .band-inner > .band-head {
   opacity: var(--heading,0);
 }
-.band.from-cover.in-flight .band-head {
-  mask-image: linear-gradient(to right, #000 calc(var(--heading,0)*135% - 35%), transparent calc(var(--heading,0)*135%));
+/* Let the introduction follow the title. Reveal the map behind the
+   moving edge of the strands without displacing the measured SVG. */
+@media screen {
+  /* Reserve the grid's exact space while its ink shares the fixed
+     canvas's coordinates. Keep the section and its anchor in flow. */
+  .from-cover.pressing::before { content: ""; height: var(--grid-height); }
+  .from-cover.pressing > .band-inner { position: fixed; inset: var(--grid-top) 0 auto; }
+  .from-cover.pressing > .band-info { position: fixed; }
+  .from-cover .ab-band-role {
+    --enter: clamp(0,calc(3.2 * var(--details,0) - .08),1);
+    opacity: var(--enter); translate: 0 calc(9px * (1 - var(--enter)));
+  }
+  .from-cover .ab-band-interest {
+    --enter: clamp(0,calc(2.4 * var(--details,0) - .46),1);
+    opacity: var(--enter); translate: 0 calc(9px * (1 - var(--enter)));
+  }
+  .from-cover .ab-band-built:not(:focus-within) {
+    --edge: calc(210% * var(--details,0) - 110%);
+    mask-image: linear-gradient(to right, #000 var(--edge), transparent calc(var(--edge) + 58%));
+  }
+  .from-cover :is(.pm-years,.pm-read) { opacity: calc(4 * var(--details,0) - 3); }
 }
 .js .from-cover .pm-strip { opacity: var(--marks,0); }
 .js .from-cover .pm .pm-strip rect { transition: none; opacity: 1; }

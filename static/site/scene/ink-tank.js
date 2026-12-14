@@ -1,4 +1,4 @@
-import { inkRaw, holdFor, HOLD, INK_CLEAR } from '../lerp.js';
+import { INK_CLEAR } from '../lerp.js';
 // Tank coordinates are horizontal position, distance below the free surface,
 // and distance from the back of the bath towards the camera. Screen Y points up.
 export const smooth=(a,b,t)=>{const u=Math.max(0,Math.min(1,(t-a)/(b-a)));return u*u*(3-2*u);};
@@ -6,62 +6,22 @@ export const mix=(a,b,t)=>a+(b-a)*t;
 // Start tracking the pigment while the last threads still link the prints
 // to their reflections, before the surface becomes the moving foreground.
 export const CAMERA={start:.34,end:.565,above:[.30,.60,.76,0],below:[.947,.112,1.05,1]};
-// The visible back edge sets the pace on the way out. The camera retraces
-// its entry poses while the waterline travels one continuous path to the foot
-// of the page. All distances here are in screens of scroll on the desktop.
+// Keep the free surface in place. Once the last mist has condensed the
+// camera and board descend together, carrying the ceiling above the frame.
 export const CLEAR=INK_CLEAR;
-const TABLE=128, tiltTakeup=.10, perspective=.66;
+export const SINK=Object.freeze({start:1.025,rest:1.146,travel:.72});
+export const descentAt=P=>smooth(SINK.start,SINK.rest,P);
+const tiltTakeup=.10, perspective=.66;
 const pitchAt=level=>{
   const u=Math.max(0,Math.min(1,level/tiltTakeup));
   return level<tiltTakeup?tiltTakeup*u*u*(2-u):level;
 };
-const backEdge=level=>mix(CAMERA.above[0],CAMERA.below[0],level)
-  +.5*mix(CAMERA.above[1],CAMERA.below[1],pitchAt(level));
-const screens=P=>{const h=holdFor('ink',HOLD.pin);return inkRaw(P,HOLD.pin)*(h.pin*HOLD.pin+h.leadIn);};
-
-// Distance travelled as speed eases from zero to one, then holds steady.
-function easedTravel(distance,ramp){
-  const u=Math.min(1,Math.max(0,distance/ramp));
-  return ramp*u*u*u*(1-.5*u)+Math.max(0,distance-ramp);
-}
-function drainPlan(){
-  const start=screens(CLEAR[0]),span=screens(CLEAR[1])-start;
-  const ramp=.50*span,coast=span-.085;
-  // The last wave crest is below the viewport before the water slows.
-  const speed=(backEdge(1)+.003)/easedTravel(coast,ramp);
-  const edgeAt=d=>backEdge(1)-speed*(easedTravel(d,ramp)-easedTravel(d-coast,span-coast));
-  const table=new Float64Array(TABLE+1);
-  for(let k=0;k<=TABLE;k++){
-    const P=mix(CLEAR[0],CLEAR[1],k/TABLE),edge=edgeAt(screens(P)-start);
-    // Pitch and height both affect the projected waterline. Solve their
-    // shared camera level here, once, so the change in pitch cannot interrupt it.
-    let low=-1.2,high=1;
-    for(let j=0;j<32;j++){
-      const mid=(low+high)/2;
-      if(backEdge(mid)<edge)low=mid;else high=mid;
-    }
-    table[k]=(low+high)/2;
-  }
-  const progressAt=test=>{
-    let lo=CLEAR[0],hi=CLEAR[1];
-    for(let j=0;j<40;j++){
-      const mid=(lo+hi)/2;
-      if(test(screens(mid)-start))hi=mid;else lo=mid;
-    }
-    return (lo+hi)/2;
-  };
-  return {table,opening:progressAt(d=>edgeAt(d)<=backEdge(0)),
-    last:[progressAt(d=>d>=coast),CLEAR[1]]};
-}
-export const DRAIN=drainPlan();
-export function tankLevel(P){
-  if(P<CLEAR[0])return smooth(CAMERA.start,CAMERA.end,P);
-  const x=Math.min(1,(P-CLEAR[0])/(CLEAR[1]-CLEAR[0]))*TABLE,i=Math.min(TABLE-1,Math.floor(x));
-  return mix(DRAIN.table[i],DRAIN.table[i+1],x-i);
-}
+export const tankLevel=P=>smooth(CAMERA.start,CAMERA.end,P);
 export function tankCamera(P){
   const level=tankLevel(P),pitch=pitchAt(level);
-  return CAMERA.above.map((v,i)=>mix(v,CAMERA.below[i],i===0?level:pitch));
+  const view=CAMERA.above.map((v,i)=>mix(v,CAMERA.below[i],i===0?level:pitch));
+  view[0]+=SINK.travel*descentAt(P);
+  return view;
 }
 const submergedPerspective=.46;
 function cameraDistance(z,view){return 1+mix(perspective,submergedPerspective,view[3])*(1-z);}
@@ -85,15 +45,8 @@ export function waterXZ(x,y,view,aspect){
 export const CARRIER_CAMERA=CAMERA.below;
 export function carrierPoint(x,d,z,aspect){const p=projectTank(x,d,z,CARRIER_CAMERA,aspect);return [p[0],p[1]];}
 export function carrierDepth(cy,z){return tankRayPoint([.5,cy],z,CARRIER_CAMERA,1)[1];}
-const glslTable=()=>Array.from(DRAIN.table,v=>v.toFixed(5)).join(',');
 export const TANK_GLSL=`
-const float TANK_CLEAR0=${CLEAR[0].toFixed(4)},TANK_CLEAR1=${CLEAR[1].toFixed(4)};
-const float TANK_DRAIN[${TABLE+1}]=float[${TABLE+1}](${glslTable()});
-float tankDrain(float P){
-  float x=clamp((P-TANK_CLEAR0)/(TANK_CLEAR1-TANK_CLEAR0),0.,1.)*${TABLE}.;
-  int i=min(${TABLE-1},int(x));
-  return mix(TANK_DRAIN[i],TANK_DRAIN[i+1],x-float(i));
-}
+float tankDescent(float P){return smoothstep(${SINK.start},${SINK.rest},P);}
 float tankK(vec4 cam){return mix(${perspective},${submergedPerspective},cam.w);}
 float tankW(float z,vec4 cam){return 1.+tankK(cam)*(1.-z);}
 vec3 tankPoint(vec3 p,vec4 cam,float aspect){
@@ -119,11 +72,11 @@ vec3 carrierFromScreen(vec2 uv,float z,vec4 cam,float aspect){
 }
 vec4 waterCamera(float P){
   const vec4 above=vec4(${CAMERA.above.map(v=>v.toFixed(4))}),below=vec4(${CAMERA.below.map(v=>v.toFixed(4))});
-  float level=P>=TANK_CLEAR0?tankDrain(P):smoothstep(${CAMERA.start},${CAMERA.end},P);
+  float level=smoothstep(${CAMERA.start},${CAMERA.end},P);
   float u=clamp(level/${tiltTakeup},0.,1.);
   float pitch=level<${tiltTakeup}?${tiltTakeup}*u*u*(2.-u):level;
   vec4 view=mix(above,below,pitch);
-  view.x=mix(above.x,below.x,level);
+  view.x=mix(above.x,below.x,level)+${SINK.travel}*tankDescent(P);
   return view;
 }
 `;
