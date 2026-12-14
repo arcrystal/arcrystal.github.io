@@ -10,7 +10,7 @@
 import { createCover } from './cover.js';
 import { mountainPrint, galleryLayout } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
-import { approach, smoothstep, HOLD, HELD, holdAt, holdFor, easeFor, inkScrollFollower, transitP } from './lerp.js';
+import { approach, smoothstep, HOLD, HELD, holdAt, holdFor, easeFor, darkroomScrollFollower, inkScrollFollower, transitP } from './lerp.js';
 import { getScene, STYLE_ID } from './scene/scene.js';
 import { skyline } from './skyline.js';
 import { powermap } from './powermap.js';
@@ -150,14 +150,16 @@ export function mount(main, ctx) {
     const k = s.stick, up = k?.shift || 0;
     return !k ? s.top - frameY : frameY < k.top + up ? k.top - frameY : Math.min(-up, k.top + k.span - up - frameY);
   };
-  // Header, artwork and seam share the same scroll calculation. Only the target
-  // is fixed at rest; the ink's follower still advances on every tick.
-  function holdState(hold) {
-    if (hold.sy !== frameY) {
+  // Advance the camera once per tick. The header, caption, artwork and
+  // live prints all read that same sample, even as a wheel step settles.
+  let photoHold;
+  function holdState(hold, dt) {
+    if (hold.sy !== frameY || dt !== undefined) {
       const { y, p } = holdAt(frameY, hold.top, hold.h, vh, hold.leadIn, hold.leadOut);
+      const raw = hold.follow ? hold.follow(p, dt) : p;
       hold.y = y;
-      if (hold.raw !== p) hold.target = hold.ease(p);
-      hold.raw = p;
+      if (hold.raw !== raw) hold.target = hold.ease(raw);
+      hold.raw = raw;
       hold.sy = frameY;
     }
     return hold;
@@ -229,6 +231,8 @@ export function mount(main, ctx) {
         hold: hr ? { top: hr.top + sy, h: hr.height } : null, board: boardBox, card: raceBox, keep };
     });
     disc = cover.measure(sections[0], hr, vh, sy);
+    photoHold = sections.find(s => s.el === archive)?.hold;
+    if (photoHold) photoHold.follow = darkroomScrollFollower(pin);
     headerY = undefined;
     // Chess's board during its hold, where its band waits (held higher by its shift): its transition's fluid
     // uses it as the destination for each independently posed piece.
@@ -458,10 +462,10 @@ export function mount(main, ctx) {
 
   // ---- header ink: the ink of whatever passes under it ---------------------------------------------
   const inks = Object.fromEntries(Object.entries(ctx.styles?.styles || {}).map(([k, s]) => [k, s.colors.ink]));
-  let headInk = null, wetEdge = false, submergedHeader = false, scienceShade = null;
+  let headInk = null, wetEdge = false, submergedHeader = false, scienceShade = null, dawnShade = 0;
   function headerInk(sy) {
     const y = sy + headH / 2;
-    let style = 'house', filterOverhead = false, submerged = false, shade = null;
+    let style = 'house', filterOverhead = false, submerged = false, shade = null, dawn = 0;
     for (let i = 0; i < sections.length; i++) {
       const s = sections[i];
       if (y >= s.top && y < s.top + s.h) {
@@ -490,6 +494,7 @@ export function mount(main, ctx) {
           // The lit emulsion sweeps directly behind the navigation.
           style='darkroom';
           filterOverhead=true;
+          dawn=smoothstep((P-.86)/.033)*(1-smoothstep((P-.993)/.05));
         }else if(s.style==='ink'){
           // Keep the header light until the sand brightens behind it.
           const underwater=P<HELD.ink[0]+.25*HELD.ink[1];
@@ -501,6 +506,11 @@ export function mount(main, ctx) {
       }
     }
     const ink = inks[style] || null;
+    if (dawn !== dawnShade) {
+      dawnShade = dawn;
+      if (dawn) header?.style.setProperty('--dawn', dawn.toFixed(3));
+      else header?.style.removeProperty('--dawn');
+    }
     if(submerged!==submergedHeader){
       submergedHeader=submerged;header?.toggleAttribute('data-immersed',submerged);
     }
@@ -520,6 +530,7 @@ export function mount(main, ctx) {
   }
   scope.add(() => {
     header?.style.removeProperty('--l-ink');
+    header?.style.removeProperty('--dawn');
     header?.removeAttribute('data-wet-filter');
     header?.removeAttribute('data-immersed');
     header?.removeAttribute('data-cosmos');
@@ -536,7 +547,9 @@ export function mount(main, ctx) {
     const lastY = frameY;
     frameY = scrollY;
     vel = approach(vel, (frameY - lastY) / Math.max(dt, 1 / 120) / Math.max(vh, 1), dt, 0.12);
-    if (frameY !== headerY) {
+    const before = photoHold?.raw;
+    if (photoHold) holdState(photoHold, dt);
+    if (frameY !== headerY || photoHold?.raw !== before) {
       headerInk(frameY);
       headerY = frameY;
     }
@@ -586,6 +599,15 @@ export function mount(main, ctx) {
         // The seams above and below draw their halves of the band, so the band leaves them out.
         const cutTop = s.seam / 2, cutBot = (sections[i + 1]?.seam ?? 0) / 2;   // 0 beside a hold
         const y = s.top - frameY + cutTop, h = s.h - cutTop - cutBot;
+        if (s.style === 'folio') {
+          // Let the lettering disappear at the header while the map stays lit.
+          const edge = sections[i + 1]?.hold && y < headH + 24 && y > -h ? Math.round(headH - y) : null;
+          if (s.edge !== edge) {
+            s.edge = edge;
+            if (edge === null) b.style.removeProperty('--map-edge');
+            else b.style.setProperty('--map-edge', edge + 'px');
+          }
+        }
         // (Chess's board is made a screen and a half before it shows, so the tile gives way off screen; its
         // region then draws nothing.)
         const ahead = s.board && chessView ? vh * 1.5 : 0;

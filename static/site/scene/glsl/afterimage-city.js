@@ -1,3 +1,5 @@
+import { BAYS, PACKAGE_VS, PACKAGE_FS, PACKAGES } from './afterimage-blocks.js';
+export { PACKAGES };
 // The plate turns into the reflecting plane y=0. The second half of the
 // instanced city is its virtual image. Alpha records the visible side of
 // that plane so a ripple never distorts a tower in front of the water.
@@ -12,9 +14,8 @@ uniform vec2 uHeading; // cos/sin yaw
 uniform float t;
 uniform float uTime; // ambient only, never moves the camera or the two sources
 const float PI=3.14159265;
-const vec3 ice=vec3(.35,.63,1.);
-const vec3 rose=vec3(1.,.235,.16);
-const vec3 violet=vec3(.516,.398,.861);
+const vec3 ice=vec3(.257,.715,1.);
+const vec3 rose=vec3(1.,.206,.222);
 const vec3 coal=vec3(.021,.018,.064);
 float sat(float x){return clamp(x,0.,1.);}
 float sq(float x){return x*x;}
@@ -52,11 +53,10 @@ vec4 project(vec3 point){
   vec2 q=mat2(uBasis.z,uBasis.w,-uBasis.w,uBasis.z)*vec2(p.x,p.y*uBasis.x-p.z*uBasis.y)*uEye.w;
   return vec4(2.*(q+uFocus.xy*depth)*vec2(uPixels.y/uPixels.x,1.),depth*1.002-.48,depth);
 }
-// The leader, return stroke and glow on the cloud bank share a clock
-// with the rim lights on the trains, glass and traffic. No strobe on pause.
+// One slow wash of backlight behind the bridges. The sky, mist and
+// wet edges share the same exposure as the camera clears the roofs.
 float storm(){
-  return .22*exp(-sq((t-.369)/.008))+.98*exp(-sq((t-.389)/.013))
-       +.31*exp(-sq((t-.411)/.009));
+  return .205*exp(-sq((t-.389)/.042));
 }
 // Low blankets of smoke have a near, cool side and a backlit fold.
 // Airflow is sampled in street coordinates, including the reflected
@@ -76,13 +76,15 @@ vec3 streetAir(vec3 surface,vec3 wall,vec3 view,float distanceToEye){
   float dusk=smoothstep(.0,.56,-view.y);
   float gap=value(vec2(.328*air.x+.16*air.z-.103*air.y,.178*air.z)+.34*curl);
   float beam=.59*smoothstep(.52,.79,gap)+.41*smoothstep(.715,.751,gap);
-  vec3 high=vec3(.209,.23,.412), deep=vec3(.422,.477,.736);
-  vec3 fog=mix(deep,high,dusk)*(.75+.41*wisp+.14*beam);
-  fog+=vec3(.29,.31,.37)*(.52*low*wisp+storm()*(.31+dusk)*(.57+.81*beam));
+  // A thin band of violet backlight sits beyond the blue street fog.
+  float farBank=smoothstep(21.,66.,path)*(1.-smoothstep(.01,.26,abs(view.y+.044)));
+  vec3 sky=mix(vec3(.372,.454,.753),vec3(.196,.226,.427),dusk);
+  vec3 fog=mix(sky,vec3(.69,.422,.807),.54*farBank)*(.8+.34*wisp+.15*beam);
+  fog+=vec3(.286,.347,.429)*(.44*low*wisp+storm()*(.31+dusk)*(.57+.81*beam));
   // Light from a few open doorways diffuses across the lower strand.
   float coalDust=sin(air.z*.981+.63*air.x)*.5+.5;
-  fog+=vec3(.39,.072,.039)*sq(coalDust)*low*smoothstep(2.,5.,abs(air.x));
-  float depth=path*(.026+.019*low)*(.87+.24*wisp);
+  fog+=vec3(.46,.074,.106)*sq(coalDust)*low*smoothstep(2.,5.,abs(air.x));
+  float depth=path*(.021+.018*low)*(.87+.24*wisp);
   float density=sat((1.-exp(-depth))*(.83+.17*wisp));
   return mix(surface,fog,density);
 }
@@ -91,11 +93,13 @@ vec3 streetAir(vec3 surface,vec3 wall,vec3 view,float distanceToEye){
 // Depth fog has settled by the last two blocks. Spend the rest of the
 // geometry on the four rotundas, cantilevered signs and suspended cables
 // the viewer actually flies past.
-const blocks=2*8*28*6, stations=2*16;
+const blocks=2*8*23*6, stations=2*16;
 const facets=11, levels=8, towers=4*levels*facets;
-const signs=5*6, segments=15, cables=5*(3*segments+8);
+const signs=5*6, segments=15, bundles=3, cables=bundles*(3*segments+4);
 const shopParts=12, quays=10*2*shopParts;
-export const CITY_COUNT=blocks+stations+towers+signs+cables+quays;
+// Six tapered strips along each rib of the lamp, then one hanger.
+const ribs=9, lampParts=2*ribs+1, lamps=bundles*4*lampParts;
+export const CITY_COUNT=PACKAGES+blocks+stations+towers+signs+cables+quays+lamps;
 
 export const CITY_VS=CITY_COMMON+/* glsl */`
 // AFTERIMAGE_CITY
@@ -105,37 +109,58 @@ flat out vec3 vSize;
 flat out vec4 vId, vHeads;
 flat out vec3 vNormal;
 flat out float vFace, vMirror;
+flat out int vPhoto;
 const vec2 corners[6]=vec2[6](vec2(-1,-1),vec2(-1,1),vec2(1,-1),vec2(1,-1),vec2(-1,1),vec2(1,1));
 const int blocks=${blocks}, viaduct=${blocks+stations};
 const int placards=${blocks+stations+towers}, wires=${blocks+stations+towers+signs};
 const int lane=${blocks+stations+towers+signs+cables};
+const int lanterns=${blocks+stations+towers+signs+cables+quays};
 const vec4 drums[4]=vec4[4](
-  vec4(-11.15,11.7,27.4,4.3),vec4(11.35,15.6,53.4,4.55),
+  vec4(-12.93,15.7,27.4,4.3),vec4(12.85,17.6,53.4,4.55),
   vec4(-11.65,17.9,74.6,4.7),vec4(11.7,34.7,102.,5.45)
 );
 float copperLine(float x,float h,float cable,float skew){
   return h+skew*x+2.03*x*x/100.+cable*(.12+.57*x*x/100.+.051*x);
 }
+// All three copper lines, their supports and the lantern hangers refer
+// to the same cross sections of the canal (height, distance, slope).
+const vec3 span[${bundles}]=vec3[${bundles}](
+  vec3(12.4,24.3,.077),vec3(9.61,51.3,-.097),vec3(9.94,78.1,.064)
+);
+// Left and right negatives on successive waterfront lots. A negative
+// index leaves a bay dark. The first six pairs share the processor roofs.
+const int prints[20]=int[20](
+   1,-1,-1, 2, 0, 6,-1, 6, 2,-1,
+   8, 9, 1, 5,-1, 0, 5,-1,-1, 1
+);
+bool upperStorey(int block){return block<7 || block==10 || block==13;}
+float shopHeight(float n,float side){
+  return 4.12+1.88*hash(vec2(n,side*19.));
+}
 void main(){
   vec3 size,origin;
   float yaw=0.,taper=0.,build,lean=0.;
-  int index=gl_InstanceID;
+  int index=gl_InstanceID-${PACKAGES};
   int vertex=gl_VertexID%18, face=vertex/6;
   float mirror=gl_VertexID>=18?-1.:1.;
   vec2 uv=corners[vertex%6];
   vMirror=step(mirror,0.);
   vHeads=sources(t);
-  if(index<blocks){
+  vPhoto=-1;
+  if(index<0){
+    ${PACKAGE_VS}
+  }else if(index<blocks){
     int id=index/6, part=index%6;
     float side=id%2==0?-1.:1.;
-    float row=float((id/2)%8), col=float(id/16);
+    float row=float((id/2)%8), col=float(id/16+5);
     vec2 cell=vec2((row+1.)*side,col+1.);
     float a=hash(cell),b=hash(cell+133.),c=hash(cell-7.9);
     float x=side*(11.21+row*6.93+2.4*(b-.5));
     float z=col*7.5-18.+(c-.5)*3.7;
+    // Leave the turning copper traces clear. The innermost row starts
+    // just beyond the last processors, both facing the same water.
+    if(row==0. && z<57.){gl_Position=vec4(2,2,2,1);return;}
     if(row==0.){
-      // Set the low corner wing behind the blue lens sign.
-      if(side<0. && abs(z-35.)<4.)x-=2.35;
       for(int i=0;i<4;i++){
         if(side*drums[i].x>0. && abs(z-drums[i].z)<5.65){
           gl_Position=vec4(2,2,2,1);return;
@@ -179,7 +204,8 @@ void main(){
     }
     // Every tower starts as a shallow component on the board. The
     // shortest and most distant towers stand up at different times.
-    build=.013*smoothstep(.16,.211,t)+.987*smoothstep(.192+.054*c,.304+.052*b,t);
+    float wake=.164+.049*smoothstep(7.,78.,z)+.013*c;
+    build=smoothstep(wake,wake+.118+.021*b,t);
     size.y*=build;
     origin=vec3(x,base*build+size.y*.5,z);
     vId=vec4(a,b,c,part);
@@ -254,14 +280,15 @@ void main(){
       h=.51+.43*step(1.5,tier); r=radius*(.967-.074*mod(tier,2.));
       material=9.;
     }
-    build=.013*smoothstep(.16,.21,t)+.987*smoothstep(.211,.326,t);
+    build=smoothstep(.188+.011*float(id),.304+.011*float(id),t);
+    if(build<.001){gl_Position=vec4(2,2,2,1);return;}
     float a=2.*PI/${facets}.,theta=(panel+.5)*a;
     vec2 dir=vec2(cos(theta),sin(theta));
     vec2 unit=rot(a*.5*uv.x)*dir;
     float y=face==0?.5+.5*uv.y:face==1?1.:0.;
     float len=r*(1.-y*slope)*(face==0?1.:uv.y*.5+.5);
     vec2 plane=drum.xz+len*unit;
-    plane.x-=sign(drum.x)*(base+y*h)*.122;
+    plane.x-=sign(drum.x)*(base+y*h)*build*.122;
     vPoint=vec3(plane.x,(base+y*h)*build,plane.y);
     vNormal=face==0?vec3(dir.x,0.,dir.y):vec3(0.,face==1?1.:-1.,0.);
     vFace=face==0?0.:2.;
@@ -298,15 +325,11 @@ void main(){
     origin=vec3(x,y*build,z);
     vId=vec4(float(board),.5,.72,material);
   }else if(index<lane){
-    // Five hanging bundles give silhouette and parallax above the
-    // avenue. Amber sodium lamps sit below the lowermost cable.
-    int bundle=(index-wires)/${3*segments+8};
-    int strand=(index-wires)%${3*segments+8};
-    float height=bundle==0?11.65:bundle==3?6.8:7.94;
-    float z=bundle==0?24.3:bundle==1?37.8:bundle==2?51.3:bundle==3?63.2:78.1;
-    float skew=bundle%2==1?-.194:.135;
+    int bundle=(index-wires)/${3*segments+4};
+    int strand=(index-wires)%${3*segments+4};
+    float height=span[bundle].x, z=span[bundle].y, skew=span[bundle].z;
     float material=10.,x,y;
-    build=smoothstep(.209,.325,t);
+    build=smoothstep(.205,.296,t);
     if(strand<${3*segments}){
       float cable=float(strand/${segments}),i=float(strand%${segments});
       float dx=26./${segments}.;
@@ -321,17 +344,10 @@ void main(){
       float b=copperLine(x+.5*dx,h0,cable,skew);
       y=.5*(a+b);lean=(b-a)*build/dx;
       z+=.27*cable;
-      float width=.079-.022*cable;
+      float width=.049-.012*cable;
       size=vec3(dx+.015,width,width);
-    }else if(strand<${3*segments+4}){
-      x=strand<${3*segments+2}?-2.84:3.92;
-      y=copperLine(x,height,0.,skew)-.22;
-      size=vec3(.069,.47,.069);
-      if(strand%2==1){
-        y-=.24;material=11.;size=vec3(.64,.192,.29);taper=.37;
-      }
     }else{
-      x=strand<${3*segments+6}?-13.:13.;
+      x=strand<${3*segments+2}?-13.:13.;
       z+=.16;
       float tip=copperLine(x,height,2.,skew)+.31;
       if(strand%2==0){
@@ -343,14 +359,66 @@ void main(){
     size.y*=build;
     origin=vec3(x,y*build,z);
     vId=vec4(.2,.5,.6,material);
+  }else if(index>=lanterns){
+    // Small pairs of lanterns stay high along the banks, leaving
+    // the centre of the canal open all the way to the floodgate.
+    int lamp=(index-lanterns)/${lampParts}, part=(index-lanterns)%${lampParts};
+    int bundle=lamp/4;
+    vec3 wire=span[bundle];
+    if(wire.y<uEye.z-2. || t<.235){gl_Position=vec4(2,2,2,1);return;}
+    float side=lamp%2==0?-1.:1., row=float((lamp%4)/2);
+    float seed=hash(vec2(float(lamp),16.2));
+    float x=side*(3.03+.86*row+.12*seed);
+    float height=copperLine(x,wire.x,0.,wire.z);
+    float cord=.2+.39*seed;
+    float radius=.152+.069*seed+.022*row;
+    float h=radius*(2.64+.61*seed);
+    build=smoothstep(.205,.296,t);
+    float unfurl=smoothstep(.235,.293,t);
+    float swing=.047*sin(12.*t+1.7*x+seed);
+    float down, material;
+    vec2 radial;
+    if(part<${2*ribs}){
+      // A spun brass collar and foot support the pleated shade.
+      const vec2 profile[7]=vec2[7](
+        vec2(.0,.0),vec2(.54,.017),vec2(.57,.109),vec2(1.,.294),
+        vec2(.977,.703),vec2(.53,.912),vec2(.0,1.)
+      );
+      int i=(part%2)*3+face+int(uv.y>0.);
+      float u=(float(part/2)+.5+.5*uv.x)/${ribs}.;
+      float a=2.*PI*u+seed;
+      vec2 axis=vec2(cos(a),sin(a));
+      radial=axis*profile[i].x*radius;
+      down=cord+h*profile[i].y;
+      vWall=vec2(u,profile[i].y);
+      material=21.;
+    }else{
+      // Narrow silk tassel and suspension thread, seen edge-on or below.
+      float along=uv.y*.5+.5;
+      down=face==0?cord*along:cord+h+.12*(float(face-1)+along*(face==1?1.:2.75));
+      float r=face==0?.018:face==1?.022:.025+.04*along;
+      radial=normalize(vec2(uEye.z-wire.y,x-uEye.x))*uv.x*r;
+      vWall=vec2(uv.x,along);
+      material=22.;
+    }
+    vNormal=vec3(0,0,-1);
+    vPoint=vec3(x+unfurl*(radial.x+swing*down),(height-unfurl*down)*build,wire.y+unfurl*radial.y);
+    vSize=vec3(1.,1.,unfurl);
+    vId=vec4(seed,side,row,material);
+    vFace=float(face);
+    gl_Position=project(vPoint*vec3(1.,mirror,1.));
+    return;
   }else{
     // Unequal recesses between the bridge piers. The walkway,
     // overhanging lintels and small figures have independent parallax.
     int block=(index-lane)/${shopParts},part=(index-lane)%${shopParts};
+    // The first bays have a rising processor for an upper storey.
+    if(part==9 && block<${2*(BAYS-1)}){gl_Position=vec4(2,2,2,1);return;}
+    if(part==(upperStorey(block)?9:1))vPhoto=prints[block];
     float side=block%2==0?-1.:1.;
     float n=float(block/2);
     float a=hash(vec2(n,side*19.)),b=hash(vec2(19.*side,n+17.));
-    float height=4.12+1.88*a, inlet=5.79+.87*b;
+    float height=shopHeight(n,side), inlet=5.79+.87*b;
     float x=inlet, y=0., z=22.+n*6.43+.52*side;
     float material=18.;
     if(part==0){
@@ -397,10 +465,17 @@ void main(){
       x=4.08; y=.84; z-=1.99;
       size=vec3(.32,.68,.44); taper=.25;
     }else if(part==9){
-      // A triangular wedge of upper wall, left dark by the eaves.
+      // Rake the lit upper bays towards the viewer so the peaks
+      // are legible for a few metres before we pass beneath them.
       x+=2.3; y=height+3.17;
       size=vec3(4.32,5.25,4.86-1.1*a);
       taper=-.49*b;
+      if(vPhoto>=0){
+        yaw=side*.39;
+        x-=.71;
+        z+=.76;
+        taper=-.094*b;
+      }
       material=20.;
     }else if(part==10){
       x=4.41; y=.89; z+=1.87;
@@ -411,7 +486,8 @@ void main(){
       size=vec3(.75,.12,.42);
       material=11.;
     }
-    build=smoothstep(.198+.026*a,.296+.023*b,t);
+    float wake=.192+.0045*n+.006*a;
+    build=smoothstep(wake,wake+.092,t);
     size.y*=build;
     lean*=build;
     origin=vec3(x*side,y*build,z);
@@ -434,7 +510,7 @@ void main(){
   p.xz=basis*p.xz*(1.-taper*step(0.,p.y));
   normal.xz=basis*normal.xz;
   // Raked upper walls close over the narrow lane.
-  if(index<blocks){
+  if(index>=0 && index<blocks){
     p.x-=sign(origin.x)*(p.y+origin.y)*(.077+.089*vId.z);
     p.z-=(p.y+origin.y)*(.174*vId.y-.063);
   }
@@ -454,6 +530,9 @@ flat in vec3 vSize;
 flat in vec4 vId,vHeads;
 flat in vec3 vNormal;
 flat in float vFace, vMirror;
+flat in int vPhoto;
+uniform sampler2D uPrints;
+uniform float uAspects[12];
 out vec4 o;
 
 // Average a row of lit panes over the pixel as the tower recedes.
@@ -467,11 +546,35 @@ float edgeLight(float d,float width,float px){
 // Sign painters have repeated one motif down the channel, a slashed
 // lens and a loose stack of brush stamps. Each is cut from a single
 // flat pool of vermilion or cold light behind the ink.
-const vec3 ink=vec3(.013,.011,.037);
-const vec3 slate=vec3(.203,.205,.344);
-const vec3 orange=vec3(1.,.253,.117);
-const vec3 windowLight=vec3(1.,.494,.224);
-const vec3 snow=vec3(.691,.763,1.);
+const vec3 ink=vec3(.014,.012,.039);
+const vec3 slate=vec3(.204,.221,.36);
+const vec3 orange=vec3(1.,.245,.169);
+const vec3 windowLight=vec3(1.,.416,.246);
+const vec3 snow=vec3(.616,.782,1.);
+${PACKAGE_FS}
+// Brightest through the thin centre of the paper. The pressed ribs,
+// lacquered collars and seam fall into silhouette at grazing angles.
+vec3 lantern(vec3 view,vec2 px){
+  if(vId.w==22.){
+    if(vFace==0.)return ink+slate*.19;
+    if(vFace==1.)return windowLight*.71;
+    return mix(rose*.48,orange,.42*step(.0,vWall.x))*(1.-.39*vWall.y);
+  }
+  float y=vWall.y;
+  float a=2.*PI*vWall.x+vId.x;
+  float face=sat(dot(vec2(cos(a),sin(a)),view.xz));
+  float centre=exp(-sq((y-.46)*4.6))*(.17+.83*face);
+  vec3 fire=mix(vec3(.86,.033,.01),vec3(1.,.14,.017),vId.x);
+  vec3 paper=fire*(.54+.48*face)+vec3(.67,.61,.176)*centre;
+  float wire=slats(12.*y,.089,12.*px.y);
+  float seam=slats(vWall.x*6.,.023,px.x*6.);
+  paper*=1.-.42*wire-.38*seam;
+  float cap=min(y,1.-y);
+  float trim=edgeLight(cap-.067,.012,px.y);
+  vec3 brass=ink+fire*(.088+.36*face*trim)+windowLight*.83*trim;
+  if(y>.943)brass+=windowLight*.8;
+  return mix(brass,paper,smoothstep(.085,.108,cap));
+}
 vec3 placard(float board,vec2 edge,vec2 px){
   vec2 p=vWall/vSize.xy-.5;
   vec2 q=vec2(p.x,p.y*2.88);
@@ -583,31 +686,77 @@ vec3 doorway(vec3 id,vec2 edge,vec2 px){
   c+=slate*.24*step(.37,uv.y-.34*uv.x)*smoothstep(.18,.72,jamb);
   return c;
 }
+
+// Stray light projects enlarged pieces of the contact sheet onto the
+// buildings. The walls and the water's virtual city see the same emulsion.
+vec3 projection(vec3 wall,int id,vec2 px){
+  // Register the projected image to the finished wall, from the top of
+  // the awning to the cornice. The roof reveals it without stretching it.
+  vec2 frame=vId.w==23.?vId.yz:vec2(0.,vSize.y);
+  float height=max(frame.y-frame.x,.1);
+  vec2 p=vec2(vWall.x/vSize.x,(vWall.y-frame.x)/height)-.5;
+  float side=sign(vPoint.x);
+  p*=vec2(-side,-1.);
+  // Crop to the bay and leave room inside each cell for its mip filter.
+  float aspect=vSize.x/height/max(.01,uAspects[id]);
+  vec2 crop=.91*min(vec2(1.),vec2(aspect,1./aspect));
+  vec2 film=.5+clamp(p,-.5,.5)*crop;
+  vec2 cell=vec2(id%4,id/4);
+  float lod=clamp(log2(max(px.x,px.y)*50.),.25,4.);
+  vec4 print=textureLod(uPrints,(cell+film)/vec2(4,3),lod);
+  float tone=smoothstep(.145,.81,dot(print.rgb,vec3(.28,.61,.11)));
+  vec3 tint=side<0.?vec3(.223,.747,1.):vec3(1.,.293,.283);
+  float band=slats(vWall.y*6.4,.37,px.y*6.4);
+  float mullion=slats(vWall.x*.7,.014,px.x*.7);
+  vec3 beam=tint*(.046+.78*tone)+vec3(.254,.286,.334)*tone*tone;
+  beam*=(.79+.21*band)*(1.-.59*mullion);
+  // Off-centre circles of light spill over the mouldings. Dark film
+  // perforations pass through the wash at the edge of the image.
+  float radius=length(p-vec2(-.034,.035));
+  float circle=1.-smoothstep(.404,.685,radius);
+  float aa=max(px.x,px.y)/height;
+  float rim=edgeLight(radius-.445,.003,aa);
+  float slots=slats(11.*p.y,.278,11.*aa)*edgeLight(abs(p.x)-.435,.022,aa);
+  vec3 plate=wall*.16+beam*(1.-.82*slots)+tint*.29*rim;
+  return mix(wall,plate,print.a*.98*circle*(1.-smoothstep(.46,.5,abs(p.y))));
+}
 vec3 quay(vec3 id,vec2 edge,vec2 px){
   float type=vId.w;
   vec2 uv=vWall/vSize.xy;
   vec3 lamp=id.x>.32?orange:snow*.52;
+  vec3 strip=(vPoint.x<0.?vec3(.08,.78,1.):vec3(1.,.231,.182))*.57;
   if(type==16.)return passerby(uv,id.x,id.y);
   if(type==14.&&vFace==1.)return doorway(id,edge,px);
+  if(type==13.&&vFace==1.){
+    // Short spans of luminous glass set in the kerb. Fasteners
+    // break up the slivers reflected in the water.
+    float cut=smoothstep(.09,.41,edge.x);
+    float seam=edgeLight(vWall.y-.351,.047,px.y);
+    float teeth=slats(vWall.x*1.34,.054,px.x*1.34);
+    return ink+strip*(cut*(.91*seam+.13*exp(-8.*edge.y))*(1.-.8*teeth));
+  }
   if(type==13.&&vFace==2.&&vNormal.y>0.){
     float reach=abs(vPoint.x)-3.87;
     float beam=abs((uv.y-.5)*6.43-.51*reach+.72-id.y);
     float cut=step(beam,.68+.33*reach);
     float joint=slats(vWall.y*.61,.034,px.y*.61);
     float shadow=step(beam,.097)*step(.14,reach);
-    return (slate*(.48+.26*step(reach,.45))+
+    float edgeGlow=.39*exp(-2.41*reach)+.59*edgeLight(reach-.13,.023,px.x);
+    return (slate*(.48+.26*step(reach,.45))+strip*edgeGlow+
       lamp*(.17+.16*reach)*cut*step(.18,id.x))*(1.-.52*joint)*(1.-.81*shadow);
   }
   if(type==15.){
     float front=step(.6,abs(vNormal.x));
     float light=step(0.,vNormal.y);
     float cut=step(.54,uv.y+.29*uv.x);
-    return ink+slate*(.088+.66*light)*(.42+.48*cut)+lamp*.14*(1.-light)*(1.-front);
+    float rim=edgeLight(edge.y-.076,.029,px.y)*front;
+    return ink+slate*(.088+.66*light)*(.42+.48*cut)+lamp*.14*(1.-light)*(1.-front)
+      +strip*(.67*rim+.26*(1.-light)*exp(-edge.x*2.6));
   }
   if(type==17.&&vFace==1.){
     float litPatch=step(.17,edge.x)*step(.047,edge.y);
     float stencils=slats(vWall.x*(.61+id.x*1.7),.13,px.x*1.42);
-    return ink+lamp*(.35+.55*id.x)*litPatch*(1.-.51*stencils)*step(.46,id.y);
+    return ink+lamp*(.388+.58*id.x)*litPatch*(1.-.51*stencils)*step(.46,id.y);
   }
   if(type==20.){
     float reveal=step(.17,uv.y)*step(uv.y,.67)*step(.34,uv.x);
@@ -632,31 +781,37 @@ void main(){
   float type=vId.w;
   float shutter=.48+.52*step(.44,lit);
   vec3 col=ink;
-  if(type>12.){
+  if(type>=23.){
+    col=packageFace(edge,px,lit);
+    if(vPhoto>=0 && vFace==1.){
+      float expose=smoothstep(.46,.88,vSize.z)*smoothstep(.0,.72,up);
+      col=mix(col,projection(col,vPhoto,px),expose);
+    }
+  }else if(type>=21.){
+    col=.57*lantern(view,px);
+    o=vec4(streetAir(col,vPoint,view,z),vMirror);
+    return;
+  }else if(type>12.){
     col=quay(id,edge,px);
+    if(vPhoto>=0 && vFace==1.)col=projection(col,vPhoto,px);
   }else if(type==12.){
-    if(vFace==0.)col=placard(id.x,edge,px);
-    else col+=orange*.51*edgeLight(edge.x-.043,.034,px.x);
+    if(vFace==0.)col=.64*placard(id.x,edge,px);
+    else col+=orange*.3*edgeLight(edge.x-.043,.034,px.x);
   }else if(type==11.){
     col=windowLight*(.69+smoothstep(.02,.09,edge.x));
   }else if(type==10.){
-    if(vSize.y<.1){
-      float arc=abs(fract(vPoint.x*.061+vPoint.z*.035+t*24.)-.5);
-      col+=snow*exp(-arc*26.)*(.59+1.03*storm());
-    }
+    col+=slate*.17;
   }else if(type==7.&&vFace<1.5){
     float windows=slats(vWall.x*1.75,.377,px.x*1.75)*edgeLight(up-.47,.186,px.y);
     float doors=slats(vWall.x*.51,.04,px.x*.51);
-    float passing=step(.49,fract(vWall.x*.12-.34*vWall.y+3.3*t));
     col+=slate*(.29+.52*step(.41,vWall.y))*(1.-doors);
-    col+=windowLight*windows*(.43+.54*passing);
-    col+=orange*edgeLight(up-.826,.039,px.y);
+    col+=windowLight*windows*.52;
+    col+=orange*.46*edgeLight(up-.826,.039,px.y);
   }else if(type==6.||type==7.){
     float girder=slats((vWall.x+.45*vWall.y)*.49,.051,(px.x+.45*px.y)*.49);
     col+=slate*shutter*(.246-.14*girder);
-    float surge=exp(-9.7*abs(fract(vPoint.x*.061-t*19.)-.5));
-    col+=snow*(.14+.71*surge)*edgeLight(up-.11,.035,px.y);
-    col+=orange*slats(vWall.x*.28,.073,px.x*.28)*edgeLight(vWall.y-.083,.048,px.y);
+    col+=snow*.21*edgeLight(up-.11,.035,px.y);
+    col+=orange*.51*slats(vWall.x*.28,.073,px.x*.28)*edgeLight(vWall.y-.083,.048,px.y);
   }else if(type==2.){
     col+=orange*exp(-up*4.)*(.74+.17*sin(uTime*3.2+id.z*12.));
   }else if(type==4.||type==9.){
@@ -691,8 +846,13 @@ void main(){
       float slot=slats(vWall.x*1.44,.096,px.x*1.44);
       col+=orange*slot*step(.37,st.y)*step(st.y,.67)*step(.68,id.y);
     }
+  }
+  // Carry the light on the pins onto the walls as the two sources
+  // lift away. Avoid a second hotspot in the water below them.
+  if(type<10. || type>=23.){
     vec4 d=(q.xyxy-vHeads)*vec4(10.,4.,10.,4.);
-    col+=(ice*exp(-dot(d.xy,d.xy))+rose*exp(-dot(d.zw,d.zw)))*.16*lit;
+    float power=type<10.?.16:.24*(1.-vMirror)*smoothstep(.122,.193,t);
+    col+=(ice*exp(-dot(d.xy,d.xy))+rose*exp(-dot(d.zw,d.zw)))*power*lit;
   }
   float rim=min(edge.x/px.x,edge.y/px.y);
   float contour=1.-smoothstep(.28,1.49,rim);
@@ -701,20 +861,13 @@ void main(){
     float backlight=smoothstep(2.,12.,vPoint.y)*storm();
     col+=snow*backlight*(.137*lit+.26*exp(-edge.x*5.));
   }
-  col=streetAir(col,vPoint,view,z);
-  // When looking down the first blocks are still the packages and
-  // shutter blades of the motherboard. Let their copper plating go
-  // dark as the view levels, before rain outlines the actual roofs.
-  if(t<.304){
-    float dawn=smoothstep(.222,.304,t);
-    float socket=step(.5,vNormal.y);
-    float raised=edgeLight(min(edge.x,edge.y)-.21,.065,max(px.x,px.y));
-    float pin=slats(vWall.x*1.63,.27,px.x*1.63)*step(edge.y,.38);
-    vec3 metal=vPoint.x>0.?orange:snow;
-    vec3 die=ink+slate*(.06+.31*step(.84,min(edge.x,edge.y)));
-    die+=metal*socket*(.31*raised+.51*pin)*step(.71,min(vSize.x,vSize.y));
-    col=mix(die,col,dawn);
-  }
-  o=vec4(col*smoothstep(.0,.019,vSize.z),vMirror);
+  // Keep the polished roofs crisp in plan view. As the camera levels
+  // the same air that veils the far towers reaches the first street.
+  float sky=smoothstep(.156,.303,t);
+  col=mix(col,streetAir(col,vPoint,view,z),sky);
+  // Reserve 1 for reflections, 0 for solid surfaces. The narrow range
+  // in between is local coverage while a footprint is still flush.
+  float solid=type>=23.?smoothstep(.075,.125,t):smoothstep(.0,.062,vSize.z);
+  o=vec4(col,vMirror>.5?1.:.5*(1.-solid));
 }
 `;

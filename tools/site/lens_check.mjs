@@ -10,13 +10,13 @@
 // --left     p95 relative luminance at 1.08 … 1.22 under the band's ▸05 and its CTA (their glyph boxes:
 //            text ranges, plus the ▸ drawn before the number), and over the whole text column (▸05's top
 //            to the CTA's bottom, the column's left to the CTA's right).
-// --edge     at −0.17, −0.15, −0.135: the row jump across the seam's top edge (the top of its wrap when
+// --edge     at −0.17, −0.15, −0.136: the row jump across the seam's top edge (the top of its wrap when
 //            the band is held, else of its hold) against the median.
-// --landing  mean |Δ| (8-bit) at 1.08, 1.12, 1.17 against 1.22, screen-aligned (the scene draws worlds in
-//            screen coordinates) over the rows both bands cover; 1.3 is the control (both settled ≈ 0).
+// --landing  mean |Δ| (8-bit) over the rows both bands cover. Photography includes the live print
+//            images and compares their WebGL handoff with the settled gallery before Chess starts.
+//            Other seams compare 1.08, 1.12, 1.17 against 1.22 with 1.3 as a control.
 //            Gated (< 1) on 8×8 block means: the grain and dither re-roll every frame, so per pixel
-//            (raw) they differ by ≈ 1.3 between any two frames. Motes at the heading's edges differ
-//            too: drKeep follows the text, which has scrolled on by 1.22.
+//            (raw) they differ by ≈ 1.3 between any two frames.
 // --roundtrip  first scroll through Chess (its seam to P 0.6 and past release) and back, then shoot.
 // --rest S  the scene alive (its time running) for S seconds at each --at moment (default 1.22), a frame
 //            every --every ms (on a fixed schedule from the first, at render scale 1): luma per frame, and
@@ -132,6 +132,7 @@ try {
       }
       return { scrollY, vh: innerHeight, cssW: innerWidth, clientW: document.documentElement.clientWidth, bandTop: r?.top ?? null, bandH: r?.height ?? null, holdTop: hold?.top ?? null,
         edgeTop: edgeEl?.getBoundingClientRect().top ?? null, held: band?.classList.contains('is-held') ?? null,
+        archive: band?.classList.contains('has-archive'), printed: band?.style.getPropertyValue('--printed'),
         surface: band?.style.getPropertyValue('--surface') || null,
         text: [n, cta].filter(Boolean),
         column: n && cta ? [{ x: Math.min(n.x, cta.x), y: n.y, w: Math.max(n.x + n.w, cta.x + cta.w) - Math.min(n.x, cta.x), h: cta.y + cta.h - n.y }] : [] };
@@ -183,7 +184,8 @@ try {
   }
   if (o.edge) {
     out.edge = [];
-    for (const P of [-0.17, -0.15, -0.135]) {
+    // Leave at least two rows above the edge, including on the shorter touch hold.
+    for (const P of [-0.17, -0.15, -0.136]) {
       const { img, info } = await shoot(P, 'edge');
       // The seam's top edge on screen, in image rows; the jump across it against the frame's median jump.
       const y = Math.round((info.edgeTop ?? -1) * img.scale), st = frameStats(img);
@@ -227,17 +229,31 @@ try {
     }
   }
   if (o.landing) {
-    const ref = await shoot(1.22, 'land');
+    const photo = style === 'darkroom';
+    if (photo && !o['show-text']) await page.eval(() => {
+      document.querySelector('#__lens-hide').textContent += ' .dr-print img { visibility: visible !important }';
+    });
+    const against = photo ? 1.19 : 1.22;
+    const ref = await shoot(against, 'land');
     out.landing = [];
-    // 1.3 is the control: both frames settled, so it measures the alignment itself (≈ 0).
-    for (const P of [1.08, 1.12, 1.17, 1.3]) {
+    // The paper has stopped before the live images fade up. The final sample is the control.
+    for (const P of photo ? [1.148, 1.157, 1.166, 1.17, 1.183] : [1.08, 1.12, 1.17, 1.3]) {
       const s = await shoot(P, 'land');
       // Screen-aligned (worlds are drawn in screen coordinates), over the rows both bands cover.
       const top = Math.max(0, s.info.bandTop ?? 0, ref.info.bandTop ?? 0);
       const bottom = Math.min(s.info.vh, (s.info.bandTop ?? 0) + s.info.bandH, (ref.info.bandTop ?? 0) + ref.info.bandH);
       // raw: per pixel, grain included; box: 8×8 block means (the content; the gate, < 1).
       const raw = frameDiff(s.img, ref.img, 0, s.info.cssW, [top, bottom]), box = frameDiff(s.img, ref.img, 0, s.info.cssW, [top, bottom], 8);
-      const r = { P, against: 1.22, rows: [Math.round(top), Math.round(bottom)], mean: box.mean, max: box.max, raw };
+      const r = { P, against, rows: [Math.round(top), Math.round(bottom)], mean: box.mean, max: box.max, raw };
+      if (photo) {
+        // A failed shader can otherwise look stationary in both pictures
+        // because the lightweight fallback already shows the links.
+        r.printed = Number(s.info.printed);
+        if (!s.info.archive || (P < 1.17 && !(r.printed < 1)) || (P > 1.17 && r.printed !== 1)) {
+          console.log('landing: expected the Afterimage print handoff at', P);
+          failed = true;
+        }
+      }
       if (P < 1.3 && box.mean >= 1) failed = true;
       out.landing.push(r); console.log('landing', JSON.stringify(r));
     }

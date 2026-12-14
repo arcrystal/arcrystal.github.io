@@ -72,7 +72,7 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 // scale on the pin; leadIn, leadOut). A negative leadOut finishes before the next band enters.
 export const HOLD = {
   pin: 1.75, pinTouch: 0.9, leadIn: 0.95, leadOut: 0.2,
-  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 6.04 } },
+  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 4.98 } },
 };
 // Racing's, Photography's and Chess's bands surface in place inside their transitions (home.js wraps
 // each with its hold): the hold ends, and the band scrolls on, at the transition's very end. HELD: the P
@@ -196,14 +196,20 @@ export function folioRaw(P, pin = HOLD.pin) {
 export const folioEase = (raw, pin = HOLD.pin) => invertHold(raw, pin, folioRaw);
 const folioTouchEase = raw => folioEase(raw, HOLD.pinTouch);
 export const lensRaw = (P, pin = HOLD.pin) => lensTable(pin).inverse(P);
-// Spend the extra distance inside the conversion from glass to copper.
-// Ease in after the resting window and back out as the board tips up.
-const etchDistance = P => integratedRamp(P, -.13, -.095) - integratedRamp(P, -.005, .095);
-const etchSpan = etchDistance(.095);
+// Ramp in the original lens distance, which the camera follows. Cutting
+// travel directly in P would accelerate the bank at each lens pace change.
+// The first .99 screens still show the window at rest.
+function stretch(P,a,b,c,d) {
+  return (integratedRamp(P,a,b)-integratedRamp(P,c,d))/((c+d-a-b)*.5);
+}
 export function darkroomRaw(P, pin = HOLD.pin) {
-  const old = lensSpan(pin), total = HOLD.by.darkroom.pin * pin + HOLD.leadIn;
-  const etched = P >= .095 ? 1 : etchDistance(P) / etchSpan;
-  return (lensRaw(P, pin) * old + (total - old) * etched) / total;
+  const total = HOLD.by.darkroom.pin * pin + HOLD.leadIn;
+  const base = lensRaw(P,pin) * lensSpan(pin);
+  const flight = stretch((base-.99)/(lensSpan(pin)-.99),.116,.24,.552,.592);
+  // The brief stop on the sun ends as the prints start to separate.
+  const shutter = stretch(P,.795,.84,.89,.925);
+  const exposure = stretch(P,.755,.84,1.17,1.2);
+  return (base + pin*(-.57*flight+.05*shutter+.3*exposure))/total;
 }
 export const darkroomEase = (raw, pin = HOLD.pin) => invertHold(raw, pin, darkroomRaw);
 // The integral of a smoothstep velocity ramp. Its slope stays at one past
@@ -274,27 +280,41 @@ export function inkRaw(P,pin=HOLD.pin){
   return P>=1.2?1:pace.distance(P)/pace.total;
 }
 export const inkEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,inkRaw);
-// A wheel notch can move the pinned scene several pixels in a single frame.
-// Damp small steps from the first hanging prints through assembly. Fade the response
-// before the released DOM takes over. Direct seeks are still exact.
-export function inkScrollFollower(){
+// Exact critically damped response to a scroll step. Discard momentum
+// away from the target, including on a reversal partway through a step.
+function scrollFollower(omega,limit,weight){
   let position=0,velocity=0,previous=null;
   return (target,dt)=>{
-    const P=transitP(target);
-    const blend=smoothstep((P+.08)/.08)*(1-smoothstep((P-1.145)/.05));
-    if(previous===null || !blend || Math.abs(target-previous)>.025 || dt>.25){
+    const blend=weight(target);
+    if(previous===null || !blend || Math.abs(target-previous)>limit || dt>.25 || dt<=1e-6){
       position=target;velocity=0;
     }else{
-      // Discard momentum away from the new target on a quick reversal.
-      // A wheel step settles to 95% within 90 ms.
-      if(velocity*(position-target)>0)velocity=0;
-      const omega=54,error=position-target,c=velocity+omega*error,decay=Math.exp(-omega*dt);
+      const error=position-target;
+      if(velocity*error>=0)velocity=0;
+      const c=velocity+omega*error,decay=Math.exp(-omega*dt);
       position=target+(error+c*dt)*decay;
       velocity=(velocity-omega*c*dt)*decay;
+      if((position-target)*error<=0 || Math.abs(position-target)<1e-7){
+        position=target;velocity=0;
+      }
     }
     previous=target;
     return target+(position-target)*blend;
   };
+}
+export function inkScrollFollower(){
+  return scrollFollower(54,.025,target=>{
+    const P=transitP(target);
+    return smoothstep((P+.08)/.08)*(1-smoothstep((P-1.145)/.05));
+  });
+}
+// Filter distance before applying the dolly's nonlinear pacing. One wheel
+// step reaches 95% in 132 ms. Page jumps and the live prints stay exact.
+export function darkroomScrollFollower(pin=HOLD.pin){
+  const screens=HOLD.by.darkroom.pin*pin+HOLD.leadIn;
+  const start=darkroomRaw(-.13,pin),end=darkroomRaw(PRINT_CLEAR[1],pin);
+  return scrollFollower(36,.86/screens,raw=>
+    smoothstep(1+(raw-start)*screens/.26)*smoothstep((end-raw)*screens/.45));
 }
 const inkTouchEase=raw=>inkEase(raw,HOLD.pinTouch);
 export function easeFor(style,pin=HOLD.pin) {

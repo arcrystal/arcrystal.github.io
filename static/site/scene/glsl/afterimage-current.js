@@ -2,7 +2,7 @@
 // peels off each branch. Phase depends on distance along the shot, so
 // even the brief connections between the two heads retrace on rewind.
 import { CITY_COMMON } from './afterimage-city.js';
-import { CONTACT, LIFT } from '../afterimage-plan.js';
+import { LIFT } from '../afterimage-plan.js';
 
 export const ARC_STEPS=64;
 export const ARC_COUNT=5*3; // two sources × two leaders, one bridge, each with two forks
@@ -33,8 +33,7 @@ void main(){
   vec2 start=pink?now.zw:now.xy;
   float m=min(1.,uPixels.x/uPixels.y);
   float fly=smoothstep(${LIFT}-.03,${LIFT}+.031,t);
-  float hall=smoothstep(.434,.489,t);
-  float power=smoothstep(.019,.058,t)*(1.-smoothstep(.688,${CONTACT},t));
+  float power=.58*smoothstep(.03,.081,t)*(1.-smoothstep(.17,${LIFT}+.021,t));
   float turn=hash(vec2(seed,23.));
   float k=hash(vec2(seed,7.));
   float angle=turn*6.283;
@@ -42,21 +41,12 @@ void main(){
   float lengthScale=sqrt(m)*(.072+.104*k)*(.64+.91*fly);
   vec2 end=start+aim*lengthScale;
   if(bridge){
-    // A shared stroke across the gap as the pair leave the board, dive
-    // under the bridge and thread the rings of the sluice.
+    // A single connection between the two terminals before lift.
     end=now.zw;
-    float gate=exp(-sq((t-.201)/.019))+exp(-sq((t-.357)/.019))+
-      exp(-sq((t-.471)/.014))+exp(-sq((t-.537)/.022))+
-      exp(-sq((t-.6)/.02))+exp(-sq((t-.708)/.021));
-    power*=gate*(1.-smoothstep(.55,.93,length(end-start)));
+    power*=exp(-sq((t-.201)/.019));
   }else if(channel<2){
-    // A strike back into the charged wake on the board, then across
-    // the current to the outer rails of the tunnel.
     vec4 trail=sources(t-.028-.014*k);
-    vec2 old=pink?trail.zw:trail.xy;
-    vec2 radial=normalize(start+vec2(.001));
-    vec2 rail=start+lengthScale*rot(turn-0.5)*radial;
-    end=mix(mix(old,end,fly),rail,hall);
+    end=mix(pink?trail.zw:trail.xy,end,fly);
   }else{
     power*=.68;
   }

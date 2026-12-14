@@ -11,19 +11,20 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
 // over a whole run it moves less than one float32 step of the uTime it uploads, so the frame-
 // varying terms (MAIN's dither, the darkroom's grain: hash(px + fract(T)·k)) repeat exactly and two
 // frames of one world at rest compare bit for bit. (Not 0: dt stays positive, so nothing that
-// skips or divides on a zero step is touched.) __clock.run() resumes. Installed before page scripts.
+// skips or divides on a zero step is touched.) advance(ms) moves the frozen clock by one film tick,
+// and run() resumes real time. Installed before page scripts.
 export const CLOCK = `(() => {
   const raf = window.requestAnimationFrame.bind(window), pnow = performance.now.bind(performance);
   let rate = 1, base = pnow(), vbase = base;
   const v = real => vbase + (real - base) * rate;
   const set = r => { const real = pnow(); vbase = v(real); base = real; rate = r; };
-  window.__clock = { freeze() { set(1e-9); }, run() { set(1); }, get frozen() { return rate < 1; } };
+  window.__clock = { freeze() { set(1e-9); }, advance(ms) { vbase += ms; }, run() { set(1); }, get frozen() { return rate < 1; } };
   performance.now = () => v(pnow());
   window.requestAnimationFrame = cb => raf(t => cb(v(t)));
 })();`;
 
 // The unit-7 probe. Records the R16F texture uploaded while TEXTURE7 is active (Outdoors'
-// plate, terrain-resources.js) and checks, at every draw by a program that has a uPlate
+// plate, terrain-resources.js) and checks, at every draw by a program that has a terrain uPlate
 // sampler, that unit 7 still holds it and the sampler still reads unit 7. The first foreign
 // bind onto unit 7 after the plate arrived keeps its stack, to name the culprit.
 export const UNIT7 = `(() => {
@@ -51,7 +52,12 @@ export const UNIT7 = `(() => {
     const prog = gl.getParameter(gl.CURRENT_PROGRAM);
     if (!prog) return;
     let loc = locs.get(prog);
-    if (loc === undefined) { loc = gl.getUniformLocation(prog, 'uPlate'); locs.set(prog, loc); }
+    if (loc === undefined) {
+      // Opening silk also has a uPlate, a separate colour texture on unit 5.
+      const terrain = gl.getUniformLocation(prog, 'uPlateOn') || gl.getUniformLocation(prog, 'uInkAir');
+      loc = terrain ? gl.getUniformLocation(prog, 'uPlate') : null;
+      locs.set(prog, loc);
+    }
     if (!loc) return;
     st.draws++;
     if (gl.getUniform(prog, loc) !== 7) st.wrongSampler++;

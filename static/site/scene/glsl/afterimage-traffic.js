@@ -4,7 +4,7 @@
 // second half of the same call, with the same mask as the towers.
 import { CITY_COMMON } from './afterimage-city.js';
 
-export const TRAFFIC_COUNT=6*2;
+export const TRAFFIC_COUNT=2*2;
 export const TRAFFIC_VERTICES=(6+5+5*2+6*2)*8*6;
 export const TRAFFIC_VS=CITY_COMMON+/* glsl */`
 out vec3 vLocal, vWorld;
@@ -38,47 +38,22 @@ const int corners[6]=int[6](0,1,2,2,1,3);
 void main(){
   int i=gl_InstanceID/2;
   vMirror=float(gl_InstanceID%2);
-  float angle, lean, pitch=0., size=1.;
-  vec3 origin;
-  // One car draws us down from the rooftops, a second crosses
-  // overhead into the rain and the last banks across the tunnel entry.
-  if(i==0){
-    float a=44.*(t-.277);
-    origin=vec3(1.3+1.7*cos(a),5.12-19.*(t-.29),25.+(t-.29)*157.);
-    angle=atan(-.476*sin(a));
-    pitch=-.102;
-    lean=.27*cos(a);
-    vPaint=vec3(.92,.207,.095);
-  }else if(i==1){
-    float a=46.*(t-.396);
-    origin=vec3(1.3+1.65*cos(a),6.1+.55*sin(36.*(t-.367)),57.-(t-.37)*154.);
-    angle=PI+atan(.493*sin(a));
-    pitch=.095*cos(36.*(t-.367));
-    lean=-.24*cos(a);
-    vPaint=vec3(.45,.50,.78);
-  }else if(i==2){
-    float a=41.*(t-.39);
-    origin=vec3(-.65-2.15*cos(a),2.15+.58*sin(39.*(t-.41)),62.+(t-.39)*179.);
-    angle=atan(.492*sin(a));
-    pitch=.114*cos(39.*(t-.41));
-    lean=-.31*cos(a);
-    vPaint=vec3(.424,.482,.73);
-  }else{
-    float j=float(i-3);
-    origin=i==3?vec3(-2.95,1.39,33.-(t-.322)*159.):
-           i==4?vec3(-2.79,7.47,36.-(t-.31)*143.):
-                vec3(-2.83,6.43,81.-(t-.23)*56.);
-    origin.x+=.44*sin(54.*t+j);
-    angle=PI;
-    lean=.12*cos(57.*t+j);
-    vPaint=i==4?vec3(.92,.316,.116):vec3(.41,.39,.69);
-    size=.62+.1*j;
-  }
-  size*=smoothstep(.226,.264,t);
-  if(size<.001||origin.z<uEye.z-10.){
+  // Two distant cars travel with the viewer. Each leaves the channel
+  // beneath an awning before the camera reaches it. Follow the tangent
+  // of the bend so neither car turns across the line of sight.
+  float bank=i==0?-1.:1.;
+  float route=i==0?258.*(t-.295):176.*(t-.333);
+  float size=(i==0?.46:.39)*smoothstep(.226,.269,t);
+  if(size<.001||route>20.){
     gl_Position=vec4(2,2,2,1);
     return;
   }
+  float bend=max(0.,route);
+  float z=(i==0?32.5:52.8)+route-.017*bend*bend;
+  vec3 origin=vec3(bank*(2.69+.032*bend*bend),i==0?2.32:3.13,z);
+  float angle=atan(bank*.064*bend,1.-.034*bend);
+  float lean=-.094*bank*smoothstep(0.,9.,bend);
+  vPaint=i==0?vec3(.57,.21,.14):vec3(.37,.42,.63);
   int segment=gl_VertexID/48;
   int corner=corners[gl_VertexID%6];
   int rib=segment+corner/2;
@@ -99,21 +74,18 @@ void main(){
     side=(segment<16?-1.:1.)*(.938-.081*profile.x);
   }else{
     vPart=3;
-    // The exhaust undulates, tightening into a thin thread as it cools.
+    // Keep the wake close to the hull, clear of both long exposures.
     float k=float((segment-21)%6+corner/2)/6.;
-    float width=(.066+.014*cos(k*15.-t*145.))*(1.-k);
-    profile=vec4(-2.-3.14*k,width,-width,width);
+    float width=.046*(1.-k);
+    profile=vec4(-2.-1.38*k,width,-width,width);
     side=(segment<27?-1.:1.)*1.1;
   }
   vec3 local=vec3(side+profile.y*p.x,mix(profile.z,profile.w,p.y),profile.x);
   vLocal=local;
   if(vPart==3)local.x-=sq(local.z+2.)*.12*lean;
-  // Longer backswept cabin on the lead car, high fins on the escort.
   if(i==0&&vPart==1)local.z+=.53*(local.y-.29);
-  if(i==2&&vPart==2)local.y+=.35*max(0.,-local.z-.84)*smoothstep(.19,.34,local.y);
   if(i==1)local.x*=1.1;
   local.xy=rot(lean)*local.xy;
-  local.yz=rot(-pitch)*local.yz;
   local.xz=rot(-angle)*local.xz;
   vWorld=origin+size*local;
   gl_Position=project(vWorld*vec3(1.,1.-2.*vMirror,1.));
@@ -136,8 +108,7 @@ void main(){
   // reflected hull, whose virtual eye is below the water.
   vec3 n=normalize(cross(dFdy(vWorld),dFdx(vWorld)))*(1.-2.*vMirror);
   vec3 eye=view/max(.01,distanceToEye);
-  // Each face takes one of three ink values. Only two short slashes
-  // of the passing street survive on the dark windscreen.
+  // Let the street describe the roof in soft reflected light.
   vec3 black=vec3(.011,.01,.036);
   vec3 slate=vec3(.221,.237,.401);
   vec3 cloud=vec3(.648,.742,.988);
@@ -147,6 +118,12 @@ void main(){
   float flare=step(.52,dot(n,vec3(-.73,.62,.24)));
   float light=.092+.38*side+.32*top;
   float rim=1.-smoothstep(.13,.26,abs(dot(eye,n)));
+  vec3 echo=reflect(-eye,n);
+  float wall=sign(echo.x);
+  float bounce=min(17.,(5.6-wall*vWorld.x)/max(.05,abs(echo.x)));
+  vec2 reflected=vWorld.zy+echo.zy*bounce;
+  vec3 neon=mix(vec3(.086,.77,1.),vec3(1.,.244,.077),step(0.,wall));
+  vec3 streak=neon*.31*exp(-.49*abs(reflected.y-5.47))*smoothstep(.16,.75,abs(echo.x));
   vec3 c=black;
   if(vPart==0){
     // Reserve the hottest vermilion for tail lights and the long
@@ -162,9 +139,13 @@ void main(){
       c=black+cloud*1.6*trim(y-.029,.044)*step(.26,x);
     }else if(z<-1.744){
       c=black+slate*(.15+.19*step(0.,y));
-      c+=tail*trim(y-.136,.073)*(1.34+.38*step(.49,x));
-      c+=vec3(.47,.91,1.)*trim(y-.14,.027)*step(.61,x);
+      float diode=trim(y-.136,.066);
+      c+=tail*diode*(.94+.49*step(.49,x));
+      c+=vec3(.71,.82,.95)*trim(y-.136,.016)*step(.29,x);
+      c*=1.-.42*trim(fract(x*8.)-.5,.063)*step(.27,x);
       c+=slate*trim(y+.099,.076)*step(x,.205);
+      c+=ice*.94*trim(y+.139,.011)*step(x,.157);
+      c+=vPaint*.83*trim(y+.194,.018)*step(.29,x);
       c*=1.-.84*trim(x-.474,.032);
     }else if(n.y<-.62){
       c=black+slate*.28*trim(x-.55,.138);
@@ -173,7 +154,6 @@ void main(){
       c+=cloud*1.43*trim(y-.025,.052)*smoothstep(1.24,1.7,z);
     }
   }else if(vPart==1){
-    vec3 echo=reflect(-eye,n);
     float stripe=fract(echo.x*.81+echo.z*.46+.173*echo.y);
     c+=slate*(.14+.31*side+.47*top);
     c+=cloud*(.27*step(.69,stripe)+.25*trim(stripe-.637,.017));
@@ -184,18 +164,18 @@ void main(){
       c=mix(c,black+slate*.26,sat(screen));
       c+=slate*.42*trim(y-.422,.025);
     }
+    c+=streak*.76;
   }else if(vPart==2){
     c+=vPaint*light*(.41+.43*step(.05,y));
     c+=vPaint*.35*trim(y-.125,.044)*step(z,-.7);
     c*=1.-.84*trim(z+1.6,.061);
     if(z<-1.995){
       float ring=length(vec2(x-1.1,y*1.33));
-      c=black+vPaint*1.7*trim(ring-.17,.032)+vec3(1.,.88,.79)*trim(ring,.115);
+      c=black+vPaint*1.71*trim(ring-.179,.026)+vec3(1.,.88,.79)*trim(ring,.109);
+      c+=cloud*.49*trim(ring-.229,.011);
     }
   }else{
-    float heat=smoothstep(-4.8,-2.,z);
-    float stutter=.91+.09*cos(8.4*z+t*74.);
-    c=(.33+.71*heat)*stutter*(vPaint+.66*heat*heat);
+    c=vPaint*(.23+.61*smoothstep(-3.38,-2.,z));
   }
   if(vPart<3){
     // Passing under a rail casts one angled shadow across the hull.
@@ -203,9 +183,10 @@ void main(){
     float shadow=1.-smoothstep(1.13,1.44,gantry-.11*vWorld.y);
     c*=1.-shadow*.56*(1.-smoothstep(.47,.92,max(c.r,max(c.g,c.b))));
     c+=cloud*(.013+.086*flare+.051*rim+storm()*(.17*side+.176*flare+.49*rim));
-    c=mix(c,black,.91*rim);
+    c+=streak*(.37+.41*rim);
+    c=mix(c,black,.76*rim);
   }
-  c=streetAir(c,vWorld,eye,distanceToEye);
+  c=streetAir(c*.72,vWorld,eye,distanceToEye);
   o=vec4(c,vMirror);
 }
 `;

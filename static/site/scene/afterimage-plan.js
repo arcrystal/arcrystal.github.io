@@ -15,15 +15,19 @@ export function filmTime(P,pin){
   return clamp((darkroomRaw(P,pin)-start)/(darkroomRaw(.92,pin)-start));
 }
 export const PLATE_END = .15;
-// The camera finds the lamp on leaving the tunnel. Its shutter clears
-// the entire image array before either current reaches the contacts.
-export const IRIS = Object.freeze({wake:.561,open:.589,snap:.638,reveal:.648,clear:.724});
+export const BOARD_END = .23;
+// Frame 06, Presidential Traverse. Pixel centre (1034,626) in the
+// 2000 by 1500 exposure. Keep this separate from the Chess ink source.
+export const SUNRISE=5;
+export const SUN=[.517,.417];
+export const SHUTTER=Object.freeze({start:.614,cover:.656,stop:.686,developed:.769});
+// The little sensor tracks the lights until the macro lens fills the view.
+export const IRIS = Object.freeze({wake:.561,open:.589,snap:.638});
 export const CONTACT = .737;
 export const LIFT = .223;
 export const SAMPLES = 1024;
 
-// Bank and prints share one distance clock. The camera loses its last
-// bit of speed before the circuits unlock, while the light keeps moving.
+// Use the same release clock for the curling paper and the live links.
 export const EXPOSE = [.925, PRINT_CLEAR[1]];
 const unlock=darkroomRaw(EXPOSE[0]), settle=darkroomRaw(EXPOSE[1]);
 export const releaseAt = P => clamp((darkroomRaw(P)-unlock)/(settle-unlock));
@@ -71,41 +75,61 @@ export function dock(w,h){
 // and levels out under the cavern roof, without a cut at either end.
 export function framing(t,w,h) {
   t=Math.min(t,CONTACT);
-  const m=Math.min(w/h,1), tilt=glide(.117,.364,t);
+  const m=Math.min(w/h,1), tilt=glide(.107,.374,t);
   const port=dock(w,h), lock=glide(.605,CONTACT,t);
   // Keep the portrait lens wide through the gate. Pull focus just
   // once, as the dark mouth of the tunnel gives way to the archive.
-  const street=.49+.37*m-.318*(1-m)*glide(.201,.359,t);
+  const street=.49+.37*m-.305*Math.min(.54,1-m)*glide(.184,.367,t);
   const tunnel=.777-.525*(1-m);
   const approach=street+(tunnel-street)*glide(.393,.533,t);
   const f=approach+(port.focal-approach)*glide(.535,CONTACT,t);
-  // Quintic Hermite from the bridge dolly to a stationary camera.
-  // Match the previous velocity and zero acceleration at both ends.
-  const duration=CONTACT-.43, u=clamp((t-.43)/duration);
-  const z=t<=.43 ? 122*ramp(.19,.67,t)
-    : 61+(DOCK-61)*u**3*(10-15*u+6*u*u)+381.25*duration*u*(1-u)**3*(1+3*u);
-  // Look through the tunnel before entering. Avoid pitching, changing
-  // the lens and rolling abruptly at the same crossing.
-  const dive=glide(56,94,z)*(1-glide(100,139,z));
-  const pitch=-Math.PI/2*(1-tilt)+tilt*(-.055+.078*glide(.324,.441,t))*(1-glide(49,74,z))
-    -.506*dive+.067*glide(115,142,z)*(1-glide(142,DOCK,z));
-  const walk=glide(.196,.347,t)*(1-glide(48,90,z));
-  const bank=Math.sin(.074*(z-95))*glide(51,87,z)*(1-glide(111,145,z));
-  const roll=.048*Math.sin(18*t-1.34)*glide(.005,.126,t)*(1-glide(.15,.287,t))
-      +.088*Math.cos(30*t+.92)*walk+.095*bank;
-  const yaw=.093*Math.cos(29*t-2.46)*walk+.026*bank;
-  const x=2.36*Math.sin(29*t-2.46)*walk-.38*bank
-    -1.85*glide(119,137,z)*(1-glide(137,DOCK,z));
+  // A single acceleration, cruise and brake. Match the integral of the
+  // velocity to the dock so there is no second surge inside the tunnel.
+  const start=.178, cruise=.342, brake=.599;
+  const pace=2*DOCK/(CONTACT+brake-cruise-start);
+  const z=pace*(run(start,cruise,t)-run(brake,CONTACT,t));
+  const dive=glide(39,94,z)*(1-glide(95,144,z));
+  const pitch=-Math.PI/2*(1-tilt)-.041*tilt*(1-glide(33,68,z))-.502*dive;
+  // Trace one shallow arc along the water. As the two quays converge,
+  // the camera looks straight through the gate and stays on that axis.
+  const drift=glide(.187,.339,t)*(1-glide(33,84,z));
+  const x=1.18*drift;
+  const yaw=-.033*drift;
+  const roll=.024*glide(.006,.145,t)*(1-glide(.148,.288,t))-.019*drift;
   const dolly=40*f*(1-.16*glide(.018,.205,t));
   const level=3.8-.55*(roundCorner(z-MOUTH)-roundCorner(z-EXIT));
-  const y=dolly*(1-tilt)+tilt*(level+(.68+.71*Math.cos(23*t-.37))*(1-glide(57,82,z))
-    -2.14*glide(119,141,z)*(1-glide(141,DOCK,z)));
+  const y=dolly*(1-tilt)+tilt*(level+.76*(1-glide(31,79,z))
+    -.38*glide(119,134,z)*(1-glide(134,DOCK,z)));
 
   return {
     eye:[x,y,z,f], basis:[Math.cos(pitch),Math.sin(pitch),Math.cos(roll),Math.sin(roll)],
     heading:[Math.cos(yaw),Math.sin(yaw)],
     focus:[port.x*lock,port.y*lock,Number(port.tall),lock],
   };
+}
+
+// Pull focus onto the real iris in the depth pass. Change the focal
+// length before rasterization, so its metalwork stays sharp at 5x.
+// Compensate for yaw, roll and pitch to keep the pupil on the sun.
+export const SENSOR_Z=180;
+// As the scroll clock slows for the shutter, feed in focal length to
+// keep the projected image growing at a steady rate, then coast to rest.
+const magnify=t=>run(.547,.573,t)+1.4*run(.574,.616,t)-2.4*run(.642,SHUTTER.cover,t);
+const fullZoom=magnify(SHUTTER.cover);
+export function macroView(t,w,h){
+  const view=framing(t,w,h);
+  if(t<=.516)return view;
+  const {eye,focus,basis:[c,s,cr,sr],heading:[a,b]}=view;
+  const x=-eye[0],y=boreY(EXIT)-eye[1],z=SENSOR_Z-eye[2];
+  const lateral=a*x-b*z,forward=b*x+a*z;
+  const depth=y*s+forward*c,up=y*c-forward*s;
+  const aim=ramp(.516,.579,t);
+  const scale=.215*Math.sqrt(Math.min(1,w/h))/2.;
+  const zoom=t>=SHUTTER.cover?1:magnify(t)/fullZoom;
+  eye[3]*=Math.pow(scale*depth/eye[3],zoom);
+  focus[0]=-aim*(cr*lateral-sr*up)*eye[3]/depth;
+  focus[1]=-aim*(sr*lateral+cr*up)*eye[3]/depth;
+  return view;
 }
 
 // Start on the actual red panes of the first and last traverses. When the
@@ -197,33 +221,24 @@ export function lightPaths(w,h,tracks=circuit(w,h)) {
   // A lead sample just before lift supplies the slope of the last copper run.
   const departure=pad(LIFT), prior=pad(LIFT-.0001);
   const velocity=departure.map((x,i)=>(x-prior[i])/.0001);
-  const port=dock(w,h);
   const keys=[
     [LIFT,...departure],
-    [.26,-X*.32,-.152,X*.29,-.14],
-    [.305,-X*.68,-.065,X*.64,-.224],
-    [.349,-X*.29,-.236,X*.31,.048],
-    [.406,X*.50,-.055,-X*.44,-.194],
-    [.44,X*.34,.034,-X*.34,.083],
-    // Slip under the lintel, chase the two service rails, then part
-    // around the suspended archive before joining on the lower bezel of the central exposure.
-    [.472,-.045*m,-.18*m,.063*m,.013*m],
-    [.505,-.247*m,.021*m,.245*m,-.127*m],
-    [.537,.014*m,.211*m,-.019*m,-.206*m],
-    [.574,X*.48,-.042*m,-X*.47,.095*m],
-    [.606,.028*m,-.224*m,-.029*m,.241*m],
-    [.642,-X*.544,-.112*m,X*.54,.122*m],
-    [.666,-.34*m,.153*m,.339*m,-.124*m],
-    [.691,-.165*m,.19*m,.205*m,-.204*m],
-    [.718,-.177*port.focal,-.09*port.focal,.114*port.focal,-.137*port.focal],
-    [CONTACT,0,-.123*port.focal,0,-.123*port.focal],
+    [.273,-X*.28,-.152,X*.27,-.134],
+    [.337,-X*.39,-.064,X*.35,-.14],
+    [.411,-X*.22,.052,X*.26,-.027],
+    [.484,-.146*m,-.046*m,.134*m,.032*m],
+    // Let the two lights frame the pupil. The gaze follows the midpoint
+    // of the pair from the vanishing point to the sun.
+    [.551,-.185*m,.085*m,.175*m,-.04*m],
+    [.591,-.152*m,.026*m,.152*m,-.026*m],
+    [.615,-.099*m,-.025*m,.099*m,.025*m],
+    [IRIS.snap,0,0,0,0],
   ];
   const data=new Float32Array(SAMPLES*4);
   for(let i=0;i<SAMPLES;i++){
     const t=i/(SAMPLES-1);
     const value=t<=LIFT?pad(t):spline(keys,t,velocity);
-    const lock=glide(.605,CONTACT,t);
-    for(let j=0;j<4;j++)data[4*i+j]=value[j]+lock*(j%2?port.y:port.x);
+    data.set(value,4*i);
   }
   return data;
 }

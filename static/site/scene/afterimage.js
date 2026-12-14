@@ -3,16 +3,17 @@
 // be sampled in isolation, including the entire length of the light trails.
 import { VERTEX } from './glsl/index.js';
 import { printSources, galleryLayout } from '../mountain-print.js';
-import { IRIS_VS, IRIS_FS, SEARCHLIGHT } from './glsl/afterimage-iris.js';
+import { IRIS_VS, IRIS_FS } from './glsl/afterimage-iris.js';
 import { CURRENT_VS, CURRENT_FS, ARC_COUNT, ARC_STEPS } from './glsl/afterimage-current.js';
 import { SILVER_VS, SILVER_FS } from './glsl/afterimage-film.js';
-import { TETHER_VS, PRINT_VS, PRINT_FS, PAPER_X, PAPER_Y } from './glsl/afterimage-print.js';
+import { REEL_VS, REEL_FS, REEL_STEPS } from './glsl/afterimage-reel.js';
+import { PRINT_VS, PRINT_FS, PAPER_X, PAPER_Y } from './glsl/afterimage-print.js';
 import { vaultMesh, STRIDE, screenRects } from './afterimage-vault.js';
 import { VAULT_VS, VAULT_FS } from './glsl/afterimage-vault.js';
 import { TRAFFIC_VS, TRAFFIC_FS, TRAFFIC_COUNT, TRAFFIC_VERTICES } from './glsl/afterimage-traffic.js';
-import { CITY_VS, CITY_FS, CITY_COUNT } from './glsl/afterimage-city.js';
+import { CITY_VS, CITY_FS, CITY_COUNT, PACKAGES } from './glsl/afterimage-city.js';
 import { NIGHT, EXPOSURE, LIGHT_VS, LIGHT_FS, RAIN_VS, RAIN_FS, BLOOM, FINISH } from './glsl/afterimage.js';
-import { SAMPLES, CONTACT, IRIS, PLATE_END, circuit, lightPaths, framing, flightTime, releaseAt } from './afterimage-plan.js';
+import { SAMPLES, LIFT, BOARD_END, SUNRISE, SHUTTER, circuit, lightPaths, macroView, flightTime, releaseAt, printOpacity } from './afterimage-plan.js';
 
 export const AFTERIMAGE_JOBS=[
   {name:'nightSky',vs:VERTEX,fs:NIGHT},
@@ -22,13 +23,12 @@ export const AFTERIMAGE_JOBS=[
   {name:'current',vs:CURRENT_VS,fs:CURRENT_FS},
   {name:'filaments',vs:LIGHT_VS,fs:LIGHT_FS},
   {name:'silver',vs:SILVER_VS,fs:SILVER_FS},
+  {name:'filmReel',vs:REEL_VS,fs:REEL_FS},
   {name:'vault',vs:VAULT_VS,fs:VAULT_FS},
   {name:'vaultIris',vs:IRIS_VS,fs:IRIS_FS},
-  {name:'searchlight',vs:VERTEX,fs:SEARCHLIGHT},
   {name:'rain',vs:RAIN_VS,fs:RAIN_FS},
   {name:'halation',vs:VERTEX,fs:BLOOM},
   {name:'afterimage',vs:VERTEX,fs:FINISH},
-  {name:'tether',vs:TETHER_VS,fs:CURRENT_FS},
   {name:'exposePrints',vs:PRINT_VS,fs:PRINT_FS},
 ];
 
@@ -51,6 +51,14 @@ function contactSheet(){
       sheet.version++;
     };
     image.src=print.src;
+    if(i===SUNRISE){
+      // Preserve the full 4:3 negative for the dawn. The smaller atlas
+      // exposure stays usable if this additional image fails to decode.
+      const full=new Image();
+      full.decoding='async';
+      full.onload=()=>{sheet.dawn=full;};
+      full.src=print.src.replace('p55-960.webp','p55-2000.webp');
+    }
   });
   return sheet;
 }
@@ -59,7 +67,7 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
   const ready=()=>!failed && AFTERIMAGE_JOBS.every(j=>programs[j.name]);
   let failed=false,warmed=false,used=0;
   const tracks=new Float32Array(60);
-  let sheet,prints,printed=-1;
+  let sheet,prints,dawn,printed=-1;
   let city,film,glow,glass,paths,data,aspect;
   let vault,paper;
   function printTargets(w,h){
@@ -117,7 +125,8 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
     free(city); free(film); free(glass); free(glow);
     if(paths)gl.deleteTexture(paths);
     if(prints)gl.deleteTexture(prints);
-    prints=null;printed=-1;
+    if(dawn)gl.deleteTexture(dawn);
+    prints=dawn=null;printed=-1;
     city=film=glow=glass=paths=data=aspect=null;
   }
   function target(w,h,depth=false,mips=false){
@@ -145,7 +154,7 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
   function draw(s,f,P,warm=false){
     if(!ready())return false;
     const {vpW:w,vpH:h}=f;
-    const t=flightTime(P), {eye,basis,focus,heading}=framing(t,w,h);
+    const t=flightTime(P), {eye,basis,focus,heading}=macroView(t,w,h);
     const release=releaseAt(P);
     const phone=coarse||w<700;
     const cw=warm?w:gl.drawingBufferWidth, ch=warm?h:gl.drawingBufferHeight;
@@ -172,6 +181,25 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
       return U;
     }
     const fill=()=>gl.drawArrays(gl.TRIANGLES,0,3);
+    function drawPrints(){
+      const bounds=printTargets(w,h);
+      const page=use('exposePrints',warm?glass:null);
+      gl.uniform2f(page.uViewport,w,h);
+      gl.uniform1f(page.uPrinted,printOpacity(P));
+      gl.uniform4fv(page.uFrom,bounds.from);
+      gl.uniform4fv(page.uTo,bounds.to);
+      gl.uniform3fv(page.uPose,bounds.pose);
+      const solo=!warm&&release<=0;
+      gl.uniform1i(page.uSolo,solo);
+      bind(3,warm?city.texture:prints);
+      gl.uniform1i(page.uPrints,3);
+      bind(1,dawn||(warm?city.texture:prints));
+      gl.uniform1i(page.uSunrise,1);
+      gl.uniform1i(page.uFullSize,!!dawn);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(PAPER_X+1),(solo?1:12)*PAPER_Y);
+    }
     try{
       if(!city||W!==city.w||H!==city.h||cw!==glass.w||ch!==glass.h){
         releaseLayers();
@@ -212,13 +240,30 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
           bind(0,null);
         }
       }
-      if(!warm && t<PLATE_END){
+      // Upload before reaching the shutter. After the last blade closes
+      // the sunrise covers every pixel, so skip the industrial passes.
+      if(!warm&&t>.28&&!dawn&&sheet.dawn){
+        dawn=gl.createTexture();
+        if(dawn){
+          bind(0,dawn);
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet.dawn);
+          gl.generateMipmap(gl.TEXTURE_2D);
+          setFilters(gl.LINEAR_MIPMAP_LINEAR,gl.LINEAR);
+          bind(0,null);
+        }
+      }
+      if(!warm&&t>=SHUTTER.cover){
+        gl.disable(gl.SCISSOR_TEST);
+        drawPrints();
+        return true;
+      }
+      if(!warm && t<BOARD_END){
         renderPane({...s,clip:null,a:4,mode:10,h:0,e:0,vel:0},glass.fb,cw,ch);
       }
       gl.disable(gl.SCISSOR_TEST);
       use('nightSky',city);
       fill();
-      if(warm || t>.172){
+      if(warm || t>.069){
         gl.enable(gl.DEPTH_TEST);
         gl.depthMask(true);
         gl.clearDepth(1);
@@ -226,7 +271,9 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
         if(warm || t<.495){
           const towers=use('towers',city);
           bind(2,paths);gl.uniform1i(towers.uPaths,2);
-          gl.drawArraysInstanced(gl.TRIANGLES,0,36,CITY_COUNT);
+          bind(1,warm?glass.texture:prints);
+          gl.uniform1i(towers.uPrints,1);
+          gl.drawArraysInstanced(gl.TRIANGLES,0,36,t<.16&&!warm?PACKAGES:CITY_COUNT);
           if(warm || (t>.225&&t<.48)){
             use('aircars',city);
             gl.drawArraysInstanced(gl.TRIANGLES,0,TRAFFIC_VERTICES,TRAFFIC_COUNT);
@@ -239,20 +286,30 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
             vault=null;
           }
           vault??=prepareVault(focus[2]);
-          const room=use('vault',city);
-          bind(1,warm?glass.texture:prints);
-          gl.uniform1i(room.uPrints,1);
+          use('vault',city);
           gl.bindVertexArray(vault.vao);
           const start=eye[2]>121?vault.tunnelEnd:0;
           // From the canal the bend hides the entire cavern.
           const end=eye[2]<70&&!warm?vault.tunnelEnd:vault.count;
           gl.drawArrays(gl.TRIANGLES,start,end-start);
           gl.bindVertexArray(null);
-          if(warm||(eye[2]>=70 && t<IRIS.clear)){
+          if(warm||eye[2]>=70){
             const iris=use('vaultIris',city);
             bind(2,paths);
             gl.uniform1i(iris.uPaths,2);
             gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,3);
+          }
+          if(warm||(eye[2]>50&&eye[2]<153)){
+            const reel=use('filmReel',city);
+            bind(1,warm?glass.texture:prints);
+            gl.uniform1i(reel.uPrints,1);
+            gl.enable(gl.BLEND);
+            gl.depthMask(false);
+            // Keep the water flag in the destination alpha channel.
+            gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(REEL_STEPS+1),2);
+            gl.depthMask(true);
+            gl.disable(gl.BLEND);
           }
         }
         gl.disable(gl.DEPTH_TEST);
@@ -260,7 +317,6 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
       const e=use('exposure',film);
       bind(0,city.texture); gl.uniform1i(e.uCity,0);
       bind(1,glass.texture); gl.uniform1i(e.uPlateRoom,1);
-      bind(3,warm?glass.texture:prints);gl.uniform1i(e.uPrints,3);
       gl.uniform4fv(e.uBeacons,data,0,4);
       gl.uniform3fv(e.uTracks,tracks);
       fill();
@@ -268,31 +324,24 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE,gl.ONE);
         bind(0,paths);
-        if(warm||(t>IRIS.wake && t<IRIS.reveal+.009)){
-          const beam=use('searchlight',film);
-          gl.uniform1i(beam.uPaths,0);
-          fill();
-        }
         if(t>.212){
           use('silver',film);
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,phone?164:315);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,phone?102:165);
         }
-        if(t>.216&&t<.768){
+        if(t>.216){
           const u=use('filaments',film);
           const steps=phone?144:228;
           gl.uniform1i(u.uPaths,0); gl.uniform1f(u.uSteps,steps);
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(steps+1),phone?14:20);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(steps+1),phone?8:12);
         }
-        if(warm||(t>.019&&t<CONTACT)){
+        if(warm||(t>.03&&t<LIFT+.021)){
           const u=use('current',film);
           gl.uniform1i(u.uPaths,0);
           gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(ARC_STEPS+1),ARC_COUNT);
         }
-        if(t<.799){
-          const r=use('rain',film);
-          gl.uniform1i(r.uPaths,0);
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,phone?942:1130);
-        }
+        const r=use('rain',film);
+        gl.uniform1i(r.uPaths,0);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,phone?942:1130);
         gl.disable(gl.BLEND);
       }
       const g=use('halation',glow);
@@ -304,30 +353,8 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
       gl.uniform1i(u.uFilm,0); gl.uniform1i(u.uGlow,1);
       bind(2,paths); gl.uniform1i(u.uPaths,2);
       bind(3,warm?film.texture:glass.texture); gl.uniform1i(u.uWindow,3);
-      if(release>0.){
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-      }
       fill();
-      if(warm||release>0.){
-        const bounds=printTargets(w,h);
-        function sheets(name){
-          const u=use(name,warm?glass:null);
-          gl.uniform2f(u.uViewport,w,h);
-          gl.uniform4fv(u.uFrom,bounds.from);
-          gl.uniform4fv(u.uTo,bounds.to);
-          gl.uniform3fv(u.uPose,bounds.pose);
-          return u;
-        }
-        if(warm||release<.71){
-          sheets('tether');
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(ARC_STEPS+1),12);
-        }
-        const page=sheets('exposePrints');
-        bind(3,warm?city.texture:prints);
-        gl.uniform1i(page.uPrints,3);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(PAPER_X+1),12*PAPER_Y);
-      }
+      if(warm||t>SHUTTER.start)drawPrints();
       return true;
     }catch(error){
       failed=true;

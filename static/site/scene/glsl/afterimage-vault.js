@@ -1,7 +1,6 @@
 import { CITY_COMMON } from './afterimage-city.js';
-import { LATENT } from './afterimage-print.js';
 import { MATERIAL } from '../afterimage-vault.js';
-import { MOUTH, EXIT, IRIS, boreY } from '../afterimage-plan.js';
+import { MOUTH, EXIT, boreY } from '../afterimage-plan.js';
 
 export const VAULT_VS=CITY_COMMON+/* glsl */`
 layout(location=0) in vec3 location3;
@@ -10,7 +9,7 @@ layout(location=2) in vec3 material;
 out vec3 pos;
 out vec2 uv;
 flat out vec3 info;
-uniform float uRelease;
+
 float bend(float x,float y){
   vec2 p=vec2(floor(x),floor(y));
   vec2 q=fract(vec2(x,y));
@@ -30,7 +29,7 @@ void main(){
     float u=st.x,frame=167.*t+17.26*k;
     float v=bend(8.*u,frame)+.48*bend(23.*u,frame+7.)+.26*bend(72.*u,frame+3.);
     float flare=pow(.5+.5*cos(t*194.+k*4.8),3.);
-    float on=smoothstep(.602,.632,t)*(1.-smoothstep(.06,.51,uRelease));
+    float on=smoothstep(.602,.632,t);
     float pixel=(pos.z-uEye.z)/(uEye.w*uPixels.y);
     float lineWidth=max(.023,pixel*(.88+.24*uFocus.z));
     float tip=1.-smoothstep(.06,1.,branch);
@@ -46,18 +45,18 @@ export const VAULT_FS=CITY_COMMON+/* glsl */`
 in vec3 pos;
 in vec2 uv;
 flat in vec3 info;
-uniform sampler2D uPrints;
-uniform float uRelease;
 
-${LATENT}
+
+
+
 out vec4 o;
 const float mouth=${MOUTH}.;
 const float vaultY=${boreY(EXIT)};
 const vec3 soot=vec3(.024,.019,.061);
 const vec3 slate=vec3(.18,.184,.342);
-const vec3 frost=vec3(.572,.658,.955);
-const vec3 copper=vec3(.96,.21,.117);
-const vec3 flame=vec3(1.24,.396,.172);
+const vec3 frost=vec3(.549,.714,1.);
+const vec3 copper=vec3(.99,.182,.186);
+const vec3 flame=vec3(1.17,.322,.259);
 
 float soft(float d,float w){return 1./(1.+sq(d/w));}
 float rect(vec2 p,vec2 size){vec2 d=abs(p)-size;return length(max(d,0.))+min(0.,max(d.x,d.y));}
@@ -179,6 +178,9 @@ vec3 tunnel(vec2 px){
   vec3 mist=mix(vec3(.157,.151,.304),frost,.16+.27*exitLight+.18*low);
   mist+=light*.32*service;
   ink+=light*service*.15+frost*.1*flood;
+  // Let fast-moving ribs fall out of the pool of light before they
+  // reach the edge of the lens. This avoids a strobe at each bulkhead.
+  ink=mix(soot+.14*slate,ink,.16+.61*smoothstep(3.5,13.,dist));
   return mix(ink,mist,air*(.3+.21*fog+.29*low+.16*exitLight));
 }
 
@@ -190,38 +192,15 @@ vec3 voltage(float x){
 float surge(float d){
   return soft(d+190.*(t-.681),1.3)+1.44*soft(d-234.*(t-.733),1.9);
 }
-// Planar pieces of doped glass. Two scanning lines wake each chip from
-// the centre out. Only the exposed pattern transfers to the rising print.
+// The dark sockets of the image sensor sit behind the aperture.
+// Only the contacts light up here. The photographs emerge on paper.
 vec3 receiver(float id,vec2 px){
-  vec2 p=uv*2.-1.;
-  vec2 v=abs(p);
+  vec2 p=abs(uv*2.-1.);
+  float d=1.-max(max(p.x,p.y),p.x+.696*p.y-.61);
   float width=max(.001,px.x+px.y);
-  float reach=sat(abs(pos.x-.5*info.z*p.x)*.087);
-  float start=id==1.?.708:.668-.018*reach-.007*hash(vec2(id,.21));
-  float wake=smoothstep(start-.016,start+.023,t);
-  float open=smoothstep(.021,.061,liftAt(id,uRelease));
-  vec3 tint=dye(id);
-  float edge=max(max(v.x,v.y),v.x+v.y*.696-.61);
-  float d=1.-edge;
-  float border=line(d-.008,.011,width);
-  float gate=abs(p.y)-wake*1.12;
-  float led=soft(gate,.04)*sin(wake*PI);
-  float seam=line(d-.047,.009,width)*step(.77,max(v.x*v.y,.72*max(v.x,v.y)));
-  float corner=step(.81,min(v.x,v.y));
-  float glow=surge(.38*length(pos.xy-vec2(0.,vaultY)));
-  vec3 socket=vec3(.009,.013,.039)+tint*(.029+.155*soft(d,.094));
-  vec3 signal=latentImage(id,vec2(uv.x,1.-uv.y));
-  if(id==1.){
-    // A burnt-in negative waits behind the aperture. The first read
-    // of the mountain erases it from the centre line outwards.
-    float polarity=1.-smoothstep(.055,.73,dot(signal,vec3(.28,.55,.17)));
-    float latent=smoothstep(${IRIS.reveal},${IRIS.reveal}+.016,t)*(1.-smoothstep(.69,.733,t));
-    socket+=vec3(.42,.095,.064)*latent*(.14+.86*polarity);
-  }
-  vec3 col=mix(socket,signal,(1.-smoothstep(-.013,.032,gate))*(1.-open));
-  col+=tint*(led+.035*soft(d,.036)+.72*seam);
-  col=mix(col,socket,smoothstep(.987,1.02,edge));
-  return col+(tint+.3*corner)*(.2+.44*wake+.34*glow)*(border+.13*soft(d,.021));
+  float pad=line(d-.008,.011,width)+.64*line(d-.05,.01,width)*step(.75,max(p.x,p.y));
+  vec3 tint=mix(frost,copper,step(5.5,id));
+  return vec3(.009,.013,.039)+tint*(.029+.155*soft(d,.094)+.32*pad);
 }
 
 // The broad matt shields are almost black in silhouette. Two thin
@@ -410,7 +389,10 @@ vec3 chamber(vec3 V,vec3 N,vec2 px){
   vec3 mist=mix(vec3(.136,.116,.258),vec3(.262,.303,.507),sky);
   mist+=frost*(.16+.27*gust+light*(.18+.36*shaft+wave))*(.63+.41*sky);
   mist+=copper*.29*soft(V.x+.18*V.y+.49,.24)*soft(V.y-.08,.32);
-  mist*=.69+.28*gust;
+  // Let the roof come into the light over the last few metres of
+  // tunnel. The silhouette of the final collar stays readable.
+  float skylight=smoothstep(109.,134.,uEye.z);
+  mist*=(.69+.28*gust)*(1.-sky*(.35-.24*skylight));
   float fog=1.-exp(-(.028+.019*gust)*dist);
   if(info.x==${MATERIAL.rock}.&&info.z==2.)fog*=.42;
   if(info.x==${MATERIAL.wire}.||info.x==${MATERIAL.gantry}.)fog*=.47;

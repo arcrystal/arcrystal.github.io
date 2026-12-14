@@ -1,14 +1,15 @@
 // Numerical invariants of the live Outdoors → Photography flight. The
 // lens fallback, release and gallery click are covered by lens.test.mjs.
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { HELD, HOLD, darkroomEase, darkroomRaw, transitP } from '../../../static/site/lerp.js';
+import { HELD, HOLD, darkroomEase, darkroomRaw, darkroomScrollFollower, transitP } from '../../../static/site/lerp.js';
 import { HIKED, TERRAIN } from '../../../static/site/scene/terrain-plan.js';
 import { REDS } from '../../../static/site/scene/glsl/folio.js';
 import { spanOf } from '../../../static/site/scene/lens-plan.js';
 import { MATERIAL, STRIDE, monitors, screenRects, vaultMesh } from '../../../static/site/scene/afterimage-vault.js';
 import { MOUNTAIN, PHOTO_ROUTES } from '../../../static/site/mountain-print.js';
-import { MOUTH, EXIT, SCREEN, DOCK, dock, boreY, flightTime, PLATE_END, IRIS, CONTACT, POWER, LIFT, SAMPLES,
+import { SUNRISE, SUN, SHUTTER, SENSOR_Z, macroView, MOUTH, EXIT, SCREEN, DOCK, dock, boreY, flightTime, PLATE_END, IRIS, CONTACT, POWER, LIFT, SAMPLES,
   circuit, beacons, lightPaths, framing, filmTime, EXPOSE, releaseAt, printOpacity } from '../../../static/site/scene/afterimage-plan.js';
 
 const sizes=[[1440,900],[3440,1440],[768,1024],[390,844],[320,940],
@@ -59,7 +60,7 @@ test('both the flight and the release follow scroll distance in either direction
 
 test('the window stays under the live tracks until the board is etched, before the lights lift',()=>{
   assert.ok(POWER<PLATE_END && PLATE_END<LIFT);
-  for(const [pin,minimum] of [[HOLD.pin,3.8],[HOLD.pinTouch,1.95]]){
+  for(const [pin,minimum] of [[HOLD.pin,1.4],[HOLD.pinTouch,.7]]){
     const start=darkroomRaw(-.13,pin);
     const screens=HOLD.by.darkroom.pin*pin+HOLD.leadIn;
     const at=sec=>flightTime(transitP(darkroomEase(start+.6*sec/screens,pin)));
@@ -113,17 +114,22 @@ test('the electrons stay on the copper through the camera tilt and depart from t
   }
 });
 
-test('the shutter wakes beyond the bore and opens before the lights reach the photographs',()=>{
-  const {wake,open,snap,reveal,clear}=IRIS;
-  assert.ok(wake<open && open<snap && snap<reveal && reveal<clear && clear<CONTACT);
+test('the shutter wakes beyond the bore and shuts on the sun before the paper lifts',()=>{
+  const {wake,open,snap}=IRIS;
+  const {start,cover,stop,developed}=SHUTTER;
+  assert.ok(wake<open && open<start && start<snap && snap<cover && cover<stop);
+  assert.ok(stop<CONTACT && CONTACT<developed);
+  assert.ok(flightTime(EXPOSE[0])<developed);
+  // The print must still cover the viewport while it develops.
+  assert.ok(flightTime(.948)>developed && releaseAt(.948)<.116);
   for(const [w,h] of sizes){
     assert.ok(framing(wake,w,h).eye[2]>EXIT);
     assert.ok(framing(open,w,h).eye[2]<DOCK);
-    near(framing(clear,w,h).eye[2],DOCK,.05);
+    near(framing(CONTACT,w,h).eye[2],DOCK,.05);
   }
   // Measure actual screen heights so that changes to the easing or the
   // length of the hold cannot silently cut the alley or the iris short.
-  for(const [pin,alley,iris] of [[HOLD.pin,1.6,1.9],[HOLD.pinTouch,.8,.95]]){
+  for(const [pin,alley,iris] of [[HOLD.pin,1.217,1.506],[HOLD.pinTouch,.622,.771]]){
     const screens=HOLD.by.darkroom.pin*pin+HOLD.leadIn;
     const distance=t=>{
       let a=-.13,b=EXPOSE[0];
@@ -133,17 +139,63 @@ test('the shutter wakes beyond the bore and opens before the lights reach the ph
       }
       return darkroomRaw(b,pin)*screens;
     };
-    assert.ok(distance(.46)-distance(.285)>alley);
-    assert.ok(distance(clear)-distance(wake)>iris);
+    near(distance(.46)-distance(.285),alley,.005);
+    near(distance(stop)-distance(wake),iris,.005);
     const pause=darkroomRaw(EXPOSE[0],pin)*screens-distance(CONTACT);
     assert.ok(pause>0 && pause<.15,'the first prints lift within a quarter second of contact');
+  }
+});
+
+test('wheel steps settle at the same distance across frame rates and give way to the live gallery',()=>{
+  for(const pin of [HOLD.pin,HOLD.pinTouch]){
+    const screens=HOLD.by.darkroom.pin*pin+HOLD.leadIn;
+    const mid=darkroomRaw(.561,pin),step=.12/screens,finish=darkroomRaw(EXPOSE[1],pin);
+    for(const hz of [30,60,120]){
+      const dt=1/hz,follow=darkroomScrollFollower(pin);
+      assert.equal(follow(mid,dt),mid);
+      let prev=mid;
+      for(let i=1;i<=hz/2;i++){
+        const value=follow(mid+step,dt);
+        assert.ok(value>=prev && value<=mid+step);
+        if(i===hz/10)near((value-mid)/step,1-4.6*Math.exp(-3.6));
+        prev=value;
+      }
+      assert.equal(prev,mid+step);
+      const reverse=follow(mid,dt);
+      assert.ok(reverse>mid && reverse<prev);
+      assert.ok(follow(mid+step,dt)>reverse);
+      assert.equal(follow(mid,0),mid);
+      assert.equal(follow(mid+1/screens,dt),mid+1/screens);
+      assert.equal(follow(finish-step,dt),finish-step);
+      assert.equal(follow(finish,dt),finish);
+    }
+  }
+});
+
+test('the pupil arrives near centre and its projected growth stays bounded during the zoom',()=>{
+  for(const [w,h,pin,rate] of [[1440,900,HOLD.pin,1.7],[390,844,HOLD.pinTouch,3.3],[844,390,HOLD.pinTouch,3.3]]){
+    const screens=HOLD.by.darkroom.pin*pin+HOLD.leadIn;
+    const fps=120;
+    let last;
+    for(let raw=darkroomRaw(.66,pin);raw<darkroomRaw(.83,pin);raw+=.6/(screens*fps)){
+      const t=flightTime(transitP(darkroomEase(raw,pin)));
+      const {eye:[,y,z,f],basis:[c,s],focus:[,offset]}=macroView(t,w,h);
+      const dy=boreY(EXIT)-y,dz=SENSOR_Z-z;
+      const scale=f/(dy*s+dz*c);
+      if(t>=IRIS.wake){
+        assert.ok(Math.abs(offset+scale*(dy*c-dz*s))<.045);
+        const growth=fps*Math.log(scale/last);
+        assert.ok(growth>=-1e-6 && growth<rate,`growth ${growth} at ${t}`);
+      }
+      last=scale;
+    }
   }
 });
 
 test('the board tilt and tunnel bank stay gentle at the playback rate on both holds',()=>{
   // Measure actual camera angles per second, including the site easing.
   // Smooth individual keyframes can still combine into a fast turn.
-  for(const [w,h,pin,pitch,roll] of [[1440,900,HOLD.pin,46,14],[390,844,HOLD.pinTouch,90,26]]){
+  for(const [w,h,pin,pitch,roll] of [[1440,900,HOLD.pin,46,2.1],[390,844,HOLD.pinTouch,90,4.1],[320,940,HOLD.pinTouch,90,4.1]]){
     const screens=HOLD.by.darkroom.pin*pin+HOLD.leadIn;
     const start=darkroomRaw(-.13,pin),end=darkroomRaw(EXPOSE[0],pin);
     const fps=120,step=.6/(screens*fps);
@@ -164,10 +216,9 @@ test('the board tilt and tunnel bank stay gentle at the playback rate on both ho
   }
 });
 
-test('the two trails stay in frame and meet on the lower bezel of the mountain photograph',()=>{
+test('the two trails stay in frame and meet in the pupil',()=>{
   for(const [w,h] of sizes){
     const data=lightPaths(w,h);
-    const [left,top,width,height]=screenRects(w,h)[MOUNTAIN];
     assert.deepEqual(data,lightPaths(w,h));
     assert.equal(data.length,4*SAMPLES);
     beacons(w,h).flat().forEach((v,k)=>near(data[k],v));
@@ -176,18 +227,43 @@ test('the two trails stay in frame and meet on the lower bezel of the mountain p
       const [x,y,u,v]=data.subarray(4*i,4*i+4);
       assert.ok(Math.max(Math.abs(x),Math.abs(u))<.45*w/h);
       assert.ok(Math.max(Math.abs(y),Math.abs(v))<.38);
-      if(t<.69)assert.ok(Math.hypot(x-u,y-v)>.04);
-      if(t<CONTACT)assert.ok(x!==u || y!==v);
+      // Stay on opposite sides of the optical axis, then converge
+      // continuously, even on portrait screens where the span is smaller.
+      if(t>LIFT && t<IRIS.snap)assert.ok(x<0 && u>0);
+      if(t<.63)assert.ok(Math.hypot(x-u,y-v)>.04*Math.min(1,w/h));
+      if(t<IRIS.snap)assert.ok(x!==u || y!==v);
       else{
         near(x,u);near(y,v);
-        near(.5*w+h*x,left+.5*width,.001);
-        near(h*(.5-y),top+height,.01*height);
+        near(x,0);near(y,0);
       }
-      // The last turn necessarily spans more pixels on a wide bank.
       if(i>0)for(let j=0;j<4;j++){
-        const limit=t<.615?.012:.017;
+        const limit=t<LIFT?.009:.0065;
         assert.ok(Math.abs(data[4*i+j]-data[4*i+j-4])<limit);
       }
+    }
+  }
+});
+
+test('the projected sensor, pinhole and sun coincide on both sides of the cut',()=>{
+  const gallery=new URL('../../../image%20portfolio/page/meta.json',import.meta.url);
+  const {preview}=JSON.parse(readFileSync(gallery,'utf8'));
+  assert.equal(preview.reel[SUNRISE],'p55');
+  assert.notEqual(SUNRISE,MOUNTAIN);
+  for(const [w,h] of sizes){
+    assert.deepEqual(macroView(.516,w,h),framing(.516,w,h));
+    for(let i=0;i<=100;i++){
+      const t=IRIS.open+(SHUTTER.cover-IRIS.open)*i/100;
+      const {eye:[x,y,z,f],basis:[c,s,cr,sr],heading:[a,b],focus:[ox,oy]}=macroView(t,w,h);
+      const side=-a*x-b*(SENSOR_Z-z),forward=a*(SENSOR_Z-z)-b*x;
+      const vertical=(boreY(EXIT)-y)*c-forward*s;
+      const scale=f/((boreY(EXIT)-y)*s+forward*c);
+      near(ox+(cr*side-sr*vertical)*scale,0);
+      near(oy+(sr*side+cr*vertical)*scale,0);
+      if(i===100)near(2*scale,.215*Math.sqrt(Math.min(1,w/h)));
+    }
+    const height=1.042*Math.max(.5*h/SUN[1],.5*w/((1-SUN[0])*4/3));
+    for(const [d,span,uv] of [[height*4/3,w,SUN[0]],[height,h,SUN[1]]]){
+      assert.ok(.5*span-d*uv<0 && .5*span+d*(1-uv)>span);
     }
   }
 });

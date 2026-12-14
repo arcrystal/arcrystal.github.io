@@ -1,9 +1,8 @@
 import { CITY_COMMON } from './afterimage-city.js';
 import { BOARD, ETCH } from './afterimage-board.js';
-import { CONTACT, LIFT, PLATE_END } from '../afterimage-plan.js';
+import { LIFT, PLATE_END } from '../afterimage-plan.js';
 
 const optics = /* glsl */`
-const float meeting=${CONTACT};
 float plasma(vec2 p){
   mat2 m=mat2(1.62,1.19,-1.19,1.62);
   float f=.53*value(p);
@@ -28,21 +27,11 @@ vec3 ion(vec2 q){
 
 export const NIGHT=CITY_COMMON+optics+/* glsl */`
 out vec4 o;
-// Broken line segments leave sharp doglegs on the main channel and
-// taper into a handful of hairline forks. No time-dependent flicker.
-float stepNoise(float y){
-  float i=floor(y);
-  return mix(hash(vec2(i,1.7)),hash(vec2(i+1.,1.7)),fract(y))-.5;
-}
-float kink(float y){
-  return .147*stepNoise(y*14.)+.071*stepNoise(y*48.)+
-    .025*stepNoise(y*164.)+.011*stepNoise(y*409.);
-}
 void main(){
   vec2 q=(gl_FragCoord.xy-uPixels*.5)/uPixels.y;
   vec3 ray=viewRay(q);
   float mirror=step(ray.y,0.);
-  if(t<.172||t>.496){o=vec4(coal,0.);return;}
+  if(t<.172||t>.496){o=vec4(coal,mirror);return;}
   vec3 sky=normalize(vec3(ray.x,abs(ray.y),ray.z));
   vec2 p=sky.xy;
   vec2 wind=vec2(-.17*t-.003*uTime,.31);
@@ -52,39 +41,52 @@ void main(){
   float belly=p.y-.44+.26*front-.28*veil;
   float shadow=smoothstep(.013,.024,belly)+.79*smoothstep(.08,.095,belly);
   float tint=smoothstep(-.245,.335,p.x);
-  vec3 skyLight=mix(vec3(.345,.408,.636),vec3(.51,.435,.65),tint);
+  vec3 skyLight=mix(vec3(.273,.395,.726),vec3(.594,.352,.698),tint);
   vec3 col=vec3(.069,.062,.167)+skyLight*(1.04-.469*shadow)*(.62+.45*veil);
   col+=vec3(.42,.7,.89)*sharp(belly,.009)*.128;
-  float dist=p.x+.38*(p.y-.42)+.023-kink(p.y);
-  float branch=p.x+.38*(p.y-.42)+.023-kink(.413)-1.33*(.413-p.y)-.48*kink(p.y-.413+2.8)+.48*kink(2.8);
-  float fork=sharp(branch,.0019)*smoothstep(.268,.409,p.y)*step(p.y,.413);
-  vec3 cloud=vec3(.34,.65,.94)*(.29+.68*front)*sharp(dist,.19);
-  col+=stormLight*(cloud+vec3(.7,.96,1.)*(1.67*sharp(dist,.0023)+.45*sharp(dist,.009)+fork));
+  col+=stormLight*vec3(.26,.47,.78)*(.29+.51*front)*sharp(p.x,.36);
   col+=vec3(.184,.21,.29)*sharp(p.y,.17);
   o=vec4(col,mirror);
 }
 `;
 
 const CANAL = /* glsl */`
-vec3 canal(vec2 uv,vec2 q,vec3 ray,vec3 city,float mirror){
-  if(mirror<.5)return city;
+vec3 canal(vec2 uv,vec3 ray,vec3 city,float mirror){
+  if(mirror<.99)return city;
   // Broken reflections in horizontal sweeps of paint. Cold mist sits
   // on the water between the two steep, soot-black quays.
   vec2 road=uEye.xz+ray.xz*uEye.y/max(.001,-ray.y);
   float nearWater=smoothstep(.022,.49,-ray.y);
-  vec2 w=vec2(road.x*.55,road.y*2.67);
+  // Ripple a virtual image of the actual banks. Use smaller offsets
+  // at grazing angles where the reflected towers are already compressed.
+  vec2 w=road*vec2(.57,2.91);
   float chop=value(w+vec2(.12,-1.)*uTime-.7*t);
-  float broad=value(w*.33+vec2(.62,-1.)*uTime*.38);
-  float stroke=floor(chop*5.+broad*3.)*.125-.5;
-  vec2 offset=vec2(stroke*.029,.079*stroke)*(.28+nearWater)*smoothstep(.002,.05,-ray.y);
+  float broad=value(w*.39+vec2(.62,-1.)*uTime*.38);
+  float ripple=.63*chop+.37*broad-.5;
+  float depth=smoothstep(.002,.075,-ray.y);
+  vec2 offset=vec2(.023,.071)*ripple*(.22+nearWater)*depth;
   vec3 lamp=texture(uCity,uv+offset).rgb;
-  vec3 under=texture(uCity,uv-.34*offset).rgb;
-  float wake=1.-smoothstep(2.6,7.8,abs(road.x+1.5*(broad-.5)));
-  float light=.51+.29*step(.44,broad)+.16*stroke;
-  vec3 water=mix(under,lamp,.72)*(.51-.24*nearWater);
-  water+=vec3(.28,.311,.497)*(.42+.61*wake)*light;
-  water+=vec3(.16,.19,.27)*wake*step(.76,chop)*nearWater;
-  water+=vec3(.89,.213,.112)*smoothstep(.195,.71,lamp.r-lamp.b)*(.76+.34*stroke);
+  vec3 under=texture(uCity,uv-.46*offset).rgb;
+  vec3 reflection=mix(under,lamp,.7);
+  vec3 deep=vec3(.042,.057,.129);
+  vec3 water=deep+reflection*(.74-.24*nearWater+.13*ripple);
+  // The violet sky colours the centre of the canal. Neon from the
+  // shop windows and the signal lights breaks across it at the sides.
+  float streak=exp(-sq((road.x+1.17*ripple)/1.32));
+  float glint=smoothstep(.076,.312,ripple)*streak;
+  float distance=smoothstep(18.,55.,road.y);
+  water+=vec3(.391,.606,.979)*(.36*glint+.087*streak)*distance;
+  // Catch the reflection of each live rail in broken strokes directly
+  // below its bank until the lanterns take over at street level.
+  float bank=abs(road.x)-3.57+.91*ripple;
+  float strip=exp(-sq(bank*.96))*smoothstep(-.025,.32,ripple);
+  water+=mix(ice,rose,step(0.,road.x))*strip*.43*(1.-smoothstep(25.,52.,road.y));
+  water+=vec3(.293,.394,.671)*(.04+.215*smoothstep(.06,.39,ripple));
+  water+=vec3(.622,.074,.163)*smoothstep(.099,.61,lamp.r-lamp.b)*(.8+.42*ripple);
+  // The gate casts its shadow across the near water first. Lose the
+  // bright ripples before the sill moves out below the camera.
+  float shadow=smoothstep(67.,86.,uEye.z)*nearWater;
+  water=mix(water,vec3(.082,.088,.19),shadow*.86);
   return mix(water,vec3(.39,.42,.611),.34*exp(-abs(ray.y)*13.));
 }
 `;
@@ -97,7 +99,7 @@ void main(){
   vec3 ray=viewRay(q);
   vec4 layer=texture(uCity,uv);
   vec3 col=layer.rgb;
-  if(ray.y<0.)col=canal(uv,q,ray,col,layer.a);
+  if(ray.y<0.)col=canal(uv,ray,col,layer.a);
   o=t<.34?traces(ray,col,layer.a):vec4(col,1.);
 }
 `;
@@ -119,7 +121,7 @@ void main(){
   float k=hash(vec2(j,158.)),a=hash(vec2(j,-21.));
   float scale=min(1.,uPixels.x/uPixels.y);
   float archive=smoothstep(.494,.621,t);
-  float age=u*mix(.080,.039,archive);
+  float age=u*mix(.071,.048,archive);
   float at=t-age;
   vec2 v=path(at,second);
   vec2 vel=path(at+.0008,second)-path(at-.0008,second);
@@ -128,8 +130,8 @@ void main(){
   float twist=47.*at+u*(4.+k*18.)+a*21.+.5*uTime;
   float spread=sin(PI*u*.77)*scale;
   float fan=(sin(twist)+.55*cos(3.*twist+u*7.))*k;
-  v+=normal*fan*spread*.019*step(1.5,j);
-  v+=.022*spread*k*vec2(sin(twist*.63),cos(twist*.73))*step(8.5,j);
+  v+=normal*fan*spread*.009*step(1.5,j);
+
   // Draw a pale core, a soft skirt and the fine strands. All feathers
   // and the very last spark travel along the same timed curves.
   vCross=float(gl_VertexID%2)*2.-1.;
@@ -137,9 +139,9 @@ void main(){
   float width=max(1.25/uPixels.y,w*(1.-.64*u)*sqrt(scale));
   v+=normal*width*vCross;
   vec3 tint=second?rose:ice;
-  float intensity=strand==0?.88:strand==1?.18:.047+.23*pow(a,3.);
+  float intensity=strand==0?1.06:strand==1?.21:.04+.15*pow(a,3.);
   float tail=pow(1.-u,1.25)*smoothstep(${LIFT}-.006,${LIFT}+.015,at)*speed;
-  tail*=(1.-smoothstep(.731,.765,t-.012*u))*(1.-.21*archive);
+  tail*=(1.-smoothstep(.563,.639,t-.006*u))*(1.-.34*archive);
   tint=mix(tint,vec3(.67,.58,.94),.17*k);
   vEnergy=(tint+(strand==0?.315:.009))*intensity*tail;
   gl_Position=vec4(2.*v*vec2(uPixels.y/uPixels.x,1.),0.,1.);
@@ -154,8 +156,7 @@ void main(){
 }
 `;
 
-// Narrow wet streaks passing the camera give way to sparks peeling away
-// from the two moving sources. Each is a closed function of distance.
+// Sparks from the copper give way to rain on the canal.
 export const RAIN_VS=CITY_COMMON+optics+/* glsl */`
 out vec2 vOffset;
 flat out vec3 vLight;
@@ -177,14 +178,12 @@ void main(){
     float at=t-age*mix(.008,.152,smoothstep(.224,.329,t));
     vec4 head=sources(at);
     vec2 dir=vec2(cos(a*6.28),sin(a*6.28));
-    float shock=smoothstep(.724,.758,t);
-    float dist=age*(.064+.16*b*b+.18*shock)*mix(.14,1.,smoothstep(.21,.31,t));
+    float dist=age*(.064+.16*b*b)*mix(.14,1.,smoothstep(.21,.31,t));
     q=(gl_InstanceID%2==0?head.xy:head.zw)+dist*dir;
     travel=dir*(.001+dist*.041);
-    on=sin(PI*age)*smoothstep(.018,.06,at)*(1.-smoothstep(.737,.763,at));
-    on*=1.-.71*smoothstep(.48,.56,t)*(1.-smoothstep(.704,.756,t));
-    on*=1.-smoothstep(.746,.799,t);
-    vLight=(gl_InstanceID%2==0?ice:rose)*on*(.095+.57*b);
+    on=sin(PI*age)*smoothstep(.018,.06,at);
+    on*=1.-smoothstep(.18,.28,t);
+    vLight=(gl_InstanceID%2==0?ice:rose)*on*(.059+.26*b);
   }
   vec2 u=vec2(gl_VertexID%2,gl_VertexID/2)*2.-1.;
   vec2 normal=normalize(vec2(-travel.y,travel.x)+.000001);
@@ -229,31 +228,7 @@ ${ETCH}
 uniform sampler2D uFilm;
 uniform sampler2D uGlow;
 uniform sampler2D uWindow;
-uniform float uRelease;
 out vec4 o;
-// Keep the original stained glass at full resolution under the new
-// circuitry. Its alpha is the distance to the actual lead, in 12px units.
-vec3 windowLight(vec2 q){
-  vec2 g=onBoard(viewRay(q));
-  vec2 st=.5+g*vec2(uPixels.y/uPixels.x,1.);
-  vec4 pane=texture(uWindow,st);
-  float age=etchAge(g,sources(0.));
-  float warm=smoothstep(0.,.027,t);
-  float edge=exp(-8.*pane.a);
-  float shoulder=exp(-3.1*pane.a);
-  float crest=sharp(age-.009,.006);
-  float trail=smoothstep(-.006,.017,age)*(1.-smoothstep(.026,.071,age));
-  vec3 amber=vec3(1.,.69,.34);
-  vec3 platinum=mix(amber,ion(g),smoothstep(.006,.043,age));
-  float gleam=(.8*edge+.19*shoulder)*crest+.29*edge*trail;
-  // First the bronze catches the light, then a fine second reflection
-  // rolls off each bevel as its gold cools into the circuit colour.
-  float bevel=sharp(pane.a-.08-.49*smoothstep(.0,.044,age),.062);
-  gleam+=.19*bevel*trail;
-  vec3 body=mix(pane.rgb,pane.rgb*.68+platinum*.034,warm*trail*.68);
-  float shade=1.-.82*smoothstep(.345,.463,q.y);
-  return body+warm*shade*(platinum*gleam+amber*.042*crest);
-}
 vec3 bloom(vec2 uv){
   vec3 sum=vec3(0.);
   vec2 axis=vec2(uPixels.y/uPixels.x,1.);
@@ -265,25 +240,23 @@ vec3 bloom(vec2 uv){
   }
   return sum/18.;
 }
-// A limited set of blue-black and periwinkle ink washes. The hot
-// pigment in signs, lamps and discharges stays separate from the blue.
+// Keep the original indigo shadows and periwinkle wash. Give the
+// midtones a little more exposure without lifting black or clipping
+// the signs. Preserve some of the blue and scarlet in the metal.
 float lightness(vec3 c){return dot(c,vec3(.25,.62,.13));}
 vec3 pigment(vec3 color,float rough){
-  float orange=smoothstep(.042,.28,color.r-color.b);
-  float lum=lightness(color)+rough*.052;
-  float v=clamp(lum-.016,0.,1.);
-  float wash=v*7.7;
-  float bands=(floor(wash)+smoothstep(.33,.69,fract(wash)))/7.7;
-  float density=mix(v,bands,.53);
-  vec3 indigo=vec3(.022,.017,.058);
-  vec3 slate=vec3(.265,.273,.48);
-  vec3 chalk=vec3(.76,.813,.98);
-  vec3 base=mix(indigo,slate,smoothstep(.015,.35,density));
-  base=mix(base,chalk,smoothstep(.28,.78,density));
-  base=mix(base,vec3(1.,.931,.884),smoothstep(.78,.99,density));
-  vec3 red=mix(vec3(.138,.038,.103),vec3(.981,.252,.151),smoothstep(.089,.82,color.r));
-  red+=vec3(.24,.55,.41)*smoothstep(.18,.76,color.g);
-  return mix(mix(base,color,.33),mix(red,color,.38),orange);
+  float v=sat(lightness(color)+rough*.043-.008);
+  float density=v+.126*v*(1.-v);
+  vec3 indigo=vec3(.022,.018,.062);
+  vec3 slate=vec3(.25,.288,.511);
+  vec3 chalk=vec3(.733,.818,1.);
+  vec3 base=mix(indigo,slate,smoothstep(.011,.355,density));
+  base=mix(base,chalk,smoothstep(.285,.78,density));
+  base=mix(base,vec3(1.,.934,.96),smoothstep(.78,1.,density));
+  float neon=smoothstep(.027,.225,color.r-color.b);
+  vec3 red=mix(vec3(.156,.035,.121),vec3(1.,.209,.225),smoothstep(.081,.825,color.r));
+  red+=vec3(.17,.561,.363)*smoothstep(.187,.762,color.g);
+  return mix(mix(base,color,.39),mix(red,color,.425),neon);
 }
 void main(){
   vec2 uv=gl_FragCoord.xy/uPixels;
@@ -301,14 +274,24 @@ void main(){
   vec2 st=uv+stepSize*w*(1.-.68*lock)*vec2(.99*rough,.64*dry);
   vec4 coating=texture(uFilm,st);
   vec3 center=coating.rgb;
-  vec3 l=texture(uFilm,st-vec2(1.13,.37)*stepSize).rgb;
-  vec3 r=texture(uFilm,st+vec2(1.13,.37)*stepSize).rgb;
-  vec3 high=texture(uFilm,st+vec2(-.24,1.31)*stepSize).rgb;
-  vec3 low=texture(uFilm,st-vec2(-.24,1.31)*stepSize).rgb;
+  // Reuse the four paint samples along the direction of travel at
+  // the edges. Soften fast passing rails without smearing the subject.
+  float ride=smoothstep(.211,.325,t)*(1.-smoothstep(.572,.632,t));
+  vec2 radial=uv-.5;
+  float near=ride*smoothstep(.14,.54,length(radial));
+  vec2 across=vec2(1.13,.37)*stepSize;
+  vec2 along=vec2(-.24,1.31)*stepSize;
+  vec2 axis=radial/max(.14,length(radial));
+  vec2 outer=across+radial*(.012*near)*dot(axis,normalize(across));
+  vec2 inner=along+radial*(.009*near)*dot(axis,normalize(along));
+  vec3 l=texture(uFilm,st-outer).rgb;
+  vec3 r=texture(uFilm,st+outer).rgb;
+  vec3 high=texture(uFilm,st+inner).rgb;
+  vec3 low=texture(uFilm,st-inner).rgb;
   vec3 avg=(l+r+high+low)*.25;
   float contrast=lightness(avg)-lightness(center);
-  float outline=smoothstep(.033,.177,contrast)*w;
-  vec3 raw=mix(center,avg,(.44-.18*lock)*w);
+  float outline=smoothstep(.033,.177,contrast)*w*(1.-.74*near);
+  vec3 raw=mix(center,avg,(.44-.18*lock+.23*near)*w);
   vec3 col=mix(raw,pigment(raw,rough),w*(1.-.31*lock));
   col=mix(col,vec3(.013,.011,.036),.69*outline);
   // Low mist diffuses the distant alley without bleaching the near
@@ -317,41 +300,37 @@ void main(){
   float air=textureLod(uGlow,uv,0.).a;
   float street=smoothstep(.14,.266,t)*(1.-smoothstep(.443,.507,t));
   float cave=smoothstep(.494,.551,t)*(1.-smoothstep(.67,.73,t));
+  // Open up the street shadows. Roll this lift away with the last
+  // reflections on the water so the tunnel keeps its depth.
+  col+=.118*street*col*(1.-col);
   float mist=smoothstep(.27,.742,air+.044*rough);
   float belly=exp(-sq((q.y+.108+.21*(air-.41))/.23));
   float inward=1.-smoothstep(.088,.512,abs(uv.x-.49)+.12*(air-.5));
-  float fog=w*(.048+(.28*street+.21*cave)*belly)*mist*(.24+.76*inward);
-  vec3 gas=mix(vec3(.37,.411,.625),vec3(.619,.674,.876),inward);
+  float fog=w*(.038+(.178*street+.191*cave)*belly)*mist*(.24+.76*inward);
+  vec3 gas=mix(vec3(.294,.378,.649),vec3(.576,.662,.913),inward);
   col=mix(col,gas,fog*(.57+.43*smoothstep(.025,.169,lightness(center))));
-  col+=w*glow*(.36+.29*mist-.245*lock);
-  col+=vec3(.553,.103,.033)*glow.r*max(0.,glow.r-glow.b)*w;
+  // Let the exposure settle before the iris fills the frame.
+  glow*=1.-.78*smoothstep(.532,.616,t);
+  col+=w*glow*(.32+.19*mist-.187*lock);
+  col+=vec3(.406,.052,.105)*glow.r*max(0.,glow.r-glow.b)*w;
   // Let a thin silver wash drift with the existing smoke. Leave the
   // electric cores clear and let the contrast return as the lens docks.
   float haze=w*(1.-lock)*(.041+.039*mist)*(.69+.31*inward);
   col=mix(col,mix(vec3(lightness(col)),gas,.58),haze);
-  float approach=smoothstep(.004,.034,t)*(1.-smoothstep(.731,.751,t));
+  float approach=smoothstep(.012,.045,t)*(1.-smoothstep(.555,.625,t));
   if(approach>0.){
     float radius=mix(.017,.026,smoothstep(.156,.49,t))*sqrt(m);
     vec4 heads=sources(t);
     col+=glint(q-heads.xy,ice,radius)*approach;
     col+=glint(q-heads.zw,rose,radius)*approach;
   }
-  float radius=length(q);
-  float contact=sharp(t-meeting,.012);
-  col+=vec3(1.,.42,.18)*contact*sharp(radius-(.123+9.*(t-meeting))*uEye.w,.023)*.375;
   float vignette=dot(uv-.5,uv-.5);
   float corner=smoothstep(.093,.452,vignette+.071*(air-.52));
-  float soot=w*((.69-.28*lock)*vignette+.47*corner+.31*smoothstep(.84,.99,uv.y));
-  col=mix(col,vec3(.009,.005,.025),min(.92,soot));
+  float soot=w*((.594-.21*lock)*vignette+.403*corner+.31*smoothstep(.84,.99,uv.y));
+  col=mix(col,vec3(.01,.006,.032),min(.92,soot));
   float tooth=hash(floor(q*770.));
   col+=w*(rough*.028+(tooth-.5)*.028);
-  if(t<${PLATE_END})col+=(1.-coating.a)*windowLight(q);
-  float outflow=radius/max(.28,uEye.w)+.19*(value(q*7.)-.5);
-  float front=1.87*uRelease-.54;
-  float flood=smoothstep(-.4,.41,front-outflow);
-  float room=1.-max(flood,smoothstep(.38,.815,uRelease));
-  float edge=exp(-sq((outflow-front)*5.4))*sin(PI*uRelease);
-  col+=vec3(.43,.084,.034)*edge;
-  o=vec4(col*room,room);
+  if(t<${PLATE_END})col+=(1.-coating.a)*burnishedGlass(q,uWindow);
+  o=vec4(col,1.);
 }
 `;

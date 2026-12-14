@@ -1,32 +1,20 @@
 // The little sensor among the copper traces reappears at the scale of
 // the factory. All the planes are in the chamber's depth buffer, so the
 // lock, cables and crane arms can pass in front of the moving shutter.
+import { LEAVES } from './afterimage-dawn.js';
 import { CITY_COMMON } from './afterimage-city.js';
-import { boreY, EXIT, IRIS } from '../afterimage-plan.js';
+import { boreY, EXIT, IRIS, SHUTTER, SENSOR_Z } from '../afterimage-plan.js';
 
-const shutter=CITY_COMMON+/* glsl */`
-const vec3 axis=vec3(0.,${boreY(EXIT)},180.);
+const shutter=CITY_COMMON+LEAVES+/* glsl */`
+const vec3 axis=vec3(0.,${boreY(EXIT)},${SENSOR_Z}.);
 const float wakeStart=${IRIS.wake};
 const float wakeEnd=${IRIS.open};
 const float snap=${IRIS.snap};
-const float reveal=${IRIS.reveal};
-const float outTime=${IRIS.clear};
-float retract(){return smoothstep(reveal,outTime,t);}
-float alert(){return smoothstep(wakeStart,wakeEnd,t)*(1.-smoothstep(snap,reveal+.009,t));}
-// Project the furthest corner into the shutter plane. The last blade
-// must clear that corner even in portrait or on an ultrawide display.
-float travel(){
-  float reach=.58*length(uPixels)/uPixels.y*(axis.z-uEye.z)/uEye.w;
-  float u=retract();
-  // Pace the opening in screen space as the camera closes in.
-  return reach*u*(.70+.30*u);
-}
+float alert(){return smoothstep(wakeStart,wakeEnd,t)*(1.-smoothstep(snap,${SHUTTER.cover},t));}
 vec2 sight(){
-  // Follow the white-blue current into the arch, snap across to the
-  // red one, then look straight down the barrel at the viewer.
+  // The gaze follows both filaments together and rests before focus.
   vec4 heads=sources(t);
-  vec2 look=mix(heads.xy,heads.zw,smoothstep(.594,.609,t));
-  return look/max(.064,length(look))*(1.-smoothstep(.612,.633,t));
+  return (heads.xy+heads.zw)*3.*(1.-smoothstep(.56,.594,t));
 }
 `;
 export const IRIS_VS=shutter+/* glsl */`
@@ -44,15 +32,16 @@ void main(){
   // the iris. They recede into the dark as the shutter blades part.
   if(layer>0){
     float side=layer==1?-1.:1.;
-    float gape=smoothstep(wakeStart,wakeEnd,t);
-    float drive=smoothstep(snap-.006,outTime,t);
-    center+=vec3(side*1.7*drive,side*(4.56*gape+max(39.,.65*(axis.z-uEye.z)/uEye.w)*drive),-2.-2.3*drive);
+    // Lift once. The forward camera motion carries the last inch of
+    // each lid out of frame without a second, faster opening stroke.
+    float drive=smoothstep(wakeStart-.008,snap,t);
+    center+=vec3(side*.75*drive,side*9.*drive,-2.-1.3*drive);
     p=vec2(p.x*15.,(p.y+1.)*6.);
     vMetal=p;
     p.y*=side;
     p.x+=side*.19*p.y;
   }else{
-    p*=vec2(14.,11.)+1.21*travel();
+    p*=vec2(14.,11.);
     vMetal=p;
   }
   vec3 world=center+vec3(p,0.);
@@ -68,9 +57,9 @@ flat in int layer;
 flat in vec2 gaze;
 out vec4 o;
 const vec3 black=vec3(.017,.012,.042);
-const vec3 steel=vec3(.187,.195,.314);
-const vec3 sodium=vec3(.991,.229,.093);
-const vec3 flare=vec3(1.,.693,.367);
+const vec3 steel=vec3(.202,.217,.339);
+const vec3 sodium=vec3(.947,.177,.207);
+const vec3 flare=vec3(1.,.546,.33);
 float line(float d,float w){return 1.-smoothstep(w*.53,w*1.37,abs(d));}
 float peak(float d,float w){return 1./(1.+sq(d/w));}
 
@@ -91,34 +80,30 @@ vec3 visor(vec2 p){
   col+=vec3(.34,.391,.568)*(.49*line(edge-.16,.093)+.52*line(fold-3.12,.08));
   float shadow=p.x*.38+2.9-.68*side;
   col*=.42+.58*smoothstep(shadow-.056,shadow+.11,p.y);
-  col+=sodium*(.41+.47*alert())*peak(lip-.42,.22)*step(x,10.6);
+  col+=sodium*(.285+.214*alert())*peak(lip-.42,.22)*step(x,10.6);
   float notch=step(.64,fract(p.x*.82-.29*p.y));
   if(p.x>3.4 && p.x<8.9 && abs(fold-4.31)<.50)
     col=mix(col,vec3(.63,.213,.119),notch*(.47+.4*wear));
   if(x<3.8&&abs(fold-6.91)<1.38)col*=.29+.52*step(.71,fract((p.x-.42*fold)*1.25));
-  col+=sodium*line(p.y-1.83,.125)*step(abs(p.x+6.1),1.91);
+  col+=sodium*.6*line(p.y-1.83,.125)*step(abs(p.x+6.1),1.91);
   return col;
 }
 
-vec3 glass(vec2 pos,float a,float aperture){
+vec3 glass(vec2 pos,float a){
   // The iris is composed of nine interlocking bevels. Shutter motion
   // is radial, and advances along each blade's tangent as it opens.
   float ninth=2.*PI/9.;
   float angle=atan(pos.y,pos.x+.00001);
   float radius=length(pos);
-  float blade=angle+.049*radius+.29*smoothstep(wakeStart,wakeEnd,t)+aperture*1.22;
+  float blade=angle+.049*radius+.29*smoothstep(wakeStart,wakeEnd,t);
   float across=mod(blade,ninth)-.5*ninth;
-  float slip=travel();
-  float r=radius*cos(across)-slip;
-  if(r<0.)discard;
-  float dist=length(pos)-slip;
-  vec2 p=pos*max(.0,1.-slip/max(.001,radius));
+  float r=radius*cos(across);
+  float dist=radius;
+  vec2 p=pos;
   float span=abs(p.x)+.59*abs(p.y);
   float bound=min(13.5-span,9.4-abs(p.y));
   if(bound<0.||abs(p.x)>12.3)discard;
-  float press=smoothstep(snap-.008,snap+.008,t);
   float n=value(p*vec2(.67,1.18));
-  float red=peak(t-snap,.010);
   vec3 col=black+steel*(.19+.45*step(.25,across)+.13*n);
   col*=.48+.52*step(.211,abs(fract((abs(p.x)-p.y*.19)*.43)-.5));
   col+=steel*(.48*line(bound-.36,.117)+.58*line(r-7.44,.12));
@@ -127,79 +112,48 @@ vec3 glass(vec2 pos,float a,float aperture){
     col=mix(black,steel,.32+.27*step(.12,across)+.22*sin(angle+.37)+.16*n);
     col*=.18+.82*step(.089,split);
     col+=vec3(.38,.347,.56)*line(r-6.98,.091);
-    col+=sodium*line(r-6.28,.22)*step(.36,split)*(.43+.72*a);
+    col+=sodium*line(r-6.28,.124)*step(.36,split)*(.26+.32*a);
     if(dist<5.82){
       col=black+vec3(.125,.119,.194)*step(.44,split)*.35;
-      col+=sodium*(.5+.65*red)*line(dist-5.41,.102);
+      col+=sodium*.297*line(dist-5.41,.078);
       // The offset lens tracks the filaments behind its stationary rim.
       vec2 lens=p-1.32*gaze;
       float phi=atan(lens.y,lens.x+.00001);
       float d=length(lens);
-      float size=1.+.12*sin(3.1+52.*t)-.21*press;
+      float size=1.-.05*(1.-smoothstep(.57,.61,t));
       float socket=d/size;
-      float sector=fract(phi*9./(2.*PI)+.39*d-.94*press);
       float shine=smoothstep(-.14,.29,cos(phi-.87));
       float iris=1.-smoothstep(3.34,3.57,socket);
-      float hole=1.65-1.14*press+.38*smoothstep(.589,.627,t);
-      float lamp=iris*smoothstep(hole-.049,hole+.07,socket);
-      vec3 oxide=mix(vec3(.394,.033,.051),sodium,.43+.33*step(.18,sector)+.2*shine);
-      col+=oxide*lamp*(.34+.97*a)*(.74+.3*sector);
-      col+=flare*lamp*(line(socket-hole-.16,.14)+.37*step(.87,sector));
-      col+=sodium*peak(socket-3.32,.53)*(.27+.71*a);
-      col+=sodium*peak(socket-hole,.47)*a*.18;
-      col+=sodium*line(socket-3.99,.074)*step(.28,cos(phi*3.+.27));
-      col=mix(col,black*.52,1.-smoothstep(hole-.32,hole-.036,socket));
-      col+=flare*peak(d,.183)*(.55+a+.87*red);
+      float hole=1.65+.35*smoothstep(.57,.614,t);
+      float scale=.215/hole;
+      float sector=fract(leafAt(phi,scale*socket,.215));
+      float lip=aperture(phi,socket)-hole;
+      float lamp=iris*smoothstep(-.049,.07,lip);
+      // The light is caught by the bevel. The blade faces already
+      // show the brushed indigo metal of the approaching close-up.
+      vec3 bladeMetal=mix(steel,vec3(.497,.177,.254),.29+.22*shine);
+      col+=bladeMetal*lamp*(.55+.45*a)*(.33+.76*sector);
+      col+=flare*lamp*line(lip-.046,.062)*(.43+.19*shine);
+      col+=sodium*peak(socket-3.32,.24)*(.14+.34*a);
+      col+=sodium*peak(lip,.33)*(.15+.14*a);
+      col+=sodium*line(socket-3.99,.059)*step(.28,cos(phi*3.+.27))*.43;
+      col=mix(col,black*.76,1.-smoothstep(-.32,-.036,lip));
+      col+=flare*peak(d,.134)*(.61+.329*a);
       // Reflected strips of the service gantry cut across the convex glass.
       float pane=lens.y-.32*lens.x+.09*sq(lens.x);
       if(pane>1.51 && pane<2.27 && lens.x<.17 && lens.x> -3.62)
-        col+=vec3(.79,.85,1.)*(.49+.37*step(.76,fract(lens.x*.63)))*(.57+.47*a);
-      col+=vec3(.419,.518,.891)*line(pane+3.39,.113)*step(.45,lens.x);
-      col+=sodium*red*peak(d,.34);
+        col+=vec3(.79,.85,1.)*(.135+.134*step(.76,fract(lens.x*.63)))*(.41+.23*a)*(1.-smoothstep(.596,.634,t));
+      col+=vec3(.19,.239,.391)*line(pane+3.39,.087)*step(.45,lens.x);
     }
   }
-  // A hot bevel sweeps across the negatives as the centre opens.
-  float peel=smoothstep(.0,.12,aperture);
-  col*=1.-.86*peel;
-  col+=(sodium*.83+flare*.28)*peel*peak(r-.22,.28);
-  col+=steel*peel*(.29+.33*step(.04,across))*(.27+.66*step(.133,split));
   return col;
 }
 void main(){
-  vec3 col=layer==0?glass(vWorld,alert(),retract()):visor(vMetal);
+  vec3 col=layer==0?glass(vWorld,alert()):visor(vMetal);
   float depth=axis.z-uEye.z;
   float mist=smoothstep(18.,79.,depth)*(.68-.42*alert());
   float f=value(vWorld*vec2(.086,.24)-t*2.);
   col=mix(col,vec3(.309,.343,.555),mist*(.51+.44*f));
   o=vec4(col,0.);
-}
-`;
-
-// Scatter a searchlight through the chamber air. Project the origin
-// from the same moving pupil so the beam can never slip off its pivot.
-export const SEARCHLIGHT=shutter+/* glsl */`
-out vec4 o;
-void main(){
-  vec2 aim=sight();
-  vec4 origin=project(axis+vec3(1.32*aim,0.));
-  vec2 uv=gl_FragCoord.xy/uPixels;
-  vec2 p=(uv-.5-.5*origin.xy/origin.w)*vec2(uPixels.x/uPixels.y,1.);
-  float m=min(1.,uPixels.x/uPixels.y);
-  float charge=exp(-sq((t-snap)*109.));
-  float scale=uEye.w/origin.w;
-  float phase=smoothstep(.573,.632,t);
-  float bearing=mix(-.32,3.39,phase);
-  vec2 s=rot(-bearing)*p;
-  float w=.164+.13*phase;
-  float width=abs(s.y)/(.0022+w*max(0.,s.x));
-  float volume=value(p*vec2(6.,14.)-vec2(t*9.+uTime*.11,0.));
-  float fan=(1.-smoothstep(.61,1.28,width))*smoothstep(.007,.081,s.x)*exp(-max(0.,s.x)*2.);
-  float ray=exp(-sq((s.y-.022*s.x)/.0021))*smoothstep(.01,.052,s.x);
-  float flare=exp(-length(p)/(scale*2.58));
-  float slash=exp(-abs(p.y-.069*p.x)/(.0019+.004*charge)-abs(p.x)*5./sqrt(m));
-  vec3 fire=vec3(1.,.227,.082);
-  vec3 beam=fire*(.25+.59*volume)*(.82*fan+.312*ray)*sin(phase*PI);
-  beam+=fire*(.071*flare+.64*charge*flare+(.101+.514*charge)*slash);
-  o=vec4(beam*alert(),0.);
 }
 `;

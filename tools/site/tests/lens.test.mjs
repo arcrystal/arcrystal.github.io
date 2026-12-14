@@ -239,7 +239,7 @@ const CONE = (() => {
 const drAt = (x, y, W, H, k) => { const dx = (x - CONE.at[0] * W) / (CONE.by[0] * W), dy = (y - CONE.at[1] * H) / (CONE.by[1] * H); return Math.exp(-(dx * dx + dy * dy) * k); };
 
 test('the original lens clock keeps each beat and the hold starts on the resting window', () => {
-  assert.equal(HOLD.by.darkroom.pin, 6.04, 'the hold includes the glass etching and the release into the gallery');
+  assert.equal(HOLD.by.darkroom.pin, 4.98, 'the hold includes the shorter flight and the extra exposure time');
   assert.deepEqual(HELD.darkroom, [L.LENS.surface[0], L.LENS.surface[1]-L.LENS.surface[0]]);
   // Screens a beat, desktop and touch: the lead-in gives way so the rest stays a screen.
   const want = { [HOLD.pin]: [0.99, 0.89, 1.52, 1.47, 1.29, 2.41, 0.47, 1.01], [HOLD.pinTouch]: [0.99, 0.46, 0.78, 0.75, 0.66, 1.24, 0.24, 0.51] };
@@ -277,25 +277,29 @@ test('the original lens clock keeps each beat and the hold starts on the resting
   assert.equal(holdFor('darkroom').leadOut, 0, 'the band is held to the very end');
 });
 
-test('only the glass etching gains scroll distance and both holds retrace the opening', () => {
-  for (const [pin, extra] of [[HOLD.pin, 1.47], [HOLD.pinTouch, .756]]) {
+test('the flight gives scroll distance to the sunrise and prints, with a reversible clock throughout', () => {
+  for (const [pin, seconds] of [[HOLD.pin, 16.108], [HOLD.pinTouch, 9.053]]) {
     const hold = holdFor('darkroom', pin);
     const screens = hold.pin * pin + hold.leadIn;
-    const stretch = P => darkroomRaw(P, pin) * screens - lensRaw(P, pin) * (5.2 * pin + HOLD.leadIn);
+    const reference = 5.2 * pin + HOLD.leadIn;
+    const stretch = P => (darkroomRaw(P, pin) * screens - lensRaw(P, pin) * reference) / pin;
+    near(screens/.6, seconds, .001);
     near(darkroomRaw(-.13, pin) * screens, .99, 1e-8);
+    near(stretch(.76), -.57, .0001);
+    near(stretch(1.2)-stretch(.76), .35, .0001);
     let previous = 0;
     for (let i = 0; i <= 1400; i++) {
       const P = (i - 200) / 1000;
       const added = stretch(P);
-      if (P <= -.13) near(added, 0, 1e-9);
-      else if (P >= .095) near(added, extra, 1e-9);
-      else assert.ok(added > previous && added < extra);
+      if (P <= .08) near(added, 0, 1e-9);
+      if (P <= .755) assert.ok(added <= previous+1e-9);
+      if (P >= .765) assert.ok(added >= previous-1e-9);
       previous = added;
       near(transitP(darkroomEase(darkroomRaw(P, pin), pin)), P, 1e-8);
     }
-    // Both ends of the stretch must rejoin the adjacent scroll rate.
-    const h = 1e-5;
-    for (const P of [-.13, -.095, -.005, .095]) {
+    // The gain and release of the shutter pause must leave no velocity step.
+    const h = 1e-7;
+    for (const P of [.755, .795, .84, .89, .925, 1.17, 1.2]) {
       near((stretch(P + h) - 2 * stretch(P) + stretch(P - h)) / h, 0, 1e-5);
     }
   }
