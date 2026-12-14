@@ -117,14 +117,21 @@ export function createOpening(gl, programs, renderPane) {
     plate=soft=null;
   }
   function upload() {
+    // WebKit can reuse the inline SVG's 1000-unit viewport inside the
+    // 1800px texture. Rasterize at the full size before uploading so the
+    // printed windows line up with the film and the shadow.
+    const c=document.createElement('canvas');
+    c.width=print[0].naturalWidth;
+    c.height=print[0].naturalHeight;
+    const g=c.getContext('2d');
+    g.drawImage(print[0],0,0,c.width,c.height);
     stock=allocate(0);
-    gl.texImage2D(tex,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,print[0]);
+    gl.texImage2D(tex,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
     gl.generateMipmap(tex);
     // Keep the six slide borders separate even at the smallest mip level.
     photos=allocate(1,array);
-    const w=960,h=720, c=document.createElement('canvas');
+    const w=960,h=720;
     c.width=w; c.height=h;
-    const g=c.getContext('2d',{alpha:false});
     gl.texStorage3D(array,10,gl.RGBA8,w,h,print.length-1);
     for (const [index,photo] of print.slice(1).entries()) {
       const s=Math.max(w/photo.width,h/photo.height);

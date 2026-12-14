@@ -201,6 +201,17 @@ const browser = await launch({ preset: 'gpu' });
 try {
   const page = await browser.newPage({ ...size, init: o.perf ? ['(' + installTimers + ')()'] : [] });
   try {
+    // Chrome accepts SVG uploads that WebKit can crop to the inline image's
+    // viewport. Exercise the opening without relying on that upload path.
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      const api = WebGL2RenderingContext.prototype, upload = api.texImage2D;
+      api.texImage2D = function (...args) {
+        const source = args.at(-1);
+        if (source instanceof Image && source.src.includes('/reel.svg'))
+          throw Error('Rasterize the reel before WebGL upload for Safari');
+        return upload.apply(this, args);
+      };
+    ` });
     await page.goto(o.base + '/', { waitUntil: 'load' });
     await page.waitFor(() => document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
     await page.eval(async () => { await document.fonts.ready; });
