@@ -229,7 +229,11 @@ void main() {
     // A band's arrival: a prismatic sheen sweeps across its world once (uE 0..1).
     if (uE > 0.0 && uE < 1.0) {
       float s = (px.x + (px.y - uRegion.y) * 0.6) / (R.x + uRegion.w * 0.6);
-      float w = exp(-pow((s - mix(-0.25, 1.25, uE)) / 0.08, 2.0));
+      float offset = (s - mix(-0.25, 1.25, uE)) / 0.08;
+      float w = exp(-offset*offset);
+      // A fast scroll can bring the printed wave into view while the
+      // sheen is still crossing About. Feather the light at the join.
+      if (uA == 0) w *= smoothstep(0., min(128., .24*R.y), uRegion.y + uRegion.w - px0.y);
       o.rgb = o.rgb * mix(vec3(1.0), 0.8 + 0.4 * spectrum(s * 1.6 + uE), w * 0.55) + w * 0.05;
     }
   }

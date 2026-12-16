@@ -34,8 +34,7 @@ html.js { scrollbar-gutter: stable; }
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
   mask-image: linear-gradient(#000 12%, rgb(0 0 0 / .95) 45%, transparent);
 }
-/* The last row of paper becomes sky behind the navigation. Darken its
-   backing with the landing cubes and switch the ink at the midpoint. */
+/* As the printed wave becomes sky, switch the ink at the midpoint. */
 .site-header:is([data-science-paper], [data-cosmos]) {
   --veil: color-mix(in srgb, rgb(244 242 238 / .93), rgb(4 8 15 / .85) var(--storm-shade));
   background: linear-gradient(to bottom, var(--veil) 18%, color-mix(in srgb, var(--veil) 86%, transparent) 70%, transparent);

@@ -17,11 +17,13 @@ vec2 waveScreen(vec2 d) {
 float waveDepth(vec2 q){
   return (uStorm.z-length(wavePlane(q-uStorm.xy)))/uStorm.w;
 }
-float diskFold(float P) { return smoothstep(.69,${IGNITION.start},P); }
-// Keep the pulse on the glass, its reflection, and the star carriers
-// on one clock. The leading edge bows the tiles before they go clear.
-float glassFold(float distanceRatio, float P) {
-  return distanceRatio-.66*(1.-diskFold(P));
+float diskFold(float P) { return smoothstep(.659,.863,P); }
+// Bring the nucleus out of the impact, lift it clear of the caption
+// during the close pass and follow it to the selected star at ignition.
+vec2 atomicCentre(vec2 size, float P){
+  float focus=smoothstep(.248,.54,P)*(1.-diskFold(P));
+  vec2 lift=vec2(-.055,-.049)*uStorm.w*focus;
+  return mix(.5*size,uStorm.xy,diskFold(P))+lift;
 }
 float skyFocus(float depth) {
   return smoothstep(-.024,.147,depth)*smoothstep(0.,.12,uStorm.z/uStorm.w);
@@ -58,7 +60,7 @@ vec3 lightEcho(vec2 q, float d) {
 // those turns peel outward, ahead of the slower rotating outer strands.
 export const FOLD = WAVE + /* glsl */ `
 vec3 foldWind(vec3 p, float s, float R, float P) {
-  if(P<=.69) return p;
+  if(P<=.659) return p;
   vec2 base=vec2(p.x-.5*uView.x,p.z/(.8*cos(VX_TILT)));
   vec2 unit=base*inversesqrt(max(.0001,dot(base,base)));
   float disk=diskFold(P);
@@ -75,7 +77,7 @@ vec3 foldWind(vec3 p, float s, float R, float P) {
   d.y-=d.x*waveSlope;
   float z=ring.y*(.64-.33*open);
   // The in-focus point stays on the selected star under perspective.
-  vec2 centre=mix(uStorm.xy,uView*.5,min(z,700.)/FOCAL);
+  vec2 centre=mix(atomicCentre(uView,P),uView*.5,min(z,700.)/FOCAL);
   return mix(p,vec3(centre+d,z),disk);
 }
 `;
@@ -87,7 +89,7 @@ out vec2 delta;
 void main(){
   vec2 q=2.*QUAD[gl_VertexID%6]-1.;
   delta=q*uView*vec2(.62,.69);
-  gl_Position=project(vec3(uStorm.xy+delta,0.));
+  gl_Position=project(vec3(atomicCentre(uView,transitP(uH))+delta,0.));
 }`;
 
 export const SUN_FS = FHEAD + NOISE + WAVE + /* glsl */ `

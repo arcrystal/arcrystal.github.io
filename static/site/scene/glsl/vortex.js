@@ -51,7 +51,9 @@ vec4 stormProject(vec2 xy, float w) {
 // Use the same curve for the main ribbons, satellites and sparks.
 const HELIX = HOT_WIRE + /* glsl */ `
 float windCover(float P, float s){
-  return 1.-smoothstep(.696,.846,P)*smoothstep(.47,.735,s);
+  float winding=smoothstep(-.126,.022,P)*(1.-smoothstep(.23,.411,P));
+  float disk=smoothstep(.795,.893,P)*(1.-smoothstep(.47,.735,s));
+  return .68*winding+.88*disk;
 }
 vec3 helixAt(float s, float R, float phase, vec2 band, float P, float turn) {
   float k=min(1.,s/.85);
@@ -64,75 +66,6 @@ vec3 helixAt(float s, float R, float phase, vec2 band, float P, float turn) {
   return foldWind(growWind(spun(y,r*R,a),s,band),s,R,P);
 }
 `;
-
-// A shallow ripple precedes the cut in the sheet. When the wind folds,
-// the glass faces lean toward the star, then flatten under its light.
-// These are the same cell footprints on both sides of the flight.
-export const STORM_PLATES = VHEAD + CUBE_FRAME + WAVE + CURRENT + /* glsl */ `
-out vec2 uv;
-flat out vec3 colour, sheen;
-flat out float alpha;
-void main(){
-  ivec2 c=cellOf(gl_InstanceID,int(uGrid.x));
-  vec2 at=(vec2(c)+.5)*uGrid.zw;
-  vec4 plan=texelFetch(uReach,c,0);
-  float P=transitP(uH);
-  bool sky=P>=plan.z;
-  float t=plan.y-P;
-  if(sky ? P<=.66 : (t<=0. || t>=.108)){gl_Position=GONE;return;}
-  vec2 rel;
-  float surge;
-  if(sky){
-    vec2 plane=wavePlane(at-uStorm.xy);
-    float d=(uStorm.z-length(plane))/uStorm.w;
-    float fold=glassFold(length(plane)/length(uView),P);
-    float drawIn=(1.-smoothstep(.0,.102,abs(fold)))*smoothstep(.66,.75,P)*(1.-smoothstep(.89,.94,P));
-    float flash=(1.-smoothstep(.0,.154,abs(d+.137)))*smoothstep(.0,.13,uStorm.z/uStorm.w);
-    surge=max(.75*drawIn,flash)*smoothstep(.0,.033,P-plan.z);
-    rel=at-uStorm.xy;
-  }else{
-    surge=smoothstep(0.,.046,t)*(1.-smoothstep(.046,.108,t))*smoothstep(-.2,-.13,P);
-    rel=at-vec2(.5*uView.x,vortexBand(P,uView).x);
-  }
-  if(surge<=.001){gl_Position=GONE;return;}
-  vec2 seed=hash2(vec2(c)+41.2);
-  vec2 dir=normalize(rel+.001);
-  vec3 axis=vec3(-dir.y,dir.x,0.);
-  float bend=surge*(.32+.20*seed.y);
-  float pitch=min(uGrid.z,uGrid.w);
-  float height=surge*pitch*.35;
-  vec3 centre=vec3(at,height);
-  vec3 halfBox=vec3(.5*uGrid.zw*(1.-.112*surge),.62*height);
-  int f=gl_VertexID/6;
-  vec3 n=rotAxis(NRM[f],axis,bend);
-  vec3 eye=vec3(.5*uView,FOCAL)-centre;
-  if(dot(eye,n)<=dot(abs(NRM[f]),halfBox)){gl_Position=GONE;return;}
-  uv=2.*QUAD[gl_VertexID%6]-1.;
-  vec3 corner=(NRM[f]+uv.x*TU[f]+uv.y*TV[f])*halfBox;
-  gl_Position=project(centre+rotAxis(corner,axis,bend));
-  // Warm and cool glints run along opposite banks of the moving edge.
-  float phase=atan(dir.y,dir.x)-.7*uTurn;
-  float spec=pow(max(0.,cos(2.*phase+.63*seed.x)),6.);
-  float hot=sky?.5+.5*cos(phase):step(at.x,.5*uView.x);
-  vec3 light=mix(vec3(.07,.75,1.),vec3(1.,.50,.14),hot);
-  vec3 base=sky?textureLod(uTexB,tUV(at),4.4).rgb:vec3(.24,.33,.42);
-  float diffuse=clamp(dot(n,normalize(vec3(-.41,-.5,.74))),0.,1.);
-  float front=f==0?1.:0.;
-  colour=base*(.27+front*.53)+light*(.042+.13*diffuse+.33*spec)*(.4+.6*front);
-  sheen=mix(light,vec3(1.),.47*spec)*(.37+.53*spec)*(.27+.73*front);
-  alpha=surge*surge*mix(.61,.92,seed.x);
-}`;
-export const PLATE_FINISH = FHEAD + /* glsl */ `
-in vec2 uv;
-flat in vec3 colour, sheen;
-flat in float alpha;
-void main(){
-  float edge=max(abs(uv.x),abs(uv.y));
-  float lip=smoothstep(.76,1.,edge);
-  float bevel=lip*clamp(.5-.44*(uv.x+uv.y),.0,1.);
-  vec3 col=colour*(1.-lip*.57)+sheen*(bevel+.11*(1.-uv.y));
-  o=vec4(col*alpha,alpha);
-}`;
 
 // Use exactly the same trajectory for the cube centre and every wake tap.
 // The sampled storm time is the scroll clock. The ambient eddy continues
@@ -214,6 +147,10 @@ void main(){
   float ax,drop,raw;
   if(!vortexUnit(c,home,dest,drop,ax,raw)){ gl_Position=GONE;return; }
   float P = transitP(uH), k, back, crossing;
+  // Only the cells with a visible wake leave the page as little
+  // crystals. The remaining material lifts as ink and dust.
+  float leader=texelFetch(carriers,c,0).r;
+  if(leader<=0.){ gl_Position=GONE;return; }
   float u = ridePace(raw,vec2(c));
   vec3 centre = ride(home,dest,vec2(c),P,u,uTurn,k,back,crossing);
   // Both pages sit behind the wind. Only let the small, airborne
@@ -229,12 +166,11 @@ void main(){
   gTum=TAU*smoother(u)*(r<.5?1.:2.);
   int f=gl_VertexID/6;
   vec2 edge=QUAD[gl_VertexID%6]*2.-1.;
-  float leader=texelFetch(carriers,c,0).r;
   // Pull a shallow tile out of its socket first. The edges draw up into a
   // cube before the wind compresses it. Reverse this as the sky slots in.
   float raised=smoothstep(0.,.24,k);
-  float small=mix(.24,.44,r)+.14*leader;
-  float size=mix(1.,small,smoothstep(.035,.67,k))*(1.-.42*crossing);
+  float small=mix(.066,.14,r)+.069*leader;
+  float size=mix(.25,small,smoothstep(.035,.67,k))*(1.-.42*crossing);
   vec3 halfBox=.5*vec3(uGrid.zw,min(uGrid.z,uGrid.w)*mix(.065,1.,raised))*size;
   centre.z+=halfBox.z*(1.-k)*(2.*raised-1.);
   normal=orient(NRM[f]);
@@ -341,6 +277,9 @@ void main(){
   vec3 gloss=max(colour-.65,vec3(0.));
   colour=min(colour,vec3(.65))+.37*(1.-exp(-gloss*2.8));
   vec3 col=mix(base,colour,smoothstep(.0,.20,k));
+  float P=transitP(uH);
+  alpha*=smoothstep(-.10,.045,P)*(1.-smoothstep(.235,.407,P))*
+         (.12+.83*smoothstep(.04,.49,k));
   o=vec4(col*alpha,alpha);
 }`;
 
@@ -389,7 +328,7 @@ void main(){
   vec2 normal=normalize(vec2(-tangent.y,tangent.x)+vec2(.00001));
   float width=(.58+2.1*hot)*(.18+.82*t)/frame.z;
   gl_Position=stormProject(frame.xy+normal*side*width,frame.z);
-  opacity=k*fade*(.43+.3*hot+.23*transfer)*t*(1.-smoothstep(.93,1.,u));
+  opacity=smoothstep(-.105,.025,P)*(1.-smoothstep(.245,.395,P))*k*fade*(.43+.3*hot+.23*transfer)*t*(1.-smoothstep(.93,1.,u));
 }`;
 
 export const STORM_THREAD = FHEAD + /* glsl */ `
@@ -881,7 +820,7 @@ void main(){
   if(age<0.||d>=.254){gl_Position=GONE;return;}
   offset=(QUAD[gl_VertexID%6]*2.-1.)*min(110.,.24*uView.x);
   gl_Position=project(vec3(at+offset,0.));
-  glow=vec4(age,1.-smoothstep(.55,1.,sharp),g.z,g.w);
+  glow=vec4(age,1.-smoothstep(.55,1.,sharp),g.z*(.41+.59*smoothstep(.702,.933,P)),g.w);
   hue=GIANT_COL[i];
 }`;
 export const IMPACT_FS = FHEAD + /* glsl */ `

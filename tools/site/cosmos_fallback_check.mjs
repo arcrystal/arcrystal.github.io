@@ -12,8 +12,8 @@ const { values: { base, only } } = parseArgs({ options: {
 const cases = ['nowebgl', 'reduced', 'legacy', 'steel', 'missing', 'pause', 'context'];
 if (only && !cases.includes(only)) throw Error('Use --only ' + cases.join(', '));
 
-// Disable just the optional storm shader. Verify that both the enhanced and
-// original versions still draw the full swarm, separately from click draws.
+// Disable individual storm programs. Check the separate front/back draws,
+// the three planes of the atomic reveal and the independent click cover.
 function instrument(mode) {
   if (mode === 'nowebgl') {
     const get = HTMLCanvasElement.prototype.getContext;
@@ -25,7 +25,7 @@ function instrument(mode) {
   const api = WebGL2RenderingContext.prototype;
   const probe = window.scienceProbe = {
     rejected: 0, back: 0, front: 0, cover: 0, cubes: 0, crest: 0, steel: 0,
-    helix: 0, sparks: 0,
+    helix: 0, sparks: 0, shells: 0, cubeOverlap: 0,
   };
   if (mode === 'legacy' || mode === 'steel') {
     const marker = mode === 'legacy' ? '// STORM_CUBES' : '// STORM_STEEL';
@@ -42,7 +42,11 @@ function instrument(mode) {
   api.drawArraysInstanced = function (mode, start, count, instances) {
     const program = this.getParameter(this.CURRENT_PROGRAM);
     // The crest and its sparks share uArc. Only the sparks use a single quad.
-    if (instances && this.getUniformLocation(program, 'uArc')) {
+    if (count === 6 && this.getParameter(this.DEPTH_WRITEMASK) && this.getUniformLocation(program, 'uFormation') &&
+        this.getUniformLocation(program, 'uStorm') && !this.getUniformLocation(program, 'uPass')) {
+      const p = this.getUniform(program, this.getUniformLocation(program, 'uH'));
+      if (p > .46 && p < .59) probe.shells = Math.max(probe.shells, instances);
+    } else if (instances && this.getUniformLocation(program, 'uArc')) {
       if (count === 6) probe.steel++;
       else probe.crest++;
     } else if (count === 36 && instances > 100) {
@@ -50,6 +54,8 @@ function instrument(mode) {
       const pass = this.getUniformLocation(program, 'uPass');
       if (click && this.getUniform(program, click)) probe.cover++;
       else if (pass) {
+        const p = this.getUniform(program, this.getUniformLocation(program, 'uH'));
+        if (p > .46 && p < .59) probe.cubeOverlap++;
         const side = this.getUniform(program, pass);
         if (side === 0) probe.back++;
         if (side === 1) probe.front++;
@@ -157,7 +163,8 @@ async function run(browser, mode) {
       assert.equal(initial.hold, 'free');
       assert.ok(initial.racing, 'Racing hold lost');
       // Ignore the small offscreen shader warmup.
-      await page.eval(() => { window.scienceProbe.steel = window.scienceProbe.crest = 0; });
+      await page.eval(() => Object.assign(window.scienceProbe,
+        { steel: 0, crest: 0, shells: 0, cubeOverlap: 0 }));
       const geometry = await page.eval(seek, .46);
       console.log('Hold', geometry);
       const mid = await page.eval(state), pose = await page.eval(storm);
@@ -171,6 +178,10 @@ async function run(browser, mode) {
         assert.equal(mid.draws.cubes, pose.cols * pose.rows, 'Incomplete cube draw');
         assert.ok(mid.draws.helix > 0, 'Missing depth-tested outer helix');
         assert.ok(mid.draws.sparks > 0, 'Missing sparks on the wind');
+        await page.eval(seek, .64);
+        const atom = await page.eval(state);
+        assert.ok(atom.draws.shells >= 3 * (224 + 1) + 6000, 'Missing orbit marks, particles or their three moving lights');
+        assert.equal(atom.draws.cubeOverlap, 0, 'The printed orbits should turn clear of the cube swarm');
       }
       if (mode === 'context') await checkRecovery(page, pose);
       if (mode === 'pause') {

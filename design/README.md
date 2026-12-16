@@ -63,7 +63,7 @@ click through to the page (`flight.js` and each process's plan hold the maths, `
 | Destination | Process |
 | --- | --- |
 | About Me, Résumé, Contact | **A maze carved by depth-first backtracking** from the click (a random spanning tree, carved on the CPU by `carveMaze` in `lerp.js`): corridors open down long winding passages and back out of dead ends, inked at their walls, and last the walls fill with paper; the ink fades in reverse order. |
-| Science | **The storm that builds the stars.** A blue spiral lifts tiles from the foot of About Me as a gold funnel descends. Their tips meet in a ring of sparks. The spiral widens and carries the cubes along its outer arms, then throws them outward to build the night sky. The funnel spins down into a disk. A blue star ignites at the centre, sending a wave of light across Science and into the seven orbits. On a click, the funnel grows from the link and its cubes build the new page. |
+| Science | **Resonance**. The printed wave from About Me lifts into two opposing currents. Their collision throws sparks into three tilted orbits. The orbits turn together and flatten into the disk of a newborn star. Its light spreads into the live sky. |
 | Racing | **Stardust, then frost**: one story, out and in and out and in. Seven of Science's giants end (four on a phone), spread so each remnant has room of its own and only the outer fringes of neighbours cross, red supergiants as well as blue (red ones are type II-P progenitors). Each breaks out in a flash that swells rather than pops (the ⁵⁶Ni → ⁵⁶Co light curve, a light echo, the gas flaring in [O III] then glowing in Hα) and leaves a spherical remnant, free then Sedov–Taylor: a shell seen through, limb-brightened by integrating along the line of sight, its gas in wisps of three-dimensional turbulence front and back, Rayleigh–Taylor fingers on its inner edge, teal ejecta knots within, a thin rim at the forward shock, a dark cavity where it swept the gas up. Gold and teal throughout (Science's palette). Then gravity's spots: the cooled gas breaks into clumps about a Jeans length apart (closer where dense), each cell of gas visibly falling in on itself (uniform free fall), the lanes between going dark, each snapping into a glowing lens drop of its gas's colour; Science's stars condense into beads (the plan repeats the sky's hash). A held moment: the windshield of jewels. Five nearby droplets fracture and collapse into a dark centre. The rest fall along worker-integrated gravitational trajectories into a deeply inclined accretion disc, with faster inner orbits and a shared Schwarzschild lens table. A measured collection event releases one wave that writes eight white-lined lanes; a second emerald wave unfolds the infield. The camera lifts and the same circular lane family grows straightaways, cooling into terracotta and settling into the measured artwork tile. Three quiet traveling glints remain. The longer hold preserves early supernova/dew scroll distances. Equations, explicit approximations and reproducible numerical/visual checks are in [accretion.md](accretion.md). A click plays the same story about the click in two and a half seconds: a star dies at the click and its light races out as a ring, lighting the remnants' gas over the old page; the gas falls into drops, the cold spreads from the click, and the click draws every shard in (a point sink: r = r₀√(1 − t/T)); Racing's night is left and the light gathers at the click, a new star, which once the page has changed goes out as the ring of dawn the new page opens behind. |
 | Outdoors | **The mountains rise** begins with the running track. The bends unroll into the legs of a wooden easel. The straights form the upright, rear support, crossbar, clamp and ledge. The infield turns over to reveal linen. Wet pigment splashes and spreads along the valleys and ridgelines until the brushstrokes resolve into forest and granite. A single flight climbs out of Franconia Notch, banks around Lafayette as the snow arrives, crosses the Pemi in the spring thaw and looks past the Twins toward Mount Washington in summer. As the view lifts to the north-up map, water catches the light, gold contours climb the slopes and the Pemi Loop and the 48 appear. The lines straighten into the window’s came. The last sunlight crosses the glass and the summits glow red in the order climbed. A click sends molten lead out from the point of contact along the same came. |
 | Photography | **Afterimage** follows two summit lights into a camera. A reflection passes over the stained glass as its lead turns to copper. Chip lids rise into roofs as the copper leads become window frames. Water fills the channel between them. Blue and red neon reflect in the water beneath an indigo sky. Two strips of film guide the eye through a tunnel to the red sensor from the board, now the size of a building. The neon fades as nine blades close around a single point of light, the sun in Alex’s Presidential Traverse photograph. The sky develops around that point. The camera pulls back to reveal the edges of print 06 and the eleven photographs behind it. A click plays a shorter exposure in which a single light contracts to a fourteen-point star and opens into the safelight. |
@@ -106,7 +106,7 @@ Each transition has its own pacing curve (`cosmosEase`, `glassEase`, `folioEase`
 
 | From → to | Process | Units | Transit |
 | --- | --- | --- | --- |
-| About Me → Science | two funnels joining into one vortex | One cube per cell. At full detail, 4,000 on a 1440 × 900 desktop and 684 on a 390 × 844 phone. | The seeded landing order builds the bottom corners first, then works upward and inward. Each cube carries paper on one face and a tile of the blurred cosmos on the opposite face. The wave from the centre of the disk reveals the live sky. |
+| About Me → Science | Resonance | Three impressions of the 224 printed marks and a dust field. A few flying crystals carry the star positions. | Two opposing currents meet. Three tilted orbital planes open out, turn together and collapse into the star’s disk. Its light reveals the live Science band. |
 | Science → Racing | spherical remnants, gravity’s spots gathering gas into drops, freezing and cleavage, dense eight-lane circulation, the track settling into Racing’s tile | worker-prepared drops and shards; six texels per shard (material, entry controls, lane, phase and clocks), instanced shards and short ribbons, analytic stadium geometry shared with the resting surface and generated SVG; reduced-resolution gas and incremental uploads retained | Supernovae and remnants, Jeans instability, free fall, freezing and cleavage; artistic cubic capture and arc-length circulation. Deterministic from scroll progress, including reversal. |
 | Racing → Outdoors | running track to easel, then paint into four seasons in the White Mountains, then art glass | none. A worker decodes the local USGS elevation and water grids and plans the splashes and camera together | Each ray meets the same surface in every season. Snow and foliage follow elevation and exposure. The low flight lasts four screens on desktop and 2.5 on touch. The ascent ends directly above the original stained glass. |
 | Outdoors → Photography | Afterimage | The two lights leave Lafayette and Washington, with visible substitutes on narrow screens. They follow the copper by distance and lift onto cubic Hermite splines. The near buildings grow from fixed pads, uncovering windows a floor at a time. Photographs appear above the shop awnings. The camera glides along one bank and straightens before the gate. The film travels partway with the camera. The projected pupil settles on axis before the close-up, which shares the same blade geometry. The solar disk at (0.517, 0.417) in the Presidential Traverse image stays on that axis as the exposure develops. | The hold covers 9.665 screens on desktop and 5.432 on touch, including the lead-in. A critically damped response smooths wheel steps before the camera easing. Once the shutter covers the viewport the city passes stop. The sunrise uses its own 2000 × 1500 image with the shared atlas as backup. The pullback eases the square root of each dimension to control the speed of the edges. At `P = 1.17` the links take over on the same curved rows that open Chess. |
@@ -137,7 +137,7 @@ Each WebGL world also sweeps a prismatic sheen across itself once, the first tim
   | `seams.js` | The plain seams (reduced motion, and while the transits compile) |
   | `flight.js` | The processes' maths, shared by every transition: the vortex, the panes' sweep and curl, each point's flight, the swirl, and the plan texture |
   | `reach.js` | The core of the original vortex used for clicks and fallback |
-  | `vortex.js` | The golden current, the spinning cubes and the stars they light. The renderer and the landing lookup are in `scene/vortex.js` and `scene/vortex-plan.js`. |
+  | `vortex.js`, `resonance.js` | The currents, the three impressions of the wave and the tilted orbits they draw. The renderer and the landing lookup are in `scene/vortex.js` and `scene/vortex-plan.js`. |
   | `easel.js`, `paint.js`, `peaks.js` | The track becomes an easel. `scene/easel-plan.js` computes the arc curvature and projects the canvas. Paint and the flight share the same terrain and October pigments. |
   | `afterimage.js`, `afterimage-board.js`, `afterimage-city.js`, `afterimage-film.js` | Afterimage’s motherboard, city, lanterns, reflections, silver dust, filaments and halation. `afterimage-blocks.js` builds the nearest two rows of chips and their reflections in the city depth pass. `afterimage-reel.js` guides two strips of film through the barrel. `afterimage-traffic.js` adds air cars and `afterimage-vault.js` shades the tunnel and archive built in `scene/afterimage-vault.js`. `afterimage-iris.js` animates the armoured lids and the aperture. `afterimage-current.js` draws the discharges on the copper. `afterimage-print.js` projects the closest sheet onto the others as the images develop on curling paper. `afterimage-dawn.js` shares the blade profile with the distant sensor, closes the shutter and develops the sunrise. The renderer and scroll choreography are in `scene/afterimage.js` and `scene/afterimage-plan.js`. |
   | `lens.js` | The click into Photography and the **Circles of confusion** WebGL fallback when Afterimage is unavailable. A simulated 50 mm lens turns lights on the glass into discs. A seven-bladed iris stops down to a sunstar. Red pools rise in the order the summits were climbed and add up to the safelight. `lens-worker.js` prepares the lights from the Outdoors plate using `lens-plan.js`. |
@@ -214,7 +214,7 @@ Each WebGL world also sweeps a prismatic sheen across itself once, the first tim
   - Without JavaScript every page is complete and static.
 
 
-### The storm that builds the stars
+### Resonance
 
 `cosmosRaw` starts from the inverse of the original `holdEase`. A smooth ramp between
 `P = 0.09` and `0.69` adds 0.9 screens on desktop and 0.46 on touch. The storm gains
@@ -225,13 +225,16 @@ distances. The resulting 5.4 and 3.6 screens take 9 and 6 seconds during playbac
 join. The crown lights up as About Me clears the top of the screen. In
 `glsl/vortex-formation.js`, both funnels follow the same axis. Their tips touch
 halfway down the screen at `P = 0.25`. A spray of sparks marks the contact as
-the wind opens into one continuous column by `P = 0.364`.
+the tips merge. The fragment shader darkens the paper behind the wave. The
+header changes ink with that same front.
 
-`vortexPlan` schedules one departure and one landing per cell. Each cube joins
-one of the two outer arms at the base and can climb the full spiral once the
-funnels merge. Foreground cubes use a private depth
-buffer. The translucent rear swarm sits behind the wind. If the enhanced drawing pass
-fails, the original cubes and wind follow the same schedule.
+`glsl/resonance.js` samples the contours of the 224 marks in About Me's
+printed wave. One impression rises from the foot of the page. Two more appear
+as the currents meet. The three sets of marks turn into inclined orbits while
+their common centre moves toward the star. All three planes approach the
+same inclination as the disk. `vortexPlan` still schedules one departure and
+one landing per cell. The full renderer draws just the crystals carrying
+wakes, leaving the centre clear. The fallback uses the full grid.
 
 `stormCurrents` follows the crown, the rotating cube swarm and the lower skirt.
 The angle of each filament doubles as a clock for the sparks. Each grain leaves
@@ -245,7 +248,7 @@ supergiants in `giants.js` (eight below 700 CSS pixels). The same landing time c
 the final glint on the cube and the light at the star’s position. These cubes have
 priority when the renderer reduces the number of wakes.
 
-In `glsl/vortex-release.js`, the wind, hot wire and sparks curl into a disk
+In `glsl/vortex-release.js`, the tilted orbits, wind and sparks curl into a disk
 around the fourth star. The disk contracts, the core turns blue and a spray
 of embers overtakes the spiral. `stormRelease` measures a growing ellipse in
 CSS pixels. Its rim bends the unfinished sky, lights each star and casts a

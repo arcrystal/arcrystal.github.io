@@ -3,10 +3,10 @@
 // it if any optional lighting program or attachment fails.
 import { stormPlan, stormTurns, stormCurrents, stormRelease, stormFormation, IGNITION } from './vortex-plan.js';
 import { SUN_VS, SUN_FS, EJECTA_VS } from './glsl/vortex-release.js';
-import { transitP, vortexPlan, vortexPlanTexels } from '../lerp.js';
+import { smoothstep, transitP, vortexPlan, vortexPlanTexels } from '../lerp.js';
+import { RESONANCE_VS, RESONANCE_FS, MARKS, SHELLS } from './glsl/resonance.js';
 import { VERTEX } from './glsl/index.js';
 import {
-  STORM_PLATES, PLATE_FINISH,
   STORM_CUBES, STORM_FINISH, STORM_WIND, WIND_FINISH, WIND_STEPS, BRAID_STEPS,
   STORM_WAKE, STORM_THREAD, WAKE_STEPS, WAKE_SPAN, IMPACT_VS, IMPACT_FS,
   STORM_LIGHT, STORM_RESOLVE, STORM_SPARKS, SPARK_FINISH, STORM_CREST, CREST_FINISH, CREST_STEPS,
@@ -14,7 +14,7 @@ import {
 } from './glsl/vortex.js';
 
 export const VORTEX_JOBS = [
-  { name:'stormPlates', vs:STORM_PLATES, fs:PLATE_FINISH, optional:true },
+  { name:'resonance', vs:RESONANCE_VS, fs:RESONANCE_FS },
   { name:'stormCubes', vs:STORM_CUBES, fs:STORM_FINISH },
   { name:'stormWind', vs:STORM_WIND, fs:WIND_FINISH },
   { name:'stormWake', vs:STORM_WAKE, fs:STORM_THREAD },
@@ -92,10 +92,7 @@ export function createVortex(gl, programs, coarse) {
     if(U.uTurnRate)gl.uniform1f(U.uTurnRate,state.turnRate);
     if(U.uStorm)gl.uniform4fv(U.uStorm,state.wave);
     if(U.uFormation)gl.uniform4fv(U.uFormation,state.formation);
-    if(U.uArc){
-      const light=arc.kind===0?state.formation[2]:1;
-      gl.uniform3f(U.uArc,arc.phase,arc.light*light,arc.heat*light);
-    }
+    if(U.uArc)gl.uniform3f(U.uArc,arc.phase,arc.light,arc.heat);
     if(U.uPass)gl.uniform1i(U.uPass,pass);
     if(U.uClick)gl.uniform1f(U.uClick,0);
     if(U.uGrid)gl.uniform4fv(U.uGrid,grid);
@@ -142,12 +139,16 @@ export function createVortex(gl, programs, coarse) {
       gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
       const draw=(name,n,verts,pass=0,arc)=>drawUnits(name,n,verts,pass,grid,f,s,arc);
       const ribbon=(name,n,steps,pass=0,arc)=>drawUnits(name,n,2*(steps+1),pass,grid,f,s,arc,gl.TRIANGLE_STRIP);
-      if(P<IGNITION.end && programs.stormPlates && !soft)draw('stormPlates',cols*rows,36);
+      if(P<.97) {
+        const dust=soft?6000:phone?12400:28600;
+        draw('resonance',SHELLS*(MARKS+1)+dust,6);
+      }
       if(P>0. && P<1.2)draw('stormIgnite',plan.stars.length,6);
-      const aloft=P>-.15&&P<.896;
+      const aloft=P>-.105&&P<.407;
       if(aloft)draw('stormCubes',cols*rows,36);
-      if(P<1.081){
-        const step=phone?38:30;
+      const wind=P<.411 || (P>.795 && P<1.081);
+      if(wind){
+        const step=phone?44:38;
         const winds=Math.max(phone?300:540,Math.round(w/step)*Math.round(h/step));
         ribbon('stormWind',Math.min(1360,Math.ceil(winds*(soft?.57:phone?.94:.79))),WIND_STEPS);
       }
@@ -159,16 +160,22 @@ export function createVortex(gl, programs, coarse) {
       // Test the outer helices and their sparks against the near faces.
       // Only the solid cubes write depth, so light can accumulate in layers.
       gl.depthMask(false);
-      if(P<1.081)ribbon('stormWind',soft?6:12,BRAID_STEPS,1);
+      if(wind)ribbon('stormWind',soft?6:12,BRAID_STEPS,1);
       for(const arc of stormCurrents(P,angle)) {
-        if(arc.kind===0 && !formation[2])continue;
+        // Leave negative space around the nucleus. The trails return
+        // only once all three orbital planes have almost folded flat.
+        const energy=arc.kind===0?formation[2]*.47:arc.kind===1?
+          .42*(1-smoothstep((P-.24)/.18)):.69*smoothstep((P-.785)/.11);
+        if(!energy)continue;
+        arc.light*=energy;
+        arc.heat*=energy;
         ribbon('stormCrest',soft?3:7,CREST_STEPS,arc.kind,arc);
         if(arc.heat>0 && programs.stormSteel){
-          const grains=soft?118:phone?204:360;
+          const grains=soft?49:phone?82:119;
           draw('stormSteel',4*grains,6,arc.kind,arc);
         }
       }
-      if(P<1.081)draw('stormSparks',soft?1800:phone?3600:8400,6);
+      if(wind)draw('stormSparks',soft?1800:phone?3600:8400,6);
       gl.depthMask(true);
       gl.disable(gl.DEPTH_TEST);
       if(P>.738&&P<1.15)draw('stormSun',1,6);
@@ -215,7 +222,7 @@ export function createVortex(gl, programs, coarse) {
     const f={vpW:128,vpH:96,time:0,scale:1,now:performance.now()};
     const flight=vortexPlan(8,6);
     const reach=texture(8,6,vortexPlanTexels(flight),gl.RGBA),paper=texture(2,2);
-    for(const p of [.5,.817]){
+    for(const p of [.28,.5,.817]){
       if(prepare({p},f,[8,6,16,16],flight,[paper,paper],reach)){
         gl.scissor(0,0,1,1);composite();
       }

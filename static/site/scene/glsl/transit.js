@@ -13,175 +13,110 @@ vec3 texB(vec2 q) { return texture(uTexB, tUV(q)).rgb; }
 // condensation for Racing, the mountains rising for Outdoors, circles of confusion for Photography, ink
 // finding order for Chess. P = transitP(p); uH is p itself.
 
-// About Me → Science. The two spirals meet as the wind gathers the page into cubes
-// from the foot of the screen. It throws the pieces down and out to build
-// Science from the bottom corners, upward and inward (lerp.js vortexPlan, in uReach, a texel a cell:
-// when its own cube leaves, when the cube bound for it lands). A cell is paper until its cube leaves,
-// then an empty socket in the paper until its new cube lands. The wind curls
-// around a star and its expanding light opens the sky from the inside out.
-// The paper is scored just ahead of the incoming wind. A lifted tile
-// exposes the dark interior of its socket, with a sliver of sky at depth.
-// The original ground remains available without the optional depth pass.
-vec3 stormGround(vec2 q, vec2 px, float P, vec4 plan) {
-  vec2 S = uRegion.zw;
-  vec2 xy = fract(q / uGrid.zw);
-  vec2 inner = min(xy, 1.0-xy) * uGrid.zw;
-  float edge = min(inner.x,inner.y);
-  float bevel = 1.0-smoothstep(.15,1.25,edge);
-  float lip = (xy.y<.5 && inner.y<inner.x || xy.x<.5 && inner.x<inner.y) ? 1.0 : -1.0;
-  float lift = P-plan.y, land = P-plan.z;
-  vec2 band = stormBand(P,S);
-  vec3 col;
-  if (land >= 0.) {
-    // Each landed face holds a piece of frosted sky. The collapsing
-    // wind draws a reflection inward across the glass. The star then
-    // sends focus back across the same tiles, erasing their seams.
-    float d = waveDepth(q);
-    vec2 centre=q+(.5-xy)*uGrid.zw;
-    float cellDepth=waveDepth(centre);
-    float sh=skyFocus(mix(d,cellDepth,.61));
-    vec3 shell = lightEcho(q,d);
-    // Evaluate the live sky in one branch throughout the reveal. Keep
-    // neighbouring pixels in the derivative group for chrome edge coverage.
-    vec3 live = sh>.37 ? sceneCosmos(px) : vec3(0.);
-    if (sh >= 1.) return live+shell;
-    vec2 seed=hash2(floor(q/uGrid.zw)+37.6);
-    vec2 rel=centre-uStorm.xy;
-    vec2 plane=wavePlane(rel);
-    float reach=length(plane)/length(S);
-    float fold=diskFold(P);
-    float drawIn=glassFold(reach,P);
-    float inflow=exp(-abs(drawIn)*20.)*smoothstep(.63,.74,P)*(1.-smoothstep(.90,.96,P));
-    float pressure=exp(-abs(cellDepth+.038)*13.)*smoothstep(.0,.10,uStorm.z/uStorm.w);
-    float seal=smoothstep(.0,.009,land);
-    float seat=exp(-32.*land)*seal;
-    float charge=seat+.55*inflow+.87*pressure;
-    float pull=seal*fold*(1.-smoothstep(-.19,.035,d));
-    // Refract within each facet and rotate its sample about the star.
-    // Resolve onto the exact live coordinates behind the pressure front.
-    vec2 bend=rel*(.046*pull-.096*pressure)+vec2(-rel.y,rel.x)*(.141*pull+.047*pressure);
-    vec2 lens=q+(bend+uGrid.zw*((seed-.5)*(.76+charge)+(.5-xy)*.43)*seal)*(1.-sh);
-    float blur=(1.-sh)*(1.-.22*pull-.24*pressure);
-    vec3 behind=vortexBlur(uTexB,lens,S,blur);
-    float gleam=.5+.5*cos(atan(plane.y,plane.x+.001)*2.+reach*23.-P*26.-T*1.4);
-    float facet=.5+dot(xy-.5,normalize(rel+.001))*.68;
-    float glass=(.21+.36*fold+charge)*seal;
-    float spark=pow(seed.x,6.);
-    vec3 tint=mix(vec3(.085,.61,.93),vec3(1.,.53,.14),gleam*gleam);
-    col=behind*(1.+glass*(.23*(seed.y-.5)+.26*(facet-.5)-.39*bevel));
-    col+=tint*glass*(.017+.026*facet+.053*bevel*(1.-lip))*(.54+.78*seed.x);
-    col+=tint*charge*seal*(.32+.68*gleam)*(.065+bevel*.28+spark*.19);
-    float ring=abs(length(xy-.5)-land*17.);
-    col+=vec3(1.,.60,.22)*spark*seat*.46*exp(-82.*ring*ring);
-    if (P>.3) col+=cosmosStars(px)*.30*smoothstep(.3,.745,P)*(1.-sh);
-    col=mix(col,live,smoothstep(.41,1.,sh))+shell;
-  } else {
-    vec3 paper = sceneHouse(px);
-    // Pressure from the mouth of the vortex travels out along two bowed
-    // creases. The grid catches this light before the individual cuts.
-    float wing=2.*q.x/S.x-1.;
-    float advance=P-vortexWindOn(1.-q.y/S.y);
-    float on=smoothstep(-.20,-.134,P);
-    float stress=advance-.15*wing*wing+.019*sin(12.*wing-19.*P);
-    float dusk=on*smoothstep(-.084,.21,stress);
-    float pressed=on*smoothstep(-.055,.025,stress);
-    float foreshock=exp(-32.*abs(stress-.022));
-    float etched = smoothstep(-.088,-.006,lift)*on;
-    float score=max(etched,pressed*(.21+.36*foreshock));
-    float crest=.5+.5*cos(stress*126.+.55*wing);
-    vec3 trim=mix(vec3(1.,.49,.088),vec3(.044,.76,1.),smoothstep(-.29,.29,wing));
-    paper=mix(paper,paper*vec3(.091,.15,.24),max(dusk,etched*.75));
-    // One lip faces the wind and the opposite one falls into shadow.
-    float face=.5+dot(xy-.5,vec2(-.42*wing,-.55));
-    paper*=1.-score*(.045+.23*(1.-face)+bevel*(.34-.23*lip));
-    paper+=trim*score*(.09+.34*bevel)*(.45+.55*crest);
-    paper+=on*foreshock*(crest-.48)*vec3(.08,.09,.10);
-    float away = smoothstep(.0,.023,lift);
-    float abyss = smoothstep(.01,.15,lift);
-    float phase = clamp((P-plan.y)/(plan.z-plan.y),0.,1.);
-    float cutLight = (1.-smoothstep(.012,.055,abs(lift)))*etched;
-    // Look down into the cut. The far wall catches the light and casts
-    // a narrow shadow into the well as the tile rises out of the page.
-    vec2 bottom=xy-.5+(q/S-.5)*(.16+.23*away);
-    float side=smoothstep(.45,.55,max(abs(bottom.x),abs(bottom.y)));
-    vec3 wall=mix(vec3(.35,.46,.56),vec3(.016,.045,.093),abyss);
-    wall *= (.52+.48*smoothstep(0.,5.,edge))*(1.-.26*lip*bevel);
-    wall += vec3(.11,.28,.38)*(.57-.33*lip)*(bevel+side*(1.-.72*abyss));
-    col = mix(paper,wall,away);
-    float cut=exp(-abs(lift)*80.);
-    // Run the hot cut around the rim to the opposite corner before lift.
-    float rim=inner.x<inner.y?(xy.x<.5 ? xy.y:2.-xy.y):(xy.y<.5 ? xy.x:2.-xy.x);
-    float tip=exp(-6.*abs(rim-2.*etched));
-    col+=trim*cutLight*bevel*.48 + mix(trim,vec3(1.),.43)*tip*cutLight*(.16+.84*bevel);
-    col+=vec3(.76,.31,.045)*cut*away*(.2+bevel);
-    if (abyss>0.) col+=cosmosStars(px)*abyss*.63;
-    // The shadow falls into the socket just before the opposite face closes.
-    col *= 1.-.48*smoothstep(.79,.995,phase);
+// About Me → Science. The printed strokes lift from a shallow pressure
+// wave on the paper. Darken along the same curved horizon, then look
+// through the rising particle cloud onto a sky in soft focus. Reserve
+// the live destination for the light front expanding from its own star.
+vec3 stormGround(vec2 q, vec2 px, float P) {
+  vec2 S=uRegion.zw;
+  float U=uStorm.w;
+  vec2 uv=q/S;
+  vec2 pos=(q-.5*S)/U;
+  float d=waveDepth(q);
+  float focus=skyFocus(d);
+  vec3 echo=lightEcho(q,d);
+  vec3 live=focus>.37 ? sceneCosmos(px) : vec3(0.);
+  if(focus>=1.)return live+echo;
+
+  float flow=smoothstep(-.20,-.027,P);
+  float x=uv.x-.5;
+  float bend=.142*sin(5.7*x-.89)*cos(7.*x+P*3.7)+.26*x*x;
+  float wave=uv.y-.86+flow*.39+1.46*P-bend+.235*smoothstep(.006,.222,P);
+  float night=smoothstep(-.256,.23,wave)*flow;
+  float fold=diskFold(P);
+  float spin=smoothstep(.21,.455,P)*(1.-fold);
+  vec2 pivot=atomicCentre(S,P);
+  vec2 rel=(q-pivot)/U;
+  float r=length(rel);
+  vec2 curved=rot(-.24*spin/(r+.19)-.56*fold)*rel;
+  float charge=exp(-abs(d+.036)*16.)*smoothstep(.0,.10,uStorm.z/U);
+  vec2 lens=q+mix(vec2(0.),(curved-rel)*.33*U,spin+fold);
+  lens+=.097*charge*U*vec2(-rel.y-rel.x,rel.x-rel.y);
+  vec3 behind=vortexBlur(uTexB,lens,S,1.-focus);
+  // Keep the background continuous across individual star landings.
+  float land=smoothstep(.25,.85,P+.19*uv.y);
+  vec3 sky=vec3(.009,.021,.046)+behind*(.14+.22*land+.45*fold);
+  if(P>-.022) sky+=cosmosStars(px)*smoothstep(-.022,.38,P)*(.25+.43*land);
+  if(P<.94){
+    // Blurred ionised gas behind the orbits, sheared into two faint arms
+    // by differential rotation; the dark centre silhouettes the core.
+    float gas=fbm3(6.5*curved+vec2(.031*T,-P*.42));
+    float wisps=fbm3(17.*curved+gas*2.);
+    float ribbon=abs(curved.y+.13*curved.x+.132*(gas-.5));
+    float bank=(.44*gas+.56*wisps)*exp(-4.3*ribbon);
+    vec3 blue=vec3(.034,.29,.55);
+    vec3 hot=vec3(.64,.246,.058);
+    vec3 vapour=mix(blue,hot,smoothstep(-.22,.22,curved.x-.44*curved.y));
+    sky+=vapour*bank*bank*(.15+1.31*spin+.52*fold)*(1.-smoothstep(.79,.94,P))*smoothstep(.08,.315,r);
   }
-  // The rotating lip reaches across the last intact tiles, brightest
-  // where a seam runs into the mouth. Fade it as the crown leaves.
-  if (P < .31 && lift < 0.) {
-    vec2 d=(q-vec2(.5*S.x,band.x-.042*S.y))/vec2(1.,.39);
-    float rim=length(d)/vortexWide(band,S);
-    float phase=atan(d.y,d.x+.001)-P*50.-T*1.4;
-    float ring=rim-1.-.063*sin(2.*phase);
-    float ripple=sin(ring*42.+noise(q*.018))*exp(-4.*abs(ring));
-    float catchLight=exp(-10.*abs(ring))*(.12+.88*bevel);
-    float power=uFormation.z*(1.-smoothstep(.17,.31,P))*smoothstep(0.,.04,-lift);
-    vec3 glint=mix(vec3(.028,.48,1.),vec3(1.,.39,.024),.5+.5*cos(phase));
-    col+=power*(vec3(.071,.059,.043)*ripple+catchLight*(glint-.32));
+  vec3 col=sky;
+  if(night<1.){
+    vec3 basePaper=sceneHouse(px);
+    vec3 paper=basePaper;
+    // A printed resonance passes through the surface just ahead of the
+    // shadow. Tiny variations follow the grain rather than a square grid.
+    float valley=exp(-8.*abs(wave+.084))*flow;
+    float edge=wave*86.+3.*sin(wave*12.)+.68*sin(18.*x);
+    paper+=vec3(.19,.16,.135)*valley*(.57*cos(edge)+.43*cos(edge*1.54));
+    vec3 glaze=mix(vec3(.11,.34,.46),vec3(.32,.51,.66),uv.x);
+    col=mix(paper,sky,night)+glaze*(1.-night)*night*.67;
+    // The incoming paper is still clipped by About on a short phone.
+    // Keep the first ripples below this edge until it clears the screen.
+    float edgeY=uCard.y/S.y;
+    float visible=smoothstep(0.,.18,uv.y-edgeY+.20*smoothstep(.06,.125,P));
+    col=mix(basePaper,col,visible);
   }
-  // Contract the copper axis with the wind, including its shift onto the star.
-  float fold = diskFold(P);
-  float axis = mix(.5*S.x,uStorm.x,fold);
-  band = mix(band,uStorm.yy,fold);
-  float rise = smoothstep(-.2,-.105,P)*(1.-smoothstep(.705,.866,P));
-  float amt = smoothstep(band.x-35.,band.x+100.,q.y)*(1.-smoothstep(band.y-130.,band.y+12.,q.y))*rise;
-  float dx = abs(q.x-axis)/vortexRc(S);
-  float wave = 1.-q.y/S.y-(P-.13)*1.83;
-  // A moving shadow under the funnel separates the small facets and hot
-  // filaments from the bright paper. It recedes before the disk folds.
-  float radius=vortexWide(band,S);
-  float width=radius*(.23+.55*vortexFunnel(q.y,band));
-  float y=q.y/S.y;
-  float forming=1.-uFormation.w;
-  float upper=1.-smoothstep(.44,.56,y);
-  float light=mix(1.,uFormation.z,upper);
-  float distanceToTip=tipDistance(y);
-  float glow=mix(light*smoothstep(-.102,.075,distanceToTip),1.,uFormation.w);
-  width=mix(radius*(.112+.69*tipRadius(y)),width,uFormation.w);
-  float x=(q.x-axis)/max(width,1.);
-  float shade=rise*smoothstep(band.x-.15*S.y,band.x+.09*S.y,q.y)*exp(-.58*x*x);
-  shade=mix(shade,rise*exp(-.79*x*x),forming)*glow;
-  col=mix(col,vec3(.009,.026,.071)+col*.115,shade);
-  amt*=glow;
-  vec3 heart = vortexCore(q,axis,-1.,vortexRc(S)*1.48,amt);
-  col += heart*vec3(.59,.65,.86) + vec3(.65,.27,.07)*exp(-abs(wave)*10.-dx*1.6)*amt;
-  if(forming>0.){
-    // Warm overhead light and cold updraft converge on the same axis.
-    vec2 d=vec2(q.x-axis,distanceToTip*S.y)/min(S.x,S.y);
-    vec3 tint=mix(vec3(.04,.65,1.),vec3(1.,.34,.036),upper);
-    float spot=exp(-length(d)*25.);
-    float tip=exp(-length(d)*139.);
-    col+=forming*rise*light*(.64*tint*spot+vec3(1.,.97,.84)*tip);
-    // A short white seam bridges the two points, then opens into the spray.
-    float flash=exp(-abs(P-contactP)*87.);
-    vec2 delta=abs(q-.5*S)/min(S.x,S.y);
-    col+=flash*vec3(.92,.95,1.)*(1.35*exp(-delta.x*13.-delta.y*360.)+exp(-length(delta)*47.));
+  float bridge=smoothstep(.25,.39,P);
+  if(P<.39){
+    // Opposed cores of the two funnels collide at the zero crossing.
+    float upper=1.-smoothstep(.44,.56,uv.y);
+    float power=mix(1.,uFormation.z,upper)*flow*(1.-bridge);
+    vec2 a=vec2(pos.x,tipDistance(uv.y)*S.y/U);
+    float l=length(a);
+    vec3 tint=mix(vec3(.023,.51,1.),vec3(1.,.37,.056),upper);
+    col+=power*(tint*(.43*exp(-l*10.)+.86*exp(-l*33.))+vec3(1.)*exp(-l*138.));
+    vec2 delta=abs(pos);
+    float flash=exp(-abs(P-contactP)*63.);
+    col+=flash*vec3(.92,.95,1.)*(1.35*exp(-delta.x*9.-delta.y*277.)+exp(-length(delta)*38.));
   }
-  return col;
+  if(P>.226 && P<.882){
+    // The point of contact stays visible as the nucleus. Chromatic shells
+    // contract around it before the hot photosphere lights in the last act.
+    float birth=smoothstep(.226,.297,P)*(1.-smoothstep(.752,.882,P));
+    float rad=.024+.011*sin(PI*bridge)+.012*fold;
+    float turn=atan(rel.y,rel.x+.00001)-P*12.-.53*T;
+    float swirl=noise(vec2(cos(turn),sin(turn))*4.7+r*28.+P);
+    float rim=r-rad*(.82+.29*swirl);
+    float lobe=abs(r-.065-.012*cos(turn*3.));
+    vec3 hot=vec3(1.,.43,.092),cool=vec3(.115,.58,1.);
+    vec3 haze=mix(cool,hot,.5+.5*cos(turn*3.+r*17.));
+    col+=birth*(haze*(.376*exp(-r*9.)+.26*exp(-lobe*77.)+.78*exp(-abs(rim)*58.))
+          +vec3(1.,.976,.89)*(1.42*exp(-r*r/(rad*rad))+.22*exp(-r*24.)));
+  }
+  col+=vec3(.13,.44,.73)*charge*.32;
+  return mix(col,live,smoothstep(.41,1.,focus))+echo;
 }
 vec3 groundCubes(vec2 q, vec2 px, float P) {
   ivec2 n = ivec2(uGrid.xy);
   ivec2 c = clamp(ivec2(floor(q / uGrid.zw)), ivec2(0), n - 1);
   vec2 S = uRegion.zw;
-  vec4 plan = texelFetch(uReach, c, 0);
   if (uSimOn > .5) {
     // Align the incoming stars with the overlay even during a fast wheel
     // seek. Restore the world's usual velocity distortion at both ends.
     float fixedSky=smoothstep(-.12,.0,P)*(1.-smoothstep(1.135,1.2,P));
-    return stormGround(q,mix(px,q,fixedSky),P,plan);
+    return stormGround(q,mix(px,q,fixedSky),P);
   }
+  vec4 plan = texelFetch(uReach, c, 0);
   vec3 col;
   if (P <= plan.y) col = sceneHouse(px);
   else if (P >= plan.z) {

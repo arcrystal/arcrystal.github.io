@@ -24,7 +24,7 @@ import { printOpacity } from './scene/afterimage-plan.js';
 
 const TAU = Math.PI * 2;
 const CYCLE_MS = 5000;
-const PROCESS = { cosmos: 'A vortex', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order' };
+const PROCESS = { cosmos: 'Resonance', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order' };
 
 export function mount(main, ctx) {
   const { scope, motion } = ctx;
@@ -433,9 +433,8 @@ export function mount(main, ctx) {
       if (s.hold && y >= s.hold.top && y < s.hold.top + s.hold.h) {
         const P = transitP(holdState(s.hold).target);
         if (s.style === 'cosmos') {
-          // The upper rows are still mostly paper until the last third of the
-          // storm. Back the navigation as light and dark tiles trade places.
-          shade = Math.round(100 * smoothstep((P - .535) / .155));
+          // Follow the night sky as it overtakes the paper above the wave.
+          shade = Math.round(100 * smoothstep((P - .068) / .145));
           style = shade >= 55 ? 'cosmos' : 'house';
         } else if(s.style==='glass'){
           style=P<1.115?'cosmos':'glass';
@@ -667,8 +666,12 @@ export function mount(main, ctx) {
               cap.p = raw;
               cap.el.style.setProperty('--p', raw.toFixed(3));
               if (c.style === 'ink') cap.el.style.setProperty('--caption-alpha', (1 - smoothstep((transitP(p) - .978) / .054)).toFixed(3));
-              // Finish fading before the Science heading scrolls into the clearing foot.
-              if (c.style === 'cosmos') cap.el.style.setProperty('--caption-alpha', smoothstep((c.top - frameY - vh) / (.26 * vh)).toFixed(3));
+              if (c.style === 'cosmos') {
+                // Leave the first impression of the wave unobstructed,
+                // then clear the caption before the Science heading rises.
+                const visible = smoothstep((raw - .18) / .09) * smoothstep((c.top - frameY - vh) / (.26 * vh));
+                cap.el.style.setProperty('--caption-alpha', visible.toFixed(3));
+              }
             }
             // Science enters the cleared foot while the vortex still fills the screen.
             // Keep drawing the full clearing curve behind it until the transition finishes.
