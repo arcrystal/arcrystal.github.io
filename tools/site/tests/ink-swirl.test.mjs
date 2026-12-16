@@ -42,17 +42,20 @@ test('a breathing cap keeps its pigment: what it gains in area it loses in thick
   assert.ok(Math.sign(swell(b, 0, 0, 0) - 0) !== Math.sign(swell(b, 0, 0, 1)) || Math.abs(swell(b, 0, 0, 0)) < 1e-3);
 });
 
-test('the free roll eases into collection with its remaining motion forward', () => {
-  // Check a full breath inside the visible window at Play Page speed.
+test('the free roll carries continuously into a slower sculpting turn', () => {
+  // Sample overlapping breaths at Play Page speed. The crossing picks up
+  // speed, then eases into the longer portrait of the knight.
   for (const pin of [HOLD.pin, HOLD.pinTouch]) {
     const h = holdFor('ink', pin), span = h.pin * pin + h.leadIn;
+    const [first,last]=pin===HOLD.pin?[3.078,3.436]:[1.936,2.301];
     let previous;
     for (let P = BREATH.window[0]; P + BREATH.period <= BREATH.window[3]; P += .005) {
       const seconds = (inkRaw(P + BREATH.period, pin) - inkRaw(P, pin)) * span / .6;
-      assert.ok(pin === HOLD.pin ? seconds >= 2.0 && seconds <= 2.08 : seconds >= 1.15 && seconds <= 1.27);
-      if (previous !== undefined) assert.ok(seconds >= previous-1e-9 && seconds < 1.02 * previous, 'the current eases into sculpture gradually');
+      if (previous === undefined) near(seconds, first, .01);
+      else assert.ok(Math.abs(seconds/previous-1)<.023, 'neighbouring turns change speed gradually');
       previous = seconds;
     }
+    near(previous, last, .01);
   }
   let prevSpin = -1, prevOrbit = -1;
   for (let P = .5; P < .85; P += .001) {

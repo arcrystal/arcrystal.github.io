@@ -51,7 +51,11 @@ export function inkMaterialLayout({w,h,dpr=1,displayDpr=0,mobile=false,localCaps
  const shadow=inkBoundedSize(w,h,1,mobile?9000:16800,textureLimit);
  const capBytes=localCaps?capW*Math.floor(capH/2)*8:0;
  const kernelBytes=Math.max(1,headCount)*7*16+4;
- const fixedBytes=kernelBytes+shadow.width*shadow.height+INK_EDDY_BYTES+INK_STUDY_BYTES+6*sheetDivisions*sheetDivisions+density.width*density.height*layers*8+aw*ah*6+headW*headH*2+capBytes+plumeCount*maskN*maskN+512+plumeCount*(INK_HEAD_MOMENT_BINS+1)*4
+ // One RG16F atlas carries moving density and cohesion. The other
+ // carries the density and arrival moment at each final point.
+ const bodyBytes=aw*ah*8;
+ const maskBytes=plumeCount*maskN*maskN*2; // RG8 near and far slice indices.
+ const fixedBytes=kernelBytes+shadow.width*shadow.height+INK_EDDY_BYTES+INK_STUDY_BYTES+6*sheetDivisions*sheetDivisions+density.width*density.height*layers*8+bodyBytes+headW*headH*2+capBytes+maskBytes+512+plumeCount*(INK_HEAD_MOMENT_BINS+1)*4
   +Math.ceil(count*2/256)*256*8*4+nodeBytes+frameBytes+1024+256*currentRows*16+256*packetRows*16+quadratureBytes;
  const baseLimit=mobile?INK_RESOURCE_LIMIT.mobile:INK_RESOURCE_LIMIT.desktop;
  const screenBytes=baseLimit-INK_RESOURCE_LIMIT.reserve-externalBytes-fixedBytes;
@@ -66,7 +70,9 @@ export function inkMaterialLayout({w,h,dpr=1,displayDpr=0,mobile=false,localCaps
  const native=fine?inkBoundedSize(w,h,displayDpr,INK_UHD_PIXELS,textureLimit):compact;
  // During collection, several volumes overlap each ray. Bound that solve
  // independently of the display-sized dye sampled from the facing fold.
- const opticalBudget=localCaps?350000:630000;
+ // By the time the plumes have curled in, only their soft margins
+ // remain here. Keep the figures and front dye at full resolution.
+ const opticalBudget=localCaps?350000:405000;
  const chart=fine&&native.width*native.height>(localCaps?opticalBudget:1800000);
  const optical=chart?inkBoundedSize(w,h,displayDpr,opticalBudget,textureLimit):native;
  const opticalPixelsAllocated=optical.width*optical.height;
@@ -75,5 +81,5 @@ export function inkMaterialLayout({w,h,dpr=1,displayDpr=0,mobile=false,localCaps
  const materialBytes=fixedBytes+8*figurePixels+(chart?16:8)*opticalPixelsAllocated;
  return {chart,nativeWidth:native.width,nativeHeight:native.height,localCaps,sheetDivisions,shadowW:shadow.width,shadowH:shadow.height,dw:density.width,dh:density.height,fw:figures.width,fh:figures.height,cw:optical.width,ch:optical.height,
   layers,n,aw,ah,headN:headCells,headW,headH,capN,capFarN,capW,capH,maskN,currentRows,packetRows,
-  frameBytes,fixedBytes,materialBytes,displayBytes,externalBytes,totalBytes:materialBytes+externalBytes,limitBytes,reserveBytes:INK_RESOURCE_LIMIT.reserve};
+  bodyBytes,maskBytes,frameBytes,fixedBytes,materialBytes,displayBytes,externalBytes,totalBytes:materialBytes+externalBytes,limitBytes,reserveBytes:INK_RESOURCE_LIMIT.reserve};
 }

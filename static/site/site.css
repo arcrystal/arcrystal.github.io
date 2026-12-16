@@ -25,7 +25,8 @@ html.js { scrollbar-gutter: stable; }
   opacity: var(--dawn, 0);
 }
 .site-header[data-immersed] {
-  background: linear-gradient(to bottom, rgb(7 18 23 / .70), rgb(7 18 23 / .46) 72%, transparent);
+  background: linear-gradient(to bottom,
+    rgb(7 18 23 / calc(.70 * var(--immersion))), rgb(7 18 23 / calc(.46 * var(--immersion))) 72%, transparent);
 }
 .site-header[data-studio]::before {
   content: ""; position: absolute; inset: 0 0 -56%; z-index: -1; pointer-events: none;

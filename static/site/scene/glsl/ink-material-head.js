@@ -1,5 +1,6 @@
 import { HEAD_SHARE_EDGE, HEAD_KERNEL_AXES, HEAD_KERNEL_SHEARS, HEAD_KERNEL_SUPPORT, CLOUD_INTAKE_GLSL, CLOUD_GATHER_END } from '../ink-material-config.js';
 import {TANK_GLSL,INK_PLUME_VORTEX_GLSL,PLUME_MIN_ASPECT} from '../ink-tank.js';
+import { SWIM_GLSL } from '../ink-swim.js';
 
 const HEAD_SHAPE=/*glsl*/`
 const vec3 inkHeadAxes=vec3(${HEAD_KERNEL_AXES.map(x=>x.toFixed(8)).join(',')});
@@ -98,6 +99,36 @@ vec2 jetProfile(vec3 p,vec3 center,vec3 extent,float clock){
 }
 `;
 
+export const INK_SWIM_BOUNDS=/*glsl*/`
+// The projected extent of a cap includes both its near and far sides.
+// Optical depth maps monotonically to reciprocal distance, so each box
+// in screen x/y and reciprocal distance has eight homogeneous corners.
+void swimBounds(vec3 center,vec3 halfExtent,inout vec2 lo,inout vec2 hi){
+ if(uSwim[3].z==0.)return;
+ float depth=tankPoint(center,uCam,uAspect).z;
+ float reach=dot(vec2(.13,.60),halfExtent.yz);
+ vec2 a=lo,b=hi,scale=vec2(uSwim[3].z,1.);
+ vec3 lower=vec3(1e8),upper=vec3(-1e8);
+ lo=vec2(2);hi=vec2(-1);
+ for(int i=0;i<8;i++){
+  vec2 uv=mix(a,b,vec2(i&1,(i>>1)&1));
+  vec3 v=swimView(uv,depth+((i&4)==0?-reach:reach));
+  lower=min(lower,v);upper=max(upper,v);
+  vec2 at=uSwim[3].xy+v.xy/(max(.075,v.z)*scale);
+  lo=min(lo,at);hi=max(hi,at);
+ }
+ if(upper.z<=.075){lo=vec2(-1);hi=lo;return;}
+ // Extra vertices on the cut have the same divisor. Their numerators
+ // lie inside the original box. Enclose that cross-section without
+ // expanding every passing peripheral curl to the full screen.
+ if(lower.z<.075){
+  lo=min(lo,uSwim[3].xy+lower.xy/(.075*scale));
+  hi=max(hi,uSwim[3].xy+upper.xy/(.075*scale));
+ }
+ lo=clamp(lo,0.,1.);hi=clamp(hi,0.,1.);
+}
+`;
+
 export const INK_MATERIAL_HEAD_VS=/*glsl*/`#version 300 es
 precision highp float;
 precision highp int;
@@ -108,6 +139,7 @@ uniform float uBloomP;
 uniform int uKeyCount;
 uniform vec4 uCam;
 ${TANK_GLSL}
+${SWIM_GLSL}
 float materialEase(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*t*(10.+t*(-15.+6.*t));}
 ${INK_HEAD_FRAME}
 ${INK_PLUME_VORTEX_GLSL}
@@ -121,11 +153,14 @@ flat out float vCloudMass,vCloudMetric;
 flat out vec3 vHeadCenter,vHeadHalf;
 flat out vec4 vHeadScreen;
 flat out float vHeadWhite,vHeadPhase;
+out vec2 vTankUV;
+${INK_SWIM_BOUNDS}
 void main(){
  int drop=int(texelFetch(uHeadFrames,ivec2(gl_InstanceID*2,uKeyCount),0).r);
  vec4 center,halfExtent;headFrame(drop,center,halfExtent);
  vDrop=drop;vHeadCenter=center.xyz;vHeadHalf=halfExtent.xyz;vHeadWhite=center.w;vHeadPhase=headCurrentPhase(drop);
- vec2 lo,hi;headScreenBounds(center.xyz,halfExtent.xyz,lo,hi);vHeadScreen=vec4(lo,hi);
+ vec2 lo,hi;headScreenBounds(center.xyz,halfExtent.xyz,lo,hi);
+ swimBounds(center.xyz,halfExtent.xyz,lo,hi);vHeadScreen=vec4(lo,hi);
  vec4 params=plumeFlowParams(drop,uMaterialP,uAspect),pose=plumeLipPose(drop,params,uAspect);
  // A narrow entering sheet broadens under its own supply. Its tip and
  // the photo ribbon share the same radius through the camera crossing.
@@ -150,10 +185,15 @@ void main(){
   float noseScale=1.-.79*pull.y;
   vec3 upperBound=max(shoulder,cap)+vec3(reach.x,1.10*params.y*noseScale,reach.y);
   vec2 cloudLo,cloudHi;headScreenBounds(.5*(lowerBound+upperBound),.5*(upperBound-lowerBound),cloudLo,cloudHi);
-  lo=min(lo,cloudLo);hi=max(hi,cloudHi);
+  swimBounds(.5*(lowerBound+upperBound),.5*(upperBound-lowerBound),cloudLo,cloudHi);
+  if(hi.x<0.){lo=cloudLo;hi=cloudHi;}
+  else if(cloudHi.x>=0.){lo=min(lo,cloudLo);hi=max(hi,cloudHi);}
  }
  vec2 corner=vec2(gl_VertexID & 1,gl_VertexID >> 1);
- gl_Position=vec4(mix(lo,hi,corner)*2.-1.,0,1);
+ // Interpolate projected coordinates. The fragment shader now bends
+ // the viewing ray back to tank coordinates at each sampled layer.
+ vTankUV=mix(lo,hi,corner);
+ gl_Position=vec4(vTankUV*2.-1.,0,1);
  if(uProgress<texelFetch(uHeadFrames,ivec2(drop*2,uKeyCount),0).b||texelFetch(uHeadPhase,ivec2(drop,0),0).r<=0.)gl_Position=vec4(3,3,3,1);
 }`;
 

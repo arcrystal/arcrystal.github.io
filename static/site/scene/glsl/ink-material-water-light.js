@@ -16,7 +16,9 @@ float inkWaterImmersion(float P){return inkWaterEntry(P)*(1.-smoothstep(${LEAVE.
 // the same restrained pearl/charcoal light while submerged.
 export const INK_MATERIAL_WATER_LIGHT=/*glsl*/`
 vec3 inkWaterLight(float white,vec3 N,vec3 V,vec3 L,float cohesion,float tau,float shadow){
- float diffuse=max(0.,dot(N,L)),rim=pow(1.-abs(dot(N,V)),2.65);
+ // A face-on fold can round one ulp beyond unit length. Keep the
+ // fractional power finite even where the ray and normal coincide.
+ float diffuse=max(0.,dot(N,L)),rim=pow(max(0.,1.-abs(dot(N,V))),2.65);
  float thin=exp(-.54*tau);
  vec3 charcoal=vec3(.010,.016,.021)*(.44+.56*diffuse);
  // Dense carbon absorbs broad light. Silver scattering belongs chiefly to

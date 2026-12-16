@@ -9,7 +9,7 @@ import { HELD, HOLD, holdFor, inkRaw, easeFor, inkScrollFollower, transitP } fro
 import { TALL, TYPES, BOARD, project } from '../../../static/site/scene/staunton.js';
 import { bedPoint, boxCamera, clearanceAt } from '../../../static/site/scene/ink-seabed.js';
 import { inkWaterImmersion } from '../../../static/site/scene/glsl/ink-material-water-light.js';
-import { INK_ASSEMBLY } from '../../../static/site/scene/ink-assembly.js';
+import { INK_ASSEMBLY, KNIGHT_SHOT } from '../../../static/site/scene/ink-assembly.js';
 import { birthSites, LANDED } from '../../../static/site/scene/living-ink-plan.js';
 
 const near = (a, b, e, m = '') => assert.ok(Math.abs(a - b) <= e, `${m} ${a} != ${b}`);
@@ -83,13 +83,20 @@ test('the camera follows the last ribbons of paint and leaves time for individua
     assert.equal(hold.leadOut,0);
     const seconds=(a,b)=>(inkRaw(b,pin)-inkRaw(a,pin))*after/.6;
     const desktop=pin===HOLD.pin;
-    near(seconds(-.2,1.2),desktop?24.31:13.98,.02,'entire hold, including the lead');
+    near(seconds(-.2,1.2),desktop?35.862:22.373,.001,'entire hold, including the lead');
     const dive=seconds(CAMERA.start,CAMERA.end),roll=seconds(CAMERA.end,.69);
-    near(dive,desktop?3.85:2.16,.03,'camera in motion during the last pours');
-    near(roll,desktop?2.795:1.61,.03,'free roll');
-    near(seconds(.90,1.04),desktop?3.22:1.96,.001,'board travel before descent');
-    near(seconds(1.04,1.2),desktop?4.86631:2.57028,.001,'descent and release');
-    near(inkRaw(.32,pin)*after,.3623735141*before,1e-5,'original print release');
+    near(dive,desktop?4.025:2.349,.03,'camera in motion during the last pours');
+    near(roll,desktop?4.224:2.665,.03,'free roll');
+    near(seconds(.90,1.04),desktop?4.814:3.135,.001,'board travel before descent');
+    near(seconds(1.04,1.2),desktop?2.660:1.579,.001,'descent and release');
+    near(seconds(.69,.90),desktop?16.115:10.283,.001,'the portrait, swim and reveal');
+    near(seconds(.69,KNIGHT_SHOT.out),desktop?5.427:3.708,.001,'the ink coils and sets before the flythrough');
+    near(seconds(.76,.815),desktop?2.658:1.809,.001,'a suspended head and a separate polish');
+    near(seconds(KNIGHT_SHOT.out,KNIGHT_SHOT.wide),desktop?10.165:6.242,.001,'from the knight to the wide view');
+    near(seconds(-.2,.818),desktop?18.188:11.400,.001,'eye reflection');
+    near(seconds(-.2,.86),desktop?24.090:15.012,.001,'the knight leaves during the dive');
+    near(seconds(-.2,.934),desktop?29.594:18.445,.001,'finish the pullback in flight');
+    near(inkRaw(.32,pin)*after,.3623735141*before-.25*pin,1e-5,'shorter pour after lead-in');
     const playback=easeFor('ink',pin);
     for(let i=1400;i>=0;i--){
       const P=i*.001-.2;
@@ -116,13 +123,16 @@ test('the visible waterline cruises through the pour at a bounded speed',()=>{
 
 test('Play Page keeps a steady tempo through formation and the approach to the seabed',()=>{
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
-    for(const P of [.32,CAMERA.start,.555,.60,.69,.90,.933,1.04,1.085]){
-      const dt=.00001;
-      const before=(screens(P,pin)-screens(P-dt,pin))/dt;
-      const after=(screens(P+dt,pin)-screens(P,pin))/dt;
+    for(const P of [.056,.146,.24,.317,.32,CAMERA.start,.43,.515,.516,.53,.552,.555,.585,.613,.62,.653,.654,.69,.695,.711,.715,.722,.769,
+      .810,KNIGHT_SHOT.out,.816,.824,.825,.828,.848,.874,.877,KNIGHT_SHOT.wide,.898,.9,.901,.929,1.01,1.04,1.07,1.085]){
+      // Second-order one-sided slopes cancel the acceleration within
+      // the steep entrance ramp while preserving a jump at a handoff.
+      const dt=1e-6,here=screens(P,pin);
+      const before=(3*here-4*screens(P-dt,pin)+screens(P-2*dt,pin))/(2*dt);
+      const after=(4*screens(P+dt,pin)-3*here-screens(P+2*dt,pin))/(2*dt);
       near(before,after,.001,'continuous scroll speed through a handoff');
     }
-    for(const [start,end] of [[.70,1.04],[1.085,1.195]]){
+    for(const [start,end] of [[.769,.810],[.929,1.01],[1.085,1.195]]){
       const durations=[];
       for(let p=start;p+.005<=end;p+=.005)durations.push((screens(p+.005,pin)-screens(p,pin))/.6);
       assert.ok(Math.max(...durations)/Math.min(...durations)<1.001,'equal material intervals take comparable time');

@@ -6,8 +6,8 @@ const slots=3,vertical=1.62;
 function headsAt(P,aspect){
  const metric=Math.max(PLUME_MIN_ASPECT,aspect);
  return PLUMES.map(plume=>{
-  const r=plumeCapRadius(plume,P,aspect),y=plumeRingDepth(plumeLength(plume,P),r);
-  const [dx,dz]=plumeBend(plume,y);
+  const r=plumeCapRadius(plume,P,aspect),y=plumeRingDepth(plumeLength(plume,P),r,plume,P);
+  const [dx,dz]=plumeBend(plume,y,false,P,aspect);
   return [(plume.x+dx/Math.max(1,aspect))*metric,y*vertical,plume.z+dz,r];
  });
 }
@@ -16,33 +16,50 @@ const distance=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
 // Choose reciprocal neighbours for the shot, so a new nearest neighbour
 // cannot switch an established sheet to a different vortex while scrubbing.
 function neighbours(aspect){
- const heads=headsAt(.57,aspect),pairs=[],count=new Uint8Array(heads.length);
+ // A late snapshot misses contacts that have already rolled apart.
+ // Reserve a reciprocal face at the closest pass across both strokes.
+ const encounters=[.32,.395,.47,.525,.57,.63,.685].map(t=>headsAt(t,aspect));
+ const heads=encounters[0],pairs=[],count=new Uint8Array(heads.length);
  for(let i=0;i<heads.length;i++)for(let j=i+1;j<heads.length;j++){
-  const d=distance(heads[i],heads[j])/(heads[i][3]+heads[j][3]);
-  if(d<1.64)pairs.push({i,j,d});
+  const d=Math.min(...encounters.map(h=>distance(h[i],h[j])/(h[i][3]+h[j][3])));
+  // Keep a face between the two leading plumes when they meet. The
+  // other faces go to the nearest neighbours across the whole shot.
+  if(d<1.64)pairs.push({i,j,d,priority:i===0&&j===1?0:d});
  }
- return pairs.sort((a,b)=>a.d-b.d).filter(({i,j})=>{
+ const selected=pairs.sort((a,b)=>a.priority-b.priority).filter(({i,j})=>{
   if(count[i]>=slots||count[j]>=slots)return false;
   count[i]++;count[j]++;return true;
- });
+ }).sort((a,b)=>b.d-a.d);
+ // Lay down the weaker shears first. The strongest contact sets the
+ // final turn. The volume shader unwinds them in the reverse order.
+ count.fill(0);
+ return selected.map(({i,j})=>({i,j,hand:PLUMES[i].x<PLUMES[j].x?1:-1,
+   left:4*(i*slots+count[i]++),right:4*(j*slots+count[j]++)}));
 }
 export function cloudContacts(aspect,cacheSize=8){
  const pairs=neighbours(aspect),cache=new Map(),metric=Math.max(PLUME_MIN_ASPECT,aspect);
  function at(P){
   if(cache.has(P))return cache.get(P);
   const heads=headsAt(P,aspect),face=new Float32Array(4*slots*heads.length),flow=new Float32Array(face.length);
-  const used=new Uint8Array(heads.length);
-  for(const {i,j} of pairs){
+  const load=new Float64Array(heads.length);
+  for(const {i,j,hand,left,right} of pairs){
    const a=heads[i],b=heads[j],d=distance(a,b),sum=a[3]+b[3];
    const ratio=d/Math.max(.00001,sum);
    const pressure=(1-smooth(.80,.98,P))*(1-smooth(.55,1.55,ratio))*smooth(.008,.09,Math.min(a[3],b[3]));
    const phase=(i*1.17+j*2.38)%6.283185;
-   for(const [id,sign] of [[i,1],[j,-1]]){
-    const ix=4*(id*slots+used[id]++);
+   load[i]+=pressure*pressure;load[j]+=pressure*pressure;
+   for(const [id,sign,ix] of [[i,1,left],[j,-1,right]]){
     for(let k=0;k<3;k++)face[ix+k]=sign*(b[k]-a[k])/Math.max(.00001,d);
     face[ix+3]=ratio;
-    flow.set([pressure,sign,phase,heads[id][3]/Math.max(.00001,sum)],ix);
+    flow.set([pressure,sign*hand,phase,heads[id][3]/Math.max(.00001,sum)],ix);
    }
+  }
+  // An isolated pair can spend its full pressure on one interface.
+  // Where three or more heads meet, share the impulse across the
+  // competing folds. Apply the same smooth reduction on both sides.
+  for(const {i,j,left,right} of pairs){
+   const extra=Math.max(0,load[i]+load[j]-2);
+   flow[left]=flow[right]=flow[left]/(1+.29*extra*extra);
   }
   if(cache.size>=cacheSize)cache.clear();
   const result={heads,face,flow};cache.set(P,result);return result;
@@ -59,15 +76,19 @@ export function cloudContacts(aspect,cacheSize=8){
   const share=entrained*reach;
   if(share<=0)return;
   for(let k=0;k<slots;k++){
-   const ix=4*(slots*id+k),w=flow[ix];if(w<.001)continue;
+   const ix=4*(slots*id+k),w=flow[ix];if(w<=0)continue;
    const nx=face[ix],ny=face[ix+1],nz=face[ix+2],d=face[ix+3];
-   const h=Math.max(.0001,Math.hypot(nx,nz)),bx=-nz/h,bz=nx/h;
-   const tx=-ny*bz,ty=h,tz=ny*bx;
+   // Rotate the inlet frame from signed X onto this contact normal by
+   // the shortest arc. Its tangent stays continuous when one lip passes
+   // directly beneath the other and their horizontal separation vanishes.
+   const sign=flow[ix+1],inv=1/(1+sign*nx);
+   const tx=-sign*ny,ty=1-ny*ny*inv,tz=-ny*nz*inv;
+   const bx=-nz,by=sign*tz,bz=sign*(1-nz*nz*inv);
    let n=nx*x+ny*y+nz*z,t=tx*x+ty*y+tz*z;
-   let b=bx*x+bz*z;
-   const phase=flow[ix+2],sign=flow[ix+1],fraction=flow[ix+3];
+   let b=bx*x+by*y+bz*z;
+   const phase=flow[ix+2],fraction=flow[ix+3];
    const a=n-.63*d,v=t-.20*Math.sin(2.8*b+phase);
-   const spin=w*(2.25+.56*Math.sin(8.*P+phase))*Math.exp(-3.9*(a*a+v*v)-.82*b*b);
+   const spin=w*(2.25+.56*Math.sin(8.*P+phase))*Math.exp(-3.3*(a*a+v*v)-.82*b*b);
    const co=Math.cos(spin),si=Math.sin(spin);
    n+=a*(co-1)-v*si;t+=a*si+v*(co-1);
    const seam=.15*sign*Math.sin(5.6*fraction*t+phase+.61*Math.sin(7*P+phase));
@@ -76,13 +97,13 @@ export function cloudContacts(aspect,cacheSize=8){
    n-=.76*e*(pinch*e)/(1+pinch*e);
    // Banked pigment leaves along the interface. Consecutive shears
    // stretch a lamella sideways, then turn it into the adjacent water.
-   const band=(n-.81*d),jet=w*Math.exp(-5.*band*band);
+   const band=(n-.81*d),jet=w*Math.exp(-4.1*band*band);
    // Each shear is localized across its own tangent. A touch at the rim
    // can turn a fold without dragging the whole shaft into the contact plane.
-   b+=jet*.40*Math.exp(-1.45*t*t)*Math.sin(2.7*t+phase+.63*Math.sin(8*P+phase));
-   const rise=jet*Math.exp(-1.45*b*b);
+   b+=jet*.40*Math.exp(-1.3*t*t)*Math.sin(2.7*t+phase+.63*Math.sin(8*P+phase));
+   const rise=jet*Math.exp(-1.3*b*b);
    t=(1+.20*rise)*t+rise*.28*Math.sin(3.1*b-phase+.51*Math.cos(7*P+phase));
-   x=nx*n+tx*t+bx*b;y=ny*n+ty*t;z=nz*n+tz*t+bz*b;
+   x=nx*n+tx*t+bx*b;y=ny*n+ty*t+by*b;z=nz*n+tz*t+bz*b;
   }
   p[0]+=share*r*(x-sx)/metric;
   p[1]+=share*r*(y-sy)/vertical;
@@ -111,13 +132,15 @@ vec3 contactSource(vec3 q,float P,out float bank){
   flow.x*=skirt*smoothstep(.12,.78,approach);
   if(flow.x<.001)continue;
   vec3 normal=face.xyz;
-  vec3 side=normalize(vec3(-normal.z,0.,normal.x));
+  // Rotate the transverse inlet axis with the same arc as carry().
+  float k=flow.y*normal.z/(1.+flow.y*normal.x);
+  vec3 side=vec3(-normal.z,-k*normal.y,flow.y-k*normal.z);
   vec3 tangent=cross(side,normal);
   float n=dot(q,normal),t=dot(q,tangent),b=dot(q,side);
-  float band=n-.81*face.w,jet=flow.x*exp(-5.*band*band);
-  float rise=jet*exp(-1.45*b*b);
+  float band=n-.81*face.w,jet=flow.x*exp(-4.1*band*band);
+  float rise=jet*exp(-1.3*b*b);
   t=(t-rise*.28*sin(3.1*b-flow.z+.51*cos(7.*P+flow.z)))/(1.+.20*rise);
-  b-=jet*.40*exp(-1.45*t*t)*sin(2.7*t+flow.z+.63*sin(8.*P+flow.z));
+  b-=jet*.40*exp(-1.3*t*t)*sin(2.7*t+flow.z+.63*sin(8.*P+flow.z));
   float seam=.15*flow.y*sin(5.6*flow.w*t+flow.z+.61*sin(7.*P+flow.z));
   float start=.42*face.w+seam,e=max(0.,n-start);
   float pinch=flow.x*exp(-.56*(b*b+t*t))/max(.14,.56*face.w);
@@ -130,7 +153,7 @@ vec3 contactSource(vec3 q,float P,out float bank){
   bank+=1.-jac;
   vec2 axis=vec2(.63*face.w,.20*sin(2.8*b+flow.z));
   vec2 v=vec2(n,t)-axis;
-  float spin=-flow.x*(2.25+.56*sin(8.*P+flow.z))*exp(-3.9*dot(v,v)-.82*b*b);
+  float spin=-flow.x*(2.25+.56*sin(8.*P+flow.z))*exp(-3.3*dot(v,v)-.82*b*b);
   float c=cos(spin),s=sin(spin);
   vec2 nt=axis+mat2(c,s,-s,c)*v;
   q=normal*nt.x+tangent*nt.y+side*b;

@@ -5,6 +5,7 @@ export const INK_MATERIAL_DEPENDENCIES=Object.freeze([
   '../lerp.js',
   './ink-assembly.js',
   './ink-cloud-contact.js',
+  './ink-field.js',
   './ink-wake.js',
   './ink-material-anatomy.js',
   './ink-material-config.js',

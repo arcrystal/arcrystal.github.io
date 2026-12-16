@@ -28,6 +28,8 @@ export const MATERIAL_APPROACH_GLSL=`float materialRollApproach(vec4 event){
 // The parked plunge matures at .675. Its contacting fronts keep moving
 // freely there until actual travel into collection begins.
 export const CLOUD_GATHER_START=.690;
+// Once the two branches have separated, each has its own volume in the bath.
+export const CLOUD_SPLIT_END=.809;
 export const CLOUD_DRAW_IN=.069;
 export const CLOUD_GATHER_END=Math.max(...INK_ASSEMBLY.pieces.map(p=>p.start))+CLOUD_DRAW_IN;
 // The fine plies become visible as the first folds separate. Keep the

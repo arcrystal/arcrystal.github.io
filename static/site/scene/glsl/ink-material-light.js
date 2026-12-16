@@ -1,3 +1,4 @@
+import { INK_RECEIVER_LENS } from './ink-pigment-resolve.js';
 // Bounded optical reconstruction. Gradients, shadows and silver linings follow
 // the pigment; no screen-space noise or trail state changes during reversal.
 import { INK_MATERIAL_OPTICS } from './ink-material-optics.js';
@@ -38,6 +39,7 @@ precision highp sampler2DArray;
 uniform sampler2DArray uDensity;
 uniform sampler2D uFigures,uDepth;
 uniform vec2 uSize;
+${INK_RECEIVER_LENS}
 uniform int uLayerCount;
 uniform bool uNoReceiver;
 layout(location=0)out vec4 rear;
@@ -48,6 +50,7 @@ vec2 phaseColumns(vec4 matter){return clamp(matter.ba/max(matter.rg,vec2(1e-7)),
 vec2 opticalColumns(vec4 matter){
  vec2 phase=phaseColumns(matter);
  vec2 tau=matter.rg*vec2(freeInkExtinction(phase.r),freeInkExtinction(phase.g));
+ tau.g*=ivoryDraw(tau.g,1.);
  // The outer plies occupy several depth planes. Keep a diffuse plane
  // transmissive so that stacked wakes do not become a wall of grey.
  // Evaluate each pigment separately for both the light and view rays.
@@ -56,7 +59,7 @@ vec2 opticalColumns(vec4 matter){
 float opticalColumn(vec2 p,float z){return dot(opticalColumns(texture(uDensity,vec3(p,z))),vec2(1));}
 void main(){
  vec2 uv=gl_FragCoord.xy/uSize,texel=1./vec2(textureSize(uDensity,0).xy);
- float surface=uNoReceiver?1.:1.-texture(uDepth,uv).r,solid=uNoReceiver?0.:texture(uFigures,uv).a;
+ float surface=uNoReceiver?1.:1.-texture(uDepth,umReceiver(uv)).r,solid=uNoReceiver?0.:texture(uFigures,umReceiver(uv)).a;
  rear=vec4(0);front=vec4(0);
  const vec3 lamp=vec3(-.42,.72,.55);
  for(int z=0;z<6;z++){
@@ -76,6 +79,9 @@ void main(){
   float lb=column(uv-texel,layer),rt=column(uv+texel,layer);
   float lt=column(uv+vec2(-texel.x,texel.y),layer),rb=column(uv+vec2(texel.x,-texel.y),layer);
   vec2 grad=vec2(2.*(l-r)+lb+lt-rb-rt,2.*(b-t)+lb+rb-lt-rt)/(8.*max(.0008,mass));
+  // Reuse the slope stencil to find fine raised creases independent
+  // of the pigment mass. Light the crest and shelter the return side.
+  float relief=clamp((8.*mass-l-r-b-t-lb-rt-lt-rb)/(8.*max(.0008,mass)),-.24,.27);
   vec3 n=normalize(vec3(grad*2.8,.60));
   float facing=max(0.,dot(n,lamp)),rim=1.-exp(-3.2*length(grad));
   // A short cone toward the overhead softbox includes the neighboring depth
@@ -95,6 +101,8 @@ void main(){
   vec3 pearl=vec3(.88,.82,.70)*(.42+.58*diffuse)*(.46+.54*transmission);
   pearl+=vec3(.30,.32,.31)*rim*(.25+.45*facing);
   vec3 color=mix(charcoal,pearl,ivory);
+  color*=1.+1.35*min(0.,relief);
+  color+=mix(silver,vec3(.84,.85,.76),ivory)*max(0.,relief)*diffuse*transmission;
   vec3 halfLight=normalize(lamp+vec3(0,0,1));
   float wet=pow(max(0.,dot(n,halfLight)),mix(7.,32.,cohesion));
   color+=mix(vec3(.17,.22,.24),vec3(.27,.28,.25),ivory)*wet*cohesion*rim;

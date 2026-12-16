@@ -16,12 +16,35 @@ export function freeInkExtinction(phase){
  const t=Math.max(0,Math.min(1,(phase-wakeStart)/(wakeEnd-wakeStart)));
  return 240-204*t*t*(3-2*t);
 }
+export function coreInkExtinction(phase){
+ return 240+(freeInkExtinction(phase)-240)*.39;
+}
+export function sheetInkExtinction(phase,column){
+ const t=Math.max(0,Math.min(1,(160*column-.07)/.32));
+ const wake=freeInkExtinction(phase);
+ return wake+(coreInkExtinction(phase)-wake)*t*t*(3-2*t);
+}
 
 export const INK_MATERIAL_OPTICS=/*glsl*/`
 uniform float uMaterialP;
 float inkCohesion(float phase){return clamp(phase,0.,1.);}
 float freeInkExtinction(float phase){
  return 240.-204.*smoothstep(${wakeStart},${wakeEnd},phase);
+}
+// Only the entrained water at a plume's margin becomes a dilute wake.
+// Its dense moving heart loses pigment through deposition, already debited
+// from the parcel's mass. Keep that same heart in the shadow integral.
+float coreInkExtinction(float phase){
+ return mix(240.,freeInkExtinction(phase),.39);
+}
+float sheetInkExtinction(float phase,float column){
+ return mix(freeInkExtinction(phase),coreInkExtinction(phase),smoothstep(.07,.39,column*160.));
+}
+// As the carving draws in its white pigment, thin veils clear first.
+// A folded heart keeps enough optical depth to read against the water.
+float ivoryDraw(float tau,float white){
+ float bank=smoothstep(.750,.800,uMaterialP)*(1.-smoothstep(.862,.903,uMaterialP));
+ return mix(1.,.85+.19*smoothstep(.32,2.35,tau),white*bank);
 }
 float inkExtinction(float phase){
  float cohesion=inkCohesion(phase),cube=cohesion*cohesion*cohesion;

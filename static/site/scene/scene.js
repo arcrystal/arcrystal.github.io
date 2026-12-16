@@ -8,6 +8,7 @@
 // their cover and behind it for their reveal.
 import { onTick, motion } from '../lib/util.js';
 import { inkLens } from './ink-assembly.js';
+import { swimCamera } from './ink-swim.js';
 import { CAMERA as INK_CAMERA } from './ink-tank.js';
 import { transitP } from '../lerp.js';
 import { EASEL, EASEL_WORDS, easelPose } from './easel-plan.js';
@@ -18,7 +19,7 @@ import { CLOUD_GATHER_END } from './ink-material-config.js';
 export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkroom: 5 };
 const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uOrbitSeconds', 'uStorm', 'uFormation', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
-  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uFlow', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On', 'uInkAir', 'uPrintAir', 'uPrecipitationP', 'uInkPigmentOnly', 'uInkDetail', 'uInkWaterCache', 'uInkLens', 'uBathRoom', 'uB3Geo', 'uB3Eye',
+  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uFlow', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On', 'uInkAir', 'uPrintAir', 'uPrecipitationP', 'uInkPigmentOnly', 'uInkDetail', 'uInkWaterCache', 'uInkLens', 'uSwim', 'uBathRoom', 'uB3Geo', 'uB3Eye',
   'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uEasel'];
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
@@ -240,6 +241,7 @@ function createScene() {
     gl.uniform1f(U.uB3On, s.b3on ? 1 : 0);
     if (s.precipitationP !== undefined) {
       gl.uniform3fv(U.uInkLens,inkLens(transitP(s.h)));
+      gl.uniformMatrix4fv(U.uSwim,false,swimCamera(transitP(s.h),w/h));
       gl.uniform1i(U.uPrintAir, s.printAir ? 1 : 0);
       gl.uniform1f(U.uPrecipitationP, s.precipitationP);
       gl.uniform1i(U.uInkPigmentOnly, s.pigmentOnly);
@@ -455,8 +457,11 @@ function createScene() {
 
   // Dynamic resolution: drop the buffer scale when frames run long, recover when they are quick.
   function adapt(dt, racing) {
-    // Hold ink to the same frame interval as the rest of the page.
-    const late = .0205, quick = .0178;
+    // In the knight close-up the overlapping ink volumes run at their
+    // own capped resolution. A missed refresh can cost less than resizing
+    // the display buffers mid-shot. Keep the detail through those frames,
+    // but still step down if playback repeatedly falls below 30 fps.
+    const late = largeInk && focusInk ? .034 : .0205, quick = .0178;
     if (dt > late) { slow++; fast = 0; } else if (dt < quick) { fast++; slow = Math.max(0, slow - 1); }
     // Frames just over budget miss every other vsync: no run of slow frames, but half of them late.
     // Their share over the last fifty or so counts too.

@@ -1,6 +1,6 @@
 // Camera travel follows scroll. Rain and its submerged pigment share one
 // preparation clock, which can advance while the underwater view is held.
-import { integratedRamp } from '../lerp.js';
+import { integratedRamp, inkRaw, HOLD, holdFor } from '../lerp.js';
 import { CAMERA } from './ink-tank.js';
 export const INK_BREATH = Object.freeze({period:9, amplitude:.008, delay:.25, response:.45, excursion:.06});
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -22,10 +22,21 @@ function flowAt(P){
   return 30*(dive-roll)+44*(roll-bind)+22*(bind-coast);
 }
 export const SCULPTURE_PERIOD=16;
-// One turn of the slow internal current spans the recognizable floating form.
-// The same phase drives the receiving smoke, wet pockets and square meniscus.
-const SCULPTURE_RATE=SCULPTURE_PERIOD/.235;
-const sculptureTravel=P=>(P-.745)*SCULPTURE_RATE;
+// The lens slows as it passes between the pieces. Measure the current's
+// turn along the authored playback distance so it keeps flowing through
+// the pass and doesn't suddenly race ahead as the lens pulls back.
+// A given pose has one angle across resizes, quick seeks and rewinds.
+// Average the two playback curves in the same units. Touch spends a
+// little more of the shot on the initial wrap. Using just one curve
+// makes the other speed up sharply on entering the faster flight.
+function turnTravel(pin){
+  const first=inkRaw(.745,pin),span=inkRaw(1.04,pin)-first;
+  return P=>(inkRaw(P,pin)-first)/span;
+}
+const desktopTurn=turnTravel(HOLD.pin),touchTurn=turnTravel(HOLD.pinTouch);
+const hold=holdFor('ink',HOLD.pin);
+const travelSeconds=(inkRaw(1.04)-inkRaw(.745))*(hold.pin*HOLD.pin+hold.leadIn)/.6;
+const sculptureTravel=P=>.5*(desktopTurn(P)+touchTurn(P))*travelSeconds;
 
 // As the airborne streams thin, sustain the flow of dye along the water.
 // The extra travel counters the longer scroll through the rising surface.
@@ -130,15 +141,18 @@ export function createInkMaterialClock(){
       parkTime=heldSeconds;
     }
     parked=resting;
-    // The quintic's maximum slope is 1.875. Match a long idle turn across
-    // more scroll, so advancing the wheel cannot make a ridge run backward.
-    // The damped idle clock can coast another two response time constants.
-    const coast=2*INK_BREATH.response/4.744;
-    const distance=Math.max(.06,1.875*(Math.abs(parkOffset)+coast)/(.8*SCULPTURE_RATE));
-    const rejoin=1-smooth(0,distance,Math.abs(P-parkP));
-    offset=(parkOffset+heldSeconds-parkTime)*rejoin;
-    if(!parked&&rejoin===0){parkOffset=0;parkTime=heldSeconds;}
-    return sculptureTravel(P)+offset;
+    // The cubic's maximum slope is 1.5. Let the offset decay at most
+    // 90% as fast as travel, in either direction. On resume the current
+    // follows the hand immediately, even for very small reverse steps.
+    const travel=sculptureTravel(P);
+    if(parked)offset=parkOffset+heldSeconds-parkTime;
+    else if(parkOffset!==0){
+      const distance=Math.max(1,1.5*Math.abs(parkOffset)/.9);
+      const t=clamp(Math.abs(travel-sculptureTravel(parkP))/distance);
+      offset=parkOffset*(1-t*t*(3-2*t));
+      if(t===1)parkOffset=0;
+    }else offset=0;
+    return travel+offset;
   }
   const omega=4.744/INK_BREATH.response; // 95% critically damped step response.
   function advance(dt,target){

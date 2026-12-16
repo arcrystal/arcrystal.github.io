@@ -18,19 +18,25 @@ export function tileSchedule(square) {
   // Keep its flight asymmetric: some jets lunge, others turn slowly and
   // spend their momentum in the second half of the arc.
   const bias=.32*Math.sin(3.177*square+4.2*Math.sin(square*1.19));
-  return {...timing,join,full:join+TILE_FLOW_SPAN,bias};
+  // Each cell pulls itself out of the wake on its own clock. The four
+  // corner folds gather in the pool before they can hold a square.
+  const late=clamp((timing.depart-.885)/.15);
+  const first=.779+.028*(1+Math.sin(14.71*square+4.2))+.015*late;
+  const peel=Math.max(join+.025,Math.min(first,timing.contact-.006));
+  const corners=Math.min(timing.outline-.003,peel+.032+.008*Math.sin(5.28*square)+.008*late);
+  return {...timing,join,full:join+TILE_FLOW_SPAN,bias,peel,corners};
 }
 export const TILE_SCHEDULES = Array.from({ length: 64 }, (_, square) => tileSchedule(square));
 export const TILE_FIRST_RELEASE = Math.min(...TILE_SCHEDULES.map(tile => tile.release));
 export const TILE_FIRST_DOCK = Math.min(...TILE_SCHEDULES.map(tile => tile.dock));
 export const TILE_FIRST_OUTLINE = Math.min(...TILE_SCHEDULES.map(tile => tile.outline));
 export const TILE_LAST_DOCK = Math.max(...TILE_SCHEDULES.map(tile => tile.dock));
-export function tileFormation(P,{join,depart,contact,outline,absorb,dock,bias=0}){
+export function tileFormation(P,{peel,corners,depart,contact,outline,absorb,dock,bias=0}){
   const t=clamp((P-depart)/(contact-depart));
   const flight=assemblyTravel(t+bias*t*(1-t));
   const spread=assemblyTravel((P-contact)/(outline-contact));
   const cure=assemblyTravel((P-absorb)/(dock-absorb));
-  const unfurl=tileEase((P-join)/(depart+.014-join));
+  const unfurl=tileEase((P-peel)/(corners-peel));
   return {unfurl,flight,spread,cure};
 }
 export function tileTransfer(P, square) {
@@ -73,11 +79,13 @@ export function tileAreaScale(shape, area) {
 // polygon encloses the clear water between folds as well as the pigment.
 // Area × mean thickness × concentration gives the original withdrawn volume.
 export const TILE_THICKNESS = .075;
-// The charging drop stays almost round. Extend its corners across the
-// whole spreading interval, avoiding a second ease on the contact clock.
+// The free current fans out without taking on a straight edge. Pressure
+// in the approach pushes the folds towards the corners. Only the wet
+// margin spreading across the board can reach all four of them.
 export function tileShape(deposited,flight,spread,unfurl=deposited){
-  const round=tileEase(.07*deposited+.06*unfurl+.11*flight);
-  return round+(1-round)*spread*(.67+.33*spread);
+  const fan=deposited*tileEase(.12*deposited+.88*unfurl);
+  const soft=fan*(.19+.43*tileEase(flight));
+  return soft+(1-soft)*spread*(.67+.33*spread);
 }
 export function tilePoolSection(withdrawn,deposited,flight,spread,unfurl=deposited){
   if(withdrawn<=0)return {areaScale:0,thickness:0,shape:0};
@@ -86,7 +94,7 @@ export function tilePoolSection(withdrawn,deposited,flight,spread,unfurl=deposit
   // Compact the liquid as it leaves the inlet. The pool relaxes on
   // approach and spends its last depth on the four corners at contact.
   const rollOut=tileEase((flight-.69)/.31);
-  const mound=deposited*(.093+.021*flight-.055*rollOut);
+  const mound=deposited*(.093+.014*flight-.025*rollOut-.046*unfurl);
   // Interpolate the footprint rather than the height, so the area grows
   // steadily as the last turn climbs into the four corners.
   const thickness=1/((1-spread)/(.055+mound)+spread/TILE_THICKNESS);

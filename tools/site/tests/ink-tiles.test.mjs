@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {PLUMES, CLEAR} from '../../../static/site/scene/ink-tank.js';
+import {HOLD,holdFor,inkRaw,inkEase,transitP} from '../../../static/site/lerp.js';
+import {swimCamera,swimPoint,swimPoses,swimInverse,eyeSpace} from '../../../static/site/scene/ink-swim.js';
+import {fromOverlook,waterDepth} from '../../../static/site/scene/ink-field.js';
+import {PLUMES, CLEAR, CAMERA, projectTank, tankRayPoint} from '../../../static/site/scene/ink-tank.js';
 import {clearanceAt} from '../../../static/site/scene/ink-seabed.js';
 import {frameCamera,project} from '../../../static/site/scene/staunton.js';
-import {INK_ASSEMBLY,inkLens,inkScreenPoint,inkAssemblyBox} from '../../../static/site/scene/ink-assembly.js';
+import {INK_ASSEMBLY,KNIGHT_SHOT,inkLens,inkScreenPoint,inkAssemblyBox,swimTrack} from '../../../static/site/scene/ink-assembly.js';
 import {materialSites,materialPoses,sampleInkMaterial} from '../../../static/site/scene/ink-material-plan.js';
 import {footingFrame,createInkTiles, TILE_INSTANCE_BYTES, TILE_INSTANCE_STRIDE as stride} from '../../../static/site/scene/ink-tiles.js';
 import {
-  TILE_SEGMENTS, TILE_TRANSIT, TILE_FLOW_SPAN, TILE_SCHEDULES, TILE_LAST_DOCK,
+  TILE_SEGMENTS, TILE_TRANSIT, TILE_FLOW_SPAN, TILE_SCHEDULES, TILE_FIRST_OUTLINE, TILE_LAST_DOCK,
   TILE_THICKNESS, tileShape, tileFormation, tileAreaScale, tilePoolSection, tileTransfer, plumeTileFraction,
 } from '../../../static/site/scene/ink-tiles-plan.js';
 
@@ -87,12 +90,19 @@ test('a porous sheet retains its volume as the contact mound spreads into the sq
   }
 });
 
-test('each pool stays round in suspension and spreads into its corners on contact',()=>{
-  const section=(flight,spread)=>tilePoolSection(1,1,flight,spread,1);
+test('a round pool carries liquid folds in flight and opens its corners on contact',()=>{
+  const section=(flight,spread,unfurl=1)=>tilePoolSection(1,1,flight,spread,unfurl);
   const area=pool=>(pool.areaScale/tileAreaScale(pool.shape,1))**2;
-  const gathered=section(0,0),contact=section(1,0);
+  const gathered=section(0,0,0),suspended=section(0,0),contact=section(1,0);
   assert.ok(gathered.shape<.1 && area(gathered)<.7);
-  assert.ok(contact.shape<.5 && area(contact)<.85);
+  assert.ok(suspended.shape>.1 && suspended.shape<.25 && area(suspended)>area(gathered));
+  assert.ok(contact.shape>.55 && contact.shape<.7 && area(contact)<.85);
+  let held=suspended.shape;
+  for(let i=1;i<=40;i++){
+    const approaching=section(i/40,0);
+    assert.ok(approaching.shape>=held && approaching.shape-held<.025,'folds ease open on approach');
+    held=approaching.shape;
+  }
   let previous=contact;
   for(let i=1;i<=40;i++){
     const pool=section(1,i/40);
@@ -103,23 +113,64 @@ test('each pool stays round in suspension and spreads into its corners on contac
   near(area(previous),1,1e-9);
 });
 
+test('the dive reveals distinct pools before any square has a straight edge',()=>{
+  const count=P=>TILE_SCHEDULES.filter((t,i)=>{
+    const {flight,spread,unfurl}=tileFormation(P,t);
+    return flight<1 && tileShape(tileTransfer(P,i).deposited,flight,spread,unfurl)>.165;
+  }).length;
+  const {out,wide,settled}=KNIGHT_SHOT;
+  assert.equal(count(.78),0,'the first pools have yet to find their corners');
+  assert.ok(count(out)>=4 && count(out)<16,'a few pools lead the rest');
+  assert.ok(count(.835)>=20 && count(.835)<32 && count(.85)>=40,'sheets unfurl through the climb and dive');
+  assert.equal(count(wide),64,'all 64 floating pools can be seen before the first contact');
+  for(const [square,t] of TILE_SCHEDULES.entries()){
+    const {flight,spread,unfurl}=tileFormation(wide,t);
+    const shape=tileShape(tileTransfer(wide,square).deposited,flight,spread,unfurl);
+    assert.ok(shape<.25,'the flying camera sees loose folds of both pigments');
+    for(const pin of [HOLD.pin,HOLD.pinTouch]){
+      const h=holdFor('ink',pin);
+      const seconds=(inkRaw(t.outline,pin)-inkRaw(t.peel,pin))*(h.pin*pin+h.leadIn)/.6;
+      assert.ok(seconds>(pin===HOLD.pin?9.4:5.8),'every pool rolls for several seconds before its outline sets');
+    }
+  }
+  const launched=TILE_SCHEDULES.filter(t=>t.depart<wide);
+  assert.ok(launched.length>0 && launched.length<16,'the first sheets are already starting to drift');
+  assert.ok(TILE_SCHEDULES.every(t=>t.corners<wide && t.full<wide && t.contact>wide));
+  assert.ok(settled<TILE_FIRST_OUTLINE && count(TILE_FIRST_OUTLINE)>40);
+  assert.equal(count(TILE_LAST_DOCK),0);
+});
+
 test('squares leave in different currents and open their edges throughout contact',()=>{
-  for(const event of ['depart','outline','dock']){
+  for(const event of ['depart','contact','outline','dock']){
     const times=TILE_SCHEDULES.map(t=>t[event]).sort((a,b)=>a-b);
-    assert.ok(times.at(-1)-times[0]>.19);
-    for(let i=0;i+10<times.length;i++)assert.ok(times[i+10]-times[i]>.015,'avoid synchronized batches');
+    // The first wave leaves during the turn. The approach arcs separate
+    // these departures into a longer sequence of independent landings.
+    assert.ok(times.at(-1)-times[0]>(event==='depart'?.13:.15));
+    const span=event==='depart'?.005:.015;
+    for(let i=0;i+10<times.length;i++)assert.ok(times[i+10]-times[i]>span,'avoid synchronized batches');
   }
   const halfway=TILE_SCHEDULES.map(t=>tileFormation((t.depart+t.contact)/2,t).flight);
   assert.ok(Math.min(...halfway)<.42&&Math.max(...halfway)>.58);
   for(const timing of TILE_SCHEDULES){
     const shape=f=>{
       const time=timing.contact+f*(timing.outline-timing.contact);
-      return tileShape(1,1,tileFormation(time,timing).spread);
+      const {spread,unfurl}=tileFormation(time,timing);
+      return tileShape(1,1,spread,unfurl);
     };
-    assert.ok(shape(0)<.1);
-    assert.ok(shape(.25)>.16&&shape(.75)<.9,'corners must not snap open midway');
+    assert.ok(timing.peel<timing.contact && timing.corners<timing.outline);
+    assert.ok(shape(0)<.85);
+    assert.ok(shape(.25)>shape(0)+.01 && shape(.75)<.98,'every pool continues to spread');
+    let last=shape(0);
+    for(let i=1;i<=50;i++){
+      const next=shape(i/50);
+      assert.ok(next>=last && next-last<.12,'corners must not snap open midway');
+      last=next;
+    }
     assert.equal(shape(1),1);
-    assert.equal(inkLens(timing.outline)[2],1,'the perspective of each wet cell matches its cured image');
+    const [u,v,k]=inkLens(timing.outline);
+    assert.deepEqual([u,v],[.5,.5],'no bank while the square meets its image');
+    const [x,y]=inkScreenPoint(timing.outline,1,1,.32,.67);
+    near(u+(x-u)/k,.32,1e-10);near(v+(y-v)/k,.67,1e-10);
   }
 });
 
@@ -200,25 +251,66 @@ test('direct, reverse and resized draws track landed silhouettes and own each we
   assert.deepEqual(seek(.86),first);assert.equal(views,previous+1);
   box[2]+=1;seek(.86);assert.equal(views,previous+2);
   assert.deepEqual(uniforms.get('basis'),[camera.up[1],camera.up[2],camera.fwd[1],camera.fwd[2]]);
-  // Start at the actual foot. Each pool must then separate on a
-  // reversible arc and wet the paper before the piece touches down.
+  // Exercise the full flight projection as well as the local plinth
+  // coordinates that supply each occupied pool.
   const sites=materialSites(screen.w/screen.h);
-  const sample=(P,square)=>{
+  const sample=(P,square,projected=true)=>{
     const poses=materialPoses({sites},P,screen.w,screen.h,box,camera);
+    const swim=projected?swimCamera(P,screen.w/screen.h):null;
     scene.prepare(P,P,screen.w,screen.h,box,board,plan,bodyTimes);
-    scene.draw({...screen,poses},board);
+    scene.draw({...screen,poses,swim,lens:inkLens(P)},board);
     return {center:scene.stats(true).centers[square],poses};
   };
   sample(.681,0);
   for(let i=0;i<64;i++)assert.equal(Math.abs(upload[stride*i+15]),0,'no visible discs in a parked plume');
+  const visibilityAt=P=>{
+    sample(P,0);
+    return TILE_SCHEDULES.map((_,i)=>Math.abs(upload[stride*i+15]));
+  };
+  const crowns=visibilityAt(.768);
+  assert.ok(crowns.every(x=>x===0),'square pigment stays in its donor during the portrait');
+  const escape=visibilityAt(.801);
+  assert.ok(escape.some(x=>x>.18 && x<.8) && escape.some(x=>x===0),'the first pools emerge before the later ones');
+  const tileAt=(P,id)=>{
+    const {w,h}=screen,j=stride*id;
+    const {center}=sample(P,id);
+    const [x,y]=inkScreenPoint(P,w,h,center.x,h-center.y);
+    return {x:x/w,y:y/h,width:inkLens(P)[2]*upload[j+18]/h,alpha:Math.abs(upload[j+15])};
+  };
+  // The near e4 sheet passes overhead. The smaller a5 below it
+  // approaches later and clears the bottom edge of the frame.
+  const sheet=tileAt(.851,36),over=tileAt(.855,36),below=tileAt(.862,24);
+  assert.ok(sheet.alpha===1 && sheet.x>.5 && sheet.x<.9 && sheet.y>0 && sheet.y<.6);
+  assert.ok(over.width>2*sheet.width && over.y>.85 && over.alpha>.9);
+  assert.equal(tileAt(.859,36).alpha,0);
+  assert.ok(below.alpha===1 && below.y<.15 && below.width>2*tileAt(.857,24).width);
+  assert.equal(tileAt(.865,24).alpha,0);
+  const {wide}=KNIGHT_SHOT;
+  assert.ok(visibilityAt(wide).every(alpha=>alpha===1));
+  const rolls=[],depths=[];
+  for(const [id,center] of scene.stats(true).centers.entries()){
+    const {w,h}=screen,j=id*stride;
+    const [x,y]=inkScreenPoint(wide,w,h,center.x,h-center.y);
+    assert.ok(x>0 && x<w && y>0 && y<h,'all 64 tile centres fit at the reveal');
+    near(Math.hypot(upload[j+22],upload[j+23]),1,1e-7);
+    rolls.push(upload[j+22]);depths.push(upload[j+19]);
+  }
+  assert.ok(Math.min(...rolls)<-.7 && Math.max(...rolls)>.7);
+  assert.ok(Math.max(...depths)-Math.min(...depths)>.1,'sheets occupy several depth layers');
+  assert.deepEqual(visibilityAt(.768),crowns,'rewinding restores the clear water above the crowns');
   let banked=0;
   for(const [id,timing] of TILE_SCHEDULES.entries()){
     const {depart,contact,dock,slot,footing}=timing;
     const launch=sample(depart,id);
+    near(launch.center.flight,0,0);
+    assert.equal(Math.abs(upload[stride*id+15]),1);
+    const before=sample(depart-1e-6,id).center,after=sample(depart+1e-6,id).center;
+    for(const axis of ['x','y'])near(.5*(before[axis]+after[axis]),launch.center[axis],.001);
     if(footing){
-      const base=footingFrame(launch.poses.find(p=>p.slot===slot));
-      near(launch.center.x,base.x,1e-4);
-      near(launch.center.y,screen.h-base.y,1e-4);
+      const local=sample(depart,id,false);
+      const base=footingFrame(local.poses.find(p=>p.slot===slot));
+      near(local.center.x,base.x,1e-4);
+      near(local.center.y,screen.h-base.y,1e-4);
       assert.ok(dock<INK_ASSEMBLY.pieces[slot].land);
     }
     const mid=(depart+contact)/2,at=sample(mid,id).center;
@@ -243,32 +335,33 @@ test('the collecting pieces remain scattered and keep clear of neighbouring silh
   ]){
     const sites=materialSites(w/h).sort((a,b)=>a.slot-b.slot),camera=frameCamera(box[2]/box[3]);
     const at=P=>materialPoses({sites},P,w,h,inkAssemblyBox(P,w,h,box),camera);
-    // Even as the first islands of the board arrive there are no ordered
-    // files. Each future rank still spans a wide depth of water.
-    const early=at(.876);
+    // At the end of the turn the set still fills the water. Measure the
+    // projected ranks from the new bearing, before the first contacts.
+    const early=swimPoses(at(KNIGHT_SHOT.wide),swimCamera(KNIGHT_SHOT.wide,w/h),w,h);
     for(let i=0;i<32;i+=8){
       const rank=early.slice(i,i+8),heights=rank.map(p=>p.y);
-      assert.ok(Math.max(...heights)-Math.min(...heights)>.25*h,'a row is already visible');
+      assert.ok(Math.max(...heights)-Math.min(...heights)>.5*h,'a row is already visible');
       assert.ok(rank.some((p,k)=>k&&p.x<rank[k-1].x),'a whole rank is already in file order');
     }
     assert.ok(early.some(p=>p.black&&p.y<.40*h)&&early.some(p=>!p.black&&p.y>.60*h),'both pigments cross the centre');
     const closePasses=new Map();
     for(let step=730;step<=1120;step+=2){
-      const P=step/1000,poses=at(P);
-      // Once the stain has an appreciable silhouette it must have clear
-      // water around its centre. Check against every other growing body,
-      // including the opposite colour and pieces from the other ranks.
-      const visible=poses.filter((pose,i)=>P>.5*(sites[i].formStart+sites[i].formEnd));
+      const P=step/1000,poses=swimPoses(at(P),swimCamera(P,w/h),w,h);
+      // Compare projected silhouettes. The same tank coordinates can now
+      // correspond to points on opposite sides of the camera.
+      const visible=poses.filter((pose,i)=>{
+        if(pose.hidden||P<=.5*(sites[i].formStart+sites[i].formEnd))return false;
+        const [x,y]=inkScreenPoint(P,w,h,pose.x,pose.y);
+        return x>=0&&x<w&&y>=0&&y<h;
+      });
       for(let i=1;i<visible.length;i++)for(let j=0;j<i;j++){
         const a=visible[i],b=visible[j];
         const dx=(a.x-b.x)/(.4*(a.pixels+b.pixels));
         const dy=(a.y-b.y)/(.48*(a.pixels*a.tall+b.pixels*b.tall));
         const gap=Math.hypot(dx,dy);
-        if(!a.flight&&!b.flight){
-          assert.ok(gap>.55,`${w}×${h} at ${P}, slots ${a.slot} and ${b.slot}`);
-        }else if(gap<.50&&(a.flight<1||b.flight<1)){
-          // A travelling piece can pass in front of another, but no pair
-          // should track together and obscure one another through a turn.
+        // Track overlaps during both the swim and the individual flights.
+        // A brief occlusion can sell depth. A sustained one hides a piece.
+        if(gap<.50&&(a.flight<1||b.flight<1)){
           const key=a.slot*32+b.slot;
           closePasses.set(key,1+(closePasses.get(key)??0));
         }
@@ -283,11 +376,26 @@ test('the approach tracks each sculpture independently and meets the projected s
     const sites=materialSites(w/h),camera=frameCamera(box[2]/box[3]);
     const groups=INK_ASSEMBLY.pieces,meta={sites};
     const poseAt=(P,i)=>materialPoses(meta,P,w,h,box,camera)[i];
+    const rises=[],arcs=[];
     for(const [id,site] of sites.entries()){
       const piece=site.piece,group=groups[site.slot];
       const timing=TILE_SCHEDULES[group.square];
       const suspended=poseAt(site.depart,id);
-      near(suspended.x,site.x*w,1e-8);near(suspended.y,site.y*h,1e-8);
+      // Each departure inherits the current of its own moving pocket.
+      for(const key of ['x','y','z']){
+        const a=poseAt(site.depart-1e-6,id)[key],b=poseAt(site.depart+1e-6,id)[key];
+        near(.5*(a+b),suspended[key],2e-5);
+      }
+      // Measure the actual bowed path relative to the chord in world
+      // space. Some arcs must bulge towards the viewer and others away.
+      const projected=P=>{
+        const pose=materialPoses(meta,P,w,h,inkAssemblyBox(P,w,h,box),camera)[id];
+        return swimPoses([pose],swimCamera(P,w/h),w,h)[0];
+      };
+      const start=projected(site.depart),mid=projected((site.depart+timing.contact)/2);
+      const end=projected(timing.contact);
+      rises.push((end.y-start.y)/h);
+      arcs.push(mid.viewDepth-.5*(start.viewDepth+end.viewDepth));
       let elevation=.28;
       for(let i=0;i<=24;i++){
         const P=site.depart+(timing.contact-site.depart)*i/24;
@@ -301,35 +409,320 @@ test('the approach tracks each sculpture independently and meets the projected s
           const [x,y]=project(camera,[piece.x,0,piece.z]);
           near(foot.x,box[0]+(.5+.5*x)*box[2],.2);
           near(foot.y,h-box[1]-(.5-.5*y)*box[3],pose.pixels*.06);
-          assert.equal(inkLens(P)[2],1);
+          assert.equal(inkLens(site.land)[2],1);
         }
       }
-      poseAt(site.land,id);
+      const landed=projected(site.land);
+      near(landed.z,.095,1e-8);
+      near(landed.viewDepth,7.5,1e-6);
       assert.deepEqual(poseAt(site.depart,id),suspended);
       for(const t of [.35,.55,.80]){
         const P=site.formStart+(site.formEnd-site.formStart)*t;
         const pose=poseAt(P,id);
         const [x,y]=inkScreenPoint(P,w,h,pose.x,pose.y);
-        assert.ok(x>=0 && x<=w && y>=0 && y<=h,'all receivers remain in frame');
+        assert.ok(pose.x>=0 && pose.x<=w && pose.y>=0 && pose.y<=h,'all receivers remain in the tank');
+        if(site.slot===1 || P>=KNIGHT_SHOT.wide){
+          assert.ok(x>=0 && x<=w && y>=0 && y<=h,'the leading knight and the revealed ensemble remain in frame');
+        }
+      }
+    }
+    assert.ok(rises.filter(d=>d>.1).length>=6 && rises.filter(d=>d<-.1).length>=6);
+    assert.ok(arcs.filter(d=>d>.5).length>=8 && arcs.filter(d=>d<-.5).length>=8);
+  }
+});
+
+test('the swim flows into a continuous pullback as the first tiles set',()=>{
+  const {in:start,near:peak,out,wide,settled}=KNIGHT_SHOT;
+  assert.deepEqual(inkLens(start),[.5,.5,1]);
+  assert.deepEqual(inkLens(settled),[.5,.5,1]);
+  assert.ok(inkLens(wide)[2]>1.02,'leave room to pull back through the handoff');
+  for(let t=.873;t<.91;t+=.001){
+    assert.ok(inkLens(t)[2]-inkLens(t+.001)[2]>.00035,'no pause in the zoom as the first pieces leave');
+  }
+  assert.ok(inkLens(peak)[2]>2 && inkLens(out)[2]===inkLens(peak)[2]);
+  assert.ok(wide<Math.min(...TILE_SCHEDULES.map(t=>t.outline)));
+  const clocks=[HOLD.pin,HOLD.pinTouch].map(pin=>{
+    const hold=holdFor('ink',pin);
+    return p=>inkRaw(p,pin)*(hold.pin*pin+hold.leadIn)/.6;
+  });
+  let last=1,prior=start;
+  for(let i=0;i<=1000;i++){
+    const p=start+(settled-start)*i/1000,z=inkLens(p)[2];
+    assert.ok(p<=out?z>=last:z<=last);
+    if(i)for(const [device,seconds] of clocks.entries()){
+      const rate=Math.abs(z-last)/(seconds(p)-seconds(prior));
+      assert.ok(rate<(device===0?1.25:2),'bounded zoom speed in real playback time');
+    }
+    prior=p;
+    for(const [u,v] of [[0,0],[1,1],[.3,.65]]){
+      const [a,b,k]=inkLens(p);
+      const x=a+(u-a)/k,y=b+(v-b)/k;
+      assert.ok(x>=-1e-10 && x<=1+1e-10 && y>=-1e-10 && y<=1+1e-10,'no exposed edge');
+      const [sx,sy]=inkScreenPoint(p,1,1,x,y);
+      near(sx,u,1e-10);near(sy,v,1e-10);
+    }
+    last=z;
+  }
+});
+
+test('translation and banking accelerate continuously, including both joins to the stationary shot',()=>{
+  const {out,wide}=KNIGHT_SHOT;
+  for(const pin of [HOLD.pin,HOLD.pinTouch]){
+    // Sample at equal playback intervals. Inverting the scroll clock is
+    // essential because a fixed step in P spans very different durations.
+    const hold=holdFor('ink',pin),start=inkRaw(out,pin),span=inkRaw(wide,pin)-start;
+    const n=512,dt=span*(hold.pin*pin+hold.leadIn)/(.6*n);
+    const track=Array.from({length:n+5},(_,i)=>{
+      const P=transitP(inkEase(start+span*(i-2)/n,pin));
+      const [,,,z,x,y,roll,yaw=0,pitch=0]=swimTrack(P);
+      return [x,y,z,roll,yaw,pitch];
+    });
+    const derivative=list=>list.slice(1).map((v,i)=>v.map((x,j)=>(x-list[i][j])/dt));
+    const speed=derivative(track),acceleration=derivative(speed);
+    const distance=v=>Math.hypot(v[0],v[1],v[2]);
+    const turn=v=>Math.hypot(v[3],v[4],v[5]);
+    const rate=pin===HOLD.pin?1:1.7;
+    assert.ok(speed.reduce((sum,v)=>sum+distance(v)*dt,0)>13,'the weave adds substantial distance');
+    for(const v of speed.slice(52,-52))assert.ok(distance(v)>.9*rate,'carry momentum through the banks');
+    // The shorter journey should accelerate translation without making
+    // the turn faster or adding corrective pans between the sculptures.
+    const total=axis=>speed.reduce((sum,v)=>sum+Math.abs(v[axis])*dt,0);
+    assert.ok(total(3)<1.4 && total(4)<4 && total(5)<1.95,'limit cumulative roll, yaw and pitch');
+    for(const v of speed)assert.ok(distance(v)<2.25*rate && turn(v)<1.10*rate);
+    for(const a of acceleration)assert.ok(distance(a)<2.85*rate**2 && turn(a)<1.6*rate**2);
+    for(const delta of derivative(acceleration)){
+      assert.ok(distance(delta)<6.2*rate**3 && turn(delta)<4.6*rate**3,'no acceleration jump across a knot');
+    }
+    for(const a of [acceleration[1],acceleration.at(-2)])assert.ok(Math.hypot(...a)<.03*rate**2);
+  }
+});
+
+test('the eye advances six times the prior distance and turns back onto the board bearing',()=>{
+  const {out,wide}=KNIGHT_SHOT;
+  for(const aspect of [.46,1,1.6,2.42]){
+    const finish=swimCamera(wide,aspect);
+    let last=0;
+    for(let i=1;i<=500;i++){
+      const m=swimCamera(out+(wide-out)*i/500,aspect);
+      assert.ok(m[11]>=last,'never retreat through the previous opening');
+      last=m[11];
+      // Invert a ray at known signed depth with the transpose of the
+      // three axes. This works even while looking across or behind +z.
+      for(const [x,y,z] of [[.28*aspect,.37,.35],[-aspect,-.36,9],[.1,-.2,-2]]){
+        const world=[0,1,2].map(j=>m[4*j+3]+m[j]*x+m[4+j]*y+m[8+j]*z);
+        const eye=eyeSpace(m,world);
+        near(eye[0],x,1e-6);near(eye[1],y,1e-6);near(eye[2],z,1e-6);
+      }
+    }
+    near(last,6*1.48,1e-6);
+    assert.ok(finish[3]>5 && finish[8]<-.9 && finish[10]<-.25,'look back towards the traversed field');
+    near(Math.atan2(finish[8],finish[10]),-1.84,1e-6);
+    near(finish[9],0,1e-7);near(finish[15],0,1e-7);
+    for(const p of [.9,KNIGHT_SHOT.settled,1,TILE_LAST_DOCK]){
+      assert.deepEqual(swimCamera(p,aspect),finish,'the eye stays put as the set lands');
+    }
+    let prior=1;
+    for(const d of [.35,1,3,5,9,16]){
+      assert.ok(waterDepth(d)<prior && waterDepth(d)>.095,'preserve near-to-far depth ahead of the board');
+      prior=waterDepth(d);
+      for(const [u,v] of [[.05,.93],[.5,.5],[.86,.18]]){
+        const [x,y,z]=eyeSpace(finish,fromOverlook(u,v,d,aspect));
+        near(z,d,2e-6);
+        near(.5+x/(aspect*z),u,1e-6);near(.5+y/z,v,1e-6);
       }
     }
   }
 });
 
-test('the full sculpture stays inside the lens during the turn, flight and landing',()=>{
+test('the injection projection inverts at every visible optical depth before the last plumes disperse',()=>{
+  const {out}=KNIGHT_SHOT;
+  for(const aspect of [.46,1,1.6,2.42]){
+    for(let i=1;i<=100;i++){
+      const m=swimCamera(out+(.828-out)*i/100,aspect);
+      for(const depth of [.067,.095,.15,.4,.51,.72,.88]){
+        const u=.43,v=.58,inv=swimInverse(depth);
+        const [x,y,k,divisor]=swimPoint(m,u,v,depth);
+        if(divisor<=.075)continue;
+        const dir=j=>m[j]*(x-.5)*aspect+m[j+4]*(y-.5)+m[j+8];
+        const travel=(1-inv*m[11])/dir(2);
+        near(.5+(inv*m[3]+dir(0)*travel)/aspect,u,3e-7);
+        near(.5+inv*m[7]+dir(1)*travel,v,3e-7);
+        near(1/k,travel,4e-7);
+      }
+    }
+  }
+});
+
+test('inverse swimming rays recover a tank parcel at its own depth',()=>{
+  // The transformed optical depth depends on the height of the parcel.
+  // Recover it as the gathering volume shader does, independently of
+  // the plume centre, through the end of the free injection.
+  for(const aspect of [.46,1.6,2.42]){
+    for(const p of [.812,.818,.821,.822,.824,.826,.827]){
+      const m=swimCamera(p,aspect);
+      for(const z of [.13,.46,.82,.97]){
+        const point=[.46,.32,z],world=projectTank(...point,CAMERA.below,aspect);
+        const [u,v,,divisor]=swimPoint(m,...world);
+        if(divisor<=.075)continue;
+        const dir=j=>m[j]*(u-.5)*aspect+m[j+4]*(v-.5)+m[j+8];
+        const x=dir(0)/dir(2),y=dir(1)/dir(2);
+        const base=[.5+x/aspect,.5+y],offset=[(m[3]-x*m[11])/aspect,m[7]-y*m[11]];
+        const ray=tankRayPoint(base,z,CAMERA.below,aspect);
+        const shifted=tankRayPoint(base.map((c,i)=>c+offset[i]),z,CAMERA.below,aspect);
+        const depth=.22+.60*z-.13*ray[1],shear=.13*(shifted[1]-ray[1]);
+        const slope=depth>.4+shear*.1525?3.15:.5;
+        const inv=Math.max(0,(.1525+slope*(depth-.4))/(1+slope*shear));
+        for(let i=0;i<2;i++)near(ray[i]+(shifted[i]-ray[i])*inv,point[i],2e-7);
+      }
+    }
+  }
+});
+
+test('the swim advances between the first pair before rising, then banks left through the dive',()=>{
+  for(const aspect of [.46,1,1.6,2.42]){
+    const sites=materialSites(aspect);
+    const at=p=>{
+      const poses=materialPoses({sites},p,aspect,1,[0,0,aspect,1]);
+      const m=swimCamera(p,aspect),view=swimPoses(poses,m,aspect,1);
+      return slot=>{
+        const pose=view.find(s=>s.slot===slot);
+        assert.ok(!pose.hidden && pose.visibility>.5,`slot ${slot} is in front of the eye at ${p}`);
+        const [x,y]=inkScreenPoint(p,1,1,pose.x/aspect,pose.y);
+        return {x,y,height:pose.pixels*pose.tall*inkLens(p)[2]};
+      };
+    };
+    const start=at(.816),approach=at(.821);
+    assert.ok(approach(1).x<.22&&approach(16).x>.75,'knight and ivory pawn flank the opening');
+    for(const slot of [1,16]){
+      assert.ok(approach(slot).height>1.4*start(slot).height,'both sides approach while the lens widens');
+      assert.ok(Math.abs(approach(slot).y-start(slot).y)<.16,'travel forward before turning up');
+    }
+    assert.ok(start(1).height<.4,'leave the route visible around the first knight');
+    const low=swimCamera(.822,aspect),high=swimCamera(.843,aspect);
+    const bank=swimCamera(.847,aspect),left=swimCamera(.853,aspect),trough=swimCamera(.864,aspect);
+    assert.ok(low[11]>.4 && low[7]<.03);
+    assert.ok(high[3]>low[3]+.65 && high[7]>low[7]+1.1 && high[11]>4,'climb diagonally right');
+    assert.ok(swimCamera(.836,aspect)[15]>.1 && bank[15]<-.13 && bank[15]>-.21);
+    assert.ok(left[3]<high[3]-.7 && left[7]<.7 && left[11]>5.8,'bank around the summit');
+    assert.ok(trough[11]-high[11]>3.8 && high[7]-trough[7]>2,'carry through the descent');
+    assert.ok(swimCamera(.856,aspect)[9]<-.45 && swimCamera(.868,aspect)[9]>.05,'pitch into the dive then pull up');
+    assert.ok(Math.atan2(trough[8],trough[10])>.5,'turn right before sweeping back to the set');
+    assert.ok(at(.824)(3).y>.45 && at(.832)(3).y<.12,'the queen slips below the eye');
+    assert.ok(at(.841)(19).x<0 && at(.841)(4).x>.9,'crest between pawn and king');
+    assert.ok(at(.8555)(11).x<.2 && at(.8555)(12).x>.8,'thread the gap between the pawns');
+    assert.ok(at(.8575)(12).height>at(.854)(12).height*1.65);
+  }
+});
+
+test('the camera alone gives the frozen field parallax on the approach, rise and dive',()=>{
+  for(const a of [.46,1,1.6,2.42]){
+    const sites=materialSites(a);
+    const world=materialPoses({sites},.835,a,1,[0,0,a,1]);
+    const at=p=>{
+      const view=swimPoses(world,swimCamera(p,a),a,1);
+      return slot=>{
+        const s=view.find(p=>p.slot===slot);
+        const [x,y]=inkScreenPoint(p,a,1,s.x,s.y);
+        const half=.5*s.pixels*inkLens(p)[2];
+        assert.ok(!s.hidden && s.visibility>.25 && x+half>0 && x-half<a && y+half*s.tall>0 && y-half*s.tall<1,
+          `slot ${slot} must still be in the shot at ${p}`);
+        return 2*half*s.tall;
+      };
+    };
+    // Comparing two objects divides out the lens change. A pan or
+    // zoom across a static arrangement would measure exactly one.
+    for(const [from,to,near,far,min] of [
+      [.811,.8215,1,9,2.4], [.825,.832,3,21,2.4], [.833,.841,19,21,2],
+      [.8445,.848,27,5,1.4], [.849,.852,9,5,1.4], [.865,.870,25,15,1.3],
+    ]){
+      const start=at(from),end=at(to);
+      const approach=slot=>end(slot)/start(slot);
+      assert.ok(approach(near)/approach(far)>min,`parallax at ${from}–${to} for aspect ${a}`);
+    }
+  }
+});
+
+test('the lens passes through the first curls without losing a whole layer in one frame',()=>{
+  for(const [aspect,pin] of [[390/844,HOLD.pinTouch],[1.6,HOLD.pin]]){
+    const sites=materialSites(aspect),hold=holdFor('ink',pin);
+    const frame=.6/(30*(hold.pin*pin+hold.leadIn));
+    const before=[1,1],fading=[0,0];
+    for(let t=inkRaw(.817,pin);t<inkRaw(.826,pin);t+=frame){
+      const p=transitP(inkEase(t,pin));
+      const poses=materialPoses({sites},p,aspect,1,[0,0,aspect,1]);
+      const view=swimPoses(poses,swimCamera(p,aspect),aspect,1);
+      for(const [i,slot] of [1,16].entries()){
+        const s=view.find(q=>q.slot===slot),weight=s.hidden?0:s.visibility;
+        if(weight>0&&weight<1)fading[i]++;
+        assert.ok(Math.abs(weight-before[i])<.33,`slot ${slot} lost its film at ${p}`);
+        before[i]=weight;
+      }
+    }
+    assert.ok(fading.every(n=>n>=5));
+    assert.deepEqual(before,[0,0]);
+  }
+});
+
+test('foreground sculptures leave the frame before passing behind the eye in sequence',()=>{
+  for(const [w,h] of [[320,568],[390,844],[844,390],[1024,900],[1440,900],[2180,900]]){
+    const sites=materialSites(w/h);
+    const passed=new Set(),seen=new Set(),lastVisible=new Map(),returned=new Set();
+    const pin=HOLD.pinTouch,hold=holdFor('ink',pin);
+    const seconds=p=>inkRaw(p,pin)*(hold.pin*pin+hold.leadIn)/.6;
+    for(let i=8110;i<=8890;i++){
+      const p=i/10000,base=materialPoses({sites},p,w,h,[0,0,w,h]);
+      for(const s of swimPoses(base,swimCamera(p,w/h),w,h)){
+        if(s.viewDepth<=0){
+          assert.ok(s.hidden&&s.pixels===0,'behind-eye geometry cannot shade the frame');
+          if(!passed.has(s.slot)&&lastVisible.has(s.slot)){
+            const last=lastVisible.get(s.slot);
+            assert.ok(seconds(p)-seconds(last)>.03,`${w} slot ${s.slot} crosses at ${p} after ${last}`);
+          }
+          passed.add(s.slot);
+        }
+        if(s.hidden)continue;
+        const [x,y]=inkScreenPoint(p,w,h,s.x,s.y);
+        const radius=.38*s.pixels*inkLens(p)[2];
+        if(x> -radius&&x<w+radius&&y> -radius&&y<h+radius){
+          if(!passed.has(s.slot))seen.add(s.slot);
+          if(p===KNIGHT_SHOT.wide)returned.add(s.slot);
+          lastVisible.set(s.slot,p);
+        }
+      }
+    }
+    // Some outlying pieces first enter the frame on the return. Track
+    // only the featured encounters in order across the different crops.
+    const featured=[1,16,0,3,4,27,11,12,13];
+    assert.deepEqual([...passed].filter(slot=>featured.includes(slot)),featured);
+    assert.ok(featured.every(slot=>seen.has(slot)));
+    assert.ok([...passed].filter(slot=>seen.has(slot)).length>=25);
+    assert.equal(returned.size,32,'the turn brings the entire field back into view');
+  }
+});
+
+test('the opening frames the knight and the widened lens contains every landing',()=>{
   for(const [w,h,box] of [
     [1440,900,[559,182,562,469]], [390,844,[20,396,350,292]],
     [1024,900,[481,266,500,416]], [2180,900,[1160,222,588,490]], [844,390,[377,57,346,288]],
   ]){
     const sites=materialSites(w/h),camera=frameCamera(box[2]/box[3]);
-    for(let step=720;step<=1120;step+=2){
+    for(let step=690;step<=1132;step++){
       const P=step/1000,zoom=inkLens(P)[2];
       const poses=materialPoses({sites},P,w,h,inkAssemblyBox(P,w,h,box),camera);
-      for(const [i,pose] of poses.entries()){
-        if(P!==.736&&P<sites[i].formStart+.05)continue;
+      const view=swimPoses(poses,swimCamera(P,w/h),w,h);
+      for(let i=0;i<poses.length;i++){
+        // The camera is inside the field until the lens has fully
+        // opened. The glint, full reveal and landings must all fit.
+        const pose=view[i];
+        if(P<KNIGHT_SHOT.wide && (P>KNIGHT_SHOT.out || pose.slot!==1))continue;
+        assert.ok(!pose.hidden);
         const [x,y]=inkScreenPoint(P,w,h,pose.x,pose.y);
         const half=zoom*pose.pixels*.55;
-        const margin=P===.736&&w<h?.04:.02;
+        if(pose.slot===1 && P>=KNIGHT_SHOT.near && P<=KNIGHT_SHOT.out){
+          assert.ok(x/w>.34 && x/w<.62 && y/h>.4 && y/h<.65,'the poll occupies the central light');
+          assert.ok(half*pose.tall>.115*Math.min(w,h),'large enough to read the jaw');
+        }
+        const margin=P>=KNIGHT_SHOT.wide&&P<KNIGHT_SHOT.settled?0:.02;
         assert.ok(Math.min(x,w-x)>half+margin*w,'margin beside the suspended plinth');
         assert.ok(Math.min(y,h-y)>half*pose.tall,'the crown and foot both fit');
       }
@@ -337,7 +730,7 @@ test('the full sculpture stays inside the lens during the turn, flight and landi
   }
 });
 
-test('tracking the approaching set retains perspective and reaches the live box before the sand comes into view',()=>{
+test('tracking the approaching set retains perspective and returns to the live box before the sand comes into view',()=>{
   const box=[755,242,548,457],frame=P=>inkAssemblyBox(P,1440,900,box);
   const centre=frame(.895);
   near(centre[0]+centre[2]/2,720,1e-9);

@@ -4,7 +4,8 @@ import { RIDGE_CROP, RIDGE_COLUMNS, RIDGE_ROWS, RIDGE_TEXTURE_SIZE } from './gls
 // submerged material advance together on the plunge clock.
 import { SNOW_COLUMNS, SNOW_ROWS, MELT_COLUMNS, MELT_ROWS } from './glsl/mountain-print.js';
 import { INK_DRIP_INSTANCES } from './glsl/ink-impact.js';
-import { PRECIPITATION } from './ink-tank.js';
+import { PRECIPITATION, PLUME_COUNT } from './ink-tank.js';
+import { inkLens } from './ink-assembly.js';
 import { createInkMaterial } from './ink-material.js';
 import { createInkTiles } from './ink-tiles.js';
 import { createInkMaterialClock } from './ink-material-clock.js';
@@ -189,7 +190,7 @@ export function createLivingInk(gl,coarse,programs){
     // Warm the depth-writing sheet just as we warm the pieces. Its paper
     // rect is outside the sampled underwater section of this warm frame.
     const ridgePrint=s.photo??(s.warming&&P===.66?{rect:[0,0,w,h]}:null);
-    const ridgeActive=ridgeTexture && ridgePrint && P>.445 && P<.89;
+    const ridgeActive=ridgeTexture && ridgePrint && P>.40 && P<.89;
     const drawRidge=ridgeActive?(intake)=>drawRidgeFold(5,ridgePrint,P,precipitation,w,h,sample.flowSeconds,intake):null;
     if(!material.draw(precipitation,w,h,box,time,board,{cameraP:P,bloomP:ridgePrint?P:1,drawRidge,tileReserve:tiles.reserve,tilesActive:tiles.active,drawTiles:context=>tiles.draw(context,board),materialP:sample.material,heldSeconds:sample.flowSeconds,sculptureSeconds:sample.sculptureSeconds??0,bodyTimes:sample.bodyTimes,boardPosition:s.board?.pos,externalBytes:allocation.bytes})){
       if(material.failed())selectStatic();return false;
@@ -223,7 +224,7 @@ export function createLivingInk(gl,coarse,programs){
       photoTarget=null;
       if(falling){
         target(air);gl.clear(gl.COLOR_BUFFER_BIT);
-        drawImpact(P,precipitation,false);
+        drawImpact(P,precipitation,!!s.photo?.submerged);
       }
     }
     ripples=resize(ripples,allocation.ripples.width,allocation.ripples.height,1);
@@ -253,7 +254,7 @@ export function createLivingInk(gl,coarse,programs){
     gl.uniform1i(U.uRibbonEntry,Number(contactOnly));
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(dripGeometry);
-    gl.drawArraysInstanced(gl.TRIANGLES,contactOnly?12:0,contactOnly?6:18,PRECIPITATION.length+1);
+    gl.drawArraysInstanced(gl.TRIANGLES,contactOnly?12:0,contactOnly?6:18,(contactOnly?PLUME_COUNT:PRECIPITATION.length)+1);
     gl.bindVertexArray(null);gl.disable(gl.BLEND);
   }
   function drawRidgeFold(pass,photo,P,rain,w,h,turn,intake){
@@ -266,7 +267,7 @@ export function createLivingInk(gl,coarse,programs){
     gl.uniform1i(U.uSurfaceRipples,9);
     gl.uniform4fv(U.uPrint,photo.rect);
     gl.uniform2f(U.uScreen,w,h);gl.uniform1f(U.uProgress,P);gl.uniform1f(U.uRain,rain);
-    gl.uniform1f(U.uRidgeTurn,turn??0);
+    gl.uniform1f(U.uRidgeTurn,turn??0);gl.uniform3fv(U.uInkLens,inkLens(P));
     gl.uniform4fv(U.uRidgeIntake,intake??[0,0,0,1]);
     gl.uniform1i(U.uPaper,pass);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(RIDGE_COLUMNS+1),RIDGE_ROWS);gl.disable(gl.BLEND);
@@ -282,13 +283,14 @@ export function createLivingInk(gl,coarse,programs){
     gl.uniform1f(U.uProgress,P);gl.uniform1f(U.uRain,rain);gl.uniform1f(U.uOpacity,photo.transfer);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform1i(U.uSurfaceRipples,5);
-    if(P>-.146 && P<.49){gl.uniform1i(U.uPaper,2);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(SNOW_COLUMNS+1),16*SNOW_ROWS);}
-    if(P<.15){gl.uniform1i(U.uPaper,1);gl.drawArraysInstanced(gl.TRIANGLES,0,6,PHOTO_ROUTES.length);}
+    bind(12,gl.TEXTURE_2D,material.textures.folds,U.uVeinFolds);
+    if(P>-.146 && P<.49){gl.uniform1i(U.uPaper,2);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(SNOW_COLUMNS+1),PLUME_COUNT*SNOW_ROWS);}
+    if(P<.32){gl.uniform1i(U.uPaper,1);gl.drawArraysInstanced(gl.TRIANGLES,0,6,PHOTO_ROUTES.length);}
     if(P>.03){
-      gl.uniform1i(U.uPaper,0);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(MELT_COLUMNS+1),16*MELT_ROWS);
-      gl.uniform1i(U.uPaper,6);gl.drawArraysInstanced(gl.TRIANGLES,0,6,16);
+      gl.uniform1i(U.uPaper,0);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(MELT_COLUMNS+1),PLUME_COUNT*MELT_ROWS);
+      gl.uniform1i(U.uPaper,6);gl.drawArraysInstanced(gl.TRIANGLES,0,6,PLUME_COUNT);
     }
-    if(P<.54){gl.uniform1i(U.uPaper,3);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(SNOW_COLUMNS+1),16*SNOW_ROWS);}
+    if(P<.54){gl.uniform1i(U.uPaper,3);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(SNOW_COLUMNS+1),PLUME_COUNT*SNOW_ROWS);}
     gl.disable(gl.BLEND);
     if(rain>0 && rain<.68)drawImpact(P,rain,true);
     drawRidgeFold(4,photo,P,rain,w,h,clock.state?.flowSeconds);

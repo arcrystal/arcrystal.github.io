@@ -1,4 +1,5 @@
-import { DROPS,PRECIPITATION,TANK_GLSL,projectTank,tankCamera } from '../ink-tank.js';
+import { DROPS,PRECIPITATION,PLUME_COUNT,INK_PLUME_VORTEX_GLSL,TANK_GLSL,projectTank,tankCamera } from '../ink-tank.js';
+import { INK_MATERIAL_WATER_CLOCK } from './ink-material-water-light.js';
 
 // The same instance attributes supply flight and waves. Record zero is the
 // wet edge of the filter. Subdraws use local bounds, even during long falls.
@@ -52,8 +53,11 @@ export const INK_IMPACT_VERTEX=/* glsl */`#version 300 es
 precision highp float;
 uniform vec2 uSize;
 uniform float uProgress,uCameraP;
+uniform bool uRibbonEntry;
 ${attributes}
 ${TANK_GLSL}
+${INK_PLUME_VORTEX_GLSL}
+${INK_MATERIAL_WATER_CLOCK}
 ${filter}
 out vec2 p;
 flat out vec4 life,material;
@@ -68,6 +72,32 @@ void main(){
  part=draw+1;
  life=vec4(0);material=vec4(0);axis=vec2(0,-1);p=vec2(0);
  gl_Position=vec4(-2,-2,0,1);
+ if(uRibbonEntry){
+   // Each print has already struck the bath once. The surface current
+   // turns down at its own inlet. Subsequent parcels feed that same neck
+   // through the volume pass and disturb the water through the ripple pass.
+   if(draw!=2 || gl_InstanceID==0 || gl_InstanceID>${PLUME_COUNT} || P<=clock.z)return;
+   below=inkWaterEntry(uCameraP);
+   if(below>=1.)return;
+   int drop=gl_InstanceID-1;
+   float aspect=uSize.x/uSize.y;
+   vec4 cam=waterCamera(uCameraP);
+   vec4 flow=plumeFlowParams(drop,P,aspect);
+   vec2 mouth=tankPoint(vec3(outlet.x,0.,outlet.y),cam,aspect).xy;
+   // The submerged core takes over within the first few radii. Sample
+   // its curved centreline there, keeping the feeding end on the surface
+   // as the camera crosses the waterline.
+   float depth=.12*(1.-exp(-flow.z/.12));
+   vec2 shaft=plumeFlowFrame(depth,drop,flow,aspect).xy;
+   vec2 tip=tankPoint(vec3(shaft.x,depth,shaft.y),cam,aspect).xy;
+   float radius=outlet.w*(1.+.22*(1.-cam.w))/tankW(outlet.y,cam);
+   axis=(tip-mouth)*scale/radius;
+   life.w=flow.x;
+   material=vec4(clock.w,radius*min(uSize.x,uSize.y),pore.z,outlet.w);
+   p=mix(vec2(-2.+min(0.,axis.x),axis.y-.4),vec2(2.+max(0.,axis.x),.65),uv);
+   gl_Position=vec4(2.*(mouth+p*radius/scale)-1.,0.,1.);
+   return;
+ }
  if(gl_InstanceID==0){
    if(draw!=0 || uCameraP>=.525)return;
    part=0;p=vec2(uv.x,mix(.934,1.,uv.y));
@@ -219,12 +249,39 @@ vec4 entryFromBelow(float white,float aa,float past,float seed){
  float rim=exp(-pow((length(cavity)-1.)/(.11+aa),2.))*(1.-smoothstep(.15,.48,t))*.22;
  return vec4(ink*alpha+vec3(.75,.75,.72)*rim*(1.-alpha),alpha+rim*(1.-alpha));
 }
+// A folded tongue of the same pigment spans the short optical path
+// between the surface film and the refracted column. Its width contracts
+// below the interface and its light cools as the camera moves under it.
+vec4 ribbonInlet(float white,float aa,float past,float seed){
+ float depth=-p.y,span=max(.01,-axis.y),v=clamp(depth/span,0.,1.);
+ float turn=seed-38.*past+6.2*v;
+ float shoulder=exp(-4.*abs(depth));
+ float x=p.x-axis.x*v*v-.11*v*sin(turn);
+ float width=.32+.43*shoulder+.10*sin(turn+1.7*x)+.08*v;
+ float across=x/(width+aa);
+ float pleat=.5+.5*cos(5.2*across+turn+.54*sin(2.8*across-turn));
+ float density=exp(-1.82*across*across)*(.59+.63*pleat);
+ density+=.25*exp(-2.7*abs(abs(across)-1.19))*(.32+.68*pleat);
+ float extent=smoothstep(-.35-aa,.04,depth)*(1.-smoothstep(.45*span,span+aa,depth));
+ float wet=smoothstep(0.,.012,past)*(1.-below);
+ float alpha=wet*extent*(1.-exp(-density*(.86+.72*shoulder)));
+ vec3 carbon=mix(vec3(.026,.032,.038),vec3(.031,.075,.108),below);
+ vec3 ivory=mix(vec3(.87,.84,.77),vec3(.65,.81,.88),below);
+ vec3 ink=mix(carbon,ivory,white)*(.77+.26*pleat);
+ ink+=vec3(.12,.17,.19)*pleat*pleat*shoulder;
+ return vec4(ink*alpha,alpha);
+}
 void main(){
  if(part==0){o=wetLip(p);return;}
  float white=material.x,rad=material.y,seed=material.z;
  float fed=life.x,age=life.y,f=life.z,past=life.w;
  float aa=clamp(.78/rad,.012,.55),alpha=0.;
  vec3 col=vec3(0);
+ if(uRibbonEntry){
+   o=ribbonInlet(white,aa,past,seed);
+   if(o.a<.002)discard;
+   return;
+ }
  if(part==3 && below>0.){
    vec4 e=entryFromBelow(white,aa,past,seed)*below;
    if(below>.999){o=e;if(o.a<.002)discard;return;}
@@ -235,7 +292,7 @@ void main(){
    // approaching belly. After crossing, a raised wet collar falls back.
    float pre=smoothstep(.59,.98,f)*(1.-smoothstep(-.004,.007,past));
    vec2 echo=(p+vec2(.25*(1.-f),.22+2.48*(1.-f)))/vec2(.93,.42);
-   float mirror=uRibbonEntry?0.:(1.-smoothstep(.36,1.52,dot(echo,echo)))*pre*.37;
+   float mirror=(1.-smoothstep(.36,1.52,dot(echo,echo)))*pre*.37;
    float t=clamp(past/.032,0.,1.),slip=smoothstep(-.002,.003,past);
    float crownR=.50+2.5*t;
    vec2 rim=vec2(p.x,p.y/.42);

@@ -71,7 +71,7 @@ click through to the page (`flight.js` and each process's plan hold the maths, `
 | Racing | **Stardust, then frost**: one story, out and in and out and in. Seven of Science's giants end (four on a phone), spread so each remnant has room of its own and only the outer fringes of neighbours cross, red supergiants as well as blue (red ones are type II-P progenitors). Each breaks out in a flash that swells rather than pops (the ⁵⁶Ni → ⁵⁶Co light curve, a light echo, the gas flaring in [O III] then glowing in Hα) and leaves a spherical remnant, free then Sedov–Taylor: a shell seen through, limb-brightened by integrating along the line of sight, its gas in wisps of three-dimensional turbulence front and back, Rayleigh–Taylor fingers on its inner edge, teal ejecta knots within, a thin rim at the forward shock, a dark cavity where it swept the gas up. Gold and teal throughout (Science's palette). Then gravity's spots: the cooled gas breaks into clumps about a Jeans length apart (closer where dense), each cell of gas visibly falling in on itself (uniform free fall), the lanes between going dark, each snapping into a glowing lens drop of its gas's colour; Science's stars condense into beads (the plan repeats the sky's hash). A held moment: the windshield of jewels. Five nearby droplets fracture and collapse into a dark centre. The rest fall along worker-integrated gravitational trajectories into a deeply inclined accretion disc, with faster inner orbits and a shared Schwarzschild lens table. A measured collection event releases one wave that writes eight white-lined lanes; a second emerald wave unfolds the infield. The camera lifts and the same circular lane family grows straightaways, cooling into terracotta and settling into the measured artwork tile. Three quiet traveling glints remain. The longer hold preserves early supernova/dew scroll distances. Equations, explicit approximations and reproducible numerical/visual checks are in [accretion.md](accretion.md). A click plays the same story about the click in two and a half seconds: a star dies at the click and its light races out as a ring, lighting the remnants' gas over the old page; the gas falls into drops, the cold spreads from the click, and the click draws every shard in (a point sink: r = r₀√(1 − t/T)); Racing's night is left and the light gathers at the click, a new star, which once the page has changed goes out as the ring of dawn the new page opens behind. |
 | Outdoors | **The mountains rise** begins with the running track. The bends unroll into the legs of a wooden easel. The straights form the upright, rear support, crossbar, clamp and ledge. The infield turns over to reveal linen. Wet pigment splashes and spreads along the valleys and ridgelines until the brushstrokes resolve into forest and granite. A single flight climbs out of Franconia Notch, banks around Lafayette as the snow arrives, crosses the Pemi in the spring thaw and looks past the Twins toward Mount Washington in summer. As the view lifts to the north-up map, water catches the light, gold contours climb the slopes and the Pemi Loop and the 48 appear. The lines straighten into the window’s came. The last sunlight crosses the glass and the summits glow red in the order climbed. A click sends molten lead out from the point of contact along the same came. |
 | Photography | **Afterimage** follows two summit lights into a camera. A reflection passes over the stained glass as its lead turns to copper. Chip lids rise into roofs as the copper leads become window frames. Water fills the channel between them. Blue and red neon reflect in the water beneath an indigo sky. Two strips of film guide the eye through a tunnel to the red sensor from the board, now the size of a building. The neon fades as nine blades close around a single point of light, the sun in Alex’s Presidential Traverse photograph. The sky develops around that point. The camera pulls back to reveal the edges of print 06 and the eleven photographs behind it. A click plays a shorter exposure in which a single light contracts to a fourteen-point star and opens into the safelight. |
-| Chess | **Living ink** spills from all twelve photographs in two sweeping rows, three on portrait screens. Sixteen submerged plumes supply the entire chess set. The camera follows the first dark fold into the b8 knight. The pieces and squares arrive on separate paths. The camera sinks with the board until it settles on rippled sand. The sand becomes the paper under the live Scotch Game. |
+| Chess | **Living ink** spills from all twelve photographs in two sweeping rows, three on portrait screens. Sixteen submerged plumes supply the entire chess set. The b8 knight takes shape in liquid carbon. A reflection crosses its eye. The camera passes its muzzle, climbs over the queen’s coronet and looks down on the king’s cross. A left bank through the pawns opens the view onto a scattering of carbon and ivory pieces. The first knight is already on its way to b8 while the last pieces are still forming. Pools of ink spread into squares under the arriving pieces. The camera sinks with the board until it settles on rippled sand. The sand becomes the paper under the live Scotch Game. |
 
 **Clicks** (a menu item, a band, a reel frame, a next-page card) usually cover in 1.3 s and reveal in 1.2 s.
 Escape or a click skips to the end. **History steps** roll fog in and out in the destination's
@@ -114,7 +114,7 @@ Each transition has its own pacing curve (`cosmosEase`, `glassEase`, `folioEase`
 | Science → Racing | spherical remnants, gravity’s spots gathering gas into drops, freezing and cleavage, dense eight-lane circulation, the track settling into Racing’s tile | worker-prepared drops and shards; six texels per shard (material, entry controls, lane, phase and clocks), instanced shards and short ribbons, analytic stadium geometry shared with the resting surface and generated SVG; reduced-resolution gas and incremental uploads retained | Supernovae and remnants, Jeans instability, free fall, freezing and cleavage; artistic cubic capture and arc-length circulation. Deterministic from scroll progress, including reversal. |
 | Racing → Outdoors | running track to easel, then paint into four seasons in the White Mountains, then art glass | none. A worker decodes the local USGS elevation and water grids and plans the splashes and camera together | Each ray meets the same surface in every season. Snow and foliage follow elevation and exposure. The low flight lasts four screens on desktop and 2.5 on touch. The ascent ends directly above the original stained glass. |
 | Outdoors → Photography | Afterimage | The two lights leave Lafayette and Washington, with visible substitutes on narrow screens. They follow the copper by distance and lift onto cubic Hermite splines. The near buildings grow from fixed pads, uncovering windows a floor at a time. Photographs appear above the shop awnings. The camera glides along one bank and straightens before the gate. The film travels partway with the camera. The projected pupil settles on axis before the close-up, which shares the same blade geometry. The solar disk at (0.517, 0.417) in the Presidential Traverse image stays on that axis as the exposure develops. | The hold covers 9.665 screens on desktop and 5.432 on touch, including the lead-in. A critically damped response smooths wheel steps before the camera easing. Once the shutter covers the viewport the city passes stop. The sunrise uses its own 2000 × 1500 image with the shared atlas as backup. The pullback eases the square root of each dimension to control the speed of the edges. At `P = 1.17` the links take over on the same curved rows that open Chess. |
-| Photography → Chess | Living ink | All 128 finite drops feed sixteen spreading ink blooms at three depths. A worker prepares 8,192 desktop / 4,096 phone fixed-mass parcels at 96 times. Instanced surfaces and bounded volumes render the history through all 32 pieces. A separate pigment ledger drives their 64 squares. | Rolled heads and trailing curtains enter the rising perspective pool. Matching pigment follows spiral approaches into independently growing bodies; mass controls volume and anatomical guidance. The camera settles as short plumes begin their descent. Ink keeps falling while the camera holds, and scrolling onward brings the plumes into collection. The surface stays overhead as the board and camera descend to the sand. The board occupies the same space as the live game throughout the change from sand to paper. |
+| Photography → Chess | Living ink | All 128 finite drops feed sixteen spreading ink blooms at three depths. A worker prepares 8,192 desktop / 4,096 phone fixed-mass parcels at 96 times. Instanced surfaces and bounded volumes render the history through all 32 pieces. A separate pigment ledger drives their 64 squares. | Narrowing streams pinch into falling drops above the pool. A liquid knight catches a single glint of light. The camera rises over two forming crowns and banks down between the pawns. Each piece follows its own current toward its square as the camera pulls back. The last pieces take shape while the first ones land. The surface stays overhead as the board and camera descend to the sand. The board occupies the same space as the live game throughout the change from sand to paper. |
 
 Each WebGL world also sweeps a prismatic sheen across itself once, the first time it scrolls in.
 
@@ -279,7 +279,7 @@ radius and seven smaller impacts. Each impact deposits its pigment in the water
 and produces a ripple. The leading pigment plunges, slows, then spreads into an inverted mushroom.
 A mild current drifts the head sideways. The near charcoal reaches deeper
 than the ivory. Smaller inlets at the rear leave channels of clear water between the foreground heads.
-Portrait framing narrows the jets while retaining their plunge depth. Their second roll overlaps the first intake at the knight’s foot.
+Portrait framing narrows the jets while retaining their plunge depth. Their second roll overlaps the first intake at the knight’s muzzle and brow.
 Two groups of marked parcels turn under the nose and rise around its rim.
 The free cloud is raymarched in tank space in `glsl/ink-mushroom.js`.
 The shoulders orbit the stem as they turn under the nose and back over the lip.
@@ -305,10 +305,18 @@ both ends of the fold contract toward their own parcels as gathering begins.
 The pigment then travels with the two receivers.
 
 In `ink-assembly.js` each piece has its own intake, final deposit, departure
-and landing time. Both colors form in moving eddies across the frame.
-Pigment winds around each body from the foot upward. Each occupied
-square arrives shortly before its piece. A separate seeded shuffle
-orders the interior cells, so reversed scroll retraces the same paths.
+and landing time. Currents of carbon and ivory cross at different
+depths. Each pair from the same plume turns in opposite directions.
+The first wash spreads through the whole anatomy. A greedy spacing
+pass over the core parcels supplies the thin tips and the broad base
+before the heavier sheets curl in. The knights gather head first.
+The queen exchanges part of her last splash for earlier pigment from
+the same plume’s pawn. Both keep their mass. The queen, king and two
+pawns are around two-thirds full as the camera passes. Each piece
+banks around its neighbours along a separate arc, adjusted for portrait
+screens. A seeded shuffle scatters the unoccupied squares between
+arrivals. Each occupied square sets shortly before its piece lands.
+A rewind retraces the same paths.
 The board reaches its final screen position as the camera descends.
 Each plume belongs to one file and pigment. Its two receivers are the back-rank
 piece and pawn of that color. Its four square receivers are the four squares of
@@ -359,10 +367,23 @@ Successive folds travel through the receiver's anatomy. A muzzle-bound fold
 rises through the knight's chest, crests the brow and turns out into the jaw.
 In the rook, each upper path ends in a crown tooth, leaving water in the
 notches. The renderer integrates dyed walls through the occupied depth.
-Pigment concentration and the time since intake control local soaking and
-curing. The chest can carry a steady reflection while the jaw still shows
-moving water gaps. As the walls set, their wet normals approach the normals
-used for the finished piece.
+Two RG16F volumes store the moving density and transport of cohesion,
+and the final density and density-weighted arrival time. Centering arrival
+times around P .83 keeps short intervals precise. Division takes place after
+spatial filtering. The age of that ink, local concentration and cohesion
+jointly control how the edge contracts, the folds slow and the wet
+reflection sharpens. For the b8 portrait, `glsl/ink-knight.js` samples moving
+carbon at ten depths through the deposited head, then drains a wet front down
+the neck. The reflection follows the actual carved eye. Scroll controls
+the glint separately from the breathing current, so a pause cannot repeat it.
+For the other pieces, `glsl/ink-material.js` takes up to 40 samples
+through the curling pigment along each ray. Light can pass through
+a thin wall of ink while the denser folds behind it set. A pair of
+silver highlights in `glsl/ink-current.js` follows the advancing edge.
+The close-up replaces the longer optical integral for its full-strength
+frames. The tank and density passes also skip pixels beyond the lens,
+defocus and shadow footprints. The clear operations still cover each target
+so a direct seek never exposes a stale edge.
 
 There are at most 8,192 desktop / 4,096 phone control parcels and 96 shared sample
 times. Packed records contain three unsigned 16-bit positions, three signed
@@ -464,6 +485,10 @@ Once submerged, elapsed time advances that history toward the mature plumes
 even at fixed scroll. The crest of each new surge moves down the core, around
 the nose and back up the rim. Its displacement affects the pigment silhouette
 as well as the fine fold shading, and continues at mature length.
+Two opposing currents bring the first clouds together. The dark roll passes
+under the ivory and curls upward into the knight. The feed stays anchored to
+the print. Its tangent steers the lip, and the material plan samples the same
+moving lip when it starts the wakes that supply each sculpture.
 
 Scrolling toward collection brings the material back onto the board's
 timeline. During piece formation, a damped nine-second breath retraces up to
@@ -497,14 +522,53 @@ leaves at least 64 KiB unallocated. This accounting covers requested texture and
 buffer storage; opaque driver overhead is not a measured part of that total.
 The receiver has its own color and depth grid. Once the last local cap has
 cleared, its two grids give their memory to the forming pieces and squares.
+The cap mask stores the nearest and farthest occupied depth slices in two
+channels. The lighting pass skips empty space outside that interval, keeping
+the front and back contributions separate where a sculpture crosses the cloud.
 Reversing into the plunge restores the cap grids from the same material history.
 The two smoke color targets
 can use more pixels for fine curls. Both optical studies and the 3D dye field
 include their complete mip chains in the same budget. If a study fails to
 load the volume still renders with a neutral sample.
 The Chess hold releases at P 1.2. The full sequence including the lead-in
-uses 14.59 screens on desktop and 8.39 on touch. Automatic playback takes
-about 24.3 and 14 seconds respectively. The approach to the floor overlaps
+uses 21.52 screens on desktop and 13.42 on touch. Automatic playback takes
+about 35.9 and 22.4 seconds respectively. The pour accelerates after the
+gallery reaches the pool. A 2.33× push follows the first curl to the b8
+knight, keeping the neighbouring plumes in view. From P .690 to .811 the
+knight takes shape over 5.4 seconds on desktop and 3.7 on touch.
+The camera leaves the knight at P .811 and a glint crosses the eye at
+P .818. The flight to the wide view at P .889 takes 10.2 seconds on
+desktop and 6.2 seconds on touch.
+
+The cubic spline in `ink-assembly.js` carries the eye, gaze, bank and
+lens along one forward path. The swimmer passes the knight, climbs over
+the queen and banks around the king before diving past the suspended
+pawns. The eye advances 8.88 scene units. A shallower turn of the gaze
+spreads the pan over the final third of the flight.
+
+In `ink-swim.js` the pieces, dye, folds and forming squares share a
+reciprocal distance scale. Its zero is the board plane. The camera can
+pass through the field while landed squares stay aligned with the live
+board. Geometry behind the eye is clipped. In `ink-material-sampling.js`
+the closest sculptures move around the camera to rejoin the assembly,
+starting with b8. A last swell carries the later arrivals
+through the turn into their own landing arcs.
+
+The two curls in `glsl/ink-entrainment.js` shade the water drawn in
+by each collector at two depths. They follow the receiver, sample the
+existing volume of folded dye, and contract as local pigment collects.
+The front and rear optical targets split them at the carving's depth.
+They add no simulation particles or persistent image buffers. The
+suspended pools draw out soft corners in flight on individual clocks.
+The final margin spreads across the board on contact.
+
+The background shader traces rays to the bubbles, suspended particles,
+overhead light and far wall at different depths. In the close pass the
+renderer solves the inverse projection at every occupied depth slice,
+splitting the volume in front of and behind the nearest surface. The simulation
+keeps its original coordinates and mass throughout.
+The camera levels at P .889 and keeps widening
+through P .935 as the first squares take shape. The approach to the floor overlaps
 the last flights. The sand starts blending into paper at P 1.14 and finishes
 at P 1.196, just before the live game takes over. Click navigation keeps
 its own choreography.
@@ -524,7 +588,11 @@ Numerical checks are in `tools/site/tests/ink-material*.test.mjs` and
 `tools/site/tests/ink-membrane.test.mjs`. The browser
 checks are `ink_live_check.mjs`, `ink_fallback_check.mjs`, `handoff_check.mjs` and
 `seam_perf.mjs`. `ink_film.mjs` records the actual opening through arrival,
-stationary breathing and reverse playback. Evidence and reference images live
+stationary breathing and reverse playback. For isolated studies, run
+`node tools/site/ink_sculpture_study.mjs --study material --out /tmp/sculpture`
+with the local site running on port 8100. Use `--study ink` for the
+two plumes or `--study flight` for the neutral camera rehearsal. Each
+study saves a numbered JPEG sequence. Evidence and reference images live
 under `scene-shots`; measured results must be distinguished from visual goals.
 
 The sixteen whole-column volumes use up to 40³ cells on desktop and 28³ on

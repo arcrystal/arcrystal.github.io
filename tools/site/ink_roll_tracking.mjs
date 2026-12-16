@@ -17,8 +17,8 @@ export function sampleTurningParcel(plan,q,id,flowSeconds){
  const p=sampleInkMaterial(plan,q,id),age=Math.max(0,q-n[k+8]),headAge=Math.max(0,q-plume.hit);
  const scaleX=Math.max(1,meta.aspect),growth=materialEase(headAge/.075);
  const length=plumeLength(plume,q),width=Math.max(.012,plumeCapRadius(plume,q,meta.aspect));
- const ring=plumeRingDepth(length,Math.max(.0001,plumeCapRadius(plume,q,meta.aspect)));
- const [bx,bz,sx,sz]=plumeBend(plume,ring,true);
+ const ring=plumeRingDepth(length,Math.max(.0001,plumeCapRadius(plume,q,meta.aspect)),plume,q);
+ const [bx,bz,sx,sz]=plumeBend(plume,ring,true,q,meta.aspect);
  const origin=[plume.x+bx/scaleX,ring+.006*growth,plume.z+bz];
  const tilt=quintic(.55,.87,(p[1]-.006*growth)/Math.max(.001,length))*materialEase(headAge/.23)*growth;
  const az=2*Math.PI*n[k+12],mark=2*Math.PI*(n[k+13]%1),inner=n[k+13]>=2;

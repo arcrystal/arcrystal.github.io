@@ -1,3 +1,30 @@
+// umLens maps the screen back into the unzoomed pigment textures. Include
+// the overhead window's furthest shadow tap (ink-material-light.js) too.
+// Keep two extra optical texels for defocus, then a two-texel guard on
+// both grids for bilinear filters, the fold's derivatives and rounding
+// the display or cached bath to whole pixels.
+export function pigmentBounds([x,y,zoom],{cw,ch,shadowW,shadowH},aspect,reach){
+ const k=1-1/zoom;
+ const marginX=4/cw+2/shadowW,marginY=4/ch+2/shadowH;
+ const radius=1.0392305*(.003+.025)/aspect;
+ const left=Math.max(0,Math.floor((x*k-marginX-radius-.32*reach/aspect)*cw));
+ const bottom=Math.max(0,Math.floor((y*k-marginY)*ch));
+ const right=Math.min(cw,Math.ceil((1-(1-x)*k+marginX+radius)*cw));
+ const top=Math.min(ch,Math.ceil((1-(1-y)*k+marginY+reach)*ch));
+ return [left,bottom,right-left,top-bottom];
+}
+
+// The composite reads two lower-resolution layers. Include the eight
+// adjacent gradient taps and the longest light ray (-.75,1.35) * 13,
+// with room for linear filtering on the density grid.
+export function densityBounds([x,y,w,h],{cw,ch,dw,dh}){
+ const left=Math.max(0,Math.floor(x*dw/cw)-12);
+ const bottom=Math.max(0,Math.floor(y*dh/ch)-3);
+ const right=Math.min(dw,Math.ceil((x+w)*dw/cw)+3);
+ const top=Math.min(dh,Math.ceil((y+h)*dh/ch)+20);
+ return [left,bottom,right-left,top-bottom];
+}
+
 // A conservative bound on represented body density, never a replacement for
 // its occupied level set. Cubic deposits use four voxel centres per axis;
 // trilinear reconstruction reaches one cell beyond each nonzero centre.

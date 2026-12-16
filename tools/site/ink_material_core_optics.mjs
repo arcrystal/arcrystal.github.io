@@ -7,7 +7,7 @@ import v8 from 'node:v8';
 import crypto from 'node:crypto';
 import {prepareInkMaterial,sampleInkMaterial,materialEase} from '../../static/site/scene/ink-material-plan.js';
 import {headKernelSampling,HEAD_KERNEL_AXES} from '../../static/site/scene/ink-material-support.js';
-import {freeInkExtinction} from '../../static/site/scene/glsl/ink-material-optics.js';
+import {coreInkExtinction} from '../../static/site/scene/glsl/ink-material-optics.js';
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
 const files=['static/site/scene/ink-material-plan.js','static/site/scene/ink-material-sampling.js','static/site/scene/ink-sculpture.js','static/site/scene/ink-assembly.js','static/site/scene/ink-material-config.js','static/site/scene/ink-material-support.js','static/site/scene/glsl/ink-material-optics.js','static/site/scene/glsl/ink-material-head.js','static/site/scene/ink-tank.js','static/site/scene/ink-tiles-plan.js','tools/site/ink_material_audit_fields.mjs'];
 const hash=()=>Object.fromEntries(files.map(p=>[p,crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex')]));
@@ -55,7 +55,7 @@ for(const [label,aspect,mobile]of [['desktop',1.6,false],['phone',390/844,true]]
   const sources=[];
   for(let drop=0;drop<m.plumeCount;drop++){
    const kernels=groups[drop];if(!kernels.length)continue;
-   const mass=kernels.reduce((s,k)=>s+k.mass,0),phase=kernels.reduce((s,k)=>s+k.mass*k.phase,0)/mass,kappa=freeInkExtinction(phase);
+   const mass=kernels.reduce((s,k)=>s+k.mass,0),phase=kernels.reduce((s,k)=>s+k.mass*k.phase,0)/mass,kappa=coreInkExtinction(phase);
    const column=p=>kernels.reduce((sum,k)=>{const x=p[0]-k.projected[0],y=p[1]-k.projected[1],q=(k.C[2]*x*x-2*k.C[1]*x*y+k.C[0]*y*y)/k.det;const s=Math.min(1,q/k.radius**2),edge=1-s;return sum+k.coefficient*edge**2.5*(16/15*(1+2*s)+32/105*edge);},0);
    const density=p=>kernels.reduce((sum,k)=>{const delta=[(p[0]-k.p[0])*aspectScale,p[1]-k.p[1],p[2]-k.p[2]],q=k.basis.reduce((v,b,j)=>v+(b.reduce((sum,x,i)=>sum+x*delta[i],0)/(k.sigma*k.scales[j]))**2,0);const s=Math.min(1,q/k.radius**2);return sum+k.densityCoefficient*(1-s)**2*(1+2*s);},0);
    const lo=[0,1].map(i=>Math.min(...kernels.map(k=>k.projected[i]-k.radius*Math.sqrt(k.C[i===0?0:2])))),hi=[0,1].map(i=>Math.max(...kernels.map(k=>k.projected[i]+k.radius*Math.sqrt(k.C[i===0?0:2]))));

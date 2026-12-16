@@ -1,3 +1,4 @@
+import { INK_RECEIVER_LENS } from './ink-pigment-resolve.js';
 import { CLOUD_GATHER_GLSL } from '../ink-material-config.js';
 import { TANK_GLSL } from '../ink-tank.js';
 import { INK_MATERIAL_OPTICS } from './ink-material-optics.js';
@@ -22,9 +23,11 @@ uniform sampler2D uDepth,uFigures,uHeads;
 uniform int uHeadCells,uMistSamples;
 uniform bool uNoReceiver;
 uniform vec2 uSize;
+${INK_RECEIVER_LENS}
 uniform float uAspect;
 uniform vec4 uCam;
 in vec3 vTank,vNormal;
+in float vCarriedDepth;
 in vec2 vPatch,vGlobalUV;
 flat in float vMass,vThickness,vWidth,vWhite,vHeadPhase;
 in float vPhase,vMistDepth;
@@ -70,7 +73,7 @@ float coreTransmission(vec3 p,vec3 physicalDirection){
   float b=inkVolumeSlice(uHeads,uHeadCells,vDrop,sampleAt.xy,z+1);
   tau+=weight*max(0.,mix(a,b,fract(sampleAt.z)));
  }
- tau*=freeInkExtinction(vHeadPhase)*distance;
+ tau*=coreInkExtinction(vHeadPhase)*distance;
  return exp(-min(10.,tau));
 }
 void scatterMist(){
@@ -125,8 +128,8 @@ void scatterMist(){
  vec3 shade=inkDisplay(mix(carbon,milk,vWhite)*exp2(relief-.58*dense-.23*(1.-light)));
  vec4 ink=vec4(shade*alpha,alpha);
  if(uNoReceiver){rear=ink;return;}
- float depth=1.-texture(uDepth,uv).r,solid=texture(uFigures,uv).a;
- if(solid>.01&&.22+.60*vTank.z-.13*vTank.y>depth)front=ink;else rear=ink;
+ float depth=1.-texture(uDepth,umReceiver(uv)).r,solid=texture(uFigures,umReceiver(uv)).a;
+ if(solid>.01&&vCarriedDepth>depth)front=ink;else rear=ink;
 }
 void main(){
  if(uMistSamples>0){
@@ -165,7 +168,7 @@ void main(){
  float effectiveThickness=length(vec2(thickness,suspension*1.3*pixelWidth));
  float aspect=effectiveThickness/max(vWidth,thickness);
  float viewFactor=sqrt(nv*nv+aspect*aspect+.035*suspension*donor);
- float tau=${CLOUD_GATHER_GLSL}*column*freeInkExtinction(vPhase)/max(viewFactor,1e-4);
+ float tau=${CLOUD_GATHER_GLSL}*column*sheetInkExtinction(vPhase,column)/max(viewFactor,1e-4);
  float folds=0.,edgeLight=0.,pocketShadow=0.,filaments=0.;
  if(suspension>.001){
   float roll=plumeRollClock(vDrop,uMaterialP,uJetDrift),seed=inkJetSource[vDrop].z;
@@ -179,27 +182,30 @@ void main(){
   float seam=.56+.19*sin(4.6*coord.y+seed)+.055*sin(9.*coord.y-seed);
   float collecting=1.-donor;
   vec2 chart=vec2((coord.x-seam)*.70+.095*sin(8.4*coord.y+seed),.86*coord.y+.13*coord.x)+seed*vec2(.37,.71);
-  vec2 study=texture(uInkFolds,chart).rg-.5;
+  vec3 study=texture(uInkFolds,chart).rgb-.5;
   // The thick part of a curtain has more than one ply. The nearby ply
   // casts a soft interior shadow; only small portions of its crumpled
   // edge face the window at a time.
   float oblique=texture(uInkFolds,chart*vec2(1.8,1.24)+vec2(.11*coord.y,.32)).g-.5;
-  float carried=mix(.76*study.g+.24*oblique,study.r,collecting);
-  filaments=(1.-collecting)*smoothstep(.015,.26,max(study.g,oblique-.06));
+  // One ply stretches as it flows into the intake. The second catches
+  // an intermittent line of reflected light across the turning seam.
+  float carried=mix(.76*study.g+.24*oblique,study.r,collecting)+.25*study.b;
+  filaments=(1.-.77*collecting)*smoothstep(.04,.31,max(study.g,oblique-.06)+.36*study.b);
   float d=coord.x-seam-.12*carried;
   float exposed=(1.-.34*collecting)*smoothstep(.04,.38,coord.y);
   float vein=exp(-d*d/.009);
-  edgeLight=vein*(1.+.38*carried)*exposed;
-  pocketShadow=exp(-(d+.14)*(d+.14)/.014)*exposed;
+  edgeLight=vein*(.88+.59*carried+.65*filaments)*exposed;
+  pocketShadow=exp(-(d+.14)*(d+.14)/.014)*exposed*(1.-.66*oblique);
   folds=mix(folds,carried,.82+.18*collecting);
   // Transmission varies across the folds of the same material membrane;
   // the thinnest veils show the water through several overlapping plies.
   // Leave the shoulder concentrated along its curved seam while the
   // flanks thin out. Each sheet retains a distinct luminous leading edge.
-  float sheetOptics=exp2(suspension*(1.82*folds+.30*filaments+.75*edgeLight-.59*pocketShadow));
-  tau*=mix(1.+1.10*folds*suspension,sheetOptics,donor);
-  tau*=mix(1.,.24+.91*vein,suspension);
+  float sheetOptics=exp2(suspension*(1.37*folds+.24*filaments+.53*edgeLight-.44*pocketShadow));
+  tau*=mix(1.+.83*folds*suspension,sheetOptics,donor);
+  tau*=mix(1.,.42+.76*vein,suspension);
  }
+ tau*=ivoryDraw(tau,vWhite);
  float alpha=1.-exp(-min(16.,tau));
  // At grazing incidence the projected film may cover only a fraction
  // of one pixel. Integrate that coverage before lighting its narrow rim.
@@ -232,14 +238,14 @@ void main(){
  // avoids a specular outline on membranes seen almost exactly edge-on.
  float light=.24+.47*sqrt(shadow)+.29*abs(nl);
  vec3 carbon=vec3(.002,.004,.011)+vec3(.008,.019,.042)*light;
- vec3 milk=vec3(.06,.13,.19)+vec3(.75,.65,.47)*light;
+ vec3 milk=vec3(.13,.19,.25)+vec3(.79,.72,.58)*light;
  color=mix(color,mix(carbon,milk,vWhite),suspension*.86)*exp2(1.13*folds*suspension);
  // Grazing side light picks out just one turning crease. The cupped
  // reverse holds a soft shadow even in milk, exposing its thickness.
  float key=(.26+.74*abs(nl))*(.36+.64*smoothstep(.04,.52,nv));
- color*=exp2(-.92*pocketShadow*suspension);
- color+=mix(vec3(.13,.21,.29),vec3(.41,.39,.34),vWhite)
-        *(.75*edgeLight+.38*filaments)*key*suspension*(.35+.65*sqrt(shadow));
+ color*=exp2(-1.15*pocketShadow*suspension);
+ color+=mix(vec3(.063,.099,.177),vec3(.39,.355,.292),vWhite)
+        *(.64*edgeLight+.35*filaments)*key*suspension*(.28+.72*sqrt(shadow))*(.25+.75*thin);
  // Carbon keeps a dark hollow. Only the crease turning toward the side
  // light picks up the cool silver reflection from the surface.
  float facingWindow=smoothstep(-.22,.74,nl)*(.28+.72*sqrt(shadow));
@@ -247,7 +253,7 @@ void main(){
         *facingWindow*(.50*edgeLight+.85*filaments)*(.45+.55*thin);
  vec4 material=vec4(inkDisplay(color)*alpha,alpha);
  if(uNoReceiver){rear=material;return;}
- float surface=1.-texture(uDepth,uv).r,solid=texture(uFigures,uv).a;
- float opticalDepth=.22+.60*vTank.z-.13*vTank.y;
+ float surface=1.-texture(uDepth,umReceiver(uv)).r,solid=texture(uFigures,umReceiver(uv)).a;
+ float opticalDepth=vCarriedDepth;
  if(solid>.01&&opticalDepth>surface)front=material;else rear=material;
 }`;

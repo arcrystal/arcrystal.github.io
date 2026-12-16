@@ -414,10 +414,10 @@ export function mount(main, ctx) {
 
   // ---- header ink: the ink of whatever passes under it ---------------------------------------------
   const inks = Object.fromEntries(Object.entries(ctx.styles?.styles || {}).map(([k, s]) => [k, s.colors.ink]));
-  let headInk = null, wetEdge = false, submergedHeader = false, scienceShade = null, dawnShade = 0, studioShade = 0;
+  let headInk = null, wetEdge = false, submergedHeader = 0, scienceShade = null, dawnShade = 0, studioShade = 0;
   function headerInk(sy) {
     const y = sy + headH / 2;
-    let style = 'house', filterOverhead = false, submerged = false, shade = null, dawn = 0, studio = 0;
+    let style = 'house', filterOverhead = false, submerged = 0, shade = null, dawn = 0, studio = 0;
     for (let i = 0; i < sections.length; i++) {
       const s = sections[i];
       if (y >= s.top && y < s.top + s.h) {
@@ -451,9 +451,11 @@ export function mount(main, ctx) {
           filterOverhead=true;
           dawn=smoothstep((P-.86)/.033)*(1-smoothstep((P-.993)/.05));
         }else if(s.style==='ink'){
-          // Keep the header light until the sand brightens behind it.
-          const underwater=P<HELD.ink[0]+.25*HELD.ink[1];
-          submerged=P>=.50 && underwater;
+          // Let the water shade recede over the sand. Only the lettering
+          // switches at a threshold, keeping it legible in both directions.
+          const [paper,span]=HELD.ink;
+          const underwater=P<paper+.25*span;
+          submerged=smoothstep((P-.478)/.032)*(1-smoothstep((P-paper+.012)/(.6*span)));
           style=underwater?'darkroom':'ink';
           filterOverhead=P>0 && underwater;
         }else style=y<s.hold.top+s.hold.h/2?sections[i-1].style:s.style;
@@ -473,7 +475,10 @@ export function mount(main, ctx) {
       else header?.style.removeProperty('--dawn');
     }
     if(submerged!==submergedHeader){
-      submergedHeader=submerged;header?.toggleAttribute('data-immersed',submerged);
+      submergedHeader=submerged;
+      if(submerged)header?.style.setProperty('--immersion',submerged.toFixed(3));
+      else header?.style.removeProperty('--immersion');
+      header?.toggleAttribute('data-immersed',submerged>0);
     }
     if(filterOverhead!==wetEdge){
       wetEdge=filterOverhead;header?.toggleAttribute('data-wet-filter',wetEdge);
@@ -495,6 +500,7 @@ export function mount(main, ctx) {
     header?.style.removeProperty('--studio');
     header?.removeAttribute('data-studio');
     header?.removeAttribute('data-wet-filter');
+    header?.style.removeProperty('--immersion');
     header?.removeAttribute('data-immersed');
     header?.removeAttribute('data-cosmos');
     header?.removeAttribute('data-science-paper');

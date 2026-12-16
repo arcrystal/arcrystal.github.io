@@ -1,9 +1,10 @@
 // A conservative union of the finite cores that already populated each source
-// atlas. This stores presence only; neither pigment nor lighting is cached here.
+// atlas. Each screen cell holds the nearest and farthest occupied slices.
 // The tank uses a positive homogeneous divisor, so its eight corners enclose
 // the represented density, including the atlas's trilinear interpolation tent.
 export const INK_MATERIAL_MASK_MAIN=/*glsl*/`
 uniform int uMaskCells;
+flat out vec2 vMaskDepth;
 void main(){
  int list=uCount*4+gl_InstanceID,id=int(texelFetch(uNodes,ivec2(list%256,list/256),0).r);
  vec4 m=meta(id,0),target=meta(id,1),event=meta(id,2),links=meta(id,3);
@@ -20,9 +21,20 @@ void main(){
  support+=2.*halfExtent.xyz/float(uHeadCells)+vec3(2e-6);
  vec3 lo3=max(center.xyz-halfExtent.xyz,p-support),hi3=min(center.xyz+halfExtent.xyz,p+support);
  if(any(greaterThanEqual(lo3,hi3))){gl_Position=vec4(3,3,3,1);return;}
+ // The integration lattice runs from the glass back into the tank.
+ // Round both ends out, then reverse the first index so MAX blending
+ // unions both bounds. Zero means empty even for a single end slice.
+ float n=float(uHeadCells);
+ vec2 j=(center.z+halfExtent.z-vec2(hi3.z,lo3.z))*(.5*n/halfExtent.z)-.5;
+ vec2 spanZ=clamp(vec2(floor(j.x),ceil(j.y)),0.,n-1.);
+ vMaskDepth=vec2(n-spanZ.x,1.+spanZ.y)/n;
  vec2 frameLo,frameHi,occupiedLo,occupiedHi;
  headScreenBounds(center.xyz,halfExtent.xyz,frameLo,frameHi);
  headScreenBounds(.5*(lo3+hi3),.5*(hi3-lo3),occupiedLo,occupiedHi);
+ // Rasterize in the same camera as the ray. Every slice along a
+ // moving ray can then share a single conservative cell lookup.
+ swimBounds(center.xyz,halfExtent.xyz,frameLo,frameHi);
+ swimBounds(.5*(lo3+hi3),.5*(hi3-lo3),occupiedLo,occupiedHi);
  vec2 span=max(frameHi-frameLo,vec2(1e-8));
  vec2 lo=clamp(floor((occupiedLo-frameLo)/span*float(uMaskCells))-1.,vec2(0),vec2(uMaskCells));
  vec2 hi=clamp(ceil((occupiedHi-frameLo)/span*float(uMaskCells))+1.,vec2(0),vec2(uMaskCells));
@@ -34,6 +46,7 @@ void main(){
 
 export const INK_MATERIAL_MASK_FS=/*glsl*/`#version 300 es
 precision highp float;
+flat in vec2 vMaskDepth;
 out vec4 o;
-void main(){o=vec4(1.);}
+void main(){o=vec4(vMaskDepth,0.,1.);}
 `;

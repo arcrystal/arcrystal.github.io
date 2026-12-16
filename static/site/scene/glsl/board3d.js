@@ -119,6 +119,9 @@ float shape(int type, vec3 q) {
   }
   float d = prof(float(type), ry);
   if (type == 0) {
+    // Below the foot of the cross, the turned surface can win the
+    // smooth union by more than its entire blend radius.
+    if(q.y+d<CROSS[7]-.013)return d;
     // The cross pattée: an upright flaring to its top and foot, two arms flaring to their ends.
     float cy = CROSS[0], L = CROSS[1], hm = CROSS[2], he = CROSS[3], top = CROSS[4], wt = CROSS[5], wn = CROSS[6], ft = CROSS[7];
     float up = sdTrap(vec2(q.x, q.y - .5 * (cy + top)), wn, wt, .5 * (top - cy));
@@ -128,6 +131,8 @@ float shape(int type, vec3 q) {
     return smin(d, cross, .012);
   }
   if (type == 1) {
+    // Bound the full finger, the pearl and both smooth blends.
+    if(q.y+d<min(TINES[4]-.012-.024,TINES[1]-TINES[2])-.017)return d;
     // Eight tines leave the cup's rim, splaying out to their pearls; the middle spike is turned.
     vec2 s = sector(q.xz, 8.0);
     vec3 a = vec3(TINES[3] * .9, TINES[4] - .012, 0.0), b = vec3(TINES[0], TINES[1], 0.0);

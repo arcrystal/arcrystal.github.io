@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mountainPrint, galleryLayout, printLayout, PHOTO_ROUTES, MOUNTAIN } from '../../../static/site/mountain-print.js';
 import { HOLD, holdFor, inkRaw } from '../../../static/site/lerp.js';
 import { PLUMES, CAMERA } from '../../../static/site/scene/ink-tank.js';
-import { POUR_TIMES } from '../../../static/site/scene/glsl/mountain-print.js';
-import { createInkMaterialClock } from '../../../static/site/scene/ink-material-clock.js';
+import { POUR_TIMES, POUR_WICK } from '../../../static/site/scene/glsl/mountain-print.js';
+import { createInkMaterialClock, precipitationAt } from '../../../static/site/scene/ink-material-clock.js';
 
 const aspects = [.75,2000/1333,.75,2000/1248,4/3,4/3,.667,2000/1248,4/3,2000/1256,2000/1333,.75];
 const sizes = [[1440,900],[1280,800],[3440,1440],[390,844],[320,568],[844,390],[568,320],
@@ -21,10 +21,36 @@ test('each print strikes the surface before its current feeds the corresponding 
   assert.deepEqual(POUR_TIMES.map(p=>p.id),PHOTO_ROUTES.flat());
   const arrivals=POUR_TIMES.map(p=>p.contact);
   assert.ok(Math.max(...arrivals)-Math.min(...arrivals)>.10);
-  for(const {id,contact,rain} of POUR_TIMES){
+  for(const {id,contact,rain,finish} of POUR_TIMES){
     const atContact=createInkMaterialClock().sample(contact,0);
     assert.equal(atContact.precipitation,rain,'the contact wave and the surface film start together');
     assert.ok(PLUMES[id].hit-rain>.035,'enough time for the surface current to reach the inlet');
+    assert.ok(precipitationAt(finish)>PLUMES[id].hit,'the inlet is already taking paint when the tail strikes');
+  }
+});
+
+test('the whole gallery pours together before the camera follows the last drops',()=>{
+  const start=Math.max(...POUR_TIMES.map(p=>p.contact));
+  const end=Math.min(...POUR_TIMES.map(p=>p.finish));
+  assert.ok(start<CAMERA.start && end>CAMERA.start);
+  for(const pin of [HOLD.pin,HOLD.pinTouch]){
+    const hold=holdFor('ink',pin);
+    const span=hold.leadIn+pin*hold.pin+hold.leadOut;
+    const seconds=(inkRaw(end,pin)-inkRaw(start,pin))*span/.6;
+    assert.ok(seconds>=(pin===HOLD.pin?1.5:.9),'allow time to see every stream feeding the bath');
+  }
+});
+
+test('the final bead hits the same surface and its splash clears before full submersion',()=>{
+  for(const {force,contact,finish} of POUR_TIMES){
+    // Evaluate the forward trajectory independently of the inverse
+    // contact-time solve. The tail leaves one wick interval later.
+    const front=.35-.053;
+    const firstAge=(1.8*front+Math.sqrt((1.8*front)**2+4*force*front))/(2*force);
+    const lastAge=firstAge+finish-contact-POUR_WICK;
+    const slide=force*lastAge**2/(1+1.8*lastAge);
+    assert.ok(Math.abs(slide-1/(1+2.2*slide)-front)<1e-9);
+    assert.ok(finish>contact && finish+.081<CAMERA.end);
   }
 });
 

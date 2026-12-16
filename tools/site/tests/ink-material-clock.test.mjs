@@ -83,6 +83,22 @@ test('reset reconstructs a fresh clock deterministically',()=>{
   const x=run(a,.8,3,5),y=run(b,.8,3,5);near(x.material,y.material);near(x.phase,y.phase);
 });
 
+test('one current circulates at a steady rate through the bank and first landings',()=>{
+  for(const pin of [HOLD.pin,HOLD.pinTouch]){
+    const hold=holdFor('ink',pin),seconds=(hold.pin*pin+hold.leadIn)/.6;
+    const clock=createInkMaterialClock(),rates=[];
+    const sample=p=>clock.sample(p,seconds*inkRaw(p,pin)).sculptureSeconds;
+    let prev=sample(.68);
+    for(let i=681;i<=1050;i++){
+      const next=sample(i/1000),dt=seconds*(inkRaw(i/1000,pin)-inkRaw((i-1)/1000,pin));
+      rates.push(360*(next-prev)/(SCULPTURE_PERIOD*dt));
+      prev=next;
+    }
+    assert.ok(Math.min(...rates)>=20 && Math.max(...rates)<=40);
+    assert.ok(Math.max(...rates)<1.10*Math.min(...rates),'no burst as the lens widens');
+  }
+});
+
 test('a forming ridge retraces its phase on reverse and circulates through a long pause',()=>{
   const clock=createInkMaterialClock(),forward=[];
   const angle=seconds=>2*Math.PI*seconds/SCULPTURE_PERIOD;

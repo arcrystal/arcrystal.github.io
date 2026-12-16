@@ -33,6 +33,7 @@ Google Chrome already on the machine over the DevTools protocol.
 | `ink_formation_check.mjs` | Captures actual material collection and crops every piece near 20%, 50% and 80% mass into rank contact sheets, using the renderer's finalized sites. |
 | `ink-material-check.mjs` | Actual elapsed GPU queries, reported separately from animation-frame cadence; accepts `--size`, `--secs`, `--base` and `--out`. |
 | `ink_material_check.mjs` | Isolated production material renderer: shader and framebuffer checks, finite reconstruction and repeatable reverse-seek pixels. |
+| `ink_sculpture_study.mjs` | Use `--study frozen` to hold the ink, pieces and squares at phase .835 and fly the camera through them. Use `--study fixed` to hold the camera at .56 while the jets descend and form sculptures. Both export numbered JPEG frames against neutral water and accept `--phase`, `--frames`, `--size`, `--base` and `--out`. |
 | `ink_material_head_coverage.mjs`, `ink_material_idle_coverage.mjs`, `ink_material_core_optics.mjs` | Report coverage and optical depth for the sixteen shared plume volumes. Run with an optional report path followed by an optional fixture from `ink_material_fixture.mjs`. Default reports are in `scene-shots/ink-sixteen/`. |
 | `ink_material_support.mjs` | Checks that the final parcel density supports the complete shared piece anatomy, including fine features. |
 | `ink_material_idle_coverage.mjs` | Checks actual rotating-kernel containment through a complete bounded breathing cycle, including between-key times and per-drop activation. |

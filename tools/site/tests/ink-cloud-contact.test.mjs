@@ -2,19 +2,55 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {turnInkWake} from '../../../static/site/scene/ink-wake.js';
 import {cloudContacts} from '../../../static/site/scene/ink-cloud-contact.js';
-import {PLUMES,plumeBend,plumeLength} from '../../../static/site/scene/ink-tank.js';
+import {PLUMES,plumeBend,plumeLength,plumeCapRadius,plumeRingDepth} from '../../../static/site/scene/ink-tank.js';
 
 test('the moving lip follows the tangent of its own current from impact through the turn',()=>{
  const step=1e-5;
- for(const plume of PLUMES){
-  assert.ok(plumeBend(plume,0,true).every(x=>x===0));
+ for(const plume of PLUMES)for(const [time,aspect] of [[.15,1.6],[.45,.46],[.51,1.6],[.68,2.4],[.89,1.6]]){
+  assert.ok(plumeBend(plume,0,true,time,aspect).every(x=>x===0));
   const end=plumeLength(plume,.69);
   for(let i=1;i<=64;i++){
    const depth=end*i/64;
-   const left=plumeBend(plume,depth-step),right=plumeBend(plume,depth+step);
-   const direction=plumeBend(plume,depth,true);
+   const left=plumeBend(plume,depth-step,false,time,aspect),right=plumeBend(plume,depth+step,false,time,aspect);
+   const direction=plumeBend(plume,depth,true,time,aspect);
    for(let k=0;k<2;k++)assert.ok(Math.abs((right[k]-left[k])/(2*step)-direction[2+k])<1e-7);
   }
+ }
+});
+
+test('the converging plumes turn past each other in depth before the carbon rises',()=>{
+ for(const aspect of [.46,1.6,2.4]){
+  function lips(time){
+   return PLUMES.slice(0,2).map(p=>{
+    const r=plumeCapRadius(p,time,aspect),y=plumeRingDepth(plumeLength(p,time),r,p,time);
+    const [dx,dz]=plumeBend(p,y,false,time,aspect);
+    return {x:p.x*Math.max(1,aspect)+dx,y,z:p.z+dz,r};
+   });
+  }
+  const entering=lips(.25),meeting=lips(.48),leaving=lips(.66);
+  const gap=pair=>pair[1].x-pair[0].x;
+  assert.ok(gap(entering)-gap(meeting)>1.45*meeting[0].r,'real travel toward each other');
+  assert.ok(gap(leaving)-gap(meeting)>.55*meeting[0].r,'the two fronts part');
+  assert.ok(meeting[0].z-meeting[1].z>.09,'carbon passes on the near side');
+  assert.ok(meeting[0].y>meeting[1].y+.06,'carbon undercuts the milk');
+  assert.ok(leaving[0].y<leaving[1].y-.02,'the leading carbon turns back up');
+  assert.deepEqual(lips(.48),meeting,'the stroke retraces on reverse');
+ }
+});
+
+test('the two smaller plumes pass in front of their neighbours in turn and recede on the return stroke',()=>{
+ for(const aspect of [.46,1.6,2.4]){
+  const field=cloudContacts(aspect,1);
+  const incoming=field.at(.28),first=field.at(.48),second=field.at(.57),returning=field.at(.705);
+  for(const [small,large,pass] of [[2,1,first],[3,0,second]]){
+   const gap=frame=>frame.heads[small][2]-frame.heads[large][2];
+   assert.ok(gap(incoming)<-.02&&gap(pass)>.005&&gap(returning)<-.01);
+   const dx=frame=>Math.abs(frame.heads[small][0]-frame.heads[large][0]);
+   assert.ok(dx(incoming)-dx(first)>.05,'the neighbours converge before the second turn');
+   const impulse=id=>Array.from(first.flow.slice(id*12,id*12+12)).filter((v,k)=>k%4===0&&v>.02);
+   assert.ok(impulse(small).some(v=>impulse(large).includes(v)),'the pair share a pressure impulse');
+  }
+  assert.deepEqual(field.at(.48),first,'the meeting repeats after rewinding past the return');
  }
 });
 

@@ -24,6 +24,8 @@ test('all-owned allocations retain the reserve across view shapes and parcel par
    assert.ok(p.cw*p.ch<=(mobile?360000:960000));
    assert.ok(p.cw>=p.fw&&p.ch>=p.fh);
    assert.equal(p.materialBytes,p.fixedBytes+8*(p.fw*p.fh+p.cw*p.ch));
+   assert.equal(p.bodyBytes,p.aw*p.ah*2*4,'moving and final RG16F pigment volumes');
+   assert.equal(p.maskBytes,2*16*p.maskN*p.maskN,'near and far RG8 bounds for every plume');
    for(const size of [p.fw,p.fh,p.cw,p.ch,p.dw,p.dh,p.aw,p.ah,p.headW,p.headH])assert.ok(size>0&&size<=textureLimit);
   }
  }

@@ -2,6 +2,7 @@
 // profiles and DETAIL parameters; the low resolution fields are only a lookup
 // acceleration. Destinations are tested against the complete carved solid.
 import { bodyOf,headField,profileField,knightHalfThickness,halfWidth,fromY,SR,SQ,DETAIL,TALL,TYPES,PROF,HEAD } from './staunton.js';
+import { horseNeck, horseJaw } from './ink-sculpture.js';
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t;
 const profiles=new Map(),referenceProfiles=new Map();let head=null,referenceHead=null;
 const P={...PROF,cell:PROF.cell*2,w:Math.ceil(PROF.w/2),h:Math.ceil(PROF.h/2)},H={...HEAD,cell:HEAD.cell*2,w:Math.ceil(HEAD.w/2),h:Math.ceil(HEAD.h/2)};
@@ -84,8 +85,6 @@ export function sampleMaterialAnatomy(type,rng){
 // Median of the horse's neck, poll and jaw in the same coordinates as its
 // side profile (x in board units, y as a fraction of the knight's height).
 // The ears branch from the poll. Their pigment never crosses the open throat.
-const horseNeck=[[-.055,.245],[-.12,.42],[-.148,.58],[-.11,.71],[-.045,.785],[.033,.806]];
-const horseJaw=[...horseNeck,[.136,.765],[.245,.675],[.359,.606]];
 const horseEar=[...horseNeck,[.011,.886],[.018,.96]];
 const flowIntervals=8;
 const smoothUnit=x=>{x=clamp(x);return x*x*(3-2*x);};

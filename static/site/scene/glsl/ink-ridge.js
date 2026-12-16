@@ -39,13 +39,16 @@ vec3 ridgePoint(vec2 st,vec2 origin,vec4 cam,out float station){
  vec4 pose=plumeLipPose(0,params,aspect);
  float width=params.y*ridgeBloom(P);
  float metric=mix(max(.70,aspect),max(1.,aspect),smoothstep(.69,.82,uRain));
- vec2 mouth=origin+uPrint.zw*vec2(.363+.020*u,1.);
+ vec2 mouth=origin+uPrint.zw*vec2(.25+.022*u,1.);
  float poolZ=.296;
  vec2 mouthUV=vec2(mouth.x/uScreen.x,1.-mouth.y/uScreen.y);
  vec3 paper=tankRayPoint(vec2(0.,1.)+(origin+uPrint.zw*frameUV(uv))/uScreen*vec2(1.,-1.),poolZ,cam,aspect);
  vec3 lip=tankRayPoint(mouthUV,poolZ,cam,aspect);
- vec3 pool=vec3(lip.x+(.042*u-.008)/metric,0.,poolZ+.018*u);
- vec3 entry=vec3(inlet.x+.022*u/metric,0.,inlet.y+.019*u);
+ // p33 is mounted level. Its left stream spills at a quarter of
+ // the print width. Keep that point fixed in the tank during the dive.
+ vec3 pool=tankRayPoint(mouthUV,poolZ,waterCamera(0.),aspect);
+ pool.y=0.;
+ vec3 entry=vec3(inlet.x+.012*u/metric,0.,inlet.y+.004*u);
  float flutter=sin(13.*v+1.5*u+.30*sin(uRidgeTurn));
  vec3 marks[9];
  marks[0]=paper;marks[1]=lip;marks[2]=pool;marks[3]=entry;
@@ -70,14 +73,16 @@ vec3 ridgePoint(vec2 st,vec2 origin,vec4 cam,out float station){
  vec3 p=ridgeCurve(a,marks[n],marks[n+1],d,t);
  if(n==2){
   // Keep the resting film against the surface until it tips into the inlet.
+  float run=t*t*(3.-2.*t);
   p.y=0.;
-  float swell=16.*t*t*(1.-t)*(1.-t);
-  p.x+=swell*(.041+.033*u+.008*sin(11.*v+3.*u))/metric;
-  p.z+=swell*(.020*u+.016*sin(5.*v-2.*u));
+  p.xz=course(pool.xz,entry.xz-pool.xz,run,0.);
+  float fan=4.*run*(1.-run);
+  p.x+=fan*(.037*u+.010*sin(11.*v+3.*u))/metric;
+  p.z+=fan*(.013*u+.012*cos(9.*v+3.*u));
  }
  // The forward skin slows in the water. Corrugations spread across its
  // free margin while the denser middle keeps its downward momentum.
- float soft=smoothstep(1.1,2.8,station)*(1.-smoothstep(5.,7.,station));
+ float soft=smoothstep(3.,3.92,station)*(1.-smoothstep(5.,7.,station));
  float fold=.65*sin(11.*v+2.9*u)+.35*sin(21.*v-4.*u);
  p.x+=soft*(.014+.018*abs(u))*fold/metric;
  p.z+=soft*.022*cos(10.*v+3.2*u);

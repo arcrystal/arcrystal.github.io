@@ -1,12 +1,15 @@
+import { SWIM_GLSL } from '../ink-swim.js';
 import {MIST_ALPHA_CUTOFF,MIST_MAX_GAIN} from './ink-material-sheet-light.js';
 import { TANK_GLSL, INK_PLUME_VORTEX_GLSL } from '../ink-tank.js';
 import { INK_PLUME_ROLL } from './ink-plume-roll.js';
 import { INK_FOLD_REACH } from '../ink-roll-flow.js';
 import { SCULPTURE_PERIOD } from '../ink-material-clock.js';
-import { INK_SCULPTURE_GLSL } from '../ink-sculpture.js';
+import { INK_CURRENT_LIGHT } from './ink-current.js';
+import { INK_KNIGHT_LIGHT } from './ink-knight.js';
+import { INK_SCULPTURE_GLSL, TURNED_DRAW } from '../ink-sculpture.js';
 import { PIECE_SHAPES, PIECE_MATERIAL, PIECE_VISIBILITY, PIECE_BOARD_LIGHT } from './board3d.js';
 import { INK_MATERIAL_OPTICS } from './ink-material-optics.js';
-import { INK_HEAD_FRAME, INK_HEAD_WARP } from './ink-material-head.js';
+import { INK_HEAD_FRAME, INK_HEAD_WARP, INK_SWIM_BOUNDS } from './ink-material-head.js';
 import { INK_MATERIAL_MASK_MAIN, INK_MATERIAL_MASK_FS } from './ink-material-mask.js';
 import { INK_MATERIAL_WATER_LIGHT } from './ink-material-water-light.js';
 import { MEMBRANE_PROFILE_GLSL } from '../ink-material-membrane.js';
@@ -20,7 +23,7 @@ precision highp float;
 precision highp int;
 precision highp usampler2DArray;
 uniform usampler2DArray uKeys;
-uniform sampler2D uNodes,uSites;
+uniform highp sampler2D uNodes,uSites;
 uniform vec3 uBoundsMin,uBoundsMax;
 uniform float uTangentScale,uEnd,uProgress,uMaterialP,uAspect;
 uniform float uBodyTimes[32],uFreeScale[${INK_PLUME_COUNT}];
@@ -91,12 +94,31 @@ export const INK_MATERIAL_HEAD_MASK_VS=/*glsl*/`#version 300 es
 ${MATERIAL_NODE}
 ${MATERIAL_CACHED_NODE}
 ${INK_HEAD_FRAME}
+${SWIM_GLSL}
+${INK_SWIM_BOUNDS}
 ${INK_MATERIAL_MASK_MAIN}
 `;
 export const INK_MATERIAL_HEAD_MASK_FS=INK_MATERIAL_MASK_FS;
 
+// The free jet and the deposited anatomy have different local charts.
+// Let the projected material inherit its collector's parallax as the
+// branch twists off. Compact the outermost loose filaments smoothly.
+const CARRIED_DYE=/*glsl*/`
+uniform vec4 uCollector[32];
+vec3 carriedDye(int owner,vec2 screen,float depth){
+ float pull=smoothstep(.754,.815,uMaterialP);
+ if(pull==0.)return vec3(screen,depth);
+ vec4 cup=uCollector[owner],source=site(owner,0);
+ float unit=source.w*min(1.,uAspect)/site(owner,1).x;
+ vec2 local=(screen-source.xy)*vec2(uAspect,1.)/unit;
+ float opening=1./sqrt(1.+.15*dot(local,local)*pull);
+ return mix(vec3(screen,depth),vec3(cup.xy+local*opening*cup.w/vec2(uAspect,1.),cup.z+depth-source.z),pull);
+}
+`;
+
 export const INK_MATERIAL_SPLAT_VS=/*glsl*/`#version 300 es
 ${MATERIAL_NODE}
+${CARRIED_DYE}
 ${MATERIAL_CACHED_NODE}
 ${INK_HEAD_FRAME}
 uniform int uLayer,uLayerCount;
@@ -117,10 +139,13 @@ void main(){
  if(born<=0.||attached>=1.){gl_Position=vec4(3,3,3,1);return;}
  vec3 p;float phase,strain;drawNode(id,p,phase,strain,q);vPhase=phase;
  vec3 at=tankPoint(p,uCam,uAspect);
- float center=clamp(at.z,0.,1.)*float(uLayerCount)-.5;
+ vec3 moving=carriedDye(int(m.z),at.xy,at.z);
+ float center=clamp(moving.z,0.,1.)*float(uLayerCount)-.5;
  float z0=clamp(floor(center),0.,float(uLayerCount-1)),z1=clamp(floor(center)+1.,0.,float(uLayerCount-1));
  vDepth=(float(uLayer)==z0?1.-fract(center):0.)+(float(uLayer)==z1?fract(center):0.);
  if(born<=0.||attached>=1.||vDepth<=0.){gl_Position=vec4(3,3,3,1);return;}
+ float nearEye=1.-smoothstep(.781,.825,uMaterialP)*(1.-smoothstep(0.,.017,uCollector[int(m.z)].w));
+ if(nearEye==0.){gl_Position=vec4(3,3,3,1);return;}
  bool head=int(links.z)==id&&int(links.w)==id;
  float atlasShare=0.,sigma=0.;mat3 basis=mat3(1.);vJet=vec2(2.,0.);
  if(head){basis=headBasis(links.xy,event.w,max(0.,q-event.x));vec4 center,extent;headFrame(plumeOf(m.w),center,extent);sigma=headSigma(plumeOf(m.w),target.w,q,event.x,attached,born,extent.xyz,basis);atlasShare=headShare(p,center.xyz,extent.xyz,headSupport(sigma,basis));vJet=jetProfile(p,center.xyz,extent.xyz,q);}
@@ -153,7 +178,7 @@ void main(){
  // Reserve the full spread of both rolling lips and their filtering tails.
  float wide=r*2.25,margin=wide*2.8;vec2 lo=min(vec2(0),min(A,C))-margin,hi=max(vec2(0),max(A,C))+margin;
  vec2 corner=vec2(gl_VertexID & 1,gl_VertexID >> 1);
- vPoint=mix(lo,hi,corner);gl_Position=vec4((at.xy+vPoint/vec2(uAspect,1))*2.-1.,0,1);
+ vPoint=mix(lo,hi,corner);gl_Position=vec4(carriedDye(int(m.z),at.xy+vPoint/vec2(uAspect,1),at.z).xy*2.-1.,0,1);
  vCurveA=A;vCurveC=C;vRibbon=vec4(r,wide,arc,event.w);
  // At the shared midpoint both neighbours evaluate the same fold phase,
  // even when they are being gathered by different local clocks.
@@ -170,10 +195,10 @@ void main(){
   float sx=sqrt(xx),shear=xy/sx,sy=sqrt(max(1e-9,yy-shear*shear));
   vCurveA=vec2(1./sx,-shear/(sx*sy));vCurveC=vec2(0,1./sy);
   vec2 extent=inkHeadProjectedSupport*sqrt(vec2(xx,yy));vPoint=mix(-extent,extent,corner);
-  gl_Position=vec4((at.xy+vPoint/vec2(uAspect,1))*2.-1.,0,1);
+  gl_Position=vec4(carriedDye(int(m.z),at.xy+vPoint/vec2(uAspect,1),at.z).xy*2.-1.,0,1);
   vConnected=vec2(-1);vRibbon=vec4(sigma,0,6.283185*sx*sy*.9801589,event.w);
  }
- vMass=${CLOUD_GATHER_GLSL}*vec2(1.-m.y,m.y)*m.x*uFreeScale[plumeOf(m.w)]*born*(1.-attached)*(1.-atlasShare)*(head?1.-receiverCoreShare(event,q):1.);
+ vMass=nearEye*${CLOUD_GATHER_GLSL}*vec2(1.-m.y,m.y)*m.x*uFreeScale[plumeOf(m.w)]*born*(1.-attached)*(1.-atlasShare)*(head?1.-receiverCoreShare(event,q):1.);
 
 }`;
 export const INK_MATERIAL_SPLAT_FS=/*glsl*/`#version 300 es
@@ -254,12 +279,14 @@ void main(){
 // Jacobian; tessellation changes shape detail without adding pigment.
 export const INK_MATERIAL_SHEET_VS=/*glsl*/`#version 300 es
 ${MATERIAL_NODE}
+${CARRIED_DYE}
 ${INK_HEAD_FRAME}
 ${MEMBRANE_PROFILE_GLSL}
 uniform sampler2D uCurrent,uPackets;
 uniform int uSheetOffset,uSheetDivisions,uMistSamples;
 uniform vec2 uSize;
 out vec3 vTank,vNormal;
+out float vCarriedDepth;
 out vec2 vPatch,vGlobalUV;
 out float vPhase,vMistDepth;
 flat out float vMistRadius2;
@@ -348,7 +375,8 @@ void main(){
  vWidth=max(2.*vThickness,sqrt(max(1e-12,length(cross(cellU,cellV)))));
  vec4 headCenter,headHalf;vDrop=plumeOf(m.w);headFrame(vDrop,headCenter,headHalf);vHeadCenter=headCenter.xyz;vHeadHalf=headHalf.xyz;vHeadPhase=headCurrentPhase(vDrop);
  float projectionW=tankW(vTank.z,uCam);
- vec2 screen=tankPoint(vTank,uCam,uAspect).xy;
+ vec3 point=tankPoint(vTank,uCam,uAspect);
+ vec2 screen=point.xy;
  if(uMistSamples>0){
   // Resolve a suspended fold as a ribbon of overlapping three-dimensional
   // dye packets. Near a grazing turn the camera sees their finite thickness.
@@ -389,7 +417,10 @@ void main(){
   vGlobalUV+=delta*(.62/count)*conditional.xy;
   screen+=offset;
  }else vMass*=1.-mist;
- gl_Position=vec4((screen*2.-1.)*projectionW,0,projectionW);
+ vec3 carried=carriedDye(int(m.z),screen,point.z);
+ vMass*=1.-smoothstep(.781,.825,uMaterialP)*(1.-smoothstep(0.,.017,uCollector[int(m.z)].w));
+ vCarriedDepth=carried.z;
+ gl_Position=vec4((carried.xy*2.-1.)*projectionW,0,projectionW);
 }`;
 
 // A current-frame evaluation cache, never simulation state. The same sampled
@@ -753,7 +784,11 @@ void main(){
    represented+=(1.-attached)*receiverCoreShare(event,q)*uFreeScale[plumeOf(m.w)];
  }
  vParcelDensity=m.x/max(1e-9,volume*scale*scale*scale);
- vRepresented=represented;vPacketWeight=packetWeight;vMoments=vec2(phase,strain);
+ // The reference splat is static. Store arrival relative to a nearby
+ // origin to preserve the short interval between deposits in half floats.
+ // Apply the exact same clipped B-spline weights to both components.
+ vRepresented=represented;vPacketWeight=packetWeight;
+ vMoments=vec2(uReference?event.z-.83:phase,strain);
 }`;
 export const INK_MATERIAL_BODY_FS=/*glsl*/`#version 300 es
 precision highp float;
@@ -815,30 +850,42 @@ void main(){
 }`;
 
 export const INK_MATERIAL_FIGURE_FS=PIECE_SHAPES+PIECE_VISIBILITY+PIECE_MATERIAL+PIECE_BOARD_LIGHT+INK_MATERIAL_OPTICS+INK_MATERIAL_WATER_LIGHT+BODY_BOUNDS_GLSL+/*glsl*/`
-uniform sampler2D uBody,uReference,uWallStudy;
+// A thin liquid bridge can have a signed arrival moment below 1e-4.
+// Keep that precision through the trilinear reads on mobile GPUs.
+uniform highp sampler2D uBody,uReference;
+uniform sampler2D uWallStudy;
 flat in vec3 vBodyMin,vBodyMax;
 uniform highp sampler3D uRollVolume;
 uniform int uCells,uAtlasWidth,uBodyId;
 uniform vec4 uPose,uTurn,uModel;
+uniform float uNearFade;
 uniform vec2 uSlope;
 uniform vec3 uDepositionTimes;
+uniform float uMagnification;
 uniform float uMassFraction,uVariant,uLandingBlend,uDenseDensity,uSculptSeed,uSculptureYaw,uFoldTime;
-const float skinStart=.845;
+const float skinStart=.50;
 float polishFraction(){return smoothstep(skinStart,.995,uMassFraction);}
 vec3 rotateBody(vec3 p){float c=cos(uTurn.y),s=sin(uTurn.y);p.xy=mat2(c,s,-s,c)*p.xy;c=cos(uTurn.x);s=sin(uTurn.x);p.xz=mat2(c,s,-s,c)*p.xz;return p;}
-vec3 sliceDensity(vec2 xy,int z){
- if(z<0||z>=uCells||any(lessThan(xy,vec2(-1)))||any(greaterThan(xy,vec2(uCells))))return vec3(0);
+// Both atlases use identical footprints. Delay the two reference
+// fetches until the ray has found current matter near the meniscus.
+vec2 sliceDensity(highp sampler2D volume,vec2 xy,int z){
+ if(z<0||z>=uCells||any(lessThan(xy,vec2(-1)))||any(greaterThan(xy,vec2(uCells))))return vec2(0);
  float pitch=float(uCells+2);vec2 origin=vec2(float(uBodyId%8)*pitch,float((uBodyId/8)*uCells+z)*pitch);
  vec2 uv=(origin+xy+1.5)/vec2(textureSize(uBody,0));
- vec2 actual=texture(uBody,uv).rg;
- // The occupied level set is expressed in dense-material volume units. The
- // responsive pigment unit changes optical mass, never the amount of space
- // occupied by the same body or its supported anatomical boundary.
- return vec3(actual.r,uMassFraction>skinStart?texture(uReference,uv).r:0.,actual.g)/uDenseDensity;
+ return textureLod(volume,uv,0.).rg/uDenseDensity;
 }
-vec3 density(vec3 p){
+vec2 bodyMoments(highp sampler2D volume,vec3 p){
  vec3 extent=${BODY_KERNEL_EXTENT_SCALE.toFixed(5)}*vec3(1.5,max(1.4,uModel.z*1.4),1.5),v=(p/extent+.5)*float(uCells)-.5;
- int z=int(floor(v.z));return mix(sliceDensity(v.xy,z),sliceDensity(v.xy,z+1),fract(v.z));
+ int z=int(floor(v.z));
+ return mix(sliceDensity(volume,v.xy,z),sliceDensity(volume,v.xy,z+1),fract(v.z));
+}
+vec4 density(vec3 p){
+ return vec4(bodyMoments(uBody,p),bodyMoments(uReference,p)).xzyw;
+}
+// Interpolate both moments spatially before dividing. Outside the final
+// cut the advancing sheet still has its own age and no borrowed mass.
+float arrivalTime(float amount,float moment,float fallback){
+ return amount>0.?mix(fallback,.83+moment/amount,smoothstep(.0001,.006,amount)):fallback;
 }
 float bodyPhase(vec3 represented){
  // Recover the transported phase before any density/reference correction.
@@ -848,8 +895,9 @@ float bodyPhase(vec3 represented){
 // Undo the worker's loose spiral in piece space so the same folds stay
 // registered to their foot, collar and crown as the volume tightens.
 vec3 sculptureCoordinates(vec3 q){
- float m=clamp(uMassFraction,0.,1.);
+ float m=clamp(uMassFraction*(int(uModel.x)==3?1.:${TURNED_DRAW}),0.,1.);
  float smoke=1.-m*m*m*(10.+m*(-15.+6.*m));
+ if(smoke==0.)return q+vec3(0,uModel.z*.5,0);
  float y=q.y/(1.+.13*smoke),h=y/uModel.z+.5;
  float winding=smoke*(1.8*(h-.5)+.37*sin(5.4*h+uSculptSeed));
  float skirt=1.+smoke*(.18+.11*cos(8.*h+uSculptSeed));
@@ -864,7 +912,7 @@ vec3 sculptureCoordinates(vec3 q){
 float sculptureRise(vec3 section){
  int type=int(uModel.x);
  float h=clamp(section.y/uModel.z,0.,1.),x=section.x,z=section.z;
- if(type==3)return h+.96*(1.-h)*smoothstep(.23,.51,h)*smoothstep(-.12,.36,x);
+ if(type==3)return (1.-h)*(1.-.96*smoothstep(.23,.51,h)*smoothstep(-.12,.36,x));
  float delay=type==0?.76*abs(x)-.045:
    type==1?.37*x+.18*z:
    type==2?-.54*x:
@@ -875,45 +923,134 @@ ${INK_SCULPTURE_GLSL}
 // Cross the stem twice. In the moving frame of the strand, x distinguishes
 // the leading crest from the sheltered return. The transverse y coordinate
 // puts a second, thinner curl behind it. Keep the axis nonsingular.
-float settingFront(vec3 section,float phase,out vec2 wrap){
+float settingFront(vec3 section,float phase,vec4 pigment,out vec2 wrap){
  float rise=sculptureRise(section);
  float h=clamp(section.y/uModel.z,0.,1.);
  float angle=sculptureAngle(uSculptSeed,h);
  vec2 radial=section.xz*inversesqrt(.0121+dot(section.xz,section.xz));
  wrap=mat2(cos(angle),-sin(angle),sin(angle),cos(angle))*radial;
  wrap.y*=sculptureHand(uSculptSeed);
- float elapsed=clamp((uMaterialP-uDepositionTimes.x)/(uDepositionTimes.y-uDepositionTimes.x),0.,1.);
- float lead=(int(uModel.x)==3?.096:.139)*wrap.x;
- // Carry the last turn right over the narrow tips before departure.
- // Otherwise a pearl can remain half submerged throughout its flight.
- float crest=.158*smoothstep(.76,1.,elapsed);
- return mix(elapsed,uMassFraction,.30)-(.253+.62*rise-lead)+.143*(phase-.55)+crest;
+ float start=uDepositionTimes.x,span=uDepositionTimes.y-start;
+ float lead=(int(uModel.x)==3?.045:.074)*wrap.x;
+ float forecast=.38+.62*clamp(rise-lead,0.,1.);
+ float arrival=arrivalTime(pigment.y,pigment.w,start+span*forecast);
+ float age=(uMaterialP-start)/span-mix(forecast,clamp((arrival-start)/span,0.,1.),.83);
+ // Each material point crosses zero just as the contracting fold reaches
+ // its seat. The same event steers the meniscus, colour and reflection.
+ return .84*age+.16*(phase-.68)+.113+lead;
+}
+// The outer liquid takes the shape of the receiver before the reflected
+// image becomes sharp. Preserve extra depth for the moving horse's mane.
+float drawIn(){
+ return int(uModel.x)==3?0.:.86*smoothstep(.33,.815,uMassFraction);
+}
+// Capillary tension gathers small drops into the queen's tines and the
+// king's narrow cross sooner than the much broader folds on the shoulders.
+// Only the meniscus tightens here. The polish waits for the local arrival.
+float crestAt(float h){
+ return int(uModel.x)<2?smoothstep(.59,.835,h)*smoothstep(.58,.87,uMassFraction):0.;
+}
+float skinAt(float pressure,float crest){
+ float drawn=mix(drawIn(),.964,crest);
+ return mix(smoothstep(-.178,.110,pressure),1.,drawn);
+}
+float wetSkirt(float skin,vec2 wrap){
+ return (.118+(uVariant==1.?.046:.032)*wrap.x)*(1.-skin);
+}
+
+// Signed arrival of the actual wet boundary. The angular lead winds
+// each new layer around one side before it fills the hollow behind it.
+// Measure in untwisted material space so the surface keeps the same
+// moving contact line as the incoming film, including on a held scroll.
+float depositFront(vec3 section){
+ if(uMassFraction>=.96)return -.18;
+ int type=int(uModel.x);
+ float h=section.y/uModel.z;
+ float phase=6.28318531*uFoldTime/${SCULPTURE_PERIOD.toFixed(1)}+uSculptSeed;
+ vec2 radial=section.xz;
+ float station=h,arrival=feedArrival(stemPath,sculptureRise(section));
+ if(type==3){
+  // The cheek is the junction of two currents. Follow the bend of
+  // the neck down to its base and the shorter branch out to the nose.
+  float x=section.x;
+  float jaw=smoothstep(-.065,.12,x)*smoothstep(.355,.565,h);
+  float neck=clamp(.235+.533*(h-.245)+.13*smoothstep(.62,.80,h),.235,.69);
+  neck=mix(h,neck,smoothstep(.18,.28,h));
+  float along=clamp(.692+.82*(x-.027),.58,1.);
+  station=mix(neck,along,jaw);
+  float axis=-.148*sin(5.48*clamp(h-.185,0.,.576));
+  radial.x=mix(x-axis,h-.798+.51*max(0.,x-.047),jaw);
+  float mane=feedArrival(manePath,neck);
+  // A returning tongue wets the underside of the plinth while the
+  // mane is descending. The two loose lips meet at the first collar.
+  mane=min(mane,.592+1.35*max(0.,h)+.17*abs(x));
+  float muzzle=feedArrival(jawPath,along);
+  arrival=mix(max(.105,mane),muzzle,jaw);
+  // The two ears curl up from the poll after the heavier head has set.
+  arrival=max(arrival,.13+2.77*(h-.795));
+ }
+ float angle=windingAngle(uSculptSeed,station,uMassFraction,phase);
+ vec2 strand=vec2(cos(angle),sin(angle));
+ vec2 wrap=vec2(dot(radial,strand),dot(radial,vec2(-strand.y,strand.x)))*inversesqrt(.007+dot(radial,radial));
+ float r=length(radial);
+ float lip=.136*wrap.x+.052*wrap.y+.044*sin(18.*h+2.8*wrap.y+phase);
+ float edge=.42*(r-.105)+.024*sin(19.*section.x+17.*section.z-8.*h+phase);
+ float lag=arrival+edge-lip-uMassFraction;
+ return mix(.29*lag,-.18,smoothstep(.795,.96,uMassFraction));
+}
+float wetFill(vec3 section){
+ return 1.-smoothstep(-.027,.005,depositFront(section));
 }
 float bodyField(vec3 p,out float target,bool seeking){
  vec3 q=rotateBody(p);
  target=uMassFraction>${INK_FIGURE_MARCH.guidanceStart}?shape(int(uModel.x),q+vec3(0,uModel.z*.5,0)):1.;
- vec3 d=density(q);if(d.x<.00002)return .04;
- float implicit=(.016-d.x)*.13;
+ // The terminal surface cannot extend outside the carved silhouette.
+ // Misses still take the exact same step, without sampling four layers.
+ if(seeking && uMassFraction>=${INK_FIGURE_MARCH.guidanceEnd} && target>=${INK_FIGURE_MARCH.hitLevel})return target;
+ vec4 d;d.xz=bodyMoments(uBody,q);if(d.x<.00002)return .04;
+ float drawn=drawIn();
+ float implicit=(mix(.016,.004,drawn)-d.x)*.13;
  // Before terminal normalization the carving can only raise this field.
  // A miss keeps its original stride and needs no silhouette lookups.
- if(seeking && uMassFraction<=skinStart && implicit>=${INK_FIGURE_MARCH.hitLevel})return implicit;
+ if(seeking && uMassFraction<=skinStart && d.x<.0015)return implicit;
  float cloud=implicit;
+ float correction=polishFraction(),frontEdge=-.18;
  if(uMassFraction<=${INK_FIGURE_MARCH.guidanceStart}){
   vec3 section=sculptureCoordinates(q);
+  frontEdge=depositFront(section);
+  if(seeking && frontEdge>.0001)return frontEdge;
+  // For a tightly drawn profile the largest possible outward skirt is
+  // .164*(1-drawn). The remaining implicit term contributes at worst
+  // -.13*d.x*(1-drawn). A ray beyond both cannot hit, independent of
+  // local arrival, azimuth and polish. Only skip work on search rays.
+  bool tight=seeking&&drawn>.72;
+  if(tight){
+   target=shape(int(uModel.x),section);
+   if(target>(1.-drawn)*(.164+.13*d.x/drawn)+.0001)return target;
+  }
   vec2 wrap;
-  float pressure=settingFront(section,bodyPhase(d),wrap);
+  d.yw=bodyMoments(uReference,q);
+  float pressure=settingFront(section,bodyPhase(d.xyz),d,wrap);
   // Above the rolling lip only the parcel density defines a surface.
   // The shoulder pinches in as the meniscus passes. Its last few wet
   // millimetres settle against the same cut used on the board.
-  if(pressure<=-.11 && uMassFraction<=skinStart)return implicit;
-  target=shape(int(uModel.x),section);
-  float skin=smoothstep(-.11,.225,pressure);
-  float skirt=(.118+.046*wrap.x)*(1.-skin);
-  cloud=mix(implicit,max(implicit,target-skirt),skin);
- }
+  if(pressure<=-.178 && drawn==0. && uMassFraction<=skinStart)return max(implicit,frontEdge);
+  if(!tight)target=shape(int(uModel.x),section);
+  float skin=skinAt(pressure,crestAt(section.y/uModel.z));
+  correction*=mix(skin,1.,smoothstep(.86,.995,uMassFraction));
+  float skirt=wetSkirt(skin,wrap);
+  // The body is still liquid when its outline first reads. As the
+  // current thickens, even the thin edges can join their neighbours.
+  float flooded=(mix(.016,.002,skin)-d.x)*.13;
+  cloud=mix(implicit,max(flooded,target-skirt),skin);
+ }else d.yw=bodyMoments(uReference,q);
  float support=smoothstep(.00002,.002,d.x)*smoothstep(.00001,.001,d.y);
- float front=(.68-d.x/max(.00001,d.y))*.11;
- return mix(cloud,max(target,front),polishFraction()*support);
+ // A thin section can be full of moving liquid before it has its final
+ // concentration. Let the shell draw in first. Comparing a wet mitre
+ // with its finished mass too early would tear it away from the stem.
+ float threshold=.68*smoothstep(.83,.995,uMassFraction);
+ float front=(threshold-d.x/max(.00001,d.y))*.11;
+ return max(frontEdge,mix(cloud,max(target,front),correction*support));
 }
 float bodyField(vec3 p){float target;return bodyField(p,target,false);}
 vec2 suspendedPortrait(int type,float yaw,vec3 section,float tall){
@@ -950,7 +1087,7 @@ vec3 circulatingInk(int type,vec3 section,float theta,float wet){
  vec3 q=section/uModel.z;
  float h=q.y,seed=uSculptSeed;
  float loose=1.-wet;
- float drift=theta+.29*sin(theta+seed);
+ float drift=theta+.29*sin(theta+seed)+sculptureHand(seed)*3.1*smoothstep(.02,.90,uMassFraction);
  if(type==3){
   vec2 hub=vec2(.075,.48);
   vec2 radial=q.xy-hub;
@@ -969,8 +1106,18 @@ vec3 circulatingInk(int type,vec3 section,float theta,float wet){
   if(type==0)q.x+=.09*top*sin(theta+7.*h);
   if(type==1)turn+=top*.5*sin(3.*theta+seed);
   if(type==5)q.yz=wheel(.38*top*sin(theta+.8))*vec2(q.y-.78,q.z)+vec2(.78,0.);
-  q.xz=wheel(turn)*q.xz;
-  q.y+=.11*sin(theta+3.4*h+4.3*q.z)+.084*cos(2.*theta-3.6*q.x);
+  // A return eddy under the shoulder overturns the rising annulus.
+  // Rotate about a drifting centre so a thickening sheet keeps its
+  // width, even when the two sides are travelling in opposite directions.
+  float grip=smoothstep(.25,1.,wet);
+  float rock=.55*sin(7.*h-theta+seed)+.29*sin(theta+4.*h);
+  q.xz=wheel(turn+rock*grip)*q.xz;
+  vec2 core=vec2(.60+.062*sin(seed+theta),.065*cos(theta+seed));
+  vec2 radial=q.yz-core;
+  float curl=exp(-21.*dot(radial,radial));
+  q.yz=core+wheel(curl*(2.36+.81*sin(theta+3.*q.x)))*radial;
+  q.y+=(1.-.72*grip)*(.11*sin(theta+3.4*h+4.3*q.z)+.084*cos(2.*theta-3.6*q.x));
+  return q;
  }
  return mix(q,section/uModel.z,.87*smoothstep(.32,1.,wet));
 }
@@ -986,7 +1133,7 @@ vec3 inkWall(vec3 q,float seed,float wet,float lod){
  float sheet=abs(fold.a*2.-1.+.40*crease);
  // Thin translucent plies still have the footprint of one ray step.
  // Integrate that width so the edges do not strobe as they drift.
- float spread=mix(.224,.49,wet);
+ float spread=mix(.244,.43,wet);
  float layer=exp(-sheet*sheet/(spread*spread));
  // A broad curled veil carries several finer eddies on its margin.
  float arch=q.z+.58*q.x+.13*sin(6.4*q.y+2.3*q.x+seed)+.072*(fold.g-.5);
@@ -995,10 +1142,13 @@ vec3 inkWall(vec3 q,float seed,float wet,float lod){
  // Thickness at a neighbouring light-facing sample models a self-shadow
  // on one lip. Its opposite thin edge transmits a silver or pearl highlight.
  float other=textureLod(uRollVolume,at+vec3(-.028,.042,.024),0.).a;
- float lighting=clamp(.47+1.69*(other-fold.a)+.61*crease,.06,1.);
+ float lighting=clamp(.44+1.95*(other-fold.a)+.79*crease,.055,1.);
  return vec3(layer,lighting,ply.b+.46*ply.g);
 }
+${INK_KNIGHT_LIGHT}
+${INK_CURRENT_LIGHT}
 void main(){
+ if(uNearFade<.002)discard;
  vec2 off=(gl_FragCoord.xy-uPose.xy)/uPose.z;float el=uTurn.z;
  vec3 right=vec3(1,0,0),up=vec3(0,cos(el),-sin(el)),fwd=vec3(0,-sin(el),-cos(el));
  vec3 cr=fwd+uSlope.x*right+uSlope.y*up,ro=-uPose.w*cr,rd=normalize(cr+(off.x*right+off.y*up)/uPose.w);
@@ -1007,6 +1157,9 @@ void main(){
  // tolerance would accept faint positive-density halos on small figures.
  // Keep its zero threshold independent of screen size. Optical thickness
  // provides edge coverage after a real crossing has been found.
+ // Search broad, uncollected folds on a coarser lattice only while
+ // they are far away. At half mass every rim gets the fine stride.
+ float earlyStep=${INK_FIGURE_MARCH.earlyStep}+.020*(1.-smoothstep(72.,200.,uPose.z*uModel.z))*(1.-smoothstep(.25,.50,uMassFraction));
  float t=along-sqrt(chord),end=along+sqrt(chord),hit=${INK_FIGURE_MARCH.hitLevel},d=1.;vec3 p;bool found=false;
  vec2 occupiedSpan;
  if(!bodyRayBounds(rotateBody(ro),rotateBody(rd),vBodyMin,vBodyMax,t,end,occupiedSpan))discard;
@@ -1022,37 +1175,74 @@ void main(){
   if(t>end)break;
   // Retain the original fixed-step sample locations and bisection interval,
   // including their floating-point increments up to the occupied front.
-  if(marchMix==0. && t<occupiedSpan.x){before=t;t+=${INK_FIGURE_MARCH.earlyStep};continue;}
+  if(marchMix==0. && t<occupiedSpan.x){before=t;t+=earlyStep;continue;}
   p=ro+t*rd;d=bodyField(p,target,true);
   if(d<hit){found=true;break;}
-  before=t;t+=mix(${INK_FIGURE_MARCH.earlyStep},clamp(target*${INK_FIGURE_MARCH.guidanceScale},${INK_FIGURE_MARCH.minStep},${INK_FIGURE_MARCH.maxStep}),marchMix);
+  before=t;t+=mix(earlyStep,clamp(target*${INK_FIGURE_MARCH.guidanceScale},${INK_FIGURE_MARCH.minStep},${INK_FIGURE_MARCH.maxStep}),marchMix);
  }
  if(!found)discard;
  for(int j=0;j<${INK_FIGURE_MARCH.bisections};j++){float mid=.5*(before+t);if(bodyField(ro+mid*rd)<hit)t=mid;else before=mid;}p=ro+t*rd;
  vec3 n=-rd;
+ float crest=crestAt(rotateBody(p).y/uModel.z+.5);
  // A whole cloud with no wet surface uses only its integrated scatter.
  // Degenerate gradients at very thin crests must keep a finite normal.
  if(uMassFraction>.03){
-  vec2 e=vec2(mix(.026,.004,smoothstep(.85,.999,uMassFraction)),0);
+  // Average the normal across several profile texels on the broad
+  // polished barrels. Keep the fine stencil on crowns and at landing.
+  float polishedStep=mix(.012,.004,max(crest,uLandingBlend));
+  vec2 e=vec2(mix(mix(.026,.011,crest),polishedStep,smoothstep(.85,.999,uMassFraction)),0);
   vec3 gradient=vec3(bodyField(p+e.xyy)-bodyField(p-e.xyy),bodyField(p+e.yxy)-bodyField(p-e.yxy),bodyField(p+e.yyx)-bodyField(p-e.yyx));
   if(dot(gradient,gradient)>1e-12)n=normalize(gradient);
  }
  vec3 q=rotateBody(p)+vec3(0,uModel.z*.5,0);
  int type=int(uModel.x);bool black=uModel.y>.5;
  float flight=uTurn.w,theta=6.28318531*uFoldTime/${SCULPTURE_PERIOD.toFixed(1)}+uSculptSeed;
- float sealing=smoothstep(.74,.98,flight);
- // These clocks run from this piece's first intake through its local
- // residence time. A wet pocket can hold its shape before the piece departs.
+ // The last wet folds settle on the material clock. Flight changes the
+ // illumination only. A stopped scroll cannot cause a piece to harden.
  float start=uDepositionTimes.x,full=uDepositionTimes.y,land=uDepositionTimes.z;
- float cured=.46*smoothstep(mix(start,full,.76),full,uMaterialP)
-            +.54*smoothstep(full,mix(full,land,.85),uMaterialP);
+ float sealing=smoothstep(mix(start,full,.86),mix(full,land,.32),uMaterialP)*smoothstep(.77,.999,uMassFraction);
+ float settled=smoothstep(.40,.97,uMassFraction);
  float correction=polishFraction();
- float stepSize=mix(.028,.020,correction),worldScale=uPose.z/uSize.y;
+ // The thin, occupied crests need a smaller optical step to resolve the
+ // liquid bridges. The solid material retains the shared board sampling.
+ float stepSize=mix(mix(.028,.015,crest),.020,correction),worldScale=uPose.z/(uSize.y*max(1.,uMagnification));
+ // Thin finials and close silhouettes keep all their samples. On the
+ // far side of the tank integrate wider slabs, retaining optical depth.
+ float distant=1.-smoothstep(80.,215.,uPose.z*uModel.z);
+ stepSize*=1.+.62*distant*(1.-correction);
+ float cutoff=mix(5.65,4.8,distant);
  float lod=max(0.,log2(420./max(1.,uPose.z*uModel.z)));
+ // At portrait scale a dedicated light integral reads the actual ink
+ // behind this hit. Only pay for the two integrals together at the joins.
+ float closing=smoothstep(.01,.12,uMassFraction);
+ // A fresh fold catches a narrow, broken reflection only at contact.
+ // It rides the advancing edge, fading into the liquid behind it.
+ vec3 contactLight=vec3(0.);
+ if(uMassFraction<.95){
+  float front=depositFront(sculptureCoordinates(rotateBody(p)));
+  float lip=1.-smoothstep(.001,.023,abs(front));
+  float window=.26+.74*smoothstep(-.7,.78,n.y-.62*n.x);
+  float wet=lip*window*smoothstep(.09,.42,uMassFraction)*(1.-smoothstep(.76,.95,uMassFraction));
+  contactLight=wet*(black?vec3(.018,.051,.078):vec3(.19,.15,.09));
+ }
+ float portrait=uVariant==1.?smoothstep(.724,.755,uCameraP)*(1.-smoothstep(.865,.917,uCameraP)):0.;
+ vec3 hero=vec3(0);float coverage=0.;
+ if(portrait>0.){
+  gInk=vec2(-1.);
+  hero=knightLight(q,n,-rd,finishPiece(true,q,n,-rd,1.,.9,0.),theta,lod,coverage);
+  if(portrait>=1.){
+   coverage*=closing;
+   if(coverage<.002)discard;
+   o=vec4(inkDisplay(hero+contactLight)*coverage,coverage)*uNearFade;
+   gl_FragDepth=1.-clamp(uModel.w+.021*dot(p,-fwd),.01,.98);return;
+  }
+ }
  float optical=0.,weight=0.,phaseSum=0.,dryWeight=0.,wetWeight=0.,lipWeight=0.,troughWeight=0.;
- vec2 folds=vec2(0.);
+ vec3 folds=vec3(0.);
+ vec2 frontWrap=vec2(0.);
+ float frontAge=0.;
  float interior=0.;
- vec3 smokeLight=vec3(0);
+ vec3 smokeLight=vec3(0),undercoat=vec3(0);
  // These two sections are attached to the sculpture. Together with the 3D
  // wall they have depth and parallax, also when the camera turns at landing.
  float yaw=uSculptureYaw;
@@ -1069,32 +1259,39 @@ void main(){
  }
  for(int j=0;j<40;j++){
   float at=t+(float(j)+.5)*stepSize;
-  if(at>end||optical>7.)break;
-  vec3 local=rotateBody(ro+at*rd),represented=density(local);
+  if(at>end||optical>cutoff)break;
+  vec3 local=rotateBody(ro+at*rd);
+  vec4 represented=density(local);
   if(represented.x<.00002)continue;
-  float rho=represented.x,phase=bodyPhase(represented);
+  float rho=represented.x,phase=bodyPhase(represented.xyz);
   vec3 section=sculptureCoordinates(local);
-  vec2 wrap;
-  float pressure=settingFront(section,phase,wrap);
-  float skin=smoothstep(-.11,.225,pressure);
+  vec2 wrap=vec2(0);
+  float pressure=0.,crestHere=0.,skin=1.;
+  if(sealing<1.){
+   pressure=settingFront(section,phase,represented,wrap);
+   crestHere=crestAt(section.y/uModel.z);
+   skin=skinAt(pressure,crestHere);
+  }
   float boundary=skin>0.||correction>0.?shape(type,section):0.;
   interior=max(interior,-boundary);
-  float fringe=(.118+.046*wrap.x)*(1.-skin)+.012*(1.-cured);
-  if(skin==1. && cured==0. && sealing==0. && boundary>=fringe+.006)continue;
+  float fringe=wetSkirt(skin,wrap)+.012*(1.-sealing);
+  if(skin==1. && sealing==0. && boundary>=fringe+.006)continue;
   float support=smoothstep(.00002,.002,represented.x)*smoothstep(.00001,.001,represented.y);
   if(correction>0. && represented.y>.00001){
    float inside=1.-smoothstep(0.,.015,boundary);
-   rho=mix(rho,represented.x/represented.y,correction*inside*support);
+   rho=mix(rho,represented.x/represented.y,correction*inside*support*mix(skin,1.,smoothstep(.86,.995,uMassFraction)));
   }
   float solidTau=rho*uDenseDensity*inkExtinction(phase)*worldScale*stepSize;
   float dry=1.,wet=0.,lip=0.,trough=0.,tau=solidTau;
   vec3 scatter=vec3(0),wall=vec3(0);
-  if(sealing<1.){
-   float abundance=1.-exp(-2.5*represented.x);
+  // At this pressure even the deepest crease is past the last
+  // moving ridge. No wall or light study can affect a dry sample.
+  if(sealing<1. && (settled<1. || pressure<.47)){
+   float abundance=1.-exp(-(5.8+3.4*drawIn()+7.*crestHere)*represented.x);
    vec2 study=mix(frontStudy,backStudy,smoothstep(0.,.26*uModel.z,at-t));
    float printDensity=1.-smoothstep(.025,.96,study.x);
-   float localAge=pressure+.072*(abundance-.52);
-   wet=smoothstep(-.088,.19,localAge);
+   float localAge=pressure+.044*(abundance-.52);
+   wet=smoothstep(-.16,.13,localAge);
    vec3 flow=circulatingInk(type,section,theta,wet);
    wall=inkWall(flow,uSculptSeed,wet,lod);
    // The leading fold casts a curved shadow into the hollow behind it.
@@ -1105,46 +1302,78 @@ void main(){
    float shoulder=1.-smoothstep(.028,.235,abs(localAge-.057));
    float ridge=shoulder*(curl+.48*backwash);
    trough=(1.-ridge)*shoulder*(.52+.48*smoothstep(-.53,.36,s));
-   localAge+=.074*(wall.x-.46)+.048*ridge;
-   wet=smoothstep(-.077,.192,localAge)*smoothstep(.03,.15,uMassFraction);
-   lip=(.24+1.72*ridge)*(1.-smoothstep(.006,.135,abs(localAge-.087)));
-   dry=mix(.55*smoothstep(.19,.58,localAge),1.,max(cured,sealing));
-   float carve=1.-skin*smoothstep(-.009,fringe+.006,boundary);
+   localAge+=.033*(wall.x-.46)+.031*ridge;
+   wet=mix(smoothstep(-.17,.14,localAge),1.,mix(.43*drawIn(),.79,crestHere))*smoothstep(.03,.13,uMassFraction);
+   lip=(.46+1.28*ridge)*(1.-smoothstep(.012,.114,abs(localAge-.045)));
+   dry=mix(settled*smoothstep(.16,.50,localAge),1.,sealing);
+   float carve=1.-skin*smoothstep(-.014,fringe+.009,boundary);
    // Only occupied three-dimensional curls set the optical depth. The
    // photographed study contributes fine variations to the wet grain.
-   float fill=.044+(.77-.24*shoulder)*wall.x+ridge*(.86+.33*wall.x)+wet*(.18+.14*printDensity);
-   fill*=1.-.46*trough;
-   float fluidTau=stepSize/uModel.z*abundance*carve*fill*mix(14.,24.,wet);
+   // Accumulate the loose ink through the full occupied chord. Faint
+   // wisps remain translucent, but the overlapping walls read as one
+   // dense pool before any part of the final material is uncovered.
+   float fill=.235+(.83-.09*shoulder)*wall.x+ridge*(.54+.22*wall.x)+wet*(.28+.12*printDensity+.10*lip);
+   fill*=1.-.18*trough;
+   float fluidTau=stepSize/uModel.z*abundance*carve*fill*mix(30.,41.,wet)*(1.+1.62*crestHere);
    tau=mix(fluidTau,solidTau,dry*dry);
    float light=wall.y,crease=abs(study.y-study.x)*wet;
    float edge=light*(1.-abundance)*wall.x;
    // The thin side of a rolled ply transmits the violet and cyan tank
    // light. Across the throat the dye darkens before taking a polish.
-   vec3 carbon=vec3(.003,.005,.014)+vec3(.091,.084,.185)*light*light;
-   carbon+=vec3(.11,.34,.39)*(edge+crease);
-   vec3 ivory=vec3(.034,.061,.11)+vec3(.92,.84,.68)*light*light+vec3(.29,.39,.46)*(edge+crease);
-   vec3 gleam=black?vec3(.09,.23,.43):vec3(.85,.67,.35);
-   scatter=((black?carbon:ivory)+gleam*ridge*(.42+light))*exp2(1.55*wall.z);
-   scatter*=1.-vec3(.84,.73,.54)*trough;
+   vec3 carbon=vec3(.001,.002,.006)+vec3(.021,.048,.10)*light*light;
+   carbon+=vec3(.075,.16,.24)*(edge+crease);
+   // Subtle cool valleys between the warm, backlit folds keep white
+   // pigment readable under the bright overhead window.
+   float milk=light*light*(.46+.54*wall.x);
+   vec3 ivory=vec3(.040,.064,.086)+vec3(.95,.85,.71)*milk+vec3(.18,.23,.27)*(edge+crease);
+   vec3 gleam=black?vec3(.062,.14,.25):vec3(.42,.35,.28);
+   scatter=((black?carbon:ivory)+gleam*ridge*(.35+light))*exp2(1.31*wall.z);
+   scatter*=1.-vec3(.56,.49,.31)*trough;
   }
+  tau*=wetFill(section);
   float absorb=exp(-optical)*(1.-exp(-tau));
   float hard=absorb*dry,liquid=(absorb-hard)*wet;
   dryWeight+=hard;wetWeight+=liquid;lipWeight+=lip*liquid;troughWeight+=trough*liquid;
   smokeLight+=scatter*(absorb-hard-liquid);
-  folds+=wall.xy*liquid;phaseSum+=phase*absorb;weight+=absorb;optical+=tau;
+  // Keep the light transmitted through the wet interior. The first
+  // reflection can seal over a deep curl long before its flow stops.
+  undercoat+=scatter*liquid;
+  folds+=wall*liquid;frontAge+=pressure*liquid;frontWrap+=wrap*liquid;
+  phaseSum+=phase*absorb;weight+=absorb;optical+=tau;
  }
  float alpha=1.-exp(-optical);
  // A grazing ray can cross fewer than one pixel of polished surface.
  // Weight only its actual interior chord. Never extend into a missed ray.
  alpha*=mix(1.,smoothstep(-.12,.89,interior*uPose.z),correction*(1.-uLandingBlend));
- if(alpha<.002)discard;
+ if(alpha*closing<.002)discard;
  if(uMassFraction<=.03){
-  o=vec4(inkDisplay(smokeLight/max(weight,.00001))*alpha,alpha);
+  alpha*=closing;
+  o=vec4(inkDisplay(smokeLight/max(weight,.00001))*alpha,alpha)*uNearFade;
   gl_FragDepth=1.-clamp(uModel.w+.021*dot(p,-fwd),.01,.98);return;
  }
  float meanPhase=phaseSum/max(weight,.00001);
  gInk=uStudies>.5?studyInk(type,uVariant,0.,q,uModel.z):vec2(-1.);
+ // A newly sealed base still looks out at the underwater skylight.
+ // Turn from its cool reflected colour to the board's own room light
+ // as it dives. This also matches the passing knight's black lacquer.
  vec3 c=finishPiece(black,q,n,-rd,1.,.9,0.);
+ float bath=1.-smoothstep(.04,.76,flight);
+ vec3 reflection=reflect(rd,n);
+ float pane=reflection.x+.21*reflection.y+.09*sin(7.*q.y+theta);
+ float sky=exp(-62.*pane*pane)*smoothstep(-.29,.83,reflection.y);
+ float edge=1.-clamp(dot(n,-rd),0.,1.);
+ // Soft warm direct light on milk, cool multiply-scattered light in
+ // the hollows. A slim second reflection splits off the window in the
+ // curved shoulders of polished carbon and catches the porcelain lip.
+ float upLight=smoothstep(-.42,.64,dot(n,LKEY));
+ float polishedRim=edge*edge*smoothstep(-.69,.68,n.y-.48*n.x);
+ float slit=reflection.y-.48-.24*reflection.x;
+ float shoulder=exp(-144.*slit*slit)*smoothstep(-.18,.71,reflection.z);
+ vec3 cool=black?c*vec3(.16,.225,.34)+vec3(.0007,.0011,.0033)
+                :c*mix(vec3(.41,.59,.82),vec3(.98,.94,.89),upLight);
+ cool+=(black?vec3(.26,.57,.72):vec3(.92,.84,.72))*(.34*sky+.24*polishedRim+.12*shoulder);
+ cool+=lamp(n,-rd,LKEY,KEY,vec3(.03),.14)*.49;
+ c=mix(c,cool,bath);
  if(uLandingBlend>0.){
   // Carry the same occupied point and viewing direction into its destination
   // frame. The board's own visibility, normal, grain and finish then agree
@@ -1163,7 +1392,7 @@ void main(){
   vec3 skinPoint=sculptureCoordinates(rotateBody(p));
   vec3 curl=circulatingInk(type,skinPoint,theta,.50+.45*polish);
   vec4 ripple=textureLod(uRollVolume,curl*vec3(1.24,1.06,1.30)+uSculptSeed*vec3(.23,.53,.38),max(0.,lod-1.8));
-  vec2 ridge=folds/max(wetWeight,.00001);
+  vec3 ridge=folds/max(wetWeight,.00001);
   // Keep the fine dye bands from the free plume. Wrap them around each
   // turned barrel, and bend the knight's leading fold along its jaw.
   float h=skinPoint.y/uModel.z;
@@ -1176,7 +1405,7 @@ void main(){
   float eddy=turn.x+.17*curl.y+.067*ripple.a+.065*filament.y;
   float seam=1.-smoothstep(.004,.042,abs(eddy-.102));
   float sheen=smoothstep(-.18,.25,filament.x+.44*filament.y);
-  vec3 relief=(ripple.rgb-.5)*(.36+.31*ridge.x)+vec3(filament.zy,0.)*.29;
+  vec3 relief=(ripple.rgb-.5)*(.19+.22*ridge.x)+vec3(filament.zy,0.)*.16;
   vec3 wetNormal=normalize(n+(1.-polish)*(relief-dot(n,relief)*n));
   vec3 waterNormal=vec3(dot(wetNormal,right),dot(wetNormal,up),dot(wetNormal,-fwd));
   vec3 waterView=vec3(dot(-rd,right),dot(-rd,up),dot(-rd,-fwd));
@@ -1185,32 +1414,67 @@ void main(){
   vec3 window=env(reflect(rd,wetNormal))*fres(vec3(.048),nv);
   float curlLight=.47*ridge.y+.28*ripple.a+.25*sheen;
   vec3 wet=mix(pearl,c,.14+.30*polish)*(.24+1.20*curlLight)+window*(.82-.38*polish);
+  // The tensioned surface retains the marbling of the last turn
+  // until a fresh fold pushes the wet edge on to the next collar.
+  vec2 eddyUV=uv*1.82+.081*filament.rg+.067*vec2(sin(theta),cos(theta));
+  vec3 fine=textureLod(uWallStudy,eddyUV,lod+.47).rgb-.5;
+  float vein=.49*filament.r+.37*filament.b+.29*fine.g+.56*(ripple.a-.5)+.34*ridge.z;
   float thread=(.032+.088*seam)*sheen*(.32+.68*ridge.x);
-  wet+=black?vec3(.54,.83,.95)*thread:-vec3(.67,.31,.18)*thread;
-  wet+=lamp(wetNormal,-rd,LKEY,KEY,vec3(.052),mix(.21,.28,polish))*.80;
+  float wetLip=exp(-248.*vein*vein)*(.5+.5*ridge.y);
+  float fold=clamp(.54+1.8*vein+.40*fine.b,0.,1.);
+  float nacre=smoothstep(-.22,.28,vein+.16*sheen-.063);
+  wet*=black?vec3(.14,.23,.405)*(.32+1.04*fold):mix(vec3(.087,.168,.249),vec3(.96,.91,.80),nacre);
+  wet+=(black?vec3(.021,.056,.11):vec3(.22,.20,.16))*wetLip*(.34+.66*ridge.x);
+  wet+=(black?vec3(.14,.32,.51):vec3(.85,.78,.61))*(.15*sky+.065*edge*edge);
+  wet+=black?vec3(.27,.48,.61)*thread:-vec3(.54,.29,.16)*thread;
   float stripe=waterNormal.x+.24*waterNormal.z;
   float silver=exp(-66.*stripe*stripe)*smoothstep(-.42,.55,waterNormal.y);
-  wet+=vec3(.65,.89,.95)*(.03+.18*ridge.x)*silver;
+  wet+=vec3(.65,.89,.95)*(.016+.087*ridge.x)*silver;
+  float overhead=smoothstep(.48,.86,h)*smoothstep(-.24,.87,dot(waterNormal,normalize(vec3(-.41,.76,.38))));
+  wet+=(black?vec3(.061,.14,.24):vec3(.33,.29,.22))*overhead*(.07+.93*fold);
+  // The overhead reflection breaks up in the moving valleys on
+  // broad, horizontal crowns. The narrow finials keep their rim.
+  if(black)wet*=1.-crest*overhead*(.62-.49*fold);
+  wet+=(black?vec3(.059,.128,.206):vec3(.27,.24,.18))*crest*(.48*edge*edge+overhead*(.09+.72*sheen*fold));
   // The free surface catches a moving thread of skylight, brightest
   // where the folded edge turns towards the window.
   float catchLight=max(0.,dot(waterNormal,normalize(vec3(-.53,.71,.46))));
-  vec3 glint=(black?vec3(.18,.49,.72):vec3(.98,.71,.39))*(.14+.68*catchLight)*(1.-.54*nv);
-  vec3 litWeight=vec3(wetWeight)-vec3(.91,.78,.58)*troughWeight;
+  // Looking down into a pool reveals several wet layers. At glancing
+  // incidence the overhead light takes over in its thin rolling edge.
+  float through=(.26+.34*nv)*(1.-.8*polish);
+  wet=mix(wet,undercoat/max(wetWeight,.00001),through);
+  wet+=lamp(wetNormal,-rd,LKEY,KEY,vec3(.038),mix(.25,.15,polish))*.51;
+  vec3 opal=mix(vec3(.26,.15,.39),vec3(.31,.66,.73),smoothstep(-.32,.35,vein+.24*nv));
+  float thinFilm=(1.-nv)*(1.-nv)*(.17+.83*catchLight);
+  wet+=opal*thinFilm*(.23+.44*wetLip+.33*thread);
+  vec3 glint=(black?vec3(.13,.28,.42):vec3(.75,.63,.44))*(.09+.58*catchLight)*(1.-.54*nv);
+  vec3 litWeight=vec3(wetWeight)-vec3(.53,.41,.32)*troughWeight;
   c=(c*dryWeight+wet*litWeight+glint*lipWeight+smokeLight)/max(weight,.00001);
  }
  // The finishing glint stays on the last wet strand as it seals. Restrict
  // it to the observed meniscus, including its curl around the far cheek.
- float glaze=smoothstep(.06,.38,uMassFraction)*(1.-smoothstep(.94,1.,uMassFraction));
- vec2 wrap;
- float front=settingFront(sculptureCoordinates(rotateBody(p)),meanPhase,wrap);
- float seam=front-.085+.019*sin(9.*wrap.y+theta);
- float rim=1.-clamp(dot(n,-rd),0.,1.);
- float line=exp(-430.*seam*seam)*(.36+.64*smoothstep(-.47,.55,wrap.x));
- float sideLight=smoothstep(-.52,.86,dot(n,normalize(vec3(-.55,.75,.32))));
- vec3 tint=black?vec3(.21,.48,.66):vec3(.93,.68,.42);
- c+=glaze*tint*((.025+.18*sideLight)*rim*rim+line*(.12+.39*rim+.23*sideLight));
+ float glaze=smoothstep(.06,.38,uMassFraction)*(1.-sealing);
+ if(glaze>0. && wetWeight>.00001){
+  vec2 wrap=frontWrap/wetWeight;
+  float front=frontAge/wetWeight;
+  float height=q.y/uModel.z;
+  float wet=wetWeight/max(.00001,weight);
+  c+=glaze*currentLight(black,n,-rd,wrap,front,theta,wet,height,lod);
+ }
+ c=mix(c,hero,portrait)+contactLight;
+ alpha=mix(alpha,coverage,portrait)*closing;
  c=inkDisplay(c);
- o=vec4(c*alpha,alpha);gl_FragDepth=1.-clamp(uModel.w+.021*dot(p,-fwd),.01,.98);
+ // Distance in the bath costs contrast. The far silhouettes lose
+ // their warm highlights first, while the close pair stays clear.
+ float spanWater=(1.-smoothstep(.20,.65,uModel.w))*smoothstep(.792,.83,uCameraP)*(1.-smoothstep(.864,.920,uCameraP));
+ vec3 scatter=mix(vec3(.039,.120,.167),vec3(.179,.376,.434),gl_FragCoord.y/uSize.y);
+ c=mix(c,scatter,spanWater*vec3(.47,.34,.27));
+ // The weakest silhouettes are edge lit against the deep channel.
+ // Restrict the cold glint to the water, leaving the board light exact.
+ float window=smoothstep(.782,.818,uCameraP)*(1.-smoothstep(.920,1.016,uCameraP));
+ float rim=pow(1.-clamp(dot(n,-rd),0.,1.),3.);
+ c+=window*rim*vec3(.09,.18,.22)*(.64+.36*n.y);
+ o=vec4(c*alpha,alpha)*uNearFade;gl_FragDepth=1.-clamp(uModel.w+.021*dot(p,-fwd),.01,.98);
 }`;
 
 export { INK_MATERIAL_COMPOSITE_FS } from './ink-material-light.js';

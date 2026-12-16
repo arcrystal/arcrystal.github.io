@@ -254,26 +254,44 @@ export function cosmosRaw(P, pin = HOLD.pin) {
 export const cosmosEase = (raw, pin = HOLD.pin) => invertHold(raw, pin, cosmosRaw);
 const cosmosTouchEase = raw => cosmosEase(raw, HOLD.pinTouch);
 const inkOpeningSpan=pin=>3.75*pin+HOLD.leadIn;
-function makeInkPacing(pin,dive,board,descent){
+function makeInkPacing(pin,dive,roll,knight,land,settle){
   // Give the last long threads of the prints and the camera's descent
   // one continuous change of pace, already underway as the lens moves.
-  const enter=.32,clear=INK_CLEAR[0],coast=1.085;
-  const opening=P=>INK_TABLE.inverse(P)*inkOpeningSpan(pin);
+  const enter=.32;
+  // Keep the lead-in and entry velocity locked to the page. Take time
+  // out of the long pour only, after the gallery has reached the water.
+  const opening=P=>INK_TABLE.inverse(P)*inkOpeningSpan(pin)
+    - .25*pin*stretch(P,.056,.146,.24,.317);
   const start=opening(enter),entryRate=(start-opening(enter-.00001))/.00001;
-  // Keep the underwater current moving through the first sculptures.
-  // A longer glide gives their separate turns and landings room to read.
-  const cruise=board/(clear-.90);
-  const exitRate=(descent-cruise*(coast-clear)/2)/(1.2-(clear+coast)/2);
+  // Rates in screens per unit of material progress. Roll through the
+  // diffuse clouds, slow down as the b8 knight resolves, then draw the
+  // other pieces in more quickly. The last glide follows the seabed.
   const distance=P=>{
     if(P<=enter)return opening(P);
-    return start+entryRate*(P-enter)+(dive-entryRate)*integratedRamp(P,enter,.555)
-      +(cruise-dive)*integratedRamp(P,.60,.69)
-      +(exitRate-cruise)*integratedRamp(P,clear,coast);
+    // Hold the moving view through the first meeting and the recoil.
+    // Rejoin the original rate before the knight begins taking shape.
+    const crossing=(pin===HOLD.pin?1.55:1.02)*stretch(P,.516,.552,.653,.690);
+    // Borrow half a second from the rolling water. Give it back to the
+    // liquid portrait and widening lens without moving either page anchor.
+    const portrait=(pin===HOLD.pin?.30:.18)*
+      (stretch(P,.715,.769,.848,.9)-stretch(P,.43,.53,.62,.695));
+    // Linger through the first coil and the folds that give the horse
+    // its profile. Overlap the last turn with the start of the flight.
+    const carving=(pin===HOLD.pin?1.86:1.42)*stretch(P,.654,.722,.810,.824);
+    const swim=(pin===HOLD.pin?5.05:3.10)*stretch(P,.810,.825,.877,.898);
+    // The far rank and later squares are still taking shape during
+    // the reveal. Give them a final turn before the first landings.
+    const flights=(pin===HOLD.pin?1.92:1.32)*stretch(P,.874,.901,1.010,1.070);
+    return start+crossing+portrait+carving+swim+flights+entryRate*(P-enter)+(dive-entryRate)*integratedRamp(P,enter,.555)
+      +(roll-dive)*integratedRamp(P,.515,.585)
+      +(knight-roll)*integratedRamp(P,.613,.711)
+      +(land-knight)*integratedRamp(P,.828,.929)
+      +(settle-land)*integratedRamp(P,INK_CLEAR[0],1.085);
   };
   return {distance,total:distance(1.2)};
 }
-const inkDesktop=makeInkPacing(HOLD.pin,13.2,1.932,2.919787);
-const inkTouch=makeInkPacing(HOLD.pinTouch,7.35,1.176,1.54217);
+const inkDesktop=makeInkPacing(HOLD.pin,12.65,10.8,11.85,8.5,9.7);
+const inkTouch=makeInkPacing(HOLD.pinTouch,7.2,6.4,7.1,5.1,5.7);
 HOLD.by.ink={pin:(inkDesktop.total-HOLD.leadIn)/HOLD.pin};
 function inkPacing(pin){
   if(pin===HOLD.pin)return inkDesktop;

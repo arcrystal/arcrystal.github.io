@@ -6,7 +6,7 @@ import { PRECIPITATION } from '../../static/site/scene/ink-tank.js';
 import crypto from 'node:crypto';
 import {prepareInkMaterial,sampleInkMaterial,materialEase,MATERIAL} from '../../static/site/scene/ink-material-plan.js';
 import {membraneProfile,membraneCellIntegral} from '../../static/site/scene/ink-material-membrane.js';
-import {freeInkExtinction} from '../../static/site/scene/glsl/ink-material-optics.js';
+import {sheetInkExtinction} from '../../static/site/scene/glsl/ink-material-optics.js';
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
 const cubic=(a,b,c,d,t)=>a.map((_,i)=>.5*(2*b[i]+(-a[i]+c[i])*t+(2*a[i]-5*b[i]+4*c[i]-d[i])*t*t+(-a[i]+3*b[i]-3*c[i]+d[i])*t*t*t));
 const sub=(a,b)=>a.map((x,c)=>x-b[c]);
@@ -54,7 +54,7 @@ for(const [label,aspect,mobile] of [['desktop',1.6,false],['phone',390/844,true]
     for(let corner=0;corner<3;corner++){
      const uv=[0,1].map(axis=>tri.reduce((sum,v,i)=>sum+v.uv[axis]*(i===corner?2/3:1/6),0));
      const phase=clamp(tri.reduce((sum,v,i)=>sum+v.p[3]*(i===corner?2/3:1/6),0));
-     const column=mass/J*profileScale*membraneProfile(...uv),rho=column/Math.max(.00012,n[k+7]),tau=column*freeInkExtinction(phase);
+     const column=mass/J*profileScale*membraneProfile(...uv),rho=column/Math.max(.00012,n[k+7]),tau=column*sheetInkExtinction(phase,column);
      samples.push({area:area/3,column,rho,phase,tau});sampledIntegratedMass+=column*area/3;
     }
    }

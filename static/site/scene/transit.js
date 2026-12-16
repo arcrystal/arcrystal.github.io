@@ -790,7 +790,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
           // The bath resolves a soft window shadow, with the 750k-pixel
           // figures as its finest source. The last pass keeps the moving
           // dye chart at the display's own sampling pitch.
-          const scale=Math.min(1,Math.sqrt(850000/(t.w*t.h)));
+          const scale=Math.min(1,Math.sqrt(750000/(t.w*t.h)));
           const bw=Math.max(1,Math.round(t.w*scale)),bh=Math.max(1,Math.round(t.h*scale));
           renderPane({...groundState,inkWaterCache:1},t.fb,bw,bh);
           gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,air);gl.activeTexture(gl.TEXTURE0);

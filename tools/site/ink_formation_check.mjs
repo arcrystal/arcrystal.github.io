@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Actual homepage pixels at each body's closest 20/50/80% collected-mass state.
+// Actual homepage pixels at each body's closest visible 20/50/80% collected-mass state.
 // At most 35 full captures; no second physics bake and no simulated screenshots.
 // node tools/site/ink_formation_check.mjs --size 1440x900@2 --out scene-shots/ink-material/formation
 import fs from 'node:fs';
@@ -9,7 +9,7 @@ import {parseArgs} from 'node:util';
 import {launch,parseSize,REPO_ROOT} from './cdp.mjs';
 
 function sources(){
-  const files=['ink-assembly.js','ink-material.js','ink-material-plan.js','ink-material-sampling.js','ink-sculpture.js','ink-material-config.js','ink-material-layout.js','ink-material-support.js','ink-material-anatomy.js','ink-material-membrane.js','ink-material-transfer.js','ink-material-bounds.js','ink-material-clock.js','ink-material-worker.js','worker-cache.js','scene.js','transit.js','living-ink.js','ink-tank.js','ink-tiles.js','ink-tiles-plan.js','glsl/ink-tiles.js','glsl/unmix.js','staunton.js','board3d.js','board-piece-state.js','glsl/ink-material.js','glsl/ink-material-head.js','glsl/ink-material-mask.js','glsl/ink-material-head-light.js','glsl/ink-material-light.js','glsl/ink-material-optics.js','glsl/ink-material-sheet-light.js','glsl/ink-material-volume-sampling.js','glsl/ink-material-water-light.js','glsl/board3d.js'];
+  const files=['ink-assembly.js','ink-swim.js','ink-material.js','ink-material-plan.js','ink-material-sampling.js','ink-sculpture.js','ink-material-config.js','ink-material-layout.js','ink-material-support.js','ink-material-anatomy.js','ink-material-membrane.js','ink-material-transfer.js','ink-material-bounds.js','ink-material-clock.js','ink-material-worker.js','worker-cache.js','scene.js','transit.js','living-ink.js','ink-tank.js','ink-tiles.js','ink-tiles-plan.js','glsl/ink-tiles.js','glsl/unmix.js','staunton.js','board3d.js','board-piece-state.js','glsl/ink-material.js','glsl/ink-knight.js','glsl/ink-current.js','glsl/ink-tendrils.js','glsl/ink-material-head.js','glsl/ink-material-mask.js','glsl/ink-material-head-light.js','glsl/ink-mushroom.js','glsl/ink-pigment-resolve.js','glsl/mountain-print.js','glsl/ink-material-light.js','glsl/ink-material-optics.js','glsl/ink-material-sheet-light.js','glsl/ink-material-volume-sampling.js','glsl/ink-material-water-light.js','glsl/board3d.js'];
   return Object.fromEntries(files.map(file=>[file,createHash('sha256').update(fs.readFileSync(path.join(REPO_ROOT,'static/site/scene',file))).digest('hex')]));
 }
 
@@ -34,7 +34,8 @@ try{
   await page.waitFor(async()=>(await import('/static/site/scene/scene.js')).getScene()?.inkReady(),{timeout:60000});
   const setup=await page.eval(async()=>{
     const L=await import('/static/site/lerp.js');
-    const {inkScreenPoint,inkLens,inkAssemblyBox}=await import('/static/site/scene/ink-assembly.js');
+    const {KNIGHT_SHOT,inkScreenPoint,inkLens,inkAssemblyBox}=await import('/static/site/scene/ink-assembly.js');
+    const {swimCamera,swimPoses}=await import('/static/site/scene/ink-swim.js');
     const {materialPoses}=await import('/static/site/scene/ink-material-sampling.js');
     const {TYPES}=await import('/static/site/scene/staunton.js');
     const scene=(await import('/static/site/scene/scene.js')).getScene();
@@ -57,7 +58,8 @@ try{
       const P=s.clock?.anchor,box=inkAssemblyBox(P,v.width,v.height,[board.left,board.top,board.width,board.height]);
       if(!Number.isFinite(P)||s.collectedFractions?.length!==32||!s.collectedFractions.every(Number.isFinite))throw Error('Material clock or mass ledger unavailable');
       const zoom=inkLens(P)[2];
-      const poses=materialPoses({sites:s.sites},P,v.width,v.height,box).map((p,id)=>{
+      const base=materialPoses({sites:s.sites},P,v.width,v.height,box,undefined,s.clock.bodyTimes);
+      const poses=swimPoses(base,swimCamera(P,v.width/v.height),v.width,v.height).map((p,id)=>{
         const [x,y]=inkScreenPoint(P,v.width,v.height,p.x,p.y);
         return {id,slot:p.slot,x:v.left+x,y:v.top+v.height-y,pixels:p.pixels*zoom,tall:p.tall,flight:p.flight};
       });
@@ -66,7 +68,7 @@ try{
         completed:s.completed,poses,view:[v.left,v.top,v.width,v.height],box,viewport:[innerWidth,innerHeight],
         error:canvas.getContext('webgl2').getError()};
     };
-    return {pieces:sites.map((s,id)=>({id,slot:s.slot,type:TYPES[s.piece.type],black:s.piece.black,
+    return {portrait:KNIGHT_SHOT.out,ensemble:KNIGHT_SHOT.wide,pieces:sites.map((s,id)=>({id,slot:s.slot,type:TYPES[s.piece.type],black:s.piece.black,
       square:'abcdefgh'[s.piece.file]+s.piece.rank,rank:s.piece.rank})),viewport:[innerWidth,innerHeight]};
   });
   for(let i=0;i<moments.length;i++){
@@ -87,8 +89,19 @@ try{
   }
   const candidates=frames.filter(f=>f.requestedP>=.72&&f.requestedP<=1.040001);
   for(const piece of setup.pieces){
+    // A deliberate close-up can move distant branches out of shot. Require
+    // b8 until the swim begins and all 32 centers once the lens is wide.
+    // Retain actual mass and phase errors on the nearest visible sample.
+    const visible=candidates.filter(f=>{
+      const pose=f.before.poses[piece.id],[w,h]=f.before.viewport;
+      const inside=pose.x>=0&&pose.x<=w&&pose.y>=0&&pose.y<=h;
+      if(!inside&&((piece.slot===1&&f.before.P<=setup.portrait)||f.before.P>=setup.ensemble))
+        issues.push({kind:'piece center outside viewport',id:piece.id,frame:f.index,pose});
+      return inside;
+    });
+    if(!visible.length)throw Error('No visible sample for '+piece.square);
     const samples=targetFractions.map(target=>{
-      const frame=candidates.reduce((a,b)=>Math.abs(a.fractions[piece.id]-target)<=Math.abs(b.fractions[piece.id]-target)?a:b);
+      const frame=visible.reduce((a,b)=>Math.abs(a.fractions[piece.id]-target)<=Math.abs(b.fractions[piece.id]-target)?a:b);
       const pose=frame.before.poses[piece.id],fraction=frame.fractions[piece.id];
       const radius=Math.max(38,pose.pixels*.98),rect=[pose.x-radius,pose.y-radius,radius*2,radius*2];
       const [vw,vh]=frame.before.viewport,x=Math.max(0,rect[0]),y=Math.max(0,rect[1]);
