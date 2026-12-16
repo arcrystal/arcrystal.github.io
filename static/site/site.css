@@ -348,7 +348,7 @@ html.gl .band-art { opacity: 0; }
 .seam-hold + :is(.band--science, .band--racing) .band-inner { align-items: start; }
 .js:not(.motion-paused) .seam-hold + :is(.band--science, .band--racing) > .band-inner > * { opacity: 1; translate: none; transition: none; }
 
-/* About Me: an introduction and the ink left by the opening threads. */
+/* About Me and its printed wave. */
 .ab-band-role { font-size: clamp(1.5rem, 1rem + 1.6vw, 2.5rem); line-height: 1.15; letter-spacing: -0.02em; font-weight: var(--w-medium); }
 .ab-band-interest { max-width: 44ch; margin: var(--s-4) 0 var(--s-6); font-size: var(--t-lede); line-height: 1.45; color: var(--c-fg-mute); }
 .thread-wave {
@@ -738,30 +738,39 @@ html:not([data-menu="open"]) .site-header[data-prism="exposing"] {
 .band--about.from-cover .band-info { top: calc(var(--header-h) + 8px); opacity: var(--details,0); }
 .band--about.from-cover :is(.band-inner,.band-info) { translate: 0 var(--paper-rise, 0); }
 .band--about.in-flight { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .js:not(.motion-paused) .band.band--about > .band-inner > * {
+    transition: none; translate: none; opacity: 1;
+  }
+}
 .js:not(.motion-paused) .band.from-cover > .band-inner > * {
   transition: none; translate: none; opacity: 1;
 }
-.js:not(.motion-paused) .band.from-cover > .band-inner > .band-head {
-  opacity: var(--heading,0);
+/* This mark takes over directly from the pen on the signed letter. */
+.signed-hello {
+  display: block; width: min(40%, clamp(104px, 12vw, 178px), 18svh);
+  aspect-ratio: 2; overflow: visible; opacity: var(--signed,0); pointer-events: none;
 }
-/* Let the introduction follow the title. Reveal the wave behind the
-   moving edge of the strands without displacing the measured SVG. */
+.from-cover .band-head .band-n { display: none; }
+.from-cover .band-head :is(.band-title, .band-cta) { opacity: var(--heading,0); }
 @media screen {
   /* Reserve the grid's exact space while its ink shares the fixed
      canvas's coordinates. Keep the section and its anchor in flow. */
   .from-cover.pressing::before { content: ""; height: var(--grid-height); }
   .from-cover.pressing > .band-inner { position: fixed; inset: var(--grid-top) 0 auto; }
   .from-cover.pressing > .band-info { position: fixed; }
-  .from-cover .ab-band-role {
-    --enter: clamp(0,calc(3.2 * var(--details,0) - .08),1);
-    opacity: var(--enter); translate: 0 calc(9px * (1 - var(--enter)));
+  .from-cover .ab-band-role { opacity: var(--details,0); }
+  .from-cover .ab-band-interest { opacity: clamp(0,calc(1.36 * var(--details,0) - .36),1); }
+  /* Diffuse the leading edge of the ink as it spreads through the stock. */
+  .from-cover :is(.band-title, .ab-band-role, .ab-band-interest) {
+    --front: calc(180% * var(--details,0));
+    mask-image: linear-gradient(104deg, #000 calc(var(--front) - 80%), #0006 var(--front));
   }
-  .from-cover .ab-band-interest {
-    --enter: clamp(0,calc(2.4 * var(--details,0) - .46),1);
-    opacity: var(--enter); translate: 0 calc(9px * (1 - var(--enter)));
+  .from-cover .thread-wave {
+    --front: calc(124% * var(--marks,0));
+    mask-image: linear-gradient(90deg, #000 calc(var(--front) - 24%), transparent var(--front));
   }
 }
-.js .from-cover .thread-wave { opacity: var(--marks,0); }
 @media (max-width: 899px) {
   .band--about.from-cover { padding-top: calc(var(--header-h) + 24px); }
   .from-cover .band-inner { gap: min(5svh, 36px); }

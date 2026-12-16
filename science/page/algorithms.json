@@ -200,11 +200,11 @@
     {"id": "reel", "field": "Graphics", "name": "From printed stripes to silk",
      "what": "Six ribbons start on the same curves as the stripes on the reel. As the ribbons lift, the light catches the threads running lengthwise through the fabric. Close up, each fold casts a soft shadow on the next.",
      "where": "The cover", "bands": {"about": "arrival"}},
-    {"id": "trefoil", "field": "Mathematics", "name": "A trefoil knot",
-     "what": "The fabric separates into 224 threads of light. Each thread follows a slightly different path around a curve that circles twice and winds three times around a ring. The knot opens into a travelling wave.",
+    {"id": "glass-pen", "field": "Mathematics", "name": "Six helices in glass",
+     "what": "Each silk ribbon curls through a sixth of a turn around the pen. Its edges meet the ribbons on either side. Twisting those cross sections along the shaft winds the colours into six spirals. A raised ridge on each spiral catches a thin reflection.",
      "where": "Scrolling into About Me", "bands": {"about": "arrival"}},
     {"id": "greeting", "field": "Mathematics", "name": "Lettering by arc length",
-     "what": "The threads write “hello” in four strokes. Flecks lift from the ink and gather at points sampled inside the letters of “About Me”. Dividing the pen’s path by distance gives 224 threads. A wave carries them from left to right, each to a matching line in the printed wave.",
+     "what": "The pen follows 224 points spaced along four strokes. The tighter a turn, the more time the pen takes over it. Pressure gives the downstrokes their weight. The underline runs back from the o, and the paper appears along its curve. The same points and pressures draw the small greeting on the page.",
      "where": "Arriving at About Me", "bands": {"about": "arrival"}}
   ]
 }

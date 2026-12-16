@@ -2,6 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { signaturePlan, signatureTexture } from '../../../static/site/scene/signature-plan.js';
 
+test('the silk traces the first loop of the h from entry to pen lift', () => {
+  for (const count of [112, 224, 448]) {
+    const sheet = signatureTexture(count);
+    let lift = 1;
+    while (sheet[4*lift+3] > 0) lift++;
+    const sample = i => sheet.slice(4*(count+i)+2, 4*(count+i)+4);
+    assert.deepEqual(sample(0), sheet.slice(0, 2));
+    assert.deepEqual(sample(count-1), sheet.slice(4*lift, 4*lift+2));
+    for (let i = 1; i < count; i++) {
+      const [x,y] = sample(i), [a,b] = sample(i-1);
+      assert.ok(Math.hypot(x-a,y-b) < 1/count, 'no gap across a pen lift');
+    }
+  }
+});
+
 test('hello fits its centred frame at each sampling density', () => {
   const original = signaturePlan();
   assert.ok(original instanceof Float32Array);

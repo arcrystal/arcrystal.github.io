@@ -25,34 +25,30 @@ the opening is available. The remaining scenes prepare independently.
 Pause, resume or replay a chapter in the dock. Choosing a chapter jumps to the start
 of its transition. Close the dock to keep reading from the same spot.
 
-Scroll or choose **Play the page** for **In color**. Six stripes peel off the printed reel
-as silk ribbons. The camera moves between the folds and the fabric comes apart into
-224 strands of light. They twist into a knot, stretch into a travelling wave and write
-“hello” in four strokes. Flecks of light lift from the pen strokes, wheel towards the
-camera and gild the letters of “About Me”. The heading settles onto the page as the
-gold turns to ink. The strands beneath it settle into a wave of 224 fine lines. Clicking About Me still takes the shorter maze route.
+Scroll or choose **Play the page** for **In color**. Six stripes peel off the reel
+as silk ribbons. The camera passes between the folds as they curl into a glass pen.
+Its nib writes “hello” and the last stroke reveals a sheet of ivory paper. A pullback
+shows the note tucked into an airmail envelope. The letter slips free and fills the
+screen. The greeting stays on the page above the live About Me link. Clicking the
+reel’s About Me window still takes the shorter maze route.
 
 The ribbon meshes begin on the three cubic curves printed on the label. During the
-close pass, the light follows the weave and a depth texture controls focus and shadows
-between folds. A few yarns along each edge lift away first. They share the cloth's
-depth buffer, so a passing fold can hide them. The remaining threads bend around a
-trefoil curve with offsets across its section, then open at the seam.
-`scene/signature-plan.js` samples original Bézier lettering by distance along each stroke.
-The first row of the texture records position, tangent and pen pressure. A second row
-puts the same fragments in left-to-right order for their landing on the measured SVG
-marks. The inverse order maps the flecks back to the pen.
+close pass a depth texture controls focus and shadows. Each ribbon then winds
+around one sixth of the glass shaft, turning its weave into a raised flute. The
+shaft, split nib and contact shadow follow the same moving point. The mark on the
+nib also appears in the wax seal.
 
-`scene/opening-type.js` measures the live link and samples points inside its letters.
-It also builds a signed distance field from the same text. As the flecks arrive,
-the field gives the gold a bevel that catches a moving reflection. The light that
-reveals the paper turns the gold to ink and the strands to copper. The title moves
-onto the exact text run, excluding the link’s arrow. The strands reach their marks
-from left to right as the introduction comes into view. Every pose depends on scroll
-position, including the depth and focus of the flecks.
+`scene/signature-plan.js` samples the Bézier strokes at equal distances. Their
+turning angles set the pen speed. Three lifts connect the four strokes without
+drawing across the gaps. The underline runs back from the o. The shader and SVG
+use matching cubic Hermite curves, with pressure measured along each stroke.
+The letter expands towards the measured greeting on the live page and the heading
+and biography appear together. The SVG takes over at the same size, weight and
+position. These poses depend only on scroll position and layout.
 
 `tools/site/build_pages.py` places the six photographs over the artwork in
 `static/site/scene/data/reel.svg`. The renderer in `scene/opening.js` reads this same list of
-images into a texture array and `cover.js` measures the SVG wave. The camera in
+images into a texture array and `cover.js` measures the SVG greeting. The camera in
 `scene/opening-plan.js` uses 7.2 screens of travel (5.1 on touch or narrow screens), which
 plays for 12 seconds on desktop and 8.5 seconds on phones. The still reel remains usable if
 motion is paused or reduced, a photo is missing, or WebGL is unavailable.
@@ -135,7 +131,7 @@ Each WebGL world also sweeps a prismatic sheen across itself once, the first tim
 
   | File | What it holds |
   | --- | --- |
-  | `opening.js`, `opening-flight.js`, `opening-silk.js`, `opening-threads.js`, `opening-type.js` | In color, from the reel through the silk and gilded lettering to the printed wave |
+  | `opening.js`, `opening-flight.js`, `opening-silk.js`, `opening-threads.js` | In color, from the reel and silk to the glass pen, handwritten greeting and airmail envelope |
   | `house.js` | Paper and the reel’s destination previews |
   | `ink.js`, `glacier.js`, `cosmos.js`, `folio.js`, `darkroom.js` | The worlds |
   | `seams.js` | The plain seams (reduced motion, and while the transits compile) |

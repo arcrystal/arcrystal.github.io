@@ -430,7 +430,7 @@ function createScene() {
         restoreMain();
         if (drawn) {
           if (reusable) still = hero;
-          openingState = { active:true, p:s.opening.p, strip:s.opening.strip, marks:s.opening.marks.length/4 };
+          openingState = { active:true, p:s.opening.p, signature:s.opening.signature };
           drewLast = true;
           continue;
         }

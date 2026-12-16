@@ -1,13 +1,24 @@
 import { STUDIO, BASE } from './opening-flight.js';
 
+// Retained for the earlier foil study. The live opening uses the pen
+// and paper instead, so keep this exposure curve local to that study.
+const EXPOSURE=/* glsl */ `
+float exposure(vec2 uv) {
+  float x=uv.x;
+  float edge=.64-.14*x-.068*sin(6.1*x+1.1-24.*(P-.876));
+  float roll=2.25*ramp(.845,.962)-1.12;
+  return .5+(uv.y-edge+roll-.26*(x-.5))*1.66;
+}
+`;
+
 // The gilding on the pen lifts off as tiny pieces of leaf. Each one
 // carries a source position on hello and a destination on the measured
 // About Me glyphs. Nothing is integrated in time.
-const TYPE=STUDIO+/* glsl */ `
+const TYPE=STUDIO+EXPOSURE+/* glsl */ `
 uniform vec4 uHeading;
-float pressTime(){return ramp(.884,.94);}
+float pressTime(){return ramp(.821,.94);}
 vec4 headingBox(){
-  float large=min(.767*uView.x,1.188*uView.y);
+  float large=min(.645*uView.x,.817*uView.y);
   vec2 extent=vec2(large,large*uHeading.w/uHeading.z);
   vec2 centre=.5*uView-vec2(0.,.068*side());
   return mix(vec4(centre-.5*extent,extent),uHeading,pressTime());
@@ -45,17 +56,17 @@ void main(){
   float press=pressTime();
   vec4 box=headingBox();
   vec2 goal=(box.xy+box.zw*grain.xy-.5*uView)/side();
-  // A rolling cross section blows the suspended pigment towards the
-  // camera, then fans out across the type. Leave a few sparks in its wake.
-  float phase=TAU*r-4.3*age;
+  // A short, coherent arc keeps the hand lettering legible as it
+  // transfers its colour to the printed title, already moving home.
+  float phase=TAU*r-2.6*age;
   float turn=phase*1.79+1.32*rnd.x+.68*sin(phase);
-  float stray=pow(seed.y,7.);
-  float radius=.034+.105*rnd.y+.29*stray;
-  float depth=air*(radius*cos(turn)+.12*sin(2.*phase));
+  float stray=pow(seed.y,12.);
+  float radius=.011+.036*rnd.y+.107*stray;
+  float depth=air*(radius*cos(turn)+.061*sin(2.*phase));
   vec2 q=mix(source,goal,t);
-  vec2 curl=vec2(.162*cos(phase)-.07,.22*sin(phase)-.07);
+  vec2 curl=vec2(.067*cos(phase)-.044,.074*sin(phase)-.045);
   curl+=vec2(.78*cos(turn),sin(turn))*radius;
-  curl+=stray*vec2(.19*cos(32.*seed.x),.35*sin(62.*seed.x));
+  curl+=stray*vec2(.064*cos(32.*seed.x),.095*sin(62.*seed.x));
   q+=air*curl*vec2(min(uView.x/side(),1.26),min(uView.y/side(),1.72));
   q/=1.-.89*depth;
 
@@ -69,7 +80,7 @@ void main(){
   vec3 dye=mix(vec3(.09,.46,1.),vec3(.99,.15,.53),smoothstep(.08,.72,r));
   dye=mix(dye,vec3(1.,.57,.072),smoothstep(.44,.83,r));
   vec3 gilt=mix(vec3(.98,.42,.081),vec3(1.,.92,.71),rnd.x*.82+.28*blink);
-  vec3 c=mix(dye,gilt,.18+.82*coat);
+  vec3 c=mix(dye,gilt,.11+.51*coat);
   c*=.55+.65*rnd.y+.36*blink;
   c+=vec3(1.,.81,.53)*(.67*flash+.53*beam*coat);
   c=mix(c,vec3(.078,.078,.086)+gilt*.32*(1.-press),paper);
@@ -119,7 +130,7 @@ void main(){
   gl_Position=vec4(clip((box.xy+vUV*box.zw-.5*uView)/side()),0.,1.);
 }
 `;
-export const FOIL_FS=BASE+/* glsl */ `
+export const FOIL_FS=BASE+EXPOSURE+/* glsl */ `
 in vec2 vUV;
 out vec4 color;
 uniform sampler2D uDie;
@@ -148,10 +159,13 @@ void main(){
   float l=st.x+.152*st.y-.043*sin(6.*st.y+st.x*1.63)-12.*(P-.841);
   float shine=bell(13.*(l-.19))+.48*bell(42.*(l-.1));
   float mirror=.54+.24*cos(9.8*l)+.22*cos(16.5*st.y+2.1*sin(st.x*3.)-59.*P);
-  vec3 metal=mix(vec3(.78,.233,.055),vec3(1.,.86,.52),mirror);
-  metal=mix(metal,vec3(.9,.64,.89),.32*bell((l+.17)*7.));
+  // The six colours are still in the foil. Keep the warmth on the
+  // bevel, then let the fibres of the sheet absorb the pigment.
+  vec3 tint=mix(vec3(.33,.52,.87),vec3(.88,.40,.62),smoothstep(.11,.61,st.x));
+  tint=mix(tint,vec3(1.,.61,.24),smoothstep(.47,.92,st.x));
+  vec3 metal=mix(tint,vec3(1.,.86,.69),.16+.63*mirror);
   metal*=.77+.4*rim+.119*(grain-.5);
-  metal+=vec3(1.,.87,.58)*(.63*shine+.53*front+.59*bell((d-.75)*.74));
+  metal+=vec3(1.,.87,.68)*(.37*shine+.29*front+.35*bell((d-.75)*.74));
   float burn=bell((e-.407)*8.);
   vec3 c=mix(metal,vec3(.078,.078,.086),paper);
   c+=vec3(.47,.25,.064)*burn*shadow;

@@ -2,14 +2,14 @@
 // Keep the whole cover readable before take-off, even if the text wraps.
 import { clamp01, smoothstep } from '../lerp.js';
 
-// Reserve the additional travel for the flight out of the finished word.
+// Reserve the additional travel for the signed letter to open into the page.
 const originalScreens = touch => touch ? 3.9 : 6;
 export const openingScreens = touch => touch ? 5.1 : 7.2;
 export function openingPhase(travel, lead, touch) {
   const ratio=openingScreens(touch)/originalScreens(touch);
   const raw=ratio*travel;
   // Match the incoming speed, coast through a short deceleration, then
-  // spend the rest of the distance on the type and the printed wave.
+  // spend the rest of the distance on drawing the letter out of its envelope.
   const x=ratio*clamp01(travel+lead*smoothstep((raw-.74)/(ratio*.925-.74)));
   const slope=(1-.78)/(ratio-.78);
   const coast=Math.min(.08,Math.max(0,x-.74));
@@ -28,13 +28,13 @@ export function openingPose(travel, y, h, lead = 0, touch = false) {
     phase:p,
     cover: 1 - ease(.003, .046),
     // Change the navigation ink before the reel crosses behind it.
-    night: ease(.056,.116) * (1 - ease(.904,.945)),
-    // Let the strip rise beneath the lettering, then release it to page scroll
-    // with unit velocity. The type and the target share this translation.
+    night: ease(.056,.116) * (1 - ease(.907,.954)),
+    // Release the pinned letter to page scroll at unit velocity.
     shift: -.965 * d*d / (d + .038*h) * ease(.718,.818),
-    title: ease(.94,.958),
-    body: ease(.917,.993),
-    ink: ease(.982,.999),
+    signed: ease(.952,.974),
+    title: ease(.911,.958),
+    body: ease(.911,.958),
+    ink: ease(.919,.988),
     caption: ease(.116,.176) * (1 - (h < 680 ? ease(.588,.643) : ease(.696,.761))),
   };
 }

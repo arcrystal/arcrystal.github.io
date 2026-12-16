@@ -94,6 +94,118 @@ export function signaturePlan(count=224) {
   return data;
 }
 
+// Touchdown, release and sideways bow of the following pen lift. The
+// flourish is stored left to right but is written back under the word.
+const gestures = [
+  [.435, .476, -.024, -.008],
+  [.486, .620,  .010, -.033],
+  [.630, .667,  .032,  .008],
+  [.680, .744],
+];
+const timings = new WeakMap();
+let defaultPlan;
+
+function measure(plan) {
+  if (timings.has(plan)) return timings.get(plan);
+  const paths=[];
+  let first=0;
+  for (const [start,end,bowX,bowY] of gestures) {
+    let last=first+1;
+    const time=[0];
+    // Give the hand extra time to turn the nib around a tight loop.
+    // Angle differences wrap at ±π, even in the middle of a stroke.
+    for (;last<plan.length/4;last++) {
+      const k=4*last, angle=plan[k+2]-plan[k-2];
+      const turn=Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)));
+      const chord=Math.hypot(plan[k]-plan[k-4],plan[k+1]-plan[k-3]);
+      time.push(time.at(-1)+chord+.014*turn);
+      if (!plan[k+3]) break;
+    }
+    paths.push({first,last,start,end,bowX,bowY,time});
+    first=last+1;
+  }
+  timings.set(plan,paths);
+  return paths;
+}
+
+// Same cubic Hermite centreline as signAt in the shader, plus its
+// derivative for the normal on each side of the SVG stroke.
+function section(plan,i,t) {
+  const k=4*i, x=plan[k], y=plan[k+1], a=plan[k+2], b=plan[k+6];
+  const dx=plan[k+4]-x, dy=plan[k+5]-y, s=Math.hypot(dx,dy);
+  const ax=s*Math.cos(a), ay=s*Math.sin(a), bx=s*Math.cos(b), by=s*Math.sin(b);
+  const u=1-t, f=t*t*(3-2*t), g=t*u*u, h=-t*t*u;
+  const df=6*t*u, dg=u*(1-3*t), dh=t*(3*t-2);
+  return [x+f*dx+g*ax+h*bx, y+f*dy+g*ay+h*by,
+    df*dx+dg*ax+dh*bx, df*dy+dg*ay+dh*by];
+}
+
+function penIndex({first,time},t,ramp) {
+  // Integrate a smooth acceleration and release, with a long cruise
+  // through the connected letters. Mirror this for the return stroke.
+  const u=Math.min(t,1-t);
+  const travel=(u<ramp ? u*(u/ramp)**2*(1-.5*u/ramp) : u-.5*ramp)/(1-ramp);
+  const target=(t<.5 ? travel : 1-travel)*time.at(-1);
+  let lo=0, hi=time.length-1;
+  while (hi-lo>1) {
+    const mid=(lo+hi)>>1;
+    if (time[mid]<target) lo=mid;
+    else hi=mid;
+  }
+  // Match speed across sample boundaries with monotone Hermite slopes.
+  const dt=time[hi]-time[lo], f=(target-time[lo])/dt;
+  const a=lo ? 2*dt/(time[hi]-time[lo-1]) : 1;
+  const b=hi<time.length-1 ? 2*dt/(time[hi+1]-time[lo]) : 1;
+  return first+lo+f*f*(3-2*f)+f*(1-f)*((1-f)*a-f*b);
+}
+
+// [tip x, tip y, fractional sample in the pen texture, height above page].
+export function penPose(p,plan=defaultPlan??=signaturePlan()) {
+  const paths=measure(plan), underline=paths.at(-1);
+  if (p<=paths[0].start || p>=underline.end) {
+    const i=p<=paths[0].start ? 0 : underline.first;
+    return [plan[4*i],plan[4*i+1],i,0];
+  }
+  let stroke=0;
+  while (stroke+1<paths.length && p>=paths[stroke+1].start) stroke++;
+  const path=paths[stroke];
+  const {last,start,end,bowX,bowY}=path;
+  if (p>end) {
+    // Lift off without uncovering any ink at the next touchdown.
+    const next=paths[stroke+1];
+    const a=4*last, b=4*(next===underline ? next.last : next.first);
+    const t=(p-end)/(next.start-end), f=t*t*(3-2*t), lift=4*f*(1-f);
+    return [plan[a]*(1-f)+plan[b]*f+bowX*lift,
+      plan[a+1]*(1-f)+plan[b+1]*f+bowY*lift,last,lift];
+  }
+  const t=(p-start)/(end-start);
+  const index=penIndex(path,path===underline ? 1-t : t, .005/(end-start));
+  const i=Math.min(last-1,Math.floor(index));
+  const [x,y]=section(plan,i,index-i);
+  return [x,y,index,0];
+}
+
+// Four consistently wound, tapered silhouettes for a nonzero fill. At
+// crossings the ink overlaps without punching a hole in the other stroke.
+export function signatureOutline(plan=defaultPlan??=signaturePlan()) {
+  const point=(x,y)=>`${(500+1000*x).toFixed(2)},${(250+1000*y).toFixed(2)}`;
+  return measure(plan).map(({first,last})=>{
+    const left=[], right=[];
+    for (let i=first;i<last;i++) {
+      const k=4*i;
+      for (let j=0;j<4;j++) {
+        const t=j/4, [x,y,dx,dy]=section(plan,i,t);
+        const radius=.009*((1-t)*plan[k+3]+t*plan[k+7]);
+        const scale=radius/Math.hypot(dx,dy);
+        left.push(point(x-dy*scale,y+dx*scale));
+        if (radius) right.push(point(x+dy*scale,y-dx*scale));
+      }
+    }
+    const tip=point(plan[4*last],plan[4*last+1]);
+    return `M${left.join(' ')} ${tip} ${right.reverse().join(' ')}Z`;
+  }).join('');
+}
+
 // Keep pen order for the trace. A second row assigns the fragments
 // destinations in left-to-right order, without connecting across lifts.
 export function signatureTexture(count) {
@@ -105,6 +217,17 @@ export function signatureTexture(count) {
   });
   const data=new Float32Array(8*count);
   data.set(pen);
+  // Expand just the opening loop of the h across all the warps. These
+  // are positions on the actual stroke, prior to its first pen lift.
+  let lift=1;
+  while(lift<count-1 && pen[4*lift+3]>0) lift++;
+  for(let i=0;i<count;i++){
+    const s=i*lift/(count-1),j=Math.min(lift-1,Math.floor(s));
+    for(let axis=0;axis<2;axis++){
+      const a=pen[4*j+axis], b=pen[4*(j+1)+axis];
+      data[4*(count+i)+2+axis]=a+(b-a)*(s-j);
+    }
+  }
   centres.sort((a,b)=>a.x-b.x).forEach(({i},rank)=>{
     data[4*(count+i)]=rank;
     // The fibres use the forward order. The heading's flecks need to

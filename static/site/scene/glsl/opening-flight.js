@@ -14,18 +14,51 @@ float bell(float x) { return exp(-x*x); }
 float ramp(float a,float b) { return smoothstep(a,b,P); }
 float side() { return min(uView.x,uView.y); }
 vec2 clip(vec2 xy) { return 2.*xy*side()/uView*vec2(1.,-1.); }
-// The sheet follows the light rising under the title. Use a single
-// wavefront for the ink, the gilding and the paper, in y-down screen UV.
-float exposure(vec2 uv) {
-  float x=uv.x;
-  float edge=.64-.14*x-.068*sin(6.1*x+1.1-24.*(P-.876));
-  float roll=2.25*ramp(.845,.962)-1.12;
-  return .5+(uv.y-edge+roll-.26*(x-.5))*1.66;
+// The point and the shaft use the very same moving local frame. The tip
+// lands first. At the exit of the o the pen lifts and draws away to the
+// right while the ink runs back from the tail of the flourish.
+uniform vec4 uFrame,uPen,uSignature;
+vec4 penFrame() {
+  float seat=ramp(.351,.435), leave=ramp(.667,.716);
+  vec2 grip=mix(uPen.xy,vec2(.5,-.136),ramp(.667,.679));
+  float angle=mix(-.47,-.84,seat)-.038*sin(47.*P)-.42*(grip.y-.025)*seat-.16*leave;
+  vec2 tip=mix(vec2(-.29,.18),grip,seat);
+  tip.y-=.046*sin(seat*PI);
+  tip+=leave*vec2(.6,-.52);
+  float size=mix(.56,.115,seat)*(1.+.033*uPen.w+.22*leave+.36*grip.y*seat);
+  return vec4(tip*uFrame.z,size*uFrame.z,angle);
+}
+vec2 tipSpace(vec2 q,vec4 pen) { return rot(-pen.w)*(q-pen.xy)/pen.z; }
+
+// Layout in units of the short side. A letter sits inside the pocket,
+// first filling the lens and then lifting out onto the real About page.
+float pullBack() { return ramp(.764,.847); }
+float liftNote() { return ramp(.85,.931); }
+float openNote() { return ramp(.873,.936); }
+float postSize() { return min(.89*uView.x,1.025*uView.y)/side(); }
+float postAngle() { return -.088*pullBack()*(1.-liftNote()); }
+vec4 inscription() {
+  float pull=pullBack(), open=openNote(), lift=liftNote();
+  // Approach the left edge only as the sheet itself widens. Separate
+  // clocks for these two moves put the h off the page on wide displays.
+  vec2 end=(uSignature.xy+.5*uSignature.zw-.5*uView)/side();
+  vec2 at=rot(postAngle())*vec2(-.107*lift,-.174*pull)*postSize();
+  at.y-=.052*sin(PI*lift)*postSize();
+  float width=mix(uFrame.z,.529*postSize(),pull);
+  return vec4(mix(at,end,open),mix(width,uSignature.z/side(),open),postAngle());
+}
+// A capillary front spreads through the paper from the curved underline.
+float wick(vec2 local) {
+  float x=local.x;
+  float u=clamp(x,-.42,.46);
+  float y=local.y-(.116-.159*u-.49*u*u*u);
+  float time=(P-.757)*10.7;
+  float distance=length(vec2(.94*max(0.,abs(x)-.41),.92*y));
+  return time-distance-.19*x;
 }
 `;
 
 export const STUDIO=BASE+/* glsl */ `
-uniform vec4 uFrame;
 vec3 camera(vec3 point) {
   vec3 p=point-vec3(uAim.xy,0.);
   p.xz=vec2(dot(p.xz,vec2(uLens.z,-uLens.w)),dot(p.xz,uLens.wz));
@@ -71,7 +104,43 @@ vec3 cloth(float x,float band,float s) {
   float curl=.057*cos(fold)*s+.061*sin(phase+.38*lane);
   return vec3(x+curl*lift,mix(printed,bent.x-.24*(1.-travel),lift),bent.y*lift);
 }
-float shedding(float x,float band) {
-  return smoothstep(.292,.389,P-.021*x-.004*band);
+// Pair each cloth edge with the next band around the glass shaft.
+// Raised ribs and a swelling grip catch separate moving reflections.
+float gather(float x,float band) {
+  return smoothstep(.266,.391,P-.012*x-.00055*band);
+}
+vec3 wind(vec3 original,float x,float band,float s) {
+  float t=gather(x,band);
+  if(t<=0.) return original;
+  vec4 pen=penFrame();
+  float u=(x+3.)/6.;
+  float birth=ramp(.347,.386);
+  // Let the far end stream through the grip as the camera backs out.
+  // Projecting the full pen length during the macro pass whips the
+  // closest folds across the field before the eye can follow them.
+  float l=mix(.004,1.,birth)+mix(3.45,7.5,ramp(.328,.43))*u;
+  float a=(band+s)*TAU/6.+2.24*l-3.8*t+5.*P;
+  float r=.171+.101*bell((l-1.57)*2.1)+.049*bell((l-3.9)*.91);
+  r*=sqrt(max(0.,1.-u*u*u));
+  r*=smoothstep(0.,.859,l);
+  r*=.963+.046*cos(s*TAU);
+  float flare=sin(PI*t)*smoothstep(0.,.23,u);
+  float depth=max(.2,uLens.y-pen.z*r*sin(a));
+  vec2 groove=vec2(l,r*cos(a));
+  groove.y+=flare*(.126*sin(3.7*x+.53*band)+.139*(band-2.5));
+  vec2 p=pen.xy+rot(pen.w)*groove*pen.z;
+  // Stay in camera space during gathering to keep depth order through
+  // every crossing. The metal tip takes over at the end of the twist.
+  vec3 glass=vec3(p*depth/uLens.x,depth);
+  // Ease the tight folds back under tension. The material takes a
+  // broad, winding path to the grip instead of crossing its own edges.
+  float tension=ramp(.28,.336);
+  float phi=1.86*x+.242*band-11.*(P-.313);
+  vec3 spread=camera(vec3(x,.32*sin(phi)+.147*(band-2.5+s),.35*cos(phi)));
+  original=mix(original,spread,tension);
+  // Gather the free ends into one point before extruding the nib. Taper
+  // on the way in so a square, cut length of silk is never exposed.
+  float closing=ramp(.278,.342)*(1.-smoothstep(.043,.59,u));
+  return mix(original,glass,mix(t,1.,closing));
 }
 `;

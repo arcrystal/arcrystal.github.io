@@ -11,9 +11,9 @@ void main(){
   float band=float(n/rows);
   float s=float(n%rows+gl_VertexID%2)/float(rows)-.5;
   float x=6.*(float(gl_VertexID/2)/float(${COLUMNS})-.5);
-  vec3 p=camera(cloth(x,band,s));
-  vec3 along=camera(cloth(x+.002,band,s))-p;
-  vec3 across=camera(cloth(x,band,s+.003))-p;
+  vec3 p=wind(camera(cloth(x,band,s)),x,band,s);
+  vec3 along=wind(camera(cloth(x+.002,band,s)),x+.002,band,s)-p;
+  vec3 across=wind(camera(cloth(x,band,s+.003)),x,band,s+.003)-p;
   vNormal=normalize(cross(along,across));
   vTangent=normalize(along);
   vPos=p;
@@ -57,9 +57,7 @@ void main(){
   float grain=hash(floor(vec2(weft*2.,warp*4.)))-.5;
   float stitch=thread*detail.y*cos(weft*PI+warp*PI);
   float yarn=noise(vec2(x*13.,s*138.))-.5;
-  float broken=shedding(x,k);
-  float loose=smoothstep(.015,.864,broken+.286*yarn);
-  alpha*=1.-loose;
+  float broken=gather(x,k);
   if(alpha<.001) discard;
   vec3 n=normalize(vNormal),v=normalize(vPos),t=normalize(vTangent);
   if(dot(n,v)>0.) n=-n;
@@ -99,6 +97,30 @@ void main(){
   c=max(c,vec3(.0));
   c=c/(1.+.58*max(c-.34,vec3(.0)));
   c=mix(printColor,c,lift);
+  if(broken>.04) {
+    // Venetian cane. Each former ribbon is one convex flute, with a
+    // coloured core, a pale meniscus and a second reflected softbox.
+    vec3 glassTint=mix(dye,pigment(k),.37);
+    float h=clamp(dot(n,normalize(vec3(.34,.79,.52))),-1.,1.);
+    float roll=dot(n,normalize(vec3(.63,.42,-.62)));
+    float sky=bell(6.7*(roll-.78))+.69*bell(20.*(roll-.29));
+    float line=bell(26.*(h+.73))+.9*bell(37.*(roll-.95));
+    float air=bell(12.*(abs(s)-.37))+.6*bell(20.*(abs(s)-.197));
+    float lit=.48+.34*cos(2.7*x+1.7*k+14.*P);
+    vec3 glass=glassTint*(.29+.77*lit+.37*air);
+    glass+=vec3(1.,.88,.71)*(.39*sky+.66*line+.32*glancing);
+    glass+=mix(glassTint,vec3(1.,.84,.6),.41)*(.28*air+.34*hem);
+    glass+=vec3(1.,.69,.34)*bell(4.*(x+3.27-28.*(P-.35)))*(.33+.38*sky);
+    vec4 pen=penFrame();
+    vec2 grip=tipSpace(uLens.x*vPos.xy/vPos.z,pen);
+    float v=grip.y/(.171+.101*bell((grip.x-1.57)*2.1)+.049*bell((grip.x-3.9)*.91));
+    float tunnel=smoothstep(.72,.97,broken);
+    float stripe=bell((v+.38)*5.)+.75*bell((v-.77)*23.);
+    glass*=1.-tunnel*(.37+.24*v+.28*bell((grip.x-1.)*5.));
+    glass+=tunnel*vec3(.81,.87,1.)*(.24*stripe+.33*bell((v+.82)*29.));
+    glass*=1.-.14*ramp(.40,.46);
+    c=mix(c,glass,smoothstep(.04,.98,broken));
+  }
   color=vec4(c*alpha,alpha);
 }
 `;
@@ -135,7 +157,7 @@ void main(){
   vec3 gold=vec3(1.,.75,.36);
   vec3 dye=mix(pigment(band),gold,.4*seed);
   float lit=.11+.56*flicker*flicker+1.92*shine;
-  float opacity=ramp(.128,.183)*(1.-ramp(.276,.36));
+  float opacity=ramp(.128,.183)*(1.-ramp(.263,.306));
   opacity*=smoothstep(.0,.35,p.z)*(.37+.63*seed);
   vFiber=vec4(mix(dye,vec3(1.,.92,.8),.37+.39*shine)*lit,opacity);
 }
@@ -166,6 +188,13 @@ uniform sampler2D uPlate,uSoft,uDepth;
 out vec4 color;
 void main() {
   vec2 uv=gl_FragCoord.xy/uPixels;
+  if (P>.417) {
+    // The last twist is much narrower than the initial folds. Only
+    // reconstruct the bright plate in a strip around the finished pen.
+    vec2 q=(vec2(uv.x,1.-uv.y)-.5)*uView/side();
+    vec2 local=tipSpace(q,penFrame());
+    if(abs(local.y)>.65 || local.x<.62 || local.x>8.96) discard;
+  }
   vec4 mid=texture(uPlate,uv);
   // Reconstruct subpixel silhouettes without blurring the texture of
   // the woven faces. The upper and lower lips can be only a pixel apart.
@@ -201,7 +230,7 @@ void main() {
   vec4 c=mix(mid,texture(uSoft,uv),.79*blur);
   c=mix(c,soft,blur*.41);
   vec3 bloom=max(vec3(0.),soft.rgb-vec3(.31,.26,.25)*soft.a);
-  c.rgb+=bloom*(.18+.13*close)*ramp(.095,.205);
-  color=c*(1.-ramp(.348,.424));
+  c.rgb+=bloom*(.18+.13*close)*ramp(.095,.205)*(1.-.8*ramp(.29,.38));
+  color=c*(1.-ramp(.667,.7));
 }
 `;

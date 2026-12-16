@@ -483,8 +483,7 @@ def route_svg(rel, cls):
 
 
 def thread_wave():
-    """The 224 strands of the opening print a wave on the About Me paper.
-    The renderer measures these same strokes to land at any viewport size."""
+    """The 224 lines printed on the letter return at the start of Science."""
     strokes = []
     for i in range(224):
         t = (i + .5) / 224

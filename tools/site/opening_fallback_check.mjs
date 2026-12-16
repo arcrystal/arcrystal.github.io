@@ -42,7 +42,9 @@ function state() {
   const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   const gl = document.querySelector('canvas.scene')?.getContext('webgl2');
   return {
-    ink: Number(getComputedStyle(about.querySelector('.thread-wave')).opacity),
+    ink: about.classList.contains('from-cover') ? Number(about.style.getPropertyValue('--marks')) : 1,
+    signed: about.querySelectorAll('.signed-hello').length,
+    visible: Number(getComputedStyle(link.closest('.band-title')).opacity),
     scrollY, gap: a.top - h.bottom, bandTop: a.top, height: innerHeight, overflow: document.documentElement.scrollWidth - innerWidth,
     opening: document.querySelectorAll('[data-opening]').length, paused: document.documentElement.classList.contains('motion-paused'),
     gl: document.documentElement.classList.contains('gl'), glError: gl?.getError(), rejected: window.rejectedOpening ?? 0,
@@ -200,6 +202,8 @@ async function run(browser, mode) {
     const settled = await page.eval(state);
     console.log(mode, settled);
     assert.ok(settled.reachable && !settled.glError && settled.overflow <= 0, 'About Me unavailable');
+    assert.equal(settled.signed, animated ? 1 : 0, 'Signature duplicated or left in the static layout');
+    assert.equal(settled.visible, 1, 'The live About link was not fully visible');
     assert.equal(settled.ink, 1, 'The direct link stopped before the strokes landed');
     if (mode === 'anchor') assert.ok(Math.abs(initial.bandTop) < .45 * initial.height, 'Direct link skipped About Me');
     const problems = page.problems();

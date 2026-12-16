@@ -74,7 +74,11 @@ function installTimers() {
 async function prepare() {
   const { getScene } = await import('/static/site/scene/scene.js');
   const hero = document.querySelector('[data-home-hero]'), about = document.querySelector('#band-about');
-  const title = about.querySelector('.band-title a'), strip = about.querySelector('.thread-wave');
+  const title = about.querySelector('.band-title a'), role = about.querySelector('.ab-band-role');
+  const signature = about.querySelector('.band-head .signed-hello');
+  const wave = about.querySelector('.thread-wave');
+  if (!title || !role) throw Error('Missing About Me link or role');
+  if (!signature) throw Error('Missing signature in the About Me heading');
   if (!hero.nextElementSibling?.matches('[data-opening]')) throw Error('No opening after the cover');
   const start = Math.max(0, hero.offsetHeight - innerHeight);
   const travel = about.getBoundingClientRect().top + scrollY - start;
@@ -89,30 +93,38 @@ async function prepare() {
     const r = el.getBoundingClientRect();
     return [r.x, r.y, r.width, r.height];
   };
+  // The title and signature can fade independently inside a shared heading.
+  function opacity(el) {
+    let alpha = 1;
+    for (; el && el !== about.parentElement; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility !== 'visible') return 0;
+      alpha *= Number(style.opacity);
+    }
+    return alpha;
+  }
   const read = () => {
     const r = title.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    const run = document.createRange();
-    run.selectNodeContents(title);
     return {
       scrollY, p: (scrollY - start) / travel, rendered: getScene()?.openingState?.(),
-      hero: box(hero), about: box(about), title: box(title), strip: box(strip),
-      type: box(run), foil: window.foil,
+      hero: box(hero), about: box(about), title: box(title), signature: box(signature),
+      wave: box(wave), titleAlpha: opacity(title), roleAlpha: opacity(role), signatureAlpha: opacity(signature),
       titleHit: !!hit && title.contains(hit), titlePath: title.pathname,
       glError: gl?.getError(), lost: gl?.isContextLost(), scrollWidth: document.documentElement.scrollWidth,
     };
   };
   const seek = p => {
-    window.foil = null;
     const y = start + p * travel;
     scrollTo({ top: p === 1 ? Math.ceil(y) : y, behavior: 'instant' });
   };
   window.openingCheck = { seek, read };
   return { start, travel, scrollY, touch, width: innerWidth, height: innerHeight,
-    screens: travel / innerHeight, seconds: travel / (.6 * innerHeight),
-    holds: [...document.querySelectorAll('.seam-hold')].map(el => el.dataset.to),
-    ticks: strip.querySelectorAll('rect').length };
+    ticks: wave.querySelectorAll('rect').length, screens: travel / innerHeight, seconds: travel / (.6 * innerHeight),
+    holds: [...document.querySelectorAll('.seam-hold')].map(el => el.dataset.to) };
 }
+
+const sameBox = (actual, target) => actual.every((v, i) => Math.abs(v - target?.[i]) <= .6);
 
 async function play({ start, travel, seconds }, measure) {
   const timer = measure && window.openingTimer, cadence = [];
@@ -234,18 +246,6 @@ try {
       if (perf.glError || (perf.available && (perf.disjoint || perf.pending || !perf.gpu.samples))) errors.push('Invalid WebGL timing run');
     }
     if (o.film) { await rewind(); await record(page, hold); }
-    // Inspect the actual target of the gilded type, after timing and recording.
-    await page.eval(() => {
-      const gl = document.querySelector('canvas.scene').getContext('webgl2');
-      const draw = gl.drawArrays.bind(gl);
-      gl.drawArrays = (...args) => {
-        draw(...args);
-        if (args[0] !== gl.TRIANGLE_STRIP || args[2] !== 4) return;
-        const program = gl.getParameter(gl.CURRENT_PROGRAM);
-        const location = gl.getUniformLocation(program,'uHeading');
-        if (location) window.foil = Array.from(gl.getUniform(program,location));
-      };
-    });
 
     async function sample(label, p, capture = false) {
       if (p != null) await page.eval(p => window.openingCheck.seek(p), p);
@@ -261,27 +261,28 @@ try {
       if (p != null && Math.abs(s.p - p) > .002) errors.push(label + ' seek mismatch');
       if (s.p > .002 && s.p < .998 && (!s.rendered?.active || !(Math.abs(s.rendered.p - s.p) < .002)))
         errors.push(label + ' missing or stale opening');
-      if (s.p >= .85 && s.p < .998 && (s.rendered?.marks !== hold.ticks ||
-          s.strip.some((v,i) => Math.abs(v - s.rendered.strip[i]) > .6)))
-        errors.push(label + ' landing targets disagree with the printed wave');
-      if ((p === .8 || p === .86) && (!s.foil || s.type.some((v,i) => Math.abs(v - s.foil[i]) > .6)))
-        errors.push(label + ' gilded type does not target the live About Me text');
-      // Advance one scroll sample before the next canvas frame. In this
-      // interval a document-relative title would show up as a second print.
-      if (p === .91 && s.foil) {
+      if (s.p >= .85 && s.p < .998 && !sameBox(s.signature, s.rendered?.signature))
+        errors.push(label + ' handwriting misses the live signature');
+      if (p === .91) {
+        if (!(s.titleAlpha > .1 && s.roleAlpha > .1))
+          errors.push(label + ' About Me and the role did not arrive together');
+        // Scroll once before the canvas redraws. Both elements must remain pinned.
         const next = await page.eval(dy => {
           const top = scrollY;
           scrollBy({top:dy, behavior:'instant'});
-          const {type,strip} = window.openingCheck.read();
+          const {title,signature} = window.openingCheck.read();
           scrollTo({top, behavior:'instant'});
-          return {type,strip};
+          return {title,signature};
         }, label.startsWith('reverse') ? -9 : 9);
-        if (next.type.some((v,i) => Math.abs(v - s.foil[i]) > .6) ||
-            next.strip.some((v,i) => Math.abs(v - s.rendered.strip[i]) > .6))
+        if (!sameBox(next.title, s.title) || !sameBox(next.signature, s.signature))
           errors.push(label + ' ink moved ahead of the canvas during scrolling');
       }
-      if (s.p >= .89 && s.p <= 1 && s.strip[1] + s.strip[3] > hold.height)
+      const [x,y,w,h] = s.signature;
+      if (p >= .89 && !(w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= hold.width && y + h <= hold.height))
+        errors.push(label + ' the signature lands offscreen');
+      if (p === 1 && s.wave[1] + s.wave[3] > hold.height)
         errors.push(label + ' the printed wave lands offscreen');
+      if (p === 1 && s.signatureAlpha < .1) errors.push(label + ' signature missing after landing');
       if (Math.abs(s.about[1] + s.scrollY - hold.start - hold.travel) > 1) errors.push(label + ' About moved in the document');
       if (p === 1 && (!s.titleHit || s.titlePath !== '/about/' || s.title[1] < 0 || s.title[1] + s.title[3] > hold.height))
         errors.push(label + ' About Me link unavailable');
@@ -316,7 +317,7 @@ try {
       // A band's one-time entrance class may change while entirely offscreen.
       const changed = name => (name === 'about' || Math.min(first[name][1], back[name][1]) < hold.height) &&
         first[name].some((v, i) => Math.abs(v - back[name][i]) > 1);
-      if (Math.abs(first.scrollY - back.scrollY) > 1 || changed('about') || changed('title') || changed('strip') ||
+      if (Math.abs(first.scrollY - back.scrollY) > 1 || changed('about') || changed('title') || changed('signature') ||
           !(Math.abs(first.rendered?.p - back.rendered?.p) < .002)) errors.push('Geometry changed on reversal at ' + p);
     }
     await sample('return', 0);
