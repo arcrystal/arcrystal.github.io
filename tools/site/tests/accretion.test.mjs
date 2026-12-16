@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {potential,omega,epicyclic2,orbitStep,dissipativeImpulse,seedForces,fitHistory,hermite,ACCRETION} from '../../../static/site/scene/accretion-plan.js';
 import {makeOptics,referenceRay,impactAt,impactIndex,OPTICS} from '../../../static/site/scene/accretion-optics.js';
-import {capsulePoint,trackPoint} from '../../../static/site/scene/track-plan.js';
+import {capsulePoint,trackPoint,TRACK,RUBBER,PAINT} from '../../../static/site/scene/track-plan.js';
 import {glassRaw,glassEase,HOLD,transitP} from '../../../static/site/lerp.js';
 const close=(a,b,e=1e-10)=>assert.ok(Math.abs(a-b)<e,`${a} versus ${b}`);
 test('Paczyński–Wiita orbits: frequency, ISCO, ten-orbit conservation',()=>{
@@ -38,6 +38,38 @@ test('capsule morph stays nested and finishes at the exact shared track',()=>{
   for(let q=0;q<=1;q+=.125){const p=capsulePoint(phase,q,s),r=Math.hypot(Math.max(Math.abs(p[0])-a,0),p[1]);assert.ok(r>prev);prev=r;}
  }
  for(let lane=0;lane<8;lane++)for(let phase=0;phase<1;phase+=.017){const a=capsulePoint(phase,(lane+.5)/8,1),b=trackPoint(phase,lane);close(a[0],b[0]);close(a[1],b[1]);}
+});
+test('the rubber chart stays on the same lane across both bends, including the phase wrap',()=>{
+ for(let lane=0;lane<TRACK.lanes;lane++){
+  for(let row=0;row<RUBBER.rowsPerLane;row++){
+   for(const offset of [.31,.5,.69]){
+    const radial=lane+(row+offset)/RUBBER.rowsPerLane;
+    for(const cell of [0,127,255,383,RUBBER.columns-1]){
+     const phase=(cell+offset)/RUBBER.columns;
+     const [x,y]=capsulePoint(phase,radial/TRACK.lanes,1);
+     const r=Math.hypot(Math.max(0,Math.abs(x)-TRACK.straight),y);
+     close((r-TRACK.inner)/TRACK.lane,radial);
+     const wrapped=trackPoint(phase-1,radial-.5);
+     close(x,wrapped[0]);close(y,wrapped[1]);
+    }
+   }
+  }
+ }
+});
+test('the last grains seat and all nine wakes cool before the resting track takes over',()=>{
+ const latest=RUBBER.first+RUBBER.spread+RUBBER.scatter;
+ assert.ok(RUBBER.brake>.86&&RUBBER.brake<RUBBER.first);
+ assert.ok(latest+.072<1.11,'the final grain has merged before its draw pass retires');
+ for(let j=0;j<=TRACK.lanes;j++){
+  const start=PAINT.ignition+PAINT.stagger*j/TRACK.lanes;
+  assert.ok(start<1.02&&start+PAINT.lap>1.02,'each lap crosses the camera lift');
+  const u=(1.13-start)/PAINT.lap;
+  assert.ok(u>1.125&&u*(1.22-.22*u)-PAINT.delay>=1,'the spark is out and the paint wraps');
+  for(const pin of [HOLD.pin,HOLD.pinTouch]){
+   const seconds=(glassRaw(start+PAINT.lap,pin)-glassRaw(start,pin))*(HOLD.by.glass.pin*pin+HOLD.leadIn)/.6;
+   assert.ok(seconds>1.2&&seconds<3,'a visible lap within the existing scroll distance');
+  }
+ }
 });
 test('polar Hermite cache preserves unwrapped revolutions and stationary pre-birth',()=>{
  const h=[];for(let t=2;t<=30;t+=.1)h.push(t,8+.1*Math.sin(t),-t*3,.1*Math.cos(t),-3,0);

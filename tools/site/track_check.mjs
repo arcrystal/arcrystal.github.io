@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {parseArgs} from 'node:util';
 import {launch} from './cdp.mjs';
-const {values:o}=parseArgs({options:{full:{type:'boolean',default:false},size:{type:'string',default:'1440x900'},out:{type:'string',default:'/tmp/racing-track'},preset:{type:'string',default:'gpu'},'reduced-motion':{type:'boolean',default:false},lifecycle:{type:'boolean',default:false},paused:{type:'boolean',default:false},'context-loss':{type:'boolean',default:false}}});
+const {values:o}=parseArgs({options:{base:{type:'string',default:'http://localhost:8100/'},full:{type:'boolean',default:false},size:{type:'string',default:'1440x900'},out:{type:'string',default:'/tmp/racing-track'},preset:{type:'string',default:'gpu'},'reduced-motion':{type:'boolean',default:false},lifecycle:{type:'boolean',default:false},paused:{type:'boolean',default:false},'context-loss':{type:'boolean',default:false}}});
 const [width,height]=o.size.split('x').map(Number),wait=ms=>new Promise(r=>setTimeout(r,ms));
 fs.mkdirSync(o.out,{recursive:true});
 const browser=await launch({preset:o.preset});
@@ -14,7 +14,7 @@ try{
  await page.send('Page.addScriptToEvaluateOnNewDocument',{source:"window.__trackWarnings=[];window.__trackDraws=[];if(typeof WebGL2RenderingContext!=='undefined'){const draw=WebGL2RenderingContext.prototype.drawArraysInstanced;WebGL2RenderingContext.prototype.drawArraysInstanced=function(...a){if(a[2]===6&&a[3]>100){window.__trackDraws.push(a[3]);if(window.__trackDraws.length>100)window.__trackDraws.shift();}return draw.apply(this,a);};}const warn=console.warn;console.warn=(...a)=>{window.__trackWarnings.push(a.map(String).join(' '));warn.apply(console,a);};"});
  if(o.paused)await page.send('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.setItem('ac-motion','paused');"});
  if(o['reduced-motion'])await page.setMedia({reducedMotion:true});
- await page.goto('http://localhost:8100/',{waitUntil:'load'});
+ await page.goto(o.base,{waitUntil:'load'});
  await page.waitFor(()=>document.documentElement.classList.contains('app-ready'));
  if(!o.paused&&!o['reduced-motion']&&o.preset!=='nowebgl')await page.waitFor(async()=>{const {getScene}=await import('/static/site/scene/scene.js');return getScene()?.iceReady();},{timeout:120000});
  await page.waitFor(()=>document.documentElement.classList.contains('visuals-ready'),{timeout:125000});
@@ -28,10 +28,19 @@ try{
  },P);
  await seek(-.2);await wait(1000);
  const early=o.full?[-.04,.05,.125,.185,.26,.325,.38,.435,.48]:[];
- for(const P of [...early,.50,.54,...(o.full?[.56,.57]:[]),.58,.65,.78,.84,.89,.93,.97,1.02,1.08,1.14,1.19]){
+ let population;
+ for(const P of [...early,.50,.54,...(o.full?[.56,.57]:[]),.58,.65,.78,.84,.89,.93,.97,1.02,1.06,1.08,1.14,1.19]){
    await page.eval(()=>{window.__trackDraws=[];});
    const on=await seek(P);await wait(350);
-   if(P===.89&&on&&!(await page.eval(()=>window.__trackDraws.length)))throw new Error('The full shard transition did not draw (unexpected plain fallback).');await page.screenshot(path.join(o.out,`p${P}.png`));if(!on)break;
+   if(on && P>=.89 && P<=1.08){
+     // After the secondary arc disappears, every surviving fleck keeps
+     // its own instance through the hot and cooled stages.
+     const count=await page.eval(()=>window.__trackDraws.at(-1));
+     if(!count)throw Error('Missing orbital grains at '+P);
+     population??=count;
+     if(count!==population)throw Error('Shard population changed during cooling at '+P);
+   }
+   await page.screenshot(path.join(o.out,`p${P}.png`));if(!on)break;
  }
  // Exercise moving playback in both directions rather than relying solely on exact seeks.
  const pacing=await page.eval(async full=>{
@@ -67,7 +76,7 @@ try{
    await page.screenshot(path.join(o.out,'destination.png'));
  }
  if(o['context-loss']){
-   if(!(await page.eval(()=>!!document.querySelector('[data-band="racing"]')))){await page.goto('http://localhost:8100/',{waitUntil:'load'});await page.waitFor(async()=>{const {getScene}=await import('/static/site/scene/scene.js');return getScene()?.iceReady();},{timeout:120000});}
+   if(!(await page.eval(()=>!!document.querySelector('[data-band="racing"]')))){await page.goto(o.base,{waitUntil:'load'});await page.waitFor(async()=>{const {getScene}=await import('/static/site/scene/scene.js');return getScene()?.iceReady();},{timeout:120000});}
    await page.waitFor(()=>document.documentElement.classList.contains('visuals-ready'),{timeout:125000});
    await page.eval(()=>{const c=document.querySelector('canvas.scene'),gl=c.getContext('webgl2');window.__lostGL=gl.getExtension('WEBGL_lose_context');window.__lostGL.loseContext();});
    await wait(300);await page.screenshot(path.join(o.out,'context-lost.png'));

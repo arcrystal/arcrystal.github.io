@@ -319,7 +319,10 @@ vec3 dewSpots(vec2 q, vec2 S, float P, vec3 g0) {
           float gain = smoothstep(.36, .94, hash(cc));
           glint = exp(-min(abs(delta.x), abs(delta.y)) / .64 - d / (rd * (1.2 + gain))) * (.09 + .84 * gain * gain);
         }
-        glow += col * hot * .42 + mix(col, N_WHITE, .58) * glint * bloom;
+        // Let the largest knots carry the flashes. Smaller beads stay
+        // in the gas with just enough of an edge to follow their fall.
+        float mass=smoothstep(2.,7.,rd);
+        glow += (col * hot * .37 + mix(col, N_WHITE, .58) * glint * bloom)*(.24+.76*mass);
       } else glow += col * hot;
     }
     // Not yet falling: its cell as it was, so its share of the gas at q is its pull over the sum above.
@@ -622,6 +625,16 @@ vec4 dewScroll(vec2 q, vec2 px, vec2 S, float P) {
     }
     sci += gas;
     if (P < ${f(SN.end + .19)}) { float glare; vec3 fl = dewFlashes(px, P, glare); sci = sci / (1.0 + .3 * glare) + fl; }
+    if(orbit){
+      // Rack the exposure onto a raking band of gas at the inclination
+      // of the future disc. The cold front restores full contrast.
+      vec2 v=(qp-dewData(24).xy)/dewData(0).xy;
+      float lat=v.y+.36*v.x;
+      float focus=exp(-12.*lat*lat-2.8*v.x*v.x);
+      float shade=smoothstep(.05,.31,P)*(1.-smoothstep(.51,.61,P));
+      sci*=mix(1.,.30+.74*focus,shade);
+      sci/=1.+shade*.37*max(max(sci.x,sci.y),sci.z);
+    }
     col = tf < 8.0 ? dewColdFront(sci, qp, P, tf) : sci;
   }
   if (open > 0.0) {

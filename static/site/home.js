@@ -24,7 +24,7 @@ import { printOpacity } from './scene/afterimage-plan.js';
 
 const TAU = Math.PI * 2;
 const CYCLE_MS = 5000;
-const PROCESS = { cosmos: 'Resonance', glass: 'Gravity becoming a track', folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order' };
+const PROCESS = { cosmos: 'Resonance', glass: 'Gravity', folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order' };
 
 export function mount(main, ctx) {
   const { scope, motion } = ctx;
@@ -437,7 +437,11 @@ export function mount(main, ctx) {
           shade = Math.round(100 * smoothstep((P - .068) / .145));
           style = shade >= 55 ? 'cosmos' : 'house';
         } else if(s.style==='glass'){
-          style=P<1.115?'cosmos':'glass';
+          // Dawn reaches the middle of the header before its corners.
+          // Keep the white lettering backed until the whole sky is lit.
+          filterOverhead=P>1.017 && P<1.111;
+          dawn=filterOverhead?smoothstep((P-1.017)/.046):0;
+          style=P<1.111?'cosmos':'glass';
         }else if(s.style==='folio'){
           // Keep the mast, clamp and darker paint clear of the navigation.
           const start = vh < 600 ? -.12 : .004;

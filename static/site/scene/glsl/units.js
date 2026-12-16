@@ -8,7 +8,7 @@
 import { NOISE } from './common.js';
 import { FLIGHT, SEAM_TEX } from './flight.js';
 import { ACCRETION_COMMON } from './accretion.js';
-import { TRACK_GLSL } from '../track-plan.js';
+import { TRACK_GLSL, RUBBER } from '../track-plan.js';
 import { DEW, FIELD, FREEZE, CLICK, SKY, SHARD_TEXELS } from '../dew-config.js';
 import { PALETTE, rgb } from '../palette.js';
 import { photoGLSL } from '../photo-palette.js';
@@ -713,6 +713,15 @@ void main() {
   float r = pow(max(B.x + B.y * max(0.0, min(Pg, B.z) - B.w), 0.0), 1.0 / 3.0), a = 1.0;
   float rs = r * toS.y;
   if (rs < .35 || a <= 0.0) { gl_Position = GONE; return; }
+  if(uClick<.5 && dd(23).w>.5){
+    // Focus the condensate into the same inclined band as the gas.
+    // Bring the rim back before the corresponding shard takes over.
+    vec2 v=(A.xy-dd(24).xy)/WH;
+    float lat=v.y+.36*v.x;
+    float weight=exp(-12.*lat*lat-2.8*v.x*v.x);
+    float key=.18+.51*weight+.31*smoothstep(1.4,6.,r);
+    a=mix(key,1.,smoothstep(tf-.019,tc,P));
+  }
   // A clump's drop is its gas's light condensed: it glows, brightest as it snaps in.
   vGlow = core ? .6 + .7 * exp(-max(Pg - C3.z, 0.0) / .035) : .25;
   float half_ = rs * (star ? 2.2 : core ? 2.1 : 1.25) + 1.5;
@@ -894,6 +903,29 @@ out vec4 vCol;
 out vec3 vU;
 out float vImage;
 out vec2 vEmission;
+flat out vec4 vGrain;
+// Reuse the actual surviving shard instance and its trail. Shorten the
+// glowing tail into a small piece of matte rubber as the orbit brakes.
+void rubberGrain(int k,float P,vec2 WH,vec2 toS,float seed){
+  vec4 m=dd(int(dd(23).x)+2*k);
+  float stop=acStop(m.y,seed);
+  if(m.z<0. || P>=stop+.072){gl_Position=GONE;return;}
+  vec2 pos=acPosition(k,P,false);
+  vec3 frame=acFrame(WH,dd(19),P);
+  float velocity=1.-smoothstep(${RUBBER.brake},stop,P);
+  float heat=1.-smoothstep(stop-.038,stop+.012,P);
+  float contrast=smoothstep(.86,.897,P)*(1.-smoothstep(stop+.006,stop+.072,P));
+  float size=clamp(frame.z*.00145,.78,2.1)*(.44+.77*seed);
+  float radius=size*mix(.76,1.18,heat);
+  float tail=velocity*(3.+5.*seed);
+  vec2 uv=QUAD[gl_VertexID]*2.-1.;
+  vL=vec2(uv.x*2.6-tail*(.5-.5*uv.x),uv.y*2.6);
+  vec2 normal=vec2(-acHeading.y,acHeading.x);
+  vec2 p=pos+radius*(acHeading*vL.x+normal*vL.y);
+  projectShadow(p,frame,P);
+  vGrain=vec4(contrast,heat,seed,tail);
+  gl_Position=project(vec3(p*toS,0.));
+}
 void main() {
   int k = gl_InstanceID<shardCount()?gl_InstanceID:(gl_InstanceID-shardCount())*8;
   acSecondary=gl_InstanceID>=shardCount();
@@ -917,10 +949,16 @@ void main() {
   // for FIELD.lag too would show both the lens and its broken pieces.
   if (orbit) lag = .002;
   float seed = fract(float(k) * .618034);
+  vGrain=vec4(-1.);
+  if(orbit && P>.86){
+    if(acSecondary || t1<=.86){gl_Position=GONE;return;}
+    rubberGrain(k,P,WH,toS,seed);
+    return;
+  }
   float melt = orbit ? smoothstep(.605, .795 + .06 * seed, P) : 0.0;
   vImage = acSecondary ? .23 * smoothstep(.62, .76, P) : 1.0;
   if (acSecondary && (P <= .62 || dd(int(dd(23).x)+k*2).z < 0.0)) { gl_Position = GONE; return; }
-  if (orbit) vImage *= (1.0 - .90 * melt) * (1.0 - smoothstep(.77, .87 + seed * .065, P));
+  if (orbit) vImage *= (1.0 - .90 * melt) * (1.0 - smoothstep(.77, .86, P));
   float u = (P - t0) / max(t1 - t0, 1e-4);
   if (P < t0 - lag || u >= 1.0 || vImage <= 0.0) { gl_Position = GONE; return; }
   float r = S0.z, a0 = S0.w, a1 = S1.x, D = a1 - a0, mid = .5 * (a0 + a1), kind = floor(S2.w + .0001), r1 = (S2.w - kind) * 1000.0;
@@ -1014,7 +1052,25 @@ in vec4 vCol;
 in vec3 vU;
 in float vImage;
 in vec2 vEmission;
+flat in vec4 vGrain;
 void main() {
+  if(vGrain.x>=0.){
+    float seed=vGrain.z,hot=vGrain.y;
+    float r2=dot(vL,vL);
+    float edge=sqrt(r2)+.12*sin(vL.x*4.+seed*19.)*cos(vL.y*3.5);
+    float aa=clamp(fwidth(edge)*.59,.18,.9);
+    float bead=1.-smoothstep(.87-aa,.87+aa,edge);
+    float glint=exp(-6.*dot(vL+.32,vL+.32));
+    float wake=exp(-2.6*vL.y*vL.y+min(0.,vL.x)*3./max(vGrain.w,.01))*step(vL.x,0.);
+    float glow=exp(-.72*r2)+.65*wake*smoothstep(.1,1.5,vGrain.w);
+    vec3 clay=mix(vec3(.235,.071,.043),vec3(.73,.286,.174),seed);
+    vec3 ember=mix(vec3(.99,.285,.049),vec3(1.,.88,.54),seed*seed);
+    vec3 light=ember*hot*(.17+.67*seed*seed);
+    float contact=vGrain.x*shadowVisibility();
+    float cover=bead*contact*(1.-.86*hot);
+    o=vec4((clay+vec3(.23,.162,.12)*glint)*cover+light*(glow+.68*bead)*contact,cover);
+    return;
+  }
   float r = vSec.x, radius = length(vL), rr = radius / r, kind = vCol.a;
   bool whole = vSec.z > 6.0;
   float dArc = r - radius;

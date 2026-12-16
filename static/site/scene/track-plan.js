@@ -1,5 +1,9 @@
 // One stadium geometry for the worker, GPU and generated SVG. CSS pixels, y down.
 export const TRACK = Object.freeze({ lanes: 8, straight: .25, inner: .17, lane: .01, tilt: -Math.PI / 15, squash: .86, settle: [.96, 1.14] });
+// One material chart, unrolled along the bend. Phase advances in the
+// prograde direction, from right to left on the upper straight.
+export const RUBBER = Object.freeze({ columns: 512, rowsPerLane: 4, brake: .882, first: .946, spread: .063, scatter: .023 });
+export const PAINT = Object.freeze({ ignition: .927, stagger: .032, lap: .149, origin: .286, delay: .065 });
 const clamp = x => Math.max(0, Math.min(1, x));
 export const trackEase = x => { x = clamp(x); return x*x*x*(x*(x*6-15)+10); };
 export function trackFrame(W, H, card, P = 0) {
@@ -43,6 +47,12 @@ export const TRACK_GLSL = /* glsl */ `
 const float TR_A = ${TRACK.straight};
 const float TR_IN = ${TRACK.inner};
 const float TR_LANE = ${TRACK.lane};
+const vec2 TR_CELLS = vec2(${RUBBER.columns}.0,${RUBBER.rowsPerLane}.0);
+// The position inside a granule cell is shared between moving debris
+// (vertex shader) and the rubber relief (fragment shader).
+vec2 trGrainCenter(vec2 cell) {
+ return .5+.38*(hash2(cell)-.5);
+}
 vec2 trRotate(vec2 p) { return mat2(${Math.cos(TRACK.tilt)}, ${Math.sin(TRACK.tilt)}, ${-Math.sin(TRACK.tilt)}, ${Math.cos(TRACK.tilt)}) * p; }
 float trEase(float x) { x=clamp(x,0.0,1.0); return x*x*x*(x*(x*6.0-15.0)+10.0); }
 vec3 trFrame(vec2 wh, vec4 card, float P) {
@@ -78,6 +88,15 @@ export function capsulePoint(phase,q,morph) {
   const t=Math.PI/2-d/r;return [a+r*Math.cos(t),r*Math.sin(t)];
 }
 export const ACCRETION_GEOMETRY=/* glsl */`
+float acStop(float lane,float seed) {
+ return ${RUBBER.first}+${RUBBER.spread}*((lane+.5)/8.)+${RUBBER.scatter}*seed;
+}
+// Integral of 1-smoothstep. Each fragment keeps its angular velocity
+// on entry, and its final material coordinate is stationary on exit.
+float acBrake(float P,float stop) {
+ float span=stop-${RUBBER.brake},u=clamp((P-${RUBBER.brake})/span,0.,1.);
+ return min(P,stop)-span*u*u*u*(1.-.5*u);
+}
 float acMorph(float P){return trEase((P-1.02)/.12);}
 float acSquash(float P){return cos(mix(1.2217304764,acos(.86),acMorph(P)));}
 vec3 acFrame(vec2 wh,vec4 card,float P){

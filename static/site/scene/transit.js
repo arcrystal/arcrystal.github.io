@@ -761,9 +761,10 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       // simpler non-orbital bake keeps its own, longer fracture schedule.
       const orbits = st?.accretion;
       const nRecords = st && P > .15 && P < (orbits ? .60 : FREEZE.f1 + .05) ? st.records : 0;
-      const nShards = st && P > .49 && P < (orbits ? .935 : 1.19) ? st.shards : 0;
+      // The primary fragments finish as granules embedded in the track.
+      const nShards = st && P > .49 && P < (orbits ? 1.11 : 1.19) ? st.shards : 0;
       const nTrails = st && P > .502 && P < 1.035 ? st.shards : 0;
-      const secondary = orbits && P > .62 ? Math.ceil(nShards / 8) : 0;
+      const secondary = orbits && P > .62 && P <= .86 ? Math.ceil(nShards / 8) : 0;
       // The gas, while it shows: drawn now (it needs the plan, bound above), sampled by the ground.
       const gas = K.id === 'dew' && iceReady && renderPane && gasOn(P);
       if (gas) { gasPass(snap, s, w, h, P); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, snap.gas.t); gl.activeTexture(gl.TEXTURE0); }

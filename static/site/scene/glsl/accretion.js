@@ -13,6 +13,7 @@ float acPostTime(float P,float duration){
  return duration/.30*integral+900.0*(x-integral);
 }
 float acHeat=0.0,acShift=1.0;
+vec2 acHeading=vec2(1.,0.);
 vec2 acOrbit(vec4 m,vec4 end,float duration,float P){
  if(P>=.86){
   float t=acPostTime(P,duration),cool=exp(-t/12.0);
@@ -35,18 +36,32 @@ vec2 acPosition(int k,float P,bool secondary){
   p*=1.0-trEase((P-.55)/.032);return acWorld(p/24.0,frame,P);
  }
  vec4 end=acData(int(h.x)+k*2+1);
- vec2 orbit=acOrbit(m,end,h.y,P);float r=orbit.x,phi=orbit.y;
+ float stop=acStop(m.y,fract(float(k)*.618034));
+ vec2 orbit=acOrbit(m,end,h.y,acBrake(P,stop));float r=orbit.x,phi=orbit.y;
  // A display clock carries the collected material around even while scroll rests.
  // It changes phase only: capture, mass, heating and the two events still use the bake.
- float drift=trEase((P-max(.72,m.w+.04))/.14);
+ float drift=trEase((min(P,.86)-max(.72,m.w+.04))/.14);
  float spin=clamp(abs(end.w)*12.0,.32,.72);
- phi-=uOrbitSeconds*spin*drift;
+ float idle=uOrbitSeconds*spin*drift;
+ phi-=idle;
  float beta=min(.65,sqrt(max(r,1.85))/(max(r-1.0,.85)*1.41421356));
  acShift=sqrt(max(0.0,1.0-1.0/max(r,1.01)))*sqrt(1.0-beta*beta)/(1.0+beta*.93969262*cos(phi));
  vec2 local=(r/24.0)*vec2(cos(phi),sin(phi));
  if(P>.86){
   float phase=(-phi-1.57079632679)/6.28318530718,q=(m.y+.5)/8.0;
+  // Evaluate the resting orbit once analytically. Pin each survivor to
+  // the very speck rendered by trRubber, even after the card moves.
+  float t=acPostTime(acBrake(stop,stop),h.y);
+  float target=fract((idle-end.y-end.w*t-1.57079632679)/6.28318530718);
+  float row=floor(m.y+.5)+.5+1.78*(fract(m.y+.5)-.5);
+  vec2 cell=floor(vec2(target,row)*TR_CELLS);
+  vec2 seat=(cell+trGrainCenter(cell))/TR_CELLS;
+  float grip=trEase((P-.86)/(stop-.86));
+  phase+=grip*(seat.x-target);
+  q=mix(q,seat.y/8.,grip);
   local=mix(local,acCapsule(phase,q,P),trEase((P-.86)/.08));
+  vec2 normal=vec2(local.x-clamp(local.x,-TR_A*acMorph(P),TR_A*acMorph(P)),local.y);
+  acHeading=normalize(trRotate(vec2(normal.y,-normal.x*acSquash(P))));
  }
  float lens=acLensStrength(P)*smoothstep(m.w,m.w+.025,P);
  vec2 projected=local*vec2(1.0,acSquash(P));
@@ -87,7 +102,9 @@ vec3 acEmission(vec2 dir,float r,float clock,float footprint,float secondary){
  float hot=exp(-.18*max(0.0,r-4.3));
  float beta=sqrt(.5*r)/(r-1.0);
  float shift=sqrt((1.0-1.0/r)*(1.0-beta*beta))/(1.0+beta*.93969262*dir.x);
- vec2 flow=rot(-clock-r*.54)*dir;
+ // Inverse sample the rotating disc. Positive lookup rotation moves its
+ // visible filaments in the same direction as decreasing orbital phi.
+ vec2 flow=rot(clock-r*.54)*dir;
  float eddy=noise(flow*3.0+vec2(r*.58,r*.91));
  float x=r+.26*(eddy-.5)+.045*flow.x;
  float vein=noise(vec2(3.45*x,1.75*flow.x)+flow.y*1.65);
@@ -109,39 +126,37 @@ vec3 acEmission(vec2 dir,float r,float clock,float footprint,float secondary){
 
 // The disc and all nine lane boundaries use the *same* primary image, even
 // during lens release. A single pressure wave travels out from the hot lip.
-vec3 acForge(vec3 col,vec2 dir,float r,float aa,float P,float clock){
+vec3 acForge(vec3 col,vec2 dir,float r,float aa,float P,float clock,float scale){
  if(r<2.45||r>14.5)return col;
  float radial=(r-3.6)/1.05,j=clamp(floor(radial+.5),0.0,8.0);
  float d=abs(radial-j)*1.05;
  float gate=smoothstep(.856,.866,P)*(1.0-smoothstep(.924,.94,P));
  float front=3.35+10.25*clamp((P-.86)/.07,0.0,1.0);
- vec2 arc=rot(-clock*1.6-.7*r)*dir;
+ vec2 arc=rot(clock*1.6-.7*r)*dir;
  float wind=arc.y*.34+arc.x*arc.y*.45;
  float lead=front+wind-r;
  float impulse=acBell(lead/.29)+.32*acBell(lead/.91);
  float written=smoothstep(-.65,.25,front-3.6-j*1.05+wind)*smoothstep(.856,.864,P);
- float cool=trEase((P-.927-.026*clamp(radial/8.0,0.0,1.0)+wind*.009)/.062);
+ float cool=trEase((P-.921-.026*clamp(radial/8.0,0.0,1.0)+wind*.009)/.062);
  float band=smoothstep(3.6-aa,3.6+aa,r)*(1.0-smoothstep(12.0-aa,12.0+aa,r));
  // Heat pools behind the wave before it sinters into the running surface.
  float molten=written*(1.0-cool);
- vec3 clay=trRubber(dir*r/24.0,radial);
+ float phase=trShapePhase(dir*r,0.,r);
+ vec3 clay=trRubber(dir*r/24.0,radial,phase,scale);
  col=mix(col,clay,band*(cool+.44*molten));
  col+=vec3(1.0,.50,.15)*gate*impulse*.67;
  col+=vec3(.61,.20,.042)*molten*((.23+.12*arc.y)*band+.57*exp(-d*6.4));
- float width=mix(.041,.00087*24.0,cool);
- float stripe=trStripe(d,width,aa);
- return mix(col,mix(vec3(1.0,.884,.62),TR_CHALK,cool),stripe*written*mix(.83,.91,cool));
+ return trPaintLap(col,phase,radial,1.05/24.,aa/24.,P,written);
 }
 vec3 acSurface(vec3 col,vec2 screen,float P){
  if(P<=.50)return col;
  vec2 size=acData(0).xy;
  vec3 frame=acFrame(size,acData(19),P);
  if(P>=1.14)return trSurface(col,screen,frame,1.0,1.0,0.0,T);
- float heat=1.0-trEase((P-.96)/.162);
  if(P>=1.02){
   float inner=acRadius(0.0,P);
   return trStadium(col,acLocal(screen,frame,P),TR_A*acMorph(P),inner,
-   (acRadius(1.0,P)-inner)/8.0,frame.z,1.0,1.0,heat,T,trEase((P-1.033)/.068),heat);
+   (acRadius(1.0,P)-inner)/8.0,frame.z,1.0,1.0,0.,T,trEase((P-1.065)/.059),P);
  }
  vec2 d=screen-frame.xy;
  float pixel=24.0/frame.z;
@@ -197,13 +212,7 @@ vec3 acSurface(vec3 col,vec2 screen,float P){
   col=mix(col,trGrass(dir*r/24.0,(r-3.6)/1.05),grass*emerge);
   float interference=1.0+.16*dot(rot(-8.0*r+P*55.0)*dir,vec2(dir.x,-dir.y));
   col+=vec3(.21,.85,.59)*.4*interference*acBell(wave/.28)*grass*(1.0-smoothstep(.981,1.011,P));
-  col=acForge(col,dir,r,aa,P,clock);
-  if(P>.944&&r>=3.6&&r<=12.0) {
-   float radial=(r-3.6)/1.05;
-   float ember=exp(-abs(radial-floor(radial+.5))*1.05/(pixel*1.6));
-   col+=smoothstep(.944,.99,P)*(trFlow(dir*r,0.0,r,radial,1.05/pixel,T,heat)
-       +vec3(.22,.075,.045)*ember*heat);
-  }
+  col=acForge(col,dir,r,aa,P,clock,frame.z);
  }
  return col;
 }

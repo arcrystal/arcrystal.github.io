@@ -18,7 +18,7 @@ html.js { scrollbar-gutter: stable; }
 .site-header[data-wet-filter] {
   text-shadow: 0 1px 2px rgb(20 12 14 / .95), 0 0 5px rgb(20 12 14 / .65);
 }
-/* Shade only the navigation while the pale sunrise passes beneath it. */
+/* Shade the navigation through dawn and where the film catches the light. */
 .site-header[data-wet-filter]::before {
   content: ""; position: absolute; inset: 0 0 -72%; z-index: -1; pointer-events: none;
   background: linear-gradient(rgb(20 12 17 / .72), rgb(28 14 23 / .48) 36%, transparent);

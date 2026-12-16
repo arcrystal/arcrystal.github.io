@@ -22,7 +22,7 @@ Collection means bound material with radius 3.3–13, radial speed below .30v_K,
 
 The scroll draws unresolved cores, diffraction spikes and ejecta at display resolution over turbulent remnant gas. Gas updates with progress, including on reverse seeks. It is reused at rest and frozen after P=.30. The brighter folds, broken limbs and colored streamlines are optical detail on the original mass distribution. The click uses its own flash and collapse schedule.
 
-The chrome frost uses the same fracture angle and 0.32, 0.58 and 0.8 radius cuts as its twelve sectors. Ice facets reflect the actual sky and gas before they stretch along the tangent of their projected orbits. A strip of ten vertices describes four curved spans per trail. The last facet disappears by .935 and the last glowing trail by 1.035.
+The chrome frost uses the same fracture angle and 0.32, 0.58 and 0.8 radius cuts as its twelve sectors. Ice facets reflect the actual sky and gas before they stretch along the tangent of their projected orbits. A strip of ten vertices describes four curved spans per trail. At .86 each surviving primary shard starts to cool into a rubber grain. Trails end by 1.035. Absorbed shards and secondary optical images never deposit rubber.
 
 ## Optics
 
@@ -32,13 +32,15 @@ The visible shadow radius is b_c, not the horizon radius 1. The emission shift i
 
 ## Artistic clocks and shared geometry
 
-At P .86–.93 one outward Gaussian pulse `A exp[-(r-R)²/(2σ²)]` writes the nine white boundaries in order. Its light comes from the inner luminous flow, outside the dark centre. Surviving particles are ordered by their instantaneous radius at collection and assigned monotonically to eight bands; the small variation inside a lane also preserves order. This choice avoids visible radial crossings during the organization of material with residual eccentricity.
+At P .86–.93 an outward Gaussian pulse ignites nine copper filaments from the hot inner lip. The worker assigns surviving particles to eight bands in order of their radius at collection. The GPU then brakes each orbit, beginning at .882 and spreading the stopping times from the inner lanes outward. Integrating the falling speed gives a continuous trajectory that can also be scrubbed backward. Idle rotation eases to a stop before braking starts.
+
+Each shard uses its final orbital phase and assigned lane to find a cell on the rubber. The particle and surface shaders share the same offset inside that cell. The particle loses its glowing tail and settles onto the textured crown of the grain. There are 512 cells around each of four rows per lane. The ash, relief, and chalk use arc length around the same changing oval, so they stay aligned when the track stretches and the easel opens.
 
 At .94–1.02 the lens relaxes. For each image spoke two endpoint samples and two slope corrections invert the same projection that carries the shards. Fire, lane markings and cooling rubber share one material radius. The near face passes in front of the circular shadow as the far limb bends above it. A green wave runs inward from the lip over the contracting pupil with low-amplitude twofold interference.
 
 The surface cools toward terracotta from .93 to 1.02, with the inner lanes cooling first. At 1.02–1.14 the shape family is a concentric capsule with straight half-length `.25 S(s)` and radius `(1-S)ρ_disc(q)+Sρ_track(q)`, where `S=6s⁵−15s⁴+10s³`. The camera lifts from 70° to acos(.86), retaining the −12° orientation. Particle orbital phase remains unwrapped; the late physical radial velocity decays continuously, and orbital speed changes through the integral of a smooth velocity ramp. Full projected motion, including shape, camera and tile translation, determines fragment orientation and ribbon tangents. Lensing has finished before the camera rises.
 
-The track moves into the measured tile at 1.02–1.14. The final renderer is exactly the existing shared `trSurface`, including terracotta grain, cut grass, staggered marks, the finish line and three traveling ivory highlights. The brightest filaments slow into those lap lights. Its primitives are not drawn twice at handoff. The text surfaces from 1.08, dawn follows, and the hold releases at 1.2.
+Between .927 and .959, a streak sets off along each boundary. Each completes one lap in .149 units of progress. Its luminous core leaves a cooling wake that narrows into white paint about 6.5% of a lap behind it. By 1.13 every border uses the final paint coverage. The track moves into its tile from 1.02 to 1.14, where the shared `trSurface` keeps the rubber, turf, finish line and three live lap lights. Text appears from 1.08 and the hold releases at 1.2.
 
 ## Data and performance
 

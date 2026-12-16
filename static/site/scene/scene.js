@@ -10,7 +10,8 @@ import { onTick, motion } from '../lib/util.js';
 import { inkLens } from './ink-assembly.js';
 import { swimCamera } from './ink-swim.js';
 import { CAMERA as INK_CAMERA } from './ink-tank.js';
-import { transitP } from '../lerp.js';
+import { smoothstep, transitP } from '../lerp.js';
+import { RUBBER } from './track-plan.js';
 import { EASEL, EASEL_WORDS, easelPose } from './easel-plan.js';
 import { startSlots } from './staunton.js';
 import { inkFineDisplay, INK_UHD_PIXELS } from './ink-material-layout.js';
@@ -366,9 +367,12 @@ function createScene() {
     }
     gl.useProgram(program);
     // Time spent reading other sections must not wind up the disc at first entry.
-    const orbitVisible = list.some(s => s.mode === 6 && s.a === STYLE_ID.cosmos && s.b === STYLE_ID.glass && transitP(s.p) > .72);
-    if (!orbitVisible) orbitSeconds = 0;
-    else if (!paused) orbitSeconds += dt;
+    // Turn off the *rate* of the idle drift as the grains start to grip.
+    // Scaling elapsed time here would unwind their orbits after a long hold.
+    const orbit = list.find(s => s.mode === 6 && s.a === STYLE_ID.cosmos && s.b === STYLE_ID.glass);
+    const orbitP = orbit ? transitP(orbit.p) : 0;
+    if (orbitP <= .72) orbitSeconds = 0;
+    else if (!paused) orbitSeconds += dt * (1 - smoothstep((orbitP - .86) / (RUBBER.brake - .86)));
     gl.uniform1f(U.uOrbitSeconds, orbitSeconds);
     gl.uniform1f(U.uTime, time);
     gl.uniform2f(U.uPointer, ptrX, ptrY);

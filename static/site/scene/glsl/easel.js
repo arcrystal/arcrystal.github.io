@@ -131,7 +131,8 @@ vec3 esLane(int i,vec2 p,float radial,float scale,float aa,out float chalk) {
     stripe=max(stripe,max(trStripe(p.x-.11,.00185,aa),tick*.78*(1.-smoothstep(.19,.36,abs(fract(radial)-.5)))));
   }
   chalk=stripe;
-  return mix(trRubber(p,radial),TR_CHALK,stripe*.91)+trFlow(p,TR_A,radius,radial,TR_LANE*scale,T,.0);
+  float phase=trShapePhase(p,TR_A,radius);
+  return mix(trRubber(p,radial,phase,scale),TR_CHALK,stripe*.91)+trFlow(phase,radial,TR_LANE*scale,T);
 }
 
 // Intersect a view ray with the solid infield as it rolls toward the viewer.
