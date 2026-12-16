@@ -9,8 +9,8 @@ const near = (actual, expected, tolerance = 1e-7) =>
 
 // Distances from the track to .32, and from .90 to the end of the glass.
 for (const [device, pin, flight, opening, ending] of [
-  ['desktop', HOLD.pin, 4, 4.35518428, 1.72080248],
-  ['touch', HOLD.pinTouch, 2.5, 3.29822418, 1.01269616],
+  ['desktop', HOLD.pin, 4, 3.74768428, 2.19112506],
+  ['touch', HOLD.pinTouch, 2.5, 3.02147418, 1.22695423],
 ]) {
   const phone = pin === HOLD.pinTouch, hold = holdFor('folio', pin), ease = easeFor('folio', pin);
   const total = hold.leadIn + hold.pin * pin + hold.leadOut;
@@ -49,7 +49,7 @@ for (const [device, pin, flight, opening, ending] of [
 
   test(`Outdoors on ${device} eases into and out of the flight without a speed jump`, () => {
     const h = 0.0001;
-    for (const P of [-.115, -.06, .08, .15, 0.32, 0.42, 0.76, 0.90]) {
+    for (const P of [-.115, -.06, .08, .15, 0.32, 0.42, 0.76, .78, .88, 0.90, 1.1, 1.18]) {
       const before = distance(P) - distance(P - h), after = distance(P + h) - distance(P);
       near(after / before, 1, 0.005);
     }

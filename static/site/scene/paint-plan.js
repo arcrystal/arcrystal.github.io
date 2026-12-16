@@ -95,7 +95,7 @@ export function makeSplashes(field, W, H, phone) {
   for (let k = 0; k < 4000; k++) present[coverAt(field, win.x0 + random() * (win.x1 - win.x0), win.z0 + random() * (win.z1 - win.z0)).family]++;
   const want = PAINT.quota.map((q, f) => (present[f] > 12 ? q : 0)), sum = want.reduce((a, b) => a + b, 0);
   const quota = want.map(q => Math.round(q / sum * n));
-  const out = [], dmin0 = 0.75 * Math.sqrt(area / n);
+  const out = [], dmin0 = 0.48 * Math.sqrt(area / n);
   for (let f = 1; f <= 3; f++) {
     let dmin = dmin0, tries = 0;
     while (counts[f] < quota[f] && tries < 40000) {
@@ -112,7 +112,7 @@ export function makeSplashes(field, W, H, phone) {
   // drop near the centre, where its whole descent can be seen. Select
   // existing groves so no splash ever has to move off its own ground.
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
-  const opening = [[FAMILY.autumn, .47, .53, .68], [FAMILY.green, .67, .40, 0], [FAMILY.autumn, .31, .68, .09]];
+  const opening = [[FAMILY.autumn, .44, .56, .68], [FAMILY.green, .56, .43, 0], [FAMILY.autumn, .31, .62, .09]];
   opening.forEach(([family, u, v, hue], i) => {
     let best = i, score = Infinity;
     for (let j = i; j < out.length; j++) {
@@ -125,16 +125,29 @@ export function makeSplashes(field, W, H, phone) {
     }
     if (best !== i) [out[i], out[best]] = [out[best], out[i]];
   });
-  return out.map((s, i) => {
+  // The painter sweeps a loaded brush across the spine of the range.
+  // The first pass follows the rising diagonal. On the return trip the
+  // paint fans out in the opposite direction, leaving the corners last.
+  // Sort candidates rather than moving them away from their actual groves.
+  const pass = s => {
+    const x = (s.x - win.x0) / (win.x1 - win.x0);
+    const z = (s.z - win.z0) / (win.z1 - win.z0);
+    const lift = .24 + .48*x + .089*Math.sin(7*x);
+    const cross = z - lift;
+    return { order: Math.abs(cross) + .11*x, angle: Math.atan(.48 + .62*Math.cos(7*x)) + .46*cross };
+  };
+  const sequence = [...out.slice(0, 3), ...out.slice(3).sort((a, b) => pass(a).order - pass(b).order)];
+  return sequence.map((s, i) => {
     const u = out.length > 1 ? i / (out.length - 1) : 0;
     const We = Math.exp(Math.log(700) + random() * Math.log(9000 / 700));
     // The opening beads land at a distance. Give them more paint before
     // the camera pushes in far enough to resolve the smaller droplets.
-    const load = 1 + (phone ? .40 : .27) * Math.exp(-.42 * i);
-    const R = sizeK * (3.3 - 1.9 * Math.sqrt(u)) * (0.8 + 0.4 * random()) * load;
+    const load = 1 + (phone ? .54 : .47) * Math.exp(-.42 * i);
+    const R = sizeK * (3.3 - 1.9 * Math.sqrt(u)) * (i < 3 ? 1 : .56 + .78 * random()) * load;
+    const angle = pass(s).angle + (u > .39 ? Math.PI : 0);
     return {
       ...s, t: t0 + (t1 - t0) * Math.pow(u, PAINT.quicken), R, We, N: fingerCount(We), beta: spreadFactor(We),
-      seed: random(), skew: 0.4 * random() ** 2, dir: random() * Math.PI * 2, colour: paintColour(s.family, s.hue, random(), s.ft),
+      seed: random(), skew: .08 + .30 * random(), dir: angle + .56*(random()-.5), colour: paintColour(s.family, s.hue, random(), s.ft),
     };
   });
 }

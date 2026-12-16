@@ -8,30 +8,62 @@ export const EASEL_GLSL = /* glsl */ `
 uniform vec4 uEasel[${EASEL_WORDS}];
 const float ES_CLOSE = ${EASEL.close};
 
-// Afternoon light from the same upper-left window that reflects in the oil.
-// A broad penumbra on limewash, the edge of the floor and three contact
-// shadows locate the feet when the spinning field comes to rest.
+// A shallow studio with north light at the left. The window's rails and
+// the broken silhouettes outside it also modulate its pool of light.
+float esSun(vec2 p) {
+  vec2 w = vec2(p.x - .72*p.y, p.y + .27*p.x);
+  float sun = smoothstep(-1.02,-.82,w.x)*(1.-smoothstep(.23,.52,w.x));
+  sun *= .14+.86*smoothstep(.0,.09,abs(w.x+.327));
+  sun *= .23+.77*smoothstep(.0,.087,abs(w.y+.186));
+  float leaves = fbm3(w*vec2(6.,4.)+3.7);
+  return sun * (.43+.57*smoothstep(.25,.65,leaves));
+}
 vec3 esRoom(vec2 q, vec2 px, float t) {
-  float sun = smoothstep(.09,.77,t);
+  float sun = smoothstep(.08,.78,t);
   vec3 ice = sun < 1. ? glacierAt(px,0.) : vec3(0.);
   if (sun <= 0.) return ice;
   float board = q.y - .296;
-  float plaster = .034*(noise(145.*q)-.5)+.013*(noise(380.*q)-.5)+.064*(fbm3(q*4.)-.5);
-  vec3 wall = vec3(.748,.724,.67)+plaster;
-  float edge = q.x - q.y*.68;
-  float light = smoothstep(-.94,-.76,edge)*(1.-smoothstep(.27,.54,edge));
-  light *= .54+.46*smoothstep(.0,.112,abs(edge+.29));
-  light *= .52+.48*smoothstep(.0,.09,abs(q.y+.26*q.x+.19));
-  wall += light*vec3(.215,.184,.143) + .09*(1.-smoothstep(.0,.68,abs(edge+.33)));
-  wall += vec3(.015,.026,.057)*(1.-light);
-  wall *= 1.-.085*smoothstep(.0,.72,dot(q,q));
-  // A cool, soft-edged shadow of the canvas on the far wall.
+  float plaster = .033*(noise(145.*q)-.5)+.014*(noise(380.*q)-.5)+.105*(fbm3(q*4.)-.5);
+  float edge = q.x - q.y*.72, light=esSun(q);
+  float bounce=exp(-1.9*length((q+vec2(.25,.035))*vec2(.89,1.32)));
+  vec3 wall=mix(vec3(.229,.297,.314),vec3(.774,.683,.537),bounce)+plaster;
+  wall += light*vec3(.54,.438,.269)+vec3(.246,.221,.18)*exp(-3.2*abs(edge+.36));
+  // The window itself, well behind the point of focus. Keep its frame
+  // outside the stretcher as format and viewing distance change.
   vec2 b = uEasel[2].xy;
-  float shade=sdBox(q-vec2(.097,.055),b,.018);
-  wall *= 1.-.165*(1.-smoothstep(-.08,.12,shade))*smoothstep(.48,.94,t);
-  vec2 floorUV = vec2(q.x*(1.0-board*1.6),board*4.);
-  vec3 floorCol = vec3(.751,.666,.55)+vec3(.155,.141,.123)*light+
-    .072*(noise(floorUV*vec2(8.,110.))-.5)+plaster*.46;
+  float win = q.x + b.x + .212;
+  if (win<.137 && q.y<.228) {
+    float leaf=fbm3(q*vec2(5.,8.))+.31*noise(q*23.);
+    float shade=smoothstep(.26,.83,leaf+.36*q.y);
+    vec3 garden=mix(vec3(1.15,1.12,1.03),vec3(.34,.452,.349),shade);
+    vec2 bars=abs(mod(vec2(win,q.y-.008)+vec2(.094,.132),vec2(.188,.264))-vec2(.094,.132));
+    float frame=(1.-smoothstep(.0,.023,min(bars.x,bars.y)))*.61;
+    garden=mix(garden,vec3(.181,.155,.11),frame);
+    float rim=max(win-.094,q.y-.19);
+    vec3 sash=mix(vec3(.356,.268,.154),vec3(.887,.761,.519),smoothstep(.006,.017,rim));
+    sash*=1.-.4*smoothstep(.018,.028,rim);
+    wall=mix(wall,mix(garden,sash,smoothstep(-.013,.009,rim)),1.-smoothstep(.019,.035,rim));
+  }
+  wall += vec3(.117,.113,.107)*exp(-7.*abs(win))*(1.-smoothstep(.19,.31,q.y));
+  wall -= .54*max(wall-.83,vec3(0.));
+  wall=mix(wall,vec3(.858,.895,.904),.83*(1.-smoothstep(.0,110.,px.y)));
+  // Canvas penumbra and reflected light along the baseboard.
+  float shade=sdBox(q-vec2(.141,.054),b,.018);
+  wall *= 1.-.31*(1.-smoothstep(-.08,.12,shade))*smoothstep(.48,.94,t);
+  wall *= 1.-.23*smoothstep(-.035,-.005,board);
+  wall += vec3(.11,.094,.074)*exp(-abs(board+.024)*155.);
+  // A rubbed oak floor. Reflect the window across the horizontal plane,
+  // including a narrow dark seam and a bevel at each tongue and groove.
+  vec2 uv=vec2(q.x,board)/(1.+3.33*max(board,0.));
+  float row=uv.y*29., id=floor(row);
+  float seam=min(fract(row),1.-fract(row));
+  float grain=noise(vec2(8.*uv.x,640.*uv.y)+id)+.4*noise(uv*vec2(32.,1320.));
+  float joint=abs(fract(uv.x*1.7 + hash(vec2(id,4.)))-.5);
+  vec3 floorCol=vec3(.473,.315,.207)+.055*(grain-.6)+.073*hash(vec2(3.,id))+plaster*.34;
+  floorCol+=vec3(.55,.465,.335)*(.23+.73*esSun(vec2(uv.x,.30-uv.y*3.)));
+  floorCol*=1.-.22*exp(-seam*29.)-.16*exp(-joint*280.);
+  floorCol+=.072*exp(-abs(fract(row)-.06)*21.);
+  floorCol+=vec3(.14,.15,.145)*exp(-pow(abs(q.x+.64)*3.,2.));
   float leg = abs(uEasel[8].x)+uEasel[8].z*abs(uEasel[9].x);
   for (int i=0; i<3; ++i) {
     vec2 foot = i==0 ? vec2(.027,.334) : vec2(i==1 ? -leg : leg,.386);
@@ -43,10 +75,64 @@ vec3 esRoom(vec2 q, vec2 px, float t) {
     vec2 oc=d/vec2(.033,.006);
     floorCol*=1.-(.43*umbra+.4*exp(-dot(oc,oc)))*smoothstep(.61,.87,t);
   }
-  vec3 room=mix(wall,floorCol,smoothstep(-.01,.012,board))*(1.-.056*exp(-abs(board)*88.));
+  vec3 room=mix(wall,floorCol,smoothstep(-.004,.005,board))*(1.-.19*exp(-abs(board)*83.));
   return mix(ice,room,sun);
 }
 
+// A used stoneware pot and a fan of brushes on the floor. The brush tips
+// retain the three pigments about to hit the linen. Draw behind the timbers.
+vec3 esPot(vec3 room,vec2 q,float aa,float t) {
+  // Narrow frames put a smaller pot beside the right foot. In landscape
+  // there is room for the fan to extend up alongside the canvas.
+  float aspect=R.x/R.y, wide=smoothstep(.79,1.44,aspect);
+  float scale=mix(.44,1.,wide);
+  float x=mix(.418*aspect,uEasel[2].x+.139,wide);
+  vec2 p=(q-vec2(x,mix(.409,.39,wide)))/scale;
+  aa/=scale;
+  float show=smoothstep(.36,.88,t);
+  if (p.x<-.181 || p.y<-.315 || p.y>.048 || show<=0.) return room;
+  vec2 shadow=vec2(p.x-.058,p.y+.01+.18*p.x)/vec2(.109,.013);
+  vec3 col=room*(1.-.47*exp(-dot(shadow,shadow)));
+  vec2 contact=p/vec2(.065,.017);
+  col*=1.-.58*exp(-dot(contact,contact));
+  vec2 mouth=vec2(p.x,(p.y+.115)*5.);
+  float rim=length(mouth)-.056;
+  col=mix(col,mix(vec3(.102,.065,.041),vec3(.823,.652,.398),smoothstep(-.007,-.002,rim)),
+          1.-smoothstep(-aa*3.,aa*3.,rim));
+  if(p.y<-.085 && p.x<.175){
+    for(int i=0;i<9;i++){
+      float id=float(i),seed=hash(vec2(id,1.8));
+      float a=(id-4.)*mix(.087,.146,wide)+.103*(seed-.5);
+      vec2 b=rot(a)*(p+vec2(.0,.039));
+      float width=.0027+.0024*seed, y=-b.y, length_=.152+.076*hash(vec2(id,3.));
+      float tip=y-length_, h=tip/.043;
+      float r=abs(b.x);
+      float brass=smoothstep(-.048,-.045,tip);
+      float hair=width*(1.+.74*brass)*(1.+.34*sin(4.*h))*(1.-.93*smoothstep(.38,1.,h)*step(.49,seed));
+      float mask=(1.-smoothstep(-aa,aa,max(r-hair,tip-.043)))*smoothstep(.061,.071,y);
+      vec3 ferrule=mix(vec3(.206,.169,.123),vec3(.912,.843,.654),.51-.48*sin(5.*b.x/hair));
+      vec3 wood=mix(vec3(.172,.066,.03),vec3(.68,.358,.118),seed);
+      vec3 dye=seed<.36?vec3(.051,.129,.116):seed<.69?vec3(.645,.186,.031):vec3(.935,.575,.132);
+      vec3 hairs=mix(vec3(.37,.21,.112),dye,smoothstep(.04,.85,h+noise(vec2(620.*b.x,id))*.27));
+      vec3 br=mix(mix(wood,ferrule,brass),hairs,smoothstep(-aa,aa,tip));
+      col=mix(col,br*(1.-.32*b.x/hair),mask);
+    }
+  }
+  float side=p.x/.054;
+  float lip=-.115+.011*sqrt(max(.0,1.-side*side));
+  float v=(p.y-lip)/.107;
+  float edge=abs(p.x)-(.054-.005*v-.002*sin(5.7*v));
+  float pot=max(edge,max(lip-p.y,p.y+.005*side*side));
+  float gleam=exp(-pow(abs(side+.54)*6.,2.));
+  vec3 glaze=mix(vec3(.037,.071,.068),vec3(.307,.469,.411),smoothstep(-.64,.84,-side));
+  glaze+=vec3(.38,.38,.321)*gleam*(.61+.2*sin(170.*v))+.025*noise(q*480.);
+  float drip=noise(vec2(329.*p.x,v*5.))+noise(q*420.)*.25;
+  glaze=mix(glaze,vec3(.823,.529,.191),smoothstep(.88,.93,drip-v));
+  glaze*=1.-.61*smoothstep(.72,1.,v);
+  glaze+=vec3(.52,.453,.369)*exp(-abs(v-.027)*67.);
+  col=mix(col,glaze,1.-smoothstep(-aa,aa,pot));
+  return mix(room,col,show);
+}
 // Constant arc-length coordinate and the signed offset from the middle
 // lane. The rational form of the radius difference avoids cancellation
 // as the centre of curvature goes to infinity.
@@ -85,7 +171,7 @@ vec3 esWood(int part,vec2 st,vec2 dim,float aa,float radial) {
   float heart=noise(vec2(g.x*.35,g.y*.3+bend*.07));
   vec3 c=mix(vec3(.42,.197,.095),vec3(.89,.572,.275),.19+.5*heart+.29*grain);
   c+=.067*(grain-.43)-.052*exp(-vein*28.);
-  c*=1.-.13*smoothstep(.21,.98,p.y);
+  c*=1.-.23*smoothstep(.21,.98,p.y);
   // Chamfered arrises and inset longitudinal grooves.
   float bevel=max(aa,.0017), width=dim.y-abs(st.y);
   c+=vec3(.23,.196,.135)*exp(-width*width/(bevel*bevel))*(p.y<0. ? 1. : -.85);
@@ -186,11 +272,11 @@ vec3 esField(vec3 col,vec2 q,float aa,float P,float mapScale,float pitch) {
     // The gesso has a quieter, coarser tooth even when individual
     // threads are below pixel pitch. The grain lives on the turning face.
     float tooth=noise(390.*f)+.73*noise(f*vec2(91.,690.))+.35*noise(76.*f)-1.04;
-    float wash=1.-smoothstep(-.26,.22,f.x-.47*f.y);
+    float wash=esSun(vec2(f.x,-f.y));
     float fold=exp(-abs(distanceToFace)*145.);
     float hem=exp(-abs(distanceToFace+.004)*650.);
     float contact=.24*exp(-max(.0,box.y+f.y)*200.)*smoothstep(.73,.93,t);
-    surface*=lit*(1.-(1.-push)*(.045-.092*wash+.094*f.y+.07*f.x+.13*edge+.13*fold-.048*hem
+    surface*=lit*(1.-(1.-push)*(.05-.168*wash-.078*f.y+.148*f.x+.13*edge+.13*fold-.048*hem
       +contact+.35*shade*smoothstep(.75,.94,t)-.067*tooth));
     surface+=.157*edge*(1.-push)*smoothstep(.65,.85,max(f.y/box.y,-f.x/box.x));
   }
@@ -205,10 +291,16 @@ vec3 esStudio(vec2 q,vec2 px,float P,float mapScale,float pitch) {
   vec2 v=rot(-cam.z)*d/(R.y*stage.x);
   v.y/=cam.w;
   v/=1.+v.y*stage.y;
-  if(t<=0.)return trSurface(glacierAt(px,0.),px,trFrame(R,uCard,1.2),1.,1.,0.,T);
+  // The slab and its recessed curb take a moment to release. Cross
+  // from the single surface to the rails before any timber separates.
+  vec3 stadium=vec3(.0);
+  if(t<.046) {
+    stadium=trSurface(glacierAt(px,0.),px,trFrame(R,uCard,1.2),1.,1.,0.,T);
+    if(t<=0.)return stadium;
+  }
   // When the camera passes inside the canvas only the linen remains.
   bool inner=t>=1. && all(lessThan(abs(v), uEasel[2].xy-.024));
-  vec3 col=inner?vec3(.0):esRoom(v,px,t);
+  vec3 col=inner?vec3(.0):esPot(esRoom(v,px,t),v,aa,t);
   // Draw the rear prop, mast, legs, brace and ledge from back to front.
   // The turf lifts away from the other parts as they pass behind it.
   if(!inner) for(int i=0;i<${EASEL.parts};i++) {
@@ -248,6 +340,6 @@ vec3 esStudio(vec2 q,vec2 px,float P,float mapScale,float pitch) {
     }
     col=mix(col,material,1.-smoothstep(-aa,aa,edge));
   }
-  return esField(col,v,aa,P,mapScale,pitch);
+  return mix(stadium,esField(col,v,aa,P,mapScale,pitch),smoothstep(.0,.046,t));
 }
 `;

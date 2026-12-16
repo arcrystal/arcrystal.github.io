@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PEAKS48, PEMI, peak, TERRAIN, FT, makeTerrain, makeDetail, sample, toHalf, erode, flood, TARNS, COVER, FAMILY, coverAt, HIKED, makePlate, mipChain } from '../../../static/site/scene/terrain-plan.js';
+import { PEAKS48, PEMI, peak, TERRAIN, FT, makeTerrain, makeDetail, sample, toHalf, erode, flood, TARNS, COVER, FAMILY, coverAt, HIKED, makePlate, mipChain, CANOPY } from '../../../static/site/scene/terrain-plan.js';
 import { PAINT, makeSplashes, makeMold, makePaint, paintClock, paintHoldP, paintWindow, paintColour, fingerCount, spreadFactor } from '../../../static/site/scene/paint-plan.js';
 import { seasonAt } from '../../../static/site/scene/glsl/peaks-weather.js';
 import { DIVE, FLY, RISE, appendFlight, sampleFlight } from '../../../static/site/scene/peaks-flight.js';
@@ -95,6 +95,25 @@ test('forest crown slopes repeat without a seam and flatten at a distance', () =
   }
 });
 
+test('the forest displacement fits the ray shell and casts light from the same branches', () => {
+  for (const [N, period] of [[32, 4], [256, 16]]) {
+    const { n, data } = makeDetail(N, period);
+    const red = (x, z) => data[4 * (((z + n) % n) * n + (x + n) % n)];
+    const scale = .5 * CANOPY.slopeScale * n / period / CANOPY.range;
+    let low = Infinity, high = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const h = CANOPY.floor + CANOPY.rise * (red(i,j) + CANOPY.offset) / CANOPY.range;
+      low = Math.min(low, h);
+      high = Math.max(high, h);
+      const k = 4 * (j*n+i);
+      near(data[k+2], scale * (red(i-1,j) - red(i+1,j)), 1e-6);
+      near(data[k+3], scale * (red(i,j-1) - red(i,j+1)), 1e-6);
+    }
+    assert.ok(low > 0 && high < CANOPY.shell, 'trees stay within the near pass');
+    if (N === 256) assert.ok(high-low > .018, 'at least 18 m from understory to tallest crown');
+  }
+});
+
 test('water: lakes lie level, held in their hollows; the tarns where they really are; no summit cut', () => {
   // A flood fills every hollow to its spill point: never below the ground, and from every cell water
   // can run off the map without climbing.
@@ -154,6 +173,22 @@ test('the drops: none before the hold, landing quicker and quicker, each the col
   }
   // Allen's fingers and Clanet's spread.
   near(fingerCount(48 * 64), 8, 0); near(spreadFactor(16 * 600) / spreadFactor(600), 2, 1e-9);
+});
+
+test('wet brushwork moves out along the spine then returns to fill the margins', () => {
+  for (const [w, h, phone] of [[1440, 900, false], [390, 844, true], [2560, 1440, false]]) {
+    const drops = makeSplashes(T, w, h, phone), win = paintWindow(w,h);
+    assert.deepEqual(drops, makeSplashes(T, w, h, phone), 'scrubbing back restores each direction');
+    const distance = s => {
+      const x = (s.x-win.x0)/(win.x1-win.x0), z = (s.z-win.z0)/(win.z1-win.z0);
+      return Math.abs(z - (.29 + .42*x));
+    };
+    const mean = (array, fn) => array.reduce((sum, d) => sum+fn(d), 0)/array.length;
+    const first = drops.slice(3, Math.floor(.39*drops.length)), last = drops.slice(Math.floor(.7*drops.length));
+    assert.ok(mean(first, d => Math.cos(d.dir)) > .7 && mean(last, d => Math.cos(d.dir)) < -.7);
+    assert.ok(mean(first, distance) < .5 * mean(last, distance));
+    assert.ok(drops[0].R > 2*mean(last, d => d.R), 'accent flecks are smaller than the opening splash');
+  }
 });
 
 test('October pigments follow the hardwood hue and reserve pale rime for the highest granite', () => {

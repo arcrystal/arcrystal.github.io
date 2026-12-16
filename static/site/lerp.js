@@ -181,15 +181,19 @@ function makeFolioPacing(pin) {
   const base = P => FOLIO_TABLE.inverse(P) * original;
   // Let the runners' lanes unfold at a steady rate, then hold the easel still
   // for the first drops. Join the original brushwork clock at its own speed.
-  const touch = pin === HOLD.pinTouch, lift = touch ? 12 : 15, drops = touch ? 7.4 : 9.4;
+  const touch = pin === HOLD.pinTouch, lift = touch ? 10.8 : 12.3, drops = touch ? 6.7 : 7.9;
   const brush = (base(.14) - base(.10)) / .04;
   const studio = P => lift * (P + .2) + (drops - lift) * integratedRamp(P, -.115, -.06)
     + (brush - drops) * integratedRamp(P, .08, .15);
   const extra = studio(.15) - base(.15);
-  // Keep the speed through the four seasons and the final glass unchanged.
+  // Spend the time saved in the studio on the climb back out of the
+  // mountains. Lines can follow the last ridges before the glass seals.
+  const reclaimed = (touch ? 12 : 15) * .1125 + (touch ? 7.4 : 9.4) * .2025
+    - (lift * .1125 + drops * .2025);
   const stretch = (screens - (base(rise) - base(fly))) / (rise - fly);
   const distance = P => P <= .15 ? studio(P) : base(P) + extra
-    + stretch * (integratedRamp(P, 0.32, fly) - integratedRamp(P, rise, 0.90));
+    + stretch * (integratedRamp(P, 0.32, fly) - integratedRamp(P, rise, 0.90))
+    + reclaimed * (integratedRamp(P,.78,.88)-integratedRamp(P,1.1,1.18))/.31;
   const total = distance(1.2);
   return { distance, total, pin: (total - leads) / pin };
 }

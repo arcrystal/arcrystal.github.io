@@ -412,8 +412,14 @@ export function coverAt(t, x, y) {
   const family = water > COVER.wet ? FAMILY.water : ft > COVER.white ? FAMILY.white : ft > COVER.green ? FAMILY.green : FAMILY.autumn;
   return { family, hue: sample(t, x, y, 3), ft };
 }
-// Fine relief for close views (glsl/peaks.js): a tile of ridged noise, periodic so it repeats without a
-// seam, sampled at a few scales over the big field: crags, spurs and gullies smaller than its cells.
+// A stand and its displacement in km. The red channel doubles as a
+// signed detail field for the high country. The camera ray only starts
+// testing crowns once it enters the shell above the surveyed terrain.
+export const CANOPY = Object.freeze({
+  width: .188, floor: .004, rise: .02328, shell: .03,
+  range: 1.94, offset: .696, slopeScale: .65,
+});
+// Fine relief for close views. The periodic tile repeats without a seam.
 export function makeDetail(n = 256, period = 16) {
   const out = new Float32Array(n * n * 4);
   const pn = (x, y, p) => {
@@ -434,18 +440,31 @@ export function makeDetail(n = 256, period = 16) {
     const k = (j * n + i) * 4;
     out[k] = s * 2 - 0.9; out[k + 1] = smooth * 2 - 1;
   }
-  // Overlapping groups of crowns, about 17 m apart on the 270 m forest tile.
-  // Wrap each cap as it grows across the edges, keeping the tallest boughs.
+  // A stand of firs and hardwoods. The tall spires rise through the
+  // overlapping lower crowns. Wrap branches at the edges of the stand.
   const canopy = new Float32Array(n * n), random = rng(173), cell = n / period;
   const at = (x, y) => ((y + n) % n) * n + (x + n) % n;
   for (let j = 0; j < period; j++) for (let i = 0; i < period; i++) {
     const x = (i + random()) * cell, y = (j + random()) * cell;
     const rx = (.61 + .2 * random()) * cell, ry = (.61 + .2 * random()) * cell;
-    const height = (.43 + .2 * random()) * cell;
+    const fir = random() < .35;
+    const height = ((fir ? .65 : .39) + .20 * random()) * cell;
     for (let v = Math.ceil(y - ry); v <= y + ry; v++) for (let u = Math.ceil(x - rx); u <= x + rx; u++) {
       const k = at(u, v), r2 = ((u - x) / rx) ** 2 + ((v - y) / ry) ** 2;
-      canopy[k] = Math.max(canopy[k], height * (1 - r2));
+      const profile = fir ? 1 - Math.sqrt(r2) : 1 - r2;
+      canopy[k] = Math.max(canopy[k], height * profile);
     }
+  }
+  // Mix in ridged variation before the derivatives so the leaves move
+  // with their own lighting as the camera moves. R is the crown relief
+  // in the near pass and a signed detail field at other scales.
+  // Suppress fine relief when the sampling grid is too coarse to
+  // resolve the branches. Keep height and normal contrast in step.
+  const contrast = Math.min(1, (cell / 16) ** 2);
+  for (let i = 0; i < canopy.length; i++) {
+    const c = Math.min(1, Math.max(0, canopy[i] / (.73*cell) + .135*out[i*4] + .08*out[i*4+1]));
+    canopy[i] = c * CANOPY.slopeScale * cell * contrast;
+    out[i*4] = (CANOPY.range*c - CANOPY.offset) * contrast;
   }
   // BA hold signed outward slopes. Opposite sides of each crown cancel in the
   // mipmaps, so a distant forest takes its lighting from the terrain alone.

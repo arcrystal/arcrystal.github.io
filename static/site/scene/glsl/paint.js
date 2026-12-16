@@ -197,6 +197,31 @@ void ptPaint(vec2 xz, float P, float fp, float ft, float wet, vec3 land, inout v
           if (ds < dist) { dist = ds; part = 1.0; hh = .45; }
         }
       }
+      // Draw the wet bead out with a curved filbert stroke. Each bundle
+      // of bristles ends at a different point, leaving ridges of thick
+      // colour and a broken, dry edge on the grain. The stroke stays in
+      // its own 3R search disc, even for the most oblique landings.
+      float pull = smoothstep(.004, .043, age);
+      float stroke = 0., ridges = 0., bands = 0.;
+      if (pull > .0) {
+        vec2 st = vec2(dot(d, ax), dot(d, vec2(-ax.y, ax.x))) / R;
+        float pressure = st.x / (1. + 1.46*pull);
+        float arc = (.24 + .29*B.z)*sin(pressure*3.1+B.y*6.28);
+        float crosswise = st.y - arc * pressure;
+        float coarse = noise(vec2(crosswise*5. + sd, st.x*.61));
+        float fine = noise(vec2(crosswise*25. + sd, st.x*1.09));
+        float filterK = 1. - smoothstep(.013, .056, fp/R);
+        ridges = (fine-.5)*filterK;
+        bands = (coarse-.5);
+        float width = .84 - .41*pressure + .28*bands + .146*ridges;
+        float end = 1. + pull*(.93 + 1.36*B.z + .52*bands + .37*ridges);
+        float brush = max(abs(crosswise)-width, max(-st.x, st.x-end));
+        float wipe = smoothstep(.0, .72, st.x)*pull;
+        stroke = wipe * (1.-smoothstep(.0,.18,brush));
+        dist = smin(dist, R*(brush + (1.-pull)*.58), R*.18*pull + .0001);
+        hh = mix(hh, .72 + .32*bands + .21*ridges, stroke);
+      }
+      dist=max(dist,length(d)-2.93*R);
       // Drawing back, after it lands, onto its own kind of land: its edge slides along the contours.
       float cov = (1. - smoothstep(-fp * .8, fp * 1.2, dist)) * keep;
       // The rim's shadow on whatever is beneath, away from the light.
@@ -209,12 +234,13 @@ void ptPaint(vec2 xz, float P, float fp, float ft, float wet, vec3 land, inout v
       float swirl = sin(14. * radial + 7. * fold + sd) * smoothstep(.08, .65, radial);
       float pool = smoothstep(.07, .55, -dist / R);
       float varnish = 1. - smoothstep(.0, .083, age);
-      vec3 pc = C.rgb * (.82 + .30 * fold + .055 * swirl + .065 * pool);
+      vec3 pc = C.rgb * (.79 + .36 * fold + .085 * swirl + .065 * pool + pull*(.56*bands + .32*ridges));
+      pc += vec3(.094,.068,.039)*pull*smoothstep(.09,.47,bands+.53*ridges);
       float melt = smoothstep(A.z + PT_OWN1 - .02, A.z + PT_OWN1 + PT_MELT, P);
       pc = mix(pc, land, mix(.34 * pool * (1. - varnish), 1., melt));
       col = mix(col, pc, cov);
       float edge = smoothstep(.0, R * .06 + fp * 2.0, -dist), settle = 1.0 - melt;
-      hh += (1. - part) * (.028 * swirl + .20 * (1. - pool)) * varnish;
+      hh += (1. - part) * (.028 * swirl + .20 * (1. - pool) + pull*(.24*bands+.29*ridges)) * varnish;
       h = mix(h, max(h * .45, 0.0) + hh * (.35 + .65 * edge) * 1.25 * settle * keep, cov);
       gloss = mix(gloss, (.065 + .94 * varnish) * settle, cov);
     }

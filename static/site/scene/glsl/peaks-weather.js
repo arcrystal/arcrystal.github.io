@@ -41,14 +41,14 @@ void pkWeather(float P) {
   PK_SUN = vec3(cos(el) * cos(az), sin(el), cos(el) * sin(az));
   pkDay = mix(vec3(2.35, 1.47, .73), vec3(1.32, 1.35, 1.49), pkFreeze);
   pkDay = mix(pkDay, vec3(2.04, 1.87, 1.4), pkThaw);
-  pkDay += vec3(.35, .09, .06) * pkSpring + vec3(.35, .36, .21) * pkSummer;
+  pkDay += vec3(.35, .09, .06) * pkSpring + vec3(.47, .19, .11) * pkSummer;
   pkDay = mix(pkDay, vec3(2.1, 1.53, .94), smoothstep(.76, .96, P));
   pkAmbient = mix(vec3(.25, .29, .42), vec3(.19, .28, .47), pkWinter);
   pkAmbient = mix(pkAmbient, vec3(.245, .254, .415), pkThaw);
-  pkAmbient = mix(pkAmbient, vec3(.135, .247, .385), pkSummer);
+  pkAmbient = mix(pkAmbient, vec3(.181, .226, .357), pkSummer);
   pkMist = mix(vec3(.72, .61, .53), vec3(.34, .49, .76), pkFreeze);
   pkMist = mix(pkMist, vec3(.536, .472, .654), pkThaw);
-  pkMist = mix(pkMist, vec3(.195, .436, .704), pkSummer);
+  pkMist = mix(pkMist, vec3(.34, .482, .656), pkSummer);
 }
 
 vec3 pkHorizon(vec3 rd) {
@@ -95,9 +95,12 @@ vec3 pkCumulus(vec3 sky, vec3 rd, vec3 origin) {
   float sun = pkBillows(q + vec2(left ? -.18 : .18, .22), wind);
   float rim = smoothstep(-.14, .48, mass - sun);
   float lit = smoothstep(.02, 2.1, q.y + .89 * rim - .54 * mass);
-  vec3 cloud = mix(vec3(.23, .33, .51), vec3(1.63, 1.65, 1.62), lit);
-  cloud += vec3(1., .96, .83) * rim * smoothstep(.0, .65, q.y);
-  float opacity = smoothstep(-.19, .18, mass) * (1. - smoothstep(3.22, 4.43, abs(q.x)));
+  // A second layer of rounded lobes within the broad white tower.
+  float billow = pkVapour((q-wind)/8.)+.32*pkVapour((q-wind)/2.);
+  lit = clamp(lit+.34*billow-.11*mass,.0,1.);
+  vec3 cloud = mix(vec3(.185, .251, .391), vec3(1.44, 1.42, 1.355), lit);
+  cloud += vec3(.82, .81, .724) * rim * smoothstep(.0, .65, q.y);
+  float opacity = smoothstep(-.19, .245, mass) * (1. - smoothstep(3.22, 4.43, abs(q.x)));
   return mix(sky, cloud, opacity * (left ? .76 : .92) * pkSummer);
 }
 vec3 pkSky(vec3 rd, vec3 origin) {
@@ -105,7 +108,7 @@ vec3 pkSky(vec3 rd, vec3 origin) {
   vec3 horizon = pkHorizon(rd);
   vec3 zenith = mix(vec3(.039, .135, .34), vec3(.035, .078, .155), pkWinter);
   zenith = mix(zenith, vec3(.058, .179, .41), pkThaw);
-  zenith = mix(zenith, vec3(.003, .085, .34), pkSummer);
+  zenith = mix(zenith, vec3(.026, .113, .271), pkSummer);
   vec3 sky = mix(horizon, zenith, 1.0 - exp(-(7.65 + 6.8 * pkSummer) * h));
   if (h > .004) {
     vec2 plane = rd.xz / (h + .042);
@@ -190,10 +193,10 @@ float pkDensity(float y0, float y1, float t) {
 }
 vec3 pkAtmosphere(vec3 col, vec3 ro, vec3 rd, vec3 p, float t) {
   if (pkAir <= .0) return col;
-  float fog = pkDensity(ro.y, p.y, t) * (.052 + .021 * pkWinter + .004 * pkSpring - .018 * pkSummer);
+  float fog = pkDensity(ro.y, p.y, t) * (.052 + .021 * pkWinter + .004 * pkSpring + .016 * pkSummer);
   float valley = 1.0 - smoothstep(.47, 1.54, p.y + .18 * pkVapour(p.xz / 28.0));
   float wisps = pkVapour(p.xz / vec2(78., 28.) - pkWind() * .021);
-  fog += valley * (.16 + .62 * pkSpring - .12 * pkSummer) * smoothstep(-.31, .38, wisps) * smoothstep(.45, 3.8, t);
+  fog += valley * (.16 + .62 * pkSpring - .016 * pkSummer) * smoothstep(-.31, .38, wisps) * smoothstep(.45, 3.8, t);
   // Scattering in slanting curtains of light. Project to a common cloud base from three depths.
   vec3 air = mix(pkMist * vec3(.38, .62, .91), pkHorizon(rd), smoothstep(4., 41., t));
   if (t > 1. && pkP < .83) {
@@ -203,7 +206,7 @@ vec3 pkAtmosphere(vec3 col, vec3 ro, vec3 rd, vec3 p, float t) {
     float rays = pkVapour((a + b * .25) / 27.) + pkVapour((a + b * .53) / 27.) + pkVapour((a + b * .79) / 27.);
     air += vec3(1.15, .92, .54) * smoothstep(.17, .92, rays) * smoothstep(1., 5., t)
          * (1. - .76 * pkSpring * smoothstep(1.05, 1.94, p.y))
-         * (1. - smoothstep(.77, .83, pkP)) * (1. - .7 * pkWinter - .76 * pkSummer);
+         * (1. - smoothstep(.77, .83, pkP)) * (1. - .7 * pkWinter - .61 * pkSummer);
     air += vec3(.66, .23, .05) * (1. - pkFreeze) * valley;
   }
   return mix(col, air, pkAir * (1.0 - exp(-fog)));
