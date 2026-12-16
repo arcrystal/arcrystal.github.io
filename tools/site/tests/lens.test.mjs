@@ -1,4 +1,4 @@
-// Outdoors → Photography. Both Afterimage and its Circles of confusion fallback
+// Outdoors → Photography. Both Sidereal and its Circles of confusion fallback
 // use the window and pacing table. The lens also draws
 // the separate Photography click. Stage 0: Outdoors' plate stays on unit 7 for every
 // draw that reads it. Chess's ink binds its own textures to unit 7 (ink-material.js) from its first bake
@@ -15,7 +15,7 @@ import { fragment } from '../../../static/site/scene/glsl/index.js';
 import * as L from '../../../static/site/scene/lens-plan.js';
 import { GLASS, REDS, JEWELS, FOLIO, leadCell } from '../../../static/site/scene/glsl/folio.js';
 import { TERRAIN, FT, HIKED, toHalf } from '../../../static/site/scene/terrain-plan.js';
-import { HOLD, HELD, holdFor, holdAt, darkroomEase, darkroomRaw, lensRaw, easeFor, transitP } from '../../../static/site/lerp.js';
+import { HOLD, HELD, holdFor, holdAt, darkroomEase, darkroomRaw, afterimageRaw, lensRaw, easeFor, transitP } from '../../../static/site/lerp.js';
 
 const src = f => readFileSync(new URL(`../../../static/site/scene/${f}`, import.meta.url), 'utf8');
 const body = (code, head) => {
@@ -255,7 +255,7 @@ test('the original lens clock keeps each beat and the hold starts on the resting
     // While the band's top edge comes up the screen nothing has moved: the lead-in ends in the rest.
     for (const vh of [900, 844]) {
       const H = holdFor('darkroom', pin), T = 5000, h = vh * (1 + pin * H.pin);
-      const P = transitP(darkroomEase(holdAt(T, T, h, vh, H.leadIn, H.leadOut).p, pin));
+      const P = transitP(easeFor('darkroom', pin)(holdAt(T, T, h, vh, H.leadIn, H.leadOut).p));
       assert.ok(P <= -0.133 && P > L.LENS.beats.rest[0], `pin ${pin} vh ${vh}: the lead-in ends at ${P}`);
     }
   }
@@ -277,14 +277,32 @@ test('the original lens clock keeps each beat and the hold starts on the resting
   assert.equal(holdFor('darkroom').leadOut, 0, 'the band is held to the very end');
 });
 
-test('the flight gives scroll distance to the sunrise and prints, with a reversible clock throughout', () => {
+test('Sidereal retains the approach and hands off to the prints on a reversible clock', () => {
+  for (const [pin, seconds] of [[HOLD.pin, 20], [HOLD.pinTouch, 10.286]]) {
+    const hold = holdFor('darkroom',pin);
+    const span = hold.pin * pin + hold.leadIn;
+    const ease = easeFor('darkroom', pin);
+    near(hold.pin * pin / .6, seconds, .001);
+    near(darkroomRaw(-.13,pin)*span, .99, 1e-8);
+    let previous = 0;
+    for (let i=0; i<=1400; ++i) {
+      const p=(i-200)/1000;
+      const raw=darkroomRaw(p,pin);
+      assert.ok(raw>=previous);
+      near(transitP(ease(raw)),p,1e-8);
+      previous=raw;
+    }
+  }
+});
+
+test('the original exposure curve preserves the relative timing of the sunrise and print release', () => {
   for (const [pin, seconds] of [[HOLD.pin, 16.108], [HOLD.pinTouch, 9.053]]) {
     const hold = holdFor('darkroom', pin);
-    const screens = hold.pin * pin + hold.leadIn;
+    const screens = HOLD.by.darkroom.pin * pin + hold.leadIn;
     const reference = 5.2 * pin + HOLD.leadIn;
-    const stretch = P => (darkroomRaw(P, pin) * screens - lensRaw(P, pin) * reference) / pin;
+    const stretch = P => (afterimageRaw(P, pin) * screens - lensRaw(P, pin) * reference) / pin;
     near(screens/.6, seconds, .001);
-    near(darkroomRaw(-.13, pin) * screens, .99, 1e-8);
+    near(afterimageRaw(-.13, pin) * screens, .99, 1e-8);
     near(stretch(.76), -.57, .0001);
     near(stretch(1.2)-stretch(.76), .35, .0001);
     let previous = 0;
@@ -1093,19 +1111,20 @@ test('reduced motion: Photography\'s band is not held (its seam plays plain) and
   assert.ok(expand.indexOf("if (kind === 'darkroom' && reduced)") < expand.indexOf('const run = scene?.ready'));
 });
 
-test('Afterimage leads the Photography notes and card, with lens optics for the click and fallback', () => {
+test('Sidereal leads the Photography notes and card, with lens optics for the click and fallback', () => {
   const { algorithms } = JSON.parse(repo('science/page/algorithms.json'));
   const ids = algorithms.map(a => a.id);
   for (const gone of ['wildfire', 'embers', 'abcflow', 'locking', 'veil', 'seams', 'ripples', 'develop']) assert.ok(!ids.includes(gone), gone);
-  const film = ['afterimage', 'light-trails', 'monitor-bank'];
+  const film = ['sidereal', 'film-strip', 'print-release'];
   assert.equal(new Set(ids).size, ids.length, 'ids unique');
   const arrival = algorithms.filter(a => a.bands.photography === 'arrival').map(a => a.id);
   assert.deepEqual(arrival, ['instancing', ...film, 'iris'], 'scroll and click');
   const entry = id => algorithms.find(a => a.id === id);
-  assert.match(entry('afterimage').what, /motherboard.*rail bridges/);
-  assert.match(entry('monitor-bank').what, /twelve photographs/);
-  assert.match(entry('light-trails').what, /spline/);
-  assert.match(entry('monitor-bank').what, /paper.*two rows.*three.*link/);
+  assert.match(entry('sidereal').what, /White Mountains.*Earth turns.*Milky Way.*aperture.*closes.*opens/);
+  assert.match(entry('sidereal').what, /vintage camera/);
+  assert.match(entry('print-release').what, /twelve photographs/);
+  assert.match(entry('film-strip').what, /camera prints.*strip of film.*perforations.*reverse/);
+  assert.match(entry('print-release').what, /two rows.*three.*link/);
   assert.match(entry('coc').what, /plane of focus/i);
   assert.match(entry('iris').where, /Clicking/);
   // The Science catalogue also documents the fallback. Its separate
@@ -1123,15 +1142,15 @@ test('Afterimage leads the Photography notes and card, with lens optics for the 
   assert.match(entry('iris').what, /seven-bladed.*fourteen/);
   // The share card and the homepage say the same.
   const card = repo('tools/site/og/card.js'), home = repo('static/site/home.js');
-  assert.ok(card.includes("darkroom: 'Afterimage'") && home.includes("darkroom: 'Afterimage'"));
+  assert.ok(card.includes("darkroom: 'Sidereal'") && home.includes("darkroom: 'Sidereal'"));
   assert.doesNotMatch(card, /Fire becoming memory|fire becoming memory/);
   const art = body(card, 'ART.darkroom = () => {');
-  assert.match(art, /id="emulsion"/);
-  assert.match(art, /filament\(-1, cyan\).*filament\(1, pink\)/);
-  assert.match(art, /url\(#ripples\)/);
+  assert.match(art, /id="sidereal"/);
+  assert.match(art, /film\.map/);
+  assert.match(art, /url\(#sidereal\)/);
   const readme = repo('design/README.md');
-  assert.ok(readme.includes('| Photography | **Afterimage**'));
-  assert.ok(readme.includes('| Outdoors → Photography | Afterimage |'));
+  assert.ok(readme.includes('| Photography | **Sidereal**'));
+  assert.ok(readme.includes('| Outdoors → Photography | Sidereal |'));
   assert.ok(readme.includes('**Circles of confusion** WebGL fallback'));
   assert.doesNotMatch(readme, /Fire becoming memory/);
 });

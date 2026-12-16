@@ -44,7 +44,7 @@ const KINDS = {
   '0-3': { id: 'cubes', units: ['cubes:back', 'flow', 'cubes:front'], plan: true, mips: true },   // About Me → Science: a vortex
   '3-2': { id: 'dew', units: ['fieldlines', 'drops', 'shards'], mipsA: true },   // Racing draws its destination live. Only the Science sky is sampled.
   '2-4': { id: 'peaks', units: [], live: true },                     // Racing → Outdoors: paint into the White Mountains into art glass
-  '4-5': { id: 'lens', units: ['lensDiscs'], live: true },           // Outdoors → Photography: Afterimage with a thin-lens fallback
+  '4-5': { id: 'lens', units: ['lensDiscs'], live: true },           // Outdoors → Photography: Sidereal with a thin-lens fallback
   '5-1': { id: 'unmix', units: [], live: true },                     // Photography → Chess: ink, unmixed
 };
 // Cell sizes in CSS px (fine pointer, touch).
@@ -88,7 +88,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   // Decode the six images while their shaders link. Later chapters can
   // still be compiling or running their workers when the reel is usable.
   opening.prepare();
-  const afterimage = createAfterimage(gl, programs, renderPane, coarse);
+  const afterimage = createAfterimage(gl, programs, renderPane, coarse, terrain);
   const vortex = createVortex(gl, programs, coarse);
   const snaps = new Map();
 
@@ -601,7 +601,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       if (!dew.ready(w, h)) return { stage: 'motion', ready: false, percent: 14 + .79 * dew.percent(w, h) };
       terrain.request(w, h);
       // Keep the compact lens plan on standby for allocation failures.
-      // Afterimage can start without waiting for this worker.
+      // Sidereal can start without waiting for this worker.
       if (terrain.ready(w, h)) lens.ready(w, h);
       const finished = Number(terrain.ready(w, h)) + Number(inkFits());
       const ready = finished === 2;
@@ -610,6 +610,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     // Racing's plan (names kept from the ice transition this replaced; scene.js and the tools use them).
     iceReady: (w, h) => dew.ready(w, h),
     iceClickReady: (w,h) => !!programs.shards && !!programs.drops && !!programs.fieldlines && dew.clickReady(w,h),
+    preparePhotography: now => afterimage.approach(now),
     // Outdoors' plate (its world's heights), read on unit 7 once it has arrived; bound again before each
     // draw that may read it, as the ink uses that unit too.
     plateReady: () => terrain.plateReady(),

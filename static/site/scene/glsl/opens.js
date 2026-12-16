@@ -252,7 +252,7 @@ void main() {
   else if (uMode == 8) o = vec4(transitGround(uA, px0 - uRegion.xy, px), 1.0);
   // For transit.js: the window's field through the lens (Outdoors → Photography), Racing's lit gas.
   else if (uMode == 9) o = uA == 4 ? lensField(px, transitP(uH)) : dewGasPacked(px0 - uRegion.xy, transitP(uH));
-  // The real window and the distance to its leading, for Afterimage's first exposure.
+  // The real window and the distance to its leading, for the start of Sidereal.
   else if (uMode == 10) {
     vec3 glass = sceneFolio(px);
     o = vec4(glass, min(gFgNear / 12.0, 1.0));

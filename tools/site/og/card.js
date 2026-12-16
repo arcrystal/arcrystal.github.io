@@ -1,6 +1,6 @@
 // The share card for one page, drawn in that page's style: its name in the style's display face,
 // its line, and on the right the process its transition is built on, drawn here in SVG (the maze,
-// the vortex, the supernovae's gas gathered into drops and pulled as shards into Racing's card, the White Mountains leaded into art glass, Afterimage's two lights over the canal, ink gathering into the board). The
+// the vortex, the supernovae's gas gathered into drops and pulled as shards into Racing's card, the White Mountains leaded into art glass, Sidereal’s curling film, ink gathering into the board). The
 // homepage gets its picture reel. Everything is seeded, so a card only
 // changes when its words or this file do. Sets <html data-ready> once the fonts are in.
 import { carveMaze } from '/static/site/lerp.js';
@@ -28,7 +28,7 @@ const TYPE = {
 // What each style's transition is made of (the homepage's hold captions say the same).
 const PROCESS = {
   house: 'A maze carved depth-first', cosmos: 'A vortex', glass: 'Stardust, then frost',
-  folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order',
+  folio: 'The mountains rise', darkroom: 'Sidereal', ink: 'Ink finding order',
 };
 
 const PAGES = {
@@ -222,226 +222,52 @@ ART.folio = () => {
     <path d="${came}" fill="none" stroke="${C.accent}" stroke-opacity=".22" stroke-width=".7"/></g>`;
 };
 
-// Photography. Project the actual induction rails and photo sockets from
-// the end of the flight, scaled down to the space above the canal.
-const processor = [];
-if (P.art === 'darkroom') {
-  const [{ vaultMesh, STRIDE, MATERIAL }, { DOCK, SCREEN, EXIT, boreY }, home] = await Promise.all([
-    import('/static/site/scene/afterimage-vault.js'), import('/static/site/scene/afterimage-plan.js'), html('/'),
-  ]);
-  const prints = [...home.querySelectorAll('[data-reel] .dr-print img')].map(({ src }) => {
-    const image = new Image();
-    image.src = src;
-    return image;
-  });
-  await Promise.all(prints.map(image => image.decode()));
-  const { vertices, tunnelEnd } = vaultMesh();
-  const project = offset => {
-    const scale = 14.2 * (SCREEN - DOCK) / (vertices[offset + 2] - DOCK);
-    return [vertices[offset] * scale, (boreY(EXIT) - vertices[offset + 1]) * scale];
-  };
-  // Two triangles per face. The front of each rail identifies its type,
-  // while its bevel and return faces can be reduced to strokes at card size.
-  for (let i = tunnelEnd * STRIDE; i < vertices.length; i += 6 * STRIDE) {
-    const kind = vertices[i + 5], key = vertices[i + 6];
-    const chip = kind === MATERIAL.display, rail = kind === MATERIAL.armor && key < 5;
-    if (!chip && !rail && kind !== MATERIAL.plasma && kind !== MATERIAL.substrate) continue;
-    const [a, b, c, d] = [0, 1, 2, 5].map(j => project(i + j * STRIDE));
-    const x = (a[0] + b[0]) / 2, y = (a[1] + b[1] + c[1] + d[1]) / 4;
-    const w = Math.hypot(b[0] - a[0], b[1] - a[1]), h = (a[1] + b[1] - c[1] - d[1]) / 2;
-    const edge = (p, q) => p.map((v, k) => f((v + q[k]) / 2)).join(' ');
-    processor.push({
-      x, y, w, h, rail, key, arc: kind === MATERIAL.plasma, depth: vertices[i + 2], image: chip && prints[key],
-      line: rail && `M${edge(a, d)}L${edge(b, c)}`, gauge: Math.hypot(d[0] - a[0], d[1] - a[1]),
-    });
-  }
-  processor.sort((a, b) => b.depth - a.depth);
-}
-
+// Sidereal. Draw the film from the same twelve exposures as the live page.
+const film = id === 'photography'
+  ? [...(await html('/')).querySelectorAll('[data-reel] img')].map(img => img.getAttribute('src')) : [];
+await Promise.all(film.map(url => {
+  const image = new Image();
+  image.src = url;
+  return image.decode();
+}));
 ART.darkroom = () => {
-  const r = rng(601), cx = 938, horizon = 375;
-  const cyan = '#94AFF7', pink = '#FF5030', violet = '#9DA1DB';
-  const path = (d, stroke, width, alpha = 1) =>
-    `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}" opacity="${alpha}"/>`;
-  const dot = (x, y, radius, fill, alpha = 1) =>
-    `<circle cx="${f(x)}" cy="${f(y)}" r="${f(radius)}" fill="${fill}" opacity="${alpha}"/>`;
-  const glint = (x, y, size) => `<path transform="translate(${f(x)} ${f(y)}) scale(${size})" d="M-15 0L-1 -1L0 -9L1 -1L15 0L1 1L0 9L-1 1Z" fill="white"/>`;
-  let stars = '', glints = '';
-  for (let i = 0; i < 67; i++) {
-    const x = 550 + 650 * r(), y = 400 * r();
-    stars += dot(x, y, .35 + r() ** 10 * 1.15, '#D5EEFF', f(.2 + .72 * r()));
-    if (i % 35 === 0) stars += glint(x, y, .21 + .5 * r());
+  const r = rng(417);
+  const x = t => f(207 * Math.sin(t * Math.PI / 4));
+  const y = t => f(41 * t - 32 * Math.cos(t * Math.PI / 4));
+  const edge = (a, b, offset) => Array.from({length: 25}, (_, i) => {
+    const t = a + (b - a) * i / 24;
+    return x(t) + ' ' + f(y(t) + offset);
+  }).join('L');
+  const strip = (a, b, h, offset = 0) => 'M' + edge(a,b,offset-h) + 'L' + edge(b,a,offset+h) + 'Z';
+  const frames = film.map((url, i) => {
+    const a = i - 6, b = a + 1, left = Math.min(x(a), x(b)), span = Math.abs(x(a) - x(b));
+    const top = Math.min(y(a), y(b)) - 38, height = Math.abs(y(a) - y(b)) + 76;
+    let holes = '';
+    for (const side of [-46, 46]) for (let k = 0; k < 8; k++) {
+      holes += strip(a + (k+.25)/8, a + (k+.75)/8, 3, side);
+    }
+    return `<clipPath id="cell${i}"><path d="${strip(a+.021,b-.021,38)}"/></clipPath>
+      <path d="${strip(a,b,54)}" fill="#100f17" stroke="#393761" stroke-width="1.5"/>
+      <image href="${url}" x="${left}" y="${top}" width="${span}" height="${height}" preserveAspectRatio="xMidYMid slice" clip-path="url(#cell${i})"/>
+      <path d="${holes}" fill="#d8e5ff"/>
+      <path d="${strip(a,b,54)}" fill="url(#foil)"/>
+      <path d="M${edge(a,b,-54)}M${edge(a,b,54)}" fill="none" stroke="url(#sidereal)" stroke-width="2"/>`;
+  }).join('');
+  let stars = '';
+  for (let i=0; i<880; i++) {
+    const t = r()*2*Math.PI, d = Math.sqrt(r())*460;
+    const cx = f(d*Math.sin(t)), cy = f(d*Math.cos(t));
+    const size = f(.4+Math.pow(r(),10)*1.9);
+    const colour = ['#c0d9ff','#f5f9ff','#d7caff','#a2cfff'][i%4];
+    stars += `<circle cx="${cx}" cy="${cy}" r="${size}" fill="${colour}" opacity="${f(.2+r()*.8)}"/>`;
+    if (size>2) stars += `<path transform="translate(${cx} ${cy})" d="M0 -9L1 -1L7 0L1 1L0 9L-1 1L-7 0L-1 -1Z" fill="${colour}"/>`;
   }
-  for (let i = 0; i < 94; i++) {
-    const x = r() * 640 - 320, d = r() ** 2;
-    glints += path(`M${f(cx + x)} ${f(horizon + 255 * d)}h${f(2 + 28 * d * r())}`, x < 0 ? cyan : pink, .8, f(.04 + .26 * r()));
-  }
-
-  const cy = 184, wire = rng(209);
-  let cables = '', screens = '', rails = '', backplane = '', plasma = '';
-  // Branch a few of the turns in each discharge through the vapour.
-  function arc(x, y, tx, ty, color, spread, fork = false) {
-    const n = fork ? 8 : 24, dx = tx - x, dy = ty - y, length = Math.hypot(dx, dy);
-    let d = `M${x} ${y}`, forks = '';
-    for (let i = 1; i <= n; i++) {
-      const u = i / n, offset = spread * (wire() - .5) * Math.sin(Math.PI * u) / length;
-      const X = f(x + u * dx + offset * dy), Y = f(y + u * dy - offset * dx);
-      d += `L${X} ${Y}`;
-      if (!fork && i % 7 === 3) forks += arc(X, Y, X + (wire() - .5) * 102, Y + (wire() - .5) * 84, color, 11, true);
-    }
-    if (fork) return path(d, color, 1.3, .43) + path(d, '#F0FBFF', .6, .8);
-    return forks + `<g filter="url(#bloom)">${path(d, color, 6, .4)}</g>` + path(d, color, 2.3, .53) + path(d, '#F7FAFF', .83);
-  }
-  for (const side of [-1, 1]) {
-    const col = side < 0 ? cyan : pink;
-    for (let i = 0; i < 12; i++) {
-      const x = f(side * (27 + 122 * wire())), y = f(23 - wire() * 68), w = f(.9 + 4 * wire() ** 3);
-      const d = i < 9
-        ? `M${x} ${y} Q${f(x * 1.4)} ${f(-140 * wire())} ${f(x * (.4 + wire()))} -231`
-        : `M${x} ${y} Q${side * 201} ${f(199 * wire())} ${side * 375} ${f(42 - 262 * wire())}`;
-      cables += path(d, '#060919', w) + path(d, col, .62, i % 5 ? .28 : .9);
-    }
-    cables += arc(70 * side, -134, side * 236, -201, col, 45) + arc(124 * side, 87, side * 263, 158, col, 31);
-  }
-
-  // Quantise a tiny contact print before enlargement. Six ink levels, a
-  // fine dither and a single tint match the running processor's display.
-  function signal(image, wide, tint) {
-    const film = document.createElement('canvas');
-    const W = film.width = wide ? 78 : 44, H = film.height = wide ? 52 : 30;
-    const ctx = film.getContext('2d'), scale = Math.min(image.width / W, image.height / H);
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(image, (image.width - W * scale) / 2, (image.height - H * scale) / 2, W * scale, H * scale, 0, 0, W, H);
-    const frame = ctx.getImageData(0, 0, W, H), rgb = frame.data, c = rgbOf(tint);
-    for (let i = 0; i < rgb.length; i += 4) {
-      const v = (.28 * rgb[i] + .61 * rgb[i + 1] + .11 * rgb[i + 2]) / 255;
-      const dither = ((i / 4 % W) * .754878 + Math.floor(i / 4 / W) * .56984) % 1 - .5;
-      const t = Math.max(0, Math.min(1, (v - .105) / .75));
-      const exposure = Math.round(5 * t * t * (3 - 2 * t) + .82 * dither) / 5;
-      for (let j = 0; j < 3; j++) rgb[i + j] = 7 + c[j] * (.04 + .85 * exposure) + 58 * exposure ** 3;
-    }
-    ctx.putImageData(frame, 0, 0);
-    return film.toDataURL();
-  }
-  for (const { x, y, w, h, rail, key, arc: gap, line, gauge, image } of processor) {
-    const tint = Math.abs(x) < 32 ? violet : x < 0 ? cyan : pink;
-    if (rail) {
-      const live = key === 3, metal = ['#161D33', '#354060', '#1B223D', tint, '#162A47'][key];
-      rails += path(line, '#040917', f(gauge + 3)) + path(line, tint, f(gauge + 1.2), .33)
-        + path(line, metal, f(gauge)) + path(line, live ? '#D4EFFF' : '#070817', f(gauge * .52), .91);
-      if (key === 2 || key === 4) rails += `<g stroke-dasharray="2 2.5">${path(line, tint, f(gauge * .44), .34)}</g>`;
-      if (live) rails += `<g filter="url(#bloom)">${path(line, tint, 5, .28)}</g>`;
-      continue;
-    }
-    if (gap) {
-      const peak = f(y - h * .5), foot = f(y + h * .5);
-      plasma += `<ellipse cx="0" cy="${y}" rx="52" ry="78" fill="url(#fog)"/>`
-        + arc(0, peak, 0, foot, violet, 26) + arc(-6, peak, 5, foot, cyan, 20) + glint(0, foot, 1.5);
-      continue;
-    }
-    const box = `x="${f(x-w/2)}" y="${f(y-h/2)}" width="${f(w)}" height="${f(h)}"`;
-    if (!image) {
-      backplane += `<rect ${box} fill="url(#pins)" stroke="#514C9D"/>`;
-      continue;
-    }
-    const face = `x="${f(x-w/2+3)}" y="${f(y-h/2+3)}" width="${f(w-6)}" height="${f(h-6)}"`;
-    screens += `<rect ${box} fill="#050C21" stroke="${tint}" stroke-width=".9"/>
-      <image ${face} style="image-rendering:pixelated" href="${signal(image, w > 100, tint)}" preserveAspectRatio="none"/>
-      <rect ${face} fill="url(#emulsion)"/><rect ${face} fill="url(#scan)"/>
-      ${path(`M${f(x-w/2)} ${f(y-h/2+9)}v-9h15M${f(x+w/2)} ${f(y+h/2-9)}v9h-15`, '#E4FEFF', 1.5)}`;
-  }
-
-  // The same slanted canopy and silhouettes as the channel. Leave
-  // a narrow gap to the violet fog beyond the second railway.
-  const city = `<g id="shops">
-    <path fill="#373754" d="M540 180L713 86L795 252L824 220L872 249L895 313L905 336L905 391H540Z
-      M1200 103L1118 162L1086 246L1048 229L1037 281L986 315L980 394H1200Z"/>
-    <path d="M811 328L1091 300L1092 324L811 344Z" fill="#14152B"/>
-    ${path('M831 332L1053 311', '#FF9871', 5, .88)}
-    <path d="M831 332L1053 311" stroke="#161320" stroke-width="6" stroke-dasharray="2 9"/>
-    <path d="M515 207L727 214L790 296L822 284L854 309L885 312L885 398L838 409L739 473L515 536Z
-      M1237 125L1137 221L1105 273L1061 260L1051 287L1008 312L998 388L1093 433L1237 493Z" fill="#101022"/>
-    <path d="M657 241L820 316L807 452L657 484ZM1124 258L1021 321L1054 417L1214 467Z" fill="#23223E"/>
-    <path d="M701 321L799 346L790 422L702 453ZM832 338L862 346L863 394L839 402Z
-      M1045 343L1086 333L1093 423L1054 406ZM1124 327L1182 308L1198 455L1138 427Z" fill="#E8492E"/>
-    <path d="M709 338L779 393L710 442ZM839 347L856 385L838 392ZM1052 355L1083 350L1083 378Z
-      M1141 354L1159 338L1178 395L1141 417Z" fill="#FFA266" opacity=".66"/>
-    <path d="M1120 319L1183 294L1190 336L1124 365ZM716 338L805 352L788 375L736 365Z" fill="#601E30" opacity=".66"/>
-    <path d="M585 249L873 331L871 342L555 304ZM1226 215L1002 316L1004 340L1226 294Z" fill="#080717"/>
-    <path d="M771 332L769 449M826 313L829 427M1152 315L1172 448M1091 303L1105 445" fill="none" stroke="#0C0919" stroke-width="9"/>
-    <path d="M604 509L914 380L835 424L787 466L622 551ZM1214 475L986 381L1114 449L1214 516Z" fill="#131224"/>
-    <path d="M1150 438L1189 451L1155 462L1104 445ZM687 468L784 428L773 457L709 483Z" fill="#BD4633" opacity=".57"/>
-    <g transform="translate(-26 -7)"><path d="M1117 430L1112 403L1105 404L1107 433L1099 436L1096 381L1095 358L1100 350L1098 339L1104 334L1111 336L1113 347L1122 354L1130 410L1123 408L1125 436Z
-      M796 444L800 393L806 383L805 371L810 366L817 370L817 382L824 387L830 428L825 428L822 440L815 441L813 417L809 443Z" fill="#090819"/>
-    ${path('M1095 358L1100 350L1098 339L1104 334M817 370L817 382L824 387', '#FD7F55', 1.9)}</g>
-    <g transform="translate(746 282) rotate(7)">
-      <path d="M-5 -6H34V84H-5Z" fill="#0C0C1A"/><path d="M0 0H29V80H0Z" fill="#FF6341"/>
-      ${dot(14,16,9,'#802135')}${path('M7 10L21 23', '#FF6341', 3)}
-      ${path('M15 32L12 72M5 44L21 39L22 49M4 61L23 64', '#782137', 4)}
-    </g>
-  </g>`;
-  const wires = `<g stroke="#0B0A1C" fill="none">
-    ${path('M642 211Q907 406 1253 242', '#090719', 4)}
-    ${path('M691 208Q889 428 1218 231M679 261Q832 384 1199 186', '#121128', 2)}
-    ${path('M874 312v19M1037 305v27', '#0A091B', 2)}
-    <path d="M865 333L869 327H879L886 333ZM1028 334L1032 329H1041L1045 334Z" fill="#FFAC73"/>
-  </g>`;
-  const reflection = '<use href="#shops" transform="translate(0 750) scale(1 -1)"/>';
-
-  // The two points trail long paths on opposite sides of the canal.
-  const filament = (side, col) => {
-    const tip = 146, y = side < 0 ? -286 : -91;
-    const d = z => `M410 ${163 + z} C257 ${93 + z} ${-158 + z} 68 -40 9 S${257 + z} ${y + 118} ${tip} ${y}`;
-    let hair = '';
-    for (let i = 0; i < 32; i++) {
-      const a = r() * 6.283, dist = 10 + 75 * r() ** 2;
-      const x = tip + Math.cos(a) * dist, h = y + Math.sin(a) * dist;
-      hair += dot(x, h, .33 + .68 * r(), r() < .6 ? col : '#BDDEFA', f(.32 + .51 * r()));
-      if (i % 45 === 0) hair += glint(x, h, .43);
-    }
-    for (let i = 0; i < 4; i++) hair += path(d(f((r() - .5) * 42)), col, f(.35 + r() * .72), f(.23 + .5 * r()));
-    return `<g transform="translate(${cx} ${horizon}) scale(${side} 1)" style="mix-blend-mode:screen">
-      <g filter="url(#bloom)">${path(d(0), col, 14, .51)}${dot(tip, y, 30, col)}</g>
-      ${hair}${path(d(0), col, 3.1)}${path(d(0), '#FFF9FF', 1.1)}
-      ${dot(tip, y, 10, col)}${dot(tip, y, 5, '#FFFFFF')}${glint(tip, y, 1.4)}
-      <path transform="translate(${tip} ${y})" d="M-82 0L0 -1.3L82 0L0 1.3Z" fill="#FFF" opacity=".36"/>
-    </g>`;
-  };
-
-  return `<defs>${fade(550, 775)}
-    <radialGradient id="sky" cx=".6" cy="1" r=".95"><stop stop-color="#A6B6ED"/><stop offset=".26" stop-color="#60628A"/><stop offset=".74" stop-color="#262647"/><stop offset="1" stop-color="#0B091B"/></radialGradient>
-    <radialGradient id="fog"><stop stop-color="#F4DEFF"/><stop offset=".12" stop-color="#C2CEF2" stop-opacity=".66"/><stop offset=".4" stop-color="#959FE2" stop-opacity=".3"/><stop offset="1" stop-color="#52577B" stop-opacity="0"/></radialGradient>
-    <linearGradient id="emulsion" x2="1" y2=".5"><stop stop-color="${cyan}" stop-opacity=".2"/><stop offset=".5" stop-color="#B4A8FF" stop-opacity=".05"/><stop offset="1" stop-color="${pink}" stop-opacity=".14"/></linearGradient>
-    <pattern id="scan" width="2" height="2" patternUnits="userSpaceOnUse"><rect width="2" height="1" fill="#0F1325" opacity=".19"/></pattern>
-    <pattern id="pins" width="20" height="18" patternUnits="userSpaceOnUse"><rect width="20" height="18" fill="#11122E"/>
-      <path d="M0 2h5l6 6h9M0 5h4l6 6h10M0 8h3l6 6h11" fill="none" stroke="#6868B2" stroke-width=".7"/>
-      ${dot(15,3,1.4,cyan)}${dot(5,14,.8,pink)}</pattern>
-    <linearGradient id="horizon" x2="0" y1="${horizon - 25}" y2="${horizon}" gradientUnits="userSpaceOnUse">
-      <stop stop-color="white"/><stop offset="1" stop-color="black"/>
-    </linearGradient>
-    <mask id="depth"><rect width="${W}" height="${horizon}" fill="url(#horizon)"/></mask>
-    <g id="processor" mask="url(#depth)"><g transform="translate(${cx} ${cy})">${plasma}${backplane}${rails}${screens}</g></g>
-    <filter id="mist"><feTurbulence baseFrequency=".009 .032" numOctaves="3" seed="59"/>
-      <feColorMatrix values="0 0 0 0 .44 0 0 0 0 .49 0 0 0 0 .79 1 0 0 0 -.23"/><feGaussianBlur stdDeviation="3.8"/>
-    </filter>
-    <filter id="bloom" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="11"/></filter>
-    <filter id="ripples"><feTurbulence baseFrequency=".007 .39" numOctaves="2" seed="31"/><feDisplacementMap in="SourceGraphic" scale="47" xChannelSelector="R" yChannelSelector="B"/><feGaussianBlur stdDeviation="1 .45"/></filter>
-    <clipPath id="water"><rect y="${horizon}" width="${W}" height="${H - horizon}"/></clipPath>
-    <g id="trails">${filament(-1, cyan)}${filament(1, pink)}</g>
-  </defs>
-  <g mask="url(#fade)">
-    <rect x="500" width="700" height="${horizon}" fill="url(#sky)"/>${stars}
-    <g clip-path="url(#water)"><rect x="470" y="${horizon}" width="730" height="270" fill="#353351"/>
-      <g filter="url(#ripples)" opacity=".33">${reflection}<use href="#processor" transform="translate(0 750) scale(1 -1)" opacity=".66"/><use href="#trails" transform="translate(0 885) scale(1 -.84)"/></g>${glints}
-    </g>
-    ${city}
-    <ellipse cx="${cx}" cy="${horizon - 2}" rx="149" ry="134" fill="url(#fog)"/>
-    <rect x="494" y="0" width="732" height="446" opacity=".68" filter="url(#mist)"/>
-    <g transform="translate(${cx} ${cy})">${cables}</g>
-    <use href="#processor"/>${wires}
-    <rect x="545" y="42" width="690" height="426" opacity=".37" filter="url(#mist)"/>
-    <use href="#trails"/>
-  </g>`;
+  return `<defs>${fade(470, 740)}
+    <linearGradient id="sidereal"><stop stop-color="#89dcff"/><stop offset=".35" stop-color="#c3bcff"/><stop offset=".7" stop-color="#b58eff"/><stop offset="1" stop-color="#f6faff"/></linearGradient>
+    <linearGradient id="foil" x1="-207" x2="207" gradientUnits="userSpaceOnUse"><stop stop-color="#031321" stop-opacity=".9"/><stop offset=".12" stop-color="#66ceff" stop-opacity=".29"/><stop offset=".27" stop-color="#8ca3ee" stop-opacity="0"/><stop offset=".74" stop-color="#ad96ff" stop-opacity="0"/><stop offset=".92" stop-color="#b989ff" stop-opacity=".34"/><stop offset="1" stop-color="#231845" stop-opacity=".8"/></linearGradient>
+    <radialGradient id="halo"><stop stop-color="#9675da"/><stop offset=".54" stop-color="#323174"/><stop offset="1" stop-color="#131329" stop-opacity="0"/></radialGradient></defs>
+    <g mask="url(#fade)"><g transform="translate(928 335) rotate(-22)">
+    <ellipse rx="385" ry="495" fill="url(#halo)"/>${stars}${frames}</g></g>`;
 };
 
 // Chess: ink, unmixed. The tile's own tilted board (staunton.js: its camera, and the sprite's pieces turned

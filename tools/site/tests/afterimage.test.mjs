@@ -1,9 +1,9 @@
-// Numerical invariants of the live Outdoors → Photography flight. The
+// Numerical invariants of the earlier canal study and the live print release. The
 // lens fallback, release and gallery click are covered by lens.test.mjs.
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { HELD, HOLD, darkroomEase, darkroomRaw, darkroomScrollFollower, transitP } from '../../../static/site/lerp.js';
+import { HELD, HOLD, afterimageEase as darkroomEase, afterimageRaw as darkroomRaw, darkroomScrollFollower, darkroomRaw as siderealRaw, holdFor, transitP } from '../../../static/site/lerp.js';
 import { HIKED, TERRAIN } from '../../../static/site/scene/terrain-plan.js';
 import { REDS } from '../../../static/site/scene/glsl/folio.js';
 import { spanOf } from '../../../static/site/scene/lens-plan.js';
@@ -148,8 +148,8 @@ test('the shutter wakes beyond the bore and shuts on the sun before the paper li
 
 test('wheel steps settle at the same distance across frame rates and give way to the live gallery',()=>{
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
-    const screens=HOLD.by.darkroom.pin*pin+HOLD.leadIn;
-    const mid=darkroomRaw(.561,pin),step=.12/screens,finish=darkroomRaw(EXPOSE[1],pin);
+    const screens=holdFor('darkroom',pin).pin*pin+HOLD.leadIn;
+    const mid=siderealRaw(.561,pin),step=.12/screens,finish=siderealRaw(EXPOSE[1],pin);
     for(const hz of [30,60,120]){
       const dt=1/hz,follow=darkroomScrollFollower(pin);
       assert.equal(follow(mid,dt),mid);
@@ -166,8 +166,9 @@ test('wheel steps settle at the same distance across frame rates and give way to
       assert.ok(follow(mid+step,dt)>reverse);
       assert.equal(follow(mid,0),mid);
       assert.equal(follow(mid+1/screens,dt),mid+1/screens);
-      assert.equal(follow(finish-step,dt),finish-step);
-      assert.equal(follow(finish,dt),finish);
+      const landing=darkroomScrollFollower(pin);
+      assert.equal(landing(finish-step,dt),finish-step);
+      assert.equal(landing(finish,dt),finish);
     }
   }
 });

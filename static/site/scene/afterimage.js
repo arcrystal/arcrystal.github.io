@@ -1,49 +1,56 @@
-// Afterimage, the passage from Outdoors to Photography. Private depth for
-// the city; no persistent simulation or history buffers. Every frame can
-// be sampled in isolation, including the entire length of the light trails.
-import { VERTEX } from './glsl/index.js';
-import { printSources, galleryLayout } from '../mountain-print.js';
-import { IRIS_VS, IRIS_FS } from './glsl/afterimage-iris.js';
-import { CURRENT_VS, CURRENT_FS, ARC_COUNT, ARC_STEPS } from './glsl/afterimage-current.js';
-import { SILVER_VS, SILVER_FS } from './glsl/afterimage-film.js';
-import { REEL_VS, REEL_FS, REEL_STEPS } from './glsl/afterimage-reel.js';
-import { PRINT_VS, PRINT_FS, PAPER_X, PAPER_Y } from './glsl/afterimage-print.js';
-import { vaultMesh, STRIDE, screenRects } from './afterimage-vault.js';
-import { VAULT_VS, VAULT_FS } from './glsl/afterimage-vault.js';
-import { TRAFFIC_VS, TRAFFIC_FS, TRAFFIC_COUNT, TRAFFIC_VERTICES } from './glsl/afterimage-traffic.js';
-import { CITY_VS, CITY_FS, CITY_COUNT, PACKAGES } from './glsl/afterimage-city.js';
-import { NIGHT, EXPOSURE, LIGHT_VS, LIGHT_FS, RAIN_VS, RAIN_FS, BLOOM, FINISH } from './glsl/afterimage.js';
-import { SAMPLES, LIFT, BOARD_END, SUNRISE, SHUTTER, circuit, lightPaths, macroView, flightTime, releaseAt, printOpacity } from './afterimage-plan.js';
-
+// Sidereal. The spinning sky becomes a shutter, the shutter a camera.
+import {HOLD} from '../lerp.js';
+import {VERTEX} from './glsl/index.js';
+import {printSources,galleryLayout} from '../mountain-print.js';
+import {siderealMotion} from './sidereal-motion.js';
+import {siderealTime} from './afterimage-plan.js';
+import {readStars} from './star-field.js';
+import {SKY,GLOW,EARTH_VS,EARTH_FS,NX,NZ,STAR_VS,STAR_FS,STAR_STEPS} from './glsl/sidereal.js';
+import {REFLEX,STUDIO} from './glsl/reflex.js';
+import {TRAILS, SEGMENTS, TRAIL_VS, TRAIL_FS, SPARKS, SPARK_VS, SPARK_FS, FLARE,
+ RIBBON_VS,RIBBON_FS,X,Y} from './glsl/reel.js';
 export const AFTERIMAGE_JOBS=[
-  {name:'nightSky',vs:VERTEX,fs:NIGHT},
-  {name:'towers',vs:CITY_VS,fs:CITY_FS},
-  {name:'aircars',vs:TRAFFIC_VS,fs:TRAFFIC_FS},
-  {name:'exposure',vs:VERTEX,fs:EXPOSURE},
-  {name:'current',vs:CURRENT_VS,fs:CURRENT_FS},
-  {name:'filaments',vs:LIGHT_VS,fs:LIGHT_FS},
-  {name:'silver',vs:SILVER_VS,fs:SILVER_FS},
-  {name:'filmReel',vs:REEL_VS,fs:REEL_FS},
-  {name:'vault',vs:VAULT_VS,fs:VAULT_FS},
-  {name:'vaultIris',vs:IRIS_VS,fs:IRIS_FS},
-  {name:'rain',vs:RAIN_VS,fs:RAIN_FS},
-  {name:'halation',vs:VERTEX,fs:BLOOM},
-  {name:'afterimage',vs:VERTEX,fs:FINISH},
-  {name:'exposePrints',vs:PRINT_VS,fs:PRINT_FS},
+ {name:'nightSky',vs:VERTEX,fs:SKY},
+ {name:'ridge',vs:EARTH_VS,fs:EARTH_FS},
+ {name:'sidereal',vs:STAR_VS,fs:STAR_FS},
+ {name:'echoes',vs:TRAIL_VS,fs:TRAIL_FS},
+ {name:'reflex',vs:VERTEX,fs:REFLEX},
+ {name:'studio',vs:VERTEX,fs:STUDIO},
+ {name:'stock',vs:RIBBON_VS,fs:RIBBON_FS},
+ {name:'dust',vs:SPARK_VS,fs:SPARK_FS},
+ {name:'transportLight',vs:VERTEX,fs:FLARE},
+ {name:'diffusion',vs:VERTEX,fs:GLOW},
 ];
+
+function edgeCodes(){
+ const canvas=document.createElement('canvas');
+ canvas.width=4096;canvas.height=224;
+ const ctx=canvas.getContext('2d');
+ ctx.fillStyle='black';ctx.fillRect(0,0,4096,224);
+ ctx.fillStyle='white';ctx.font='bold 8px monospace';
+ for(let j=0;j<16;j++){
+   const x=j*256;
+   ctx.fillText(j===0?'A T A C A M A':'A. CRYSTAL   /   35',x+54,9);
+   ctx.fillText('▶  '+String(j+1).padStart(2,'0'),x+11,9);
+   ctx.fillText(String(j+1).padStart(2,'0')+' A',x+17,221);
+   for(let k=0;k<24;k++)ctx.fillRect(x+142+k*3,215,1+((k*11+j*3)%7)%2,6);
+ }
+ return canvas;
+}
 
 // Same twelve URLs as the prints and ink. Decode independently of
 // lazy DOM visibility. Store the whole negative so the crop can open as it lifts.
 // Transparent frames are unexposed stock, including on a failed load.
 function contactSheet(){
   const canvas=document.createElement('canvas');
-  const width=480,height=320;
+  const width=720,height=480;
   canvas.width=4*width; canvas.height=3*height;
   const ctx=canvas.getContext('2d');
   const sheet={canvas,version:0,aspects:new Float32Array(12).fill(1.5)};
   const prints=printSources(document.querySelector('[data-reel]'));
   if(ctx)prints?.forEach((print,i)=>{
     sheet.aspects[i]=+print.getAttribute("width") / +print.getAttribute("height");
+    if(i===0)return; // Frame 01 samples the full-resolution sky directly.
     const image=new Image();
     image.decoding='async';
     image.onload=()=>{
@@ -51,51 +58,81 @@ function contactSheet(){
       sheet.version++;
     };
     image.src=print.src;
-    if(i===SUNRISE){
-      // Preserve the full 4:3 negative for the dawn. The smaller atlas
-      // exposure stays usable if this additional image fails to decode.
-      const full=new Image();
-      full.decoding='async';
-      full.onload=()=>{sheet.dawn=full;};
-      full.src=print.src.replace('p55-960.webp','p55-2000.webp');
-    }
   });
   return sheet;
 }
 
-export function createAfterimage(gl,programs,renderPane,coarse) {
-  const ready=()=>!failed && AFTERIMAGE_JOBS.every(j=>programs[j.name]);
+export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
+  const ready=()=>!failed && field?.available && body.available && edge.available && AFTERIMAGE_JOBS.every(j=>programs[j.name]);
   let failed=false,warmed=false,used=0;
-  const tracks=new Float32Array(60);
-  let sheet,prints,dawn,printed=-1;
-  let city,film,glow,glass,paths,data,aspect;
-  let vault,paper;
+  const small=coarse||gl.getParameter(gl.MAX_TEXTURE_SIZE)<4096;
+  const plate=(path,onDecode)=>{
+    const image=new Image();
+    image.decoding='async';
+    const asset={image,texture:null,available:false,refresh:null,bytes:null};
+    const file=small?path.replace('.webp','-small.webp'):path;
+    const url=import.meta.resolve?.(file) ?? new URL(file,import.meta.url).href;
+    async function load(){
+      // Keep compressed bytes for subsequent background decodes. A bitmap
+      // made from an <img> can still decompress on the animation thread.
+      if(typeof createImageBitmap==='function'){
+        const response=await fetch(url);
+        if(!response.ok)throw Error('Plate unavailable');
+        asset.bytes=await response.blob();
+      }
+      const src=asset.bytes?URL.createObjectURL(asset.bytes):url;
+      try{
+        image.src=src;
+        await image.decode();
+        onDecode?.(image);
+        asset.available=true;
+      } finally {if(asset.bytes)URL.revokeObjectURL(src);}
+    }
+    load().catch(()=>{failed=true;});
+    return asset;
+  };
+  // The scene persists across page changes. Only the homepage needs
+  // these plates, including when reached from a direct gallery visit.
+  let field,body,edge,stars,starMesh;
+  function requestPlates(){
+    if(field||document.body.dataset.page!=='home')return;
+    field=plate('./data/atacama.jpg',image=>{stars=readStars(image);});
+    body=plate('./data/reflex.webp');
+    edge=plate('./data/edge.webp');
+  }
+  requestPlates();
+  // A decoded <img> can lose its pixel backing during a long chapter.
+  // Refresh one plate at a time before the upload, while Outdoors plays.
+  // A direct seek can still use the loaded image immediately.
+  function refreshed(asset){
+    if(!asset.bytes)return true;
+    if(!asset.refresh){
+      const ticket=asset.refresh={ready:false};
+      createImageBitmap(asset.bytes,{premultiplyAlpha:'none'}).then(bitmap=>{
+        if(asset.refresh!==ticket){bitmap.close();return;}
+        ticket.bitmap=bitmap;
+        ticket.ready=true;
+      },()=>{ticket.ready=true;});
+    }
+    return asset.refresh.ready;
+  }
+  function resolve(asset){
+    if(!asset.texture){
+      asset.texture=gl.createTexture();
+      upload(asset.texture,asset.refresh?.bitmap??asset.image);
+      asset.refresh?.bitmap?.close();
+      asset.refresh=null;
+    }
+    return asset.texture;
+  }
+  let sheet,prints,codes,printed=-1,glass,scene,paper;
   function printTargets(w,h){
     if(paper && paper.w===w && paper.h===h)return paper;
     const targets=galleryLayout(w,h,sheet.aspects);
-    const skews=new Float32Array(targets.length);
-    paper={w,h,from:Float32Array.from(screenRects(w,h,skews).flat()),
+    paper={w,h,
       to:Float32Array.from(targets.flatMap(p=>p.rect)),
-      pose:Float32Array.from(targets.flatMap((p,i)=>[p.tilt,p.lane,skews[i]]))};
+      pose:Float32Array.from(targets.flatMap(p=>[p.tilt,p.lane,0]))};
     return paper;
-  }
-  function prepareVault(tall){
-    const vao=gl.createVertexArray(), buffer=gl.createBuffer();
-    if(!vao||!buffer){
-      gl.deleteBuffer(buffer);gl.deleteVertexArray(vao);
-      throw Error('No archive geometry');
-    }
-    const {vertices,tunnelEnd}=vaultMesh(tall);
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
-    for(const [i,size,offset] of [[0,3,0],[1,2,3],[2,3,5]]){
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i,size,gl.FLOAT,false,4*STRIDE,4*offset);
-    }
-    gl.bindBuffer(gl.ARRAY_BUFFER,null);
-    gl.bindVertexArray(null);
-    return {vao,buffer,tall,tunnelEnd,count:vertices.length/STRIDE};
   }
   const bind=(i,tex)=>{
     gl.activeTexture(gl.TEXTURE0+i);
@@ -107,254 +144,211 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   }
-  function free(layer){
-    if(!layer)return;
-    if(layer.depth)gl.deleteRenderbuffer(layer.depth);
-    gl.deleteFramebuffer(layer.fb);
-    gl.deleteTexture(layer.texture);
+
+
+  function freeBuffers(){
+    for(const target of [glass,scene]){
+      if(!target)continue;
+      if(target.pane)gl.deleteFramebuffer(target.pane);
+      gl.deleteFramebuffer(target.fb);gl.deleteTexture(target.texture);
+      if(target.depth)gl.deleteRenderbuffer(target.depth);
+    }
+    scene=glass=null;
   }
   function dispose(){
-    if(vault){
-      gl.deleteVertexArray(vault.vao);
-      gl.deleteBuffer(vault.buffer);
-      vault=null;
+    freeBuffers();
+    if(starMesh){
+      gl.deleteVertexArray(starMesh.vao);
+      gl.deleteBuffer(starMesh.buffer);
+      starMesh=null;
     }
-    releaseLayers();
-  }
-  function releaseLayers(){
-    free(city); free(film); free(glass); free(glow);
-    if(paths)gl.deleteTexture(paths);
+    for(const asset of [field,body,edge]){
+      if(!asset)continue;
+      if(asset.texture)gl.deleteTexture(asset.texture);
+      asset.refresh?.bitmap?.close();
+      asset.refresh=null;
+      asset.texture=null;
+    }
     if(prints)gl.deleteTexture(prints);
-    if(dawn)gl.deleteTexture(dawn);
-    prints=dawn=null;printed=-1;
-    city=film=glow=glass=paths=data=aspect=null;
+    if(codes)gl.deleteTexture(codes);
+    prints=codes=null;printed=-1;
   }
-  function target(w,h,depth=false,mips=false){
-    const texture=gl.createTexture(), fb=gl.createFramebuffer();
-    const layer={texture,fb,w,h};
+  function buffer(w,h,composite){
+    const texture=gl.createTexture(),fb=gl.createFramebuffer();
     bind(0,texture);
-    gl.texStorage2D(gl.TEXTURE_2D,mips?1+Math.floor(Math.log2(Math.max(w,h))):1,gl.RGBA8,w,h);
-    setFilters(mips?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR,gl.LINEAR);
+    const levels=composite?1+Math.floor(Math.log2(Math.max(w,h))):1;
+    gl.texStorage2D(gl.TEXTURE_2D,levels,gl.RGBA8,w,h);
+    setFilters(composite?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR,gl.LINEAR);
     gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
-    if(depth){
-      layer.depth=gl.createRenderbuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER,layer.depth);
+    let depth,pane;
+    if(composite){
+      depth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
       gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,layer.depth);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
       gl.bindRenderbuffer(gl.RENDERBUFFER,null);
     }
-    if(!fb||!texture||(depth&&!layer.depth)||gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
-      free(layer);
-      throw Error('Afterimage drawing surface unavailable');
+    if(!composite){
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,scene.depth);
+      // Reuse the colour-only pipeline warmed for the other page snapshots.
+      // Drawing the full page shader into the ridge's depth target can
+      // otherwise compile a new pipeline on the first frame of the climb.
+      // Both views write the same texture, with no copy or extra pixels.
+      pane=gl.createFramebuffer();
+      if(!pane)throw Error('Pane unavailable');
+      gl.bindFramebuffer(gl.FRAMEBUFFER,pane);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
     }
+    if(!fb||!texture||gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Surface unavailable');
     bind(0,null);
-    return layer;
+    return {texture,fb,w,h,depth,pane};
+  }
+  function upload(tex,source){
+    bind(0,tex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    setFilters(gl.LINEAR_MIPMAP_LINEAR,gl.LINEAR);
+    bind(0,null);
+  }
+  // Keep the measured catalogue for the next visit. Only its GPU copy
+  // needs to be recreated after the dormant scene has been evicted.
+  function uploadStars(){
+    const vao=gl.createVertexArray(),buffer=gl.createBuffer();
+    if(!vao||!buffer){
+      if(vao)gl.deleteVertexArray(vao);
+      if(buffer)gl.deleteBuffer(buffer);
+      stars=null;
+      return;
+    }
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,stars,gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+    gl.vertexAttribDivisor(0,1);
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER,null);
+    starMesh={vao,buffer,count:stars.length/3};
+  }
+  // Warm near the previous chapter. Keep residency tied to actual use,
+  // not document age. Otherwise the sweep can evict the entire atlas
+  // just as the first hill moves, forcing an upload on the critical frame.
+  function prepArt(now,stagger){
+    used=now;
+    if(stars?.length&&!starMesh)uploadStars();
+    sheet??=contactSheet();
+    if(!prints||printed!==sheet.version){
+      prints??=gl.createTexture();
+      upload(prints,sheet.canvas);
+      printed=sheet.version;
+      if(stagger)return;
+    }
+    for(const asset of [field,edge,body]){
+      if(!asset.texture){
+        if(stagger&&!refreshed(asset))return;
+        resolve(asset);
+        if(stagger)return;
+      }
+    }
+    if(!codes){codes=gl.createTexture();upload(codes,edgeCodes());}
   }
   function draw(s,f,P,warm=false){
     if(!ready())return false;
     const {vpW:w,vpH:h}=f;
-    const t=flightTime(P), {eye,basis,focus,heading}=macroView(t,w,h);
-    const release=releaseAt(P);
-    const phone=coarse||w<700;
-    const cw=warm?w:gl.drawingBufferWidth, ch=warm?h:gl.drawingBufferHeight;
-    // Paint the industrial sequence on a coarser field. The stained glass,
-    // developing paper and text keep their native output resolution.
-    const scale=Math.min(1,Math.sqrt((phone?224000:438000)/(cw*ch)));
-    const W=Math.max(1,Math.round(cw*scale)), H=Math.max(1,Math.round(ch*scale));
-    used=f.now;
-    function use(name,layer){
+    const phase=siderealTime(P,coarse||w<700?HOLD.pinTouch:HOLD.pin);
+    const motion=siderealMotion(phase,w/h);
+    const cw=warm?w:gl.drawingBufferWidth,ch=warm?h:gl.drawingBufferHeight;
+    function use(name){
       const {p,U}=programs[name];
-      gl.bindFramebuffer(gl.FRAMEBUFFER,layer?.fb??null);
-      const width=layer?.w??cw, height=layer?.h??ch;
-      gl.viewport(0,0,width,height);
       gl.useProgram(p);
-      if(U.uPixels)gl.uniform2f(U.uPixels,width,height);
-      if(U.t)gl.uniform1f(U.t,t);
-      if(U.uRelease)gl.uniform1f(U.uRelease,release);
+      if(U.uPixels)gl.uniform2f(U.uPixels,cw,ch);
+      if(U.uSky)gl.uniform4fv(U.uSky,motion.sky);
+      if(U.uLens)gl.uniform4fv(U.uLens,motion.lens);
+      if(U.uShutter)gl.uniform4fv(U.uShutter,motion.shutter);
+      if(U.uPeel)gl.uniform1f(U.uPeel,motion.peel);
+      if(U.clock)gl.uniform1f(U.clock,phase);
+      if(U.uGalaxy){bind(2,resolve(field));gl.uniform1i(U.uGalaxy,2);}
+      if(U.uBody){
+        bind(1,resolve(edge));gl.uniform1i(U.uEdge,1);
+        bind(2,resolve(body));gl.uniform1i(U.uBody,2);
+        bind(0,glass.texture);gl.uniform1i(U.uView,0);
+      }
+      if(U.uHeight)gl.uniform1i(U.uHeight,4);
       if(U.uAspects)gl.uniform1fv(U.uAspects,sheet.aspects);
-      if(U.uTime)gl.uniform1f(U.uTime,f.time);
-      if(U.uEye)gl.uniform4fv(U.uEye,eye);
-      if(U.uBasis)gl.uniform4fv(U.uBasis,basis);
-      if(U.uFocus)gl.uniform4fv(U.uFocus,focus);
-      if(U.uHeading)gl.uniform2fv(U.uHeading,heading);
+      if(U.uPrints){bind(3,prints);gl.uniform1i(U.uPrints,3);}
       return U;
     }
-    const fill=()=>gl.drawArrays(gl.TRIANGLES,0,3);
-    function drawPrints(){
-      const bounds=printTargets(w,h);
-      const page=use('exposePrints',warm?glass:null);
-      gl.uniform2f(page.uViewport,w,h);
-      gl.uniform1f(page.uPrinted,printOpacity(P));
-      gl.uniform4fv(page.uFrom,bounds.from);
-      gl.uniform4fv(page.uTo,bounds.to);
-      gl.uniform3fv(page.uPose,bounds.pose);
-      const solo=!warm&&release<=0;
-      gl.uniform1i(page.uSolo,solo);
-      bind(3,warm?city.texture:prints);
-      gl.uniform1i(page.uPrints,3);
-      bind(1,dawn||(warm?city.texture:prints));
-      gl.uniform1i(page.uSunrise,1);
-      gl.uniform1i(page.uFullSize,!!dawn);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(PAPER_X+1),(solo?1:12)*PAPER_Y);
-    }
+    const quad=()=>gl.drawArrays(gl.TRIANGLES,0,3);
+    const strip=(n,m)=>gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,n,m);
+    const over=()=>gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+    const add=()=>gl.blendFunc(gl.ONE,gl.ONE);
     try{
-      if(!city||W!==city.w||H!==city.h||cw!==glass.w||ch!==glass.h){
-        releaseLayers();
-        city=target(W,H,true);
-        film=target(W,H);
-        glass=target(cw,ch);
-        glow=target(Math.ceil(W/4),Math.ceil(H/4),false,true);
+      if(!glass||cw!==glass.w||ch!==glass.h){
+        freeBuffers();
+        scene=buffer(cw,ch,true);
+        glass=buffer(cw,ch,false);
       }
-      if(!paths||aspect!==w/h){
-        const lines=circuit(w,h);
-        data=lightPaths(w,h,lines);
-        lines.forEach(({corners,distance},j)=>{
-          let d=0;
-          for(let i=0;i<10;i++){
-            const [x,y]=corners[i]||corners.at(-1);
-            if(i && i<corners.length)d+=Math.hypot(x-corners[i-1][0],y-corners[i-1][1]);
-            tracks.set([x,y,d/distance],3*(10*j+i));
-          }
-        });
-        aspect=w/h;
-        paths??=gl.createTexture();
-        if(!paths)throw Error('No path texture');
-        bind(0,paths);
-        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,SAMPLES,1,0,gl.RGBA,gl.FLOAT,data);
-        setFilters(gl.NEAREST);
-        bind(0,null);
-      }
-      if(!warm){
-        sheet??=contactSheet();
-        // New photographs can finish decoding during the flight.
-        if(!prints || printed!==sheet.version){
-          prints??=gl.createTexture();
-          bind(0,prints);
-          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet.canvas);
-          gl.generateMipmap(gl.TEXTURE_2D);
-          setFilters(gl.LINEAR_MIPMAP_LINEAR,gl.LINEAR);
-          printed=sheet.version;
-          bind(0,null);
-        }
-      }
-      // Upload before reaching the shutter. After the last blade closes
-      // the sunrise covers every pixel, so skip the industrial passes.
-      if(!warm&&t>.28&&!dawn&&sheet.dawn){
-        dawn=gl.createTexture();
-        if(dawn){
-          bind(0,dawn);
-          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sheet.dawn);
-          gl.generateMipmap(gl.TEXTURE_2D);
-          setFilters(gl.LINEAR_MIPMAP_LINEAR,gl.LINEAR);
-          bind(0,null);
-        }
-      }
-      if(!warm&&t>=SHUTTER.cover){
-        gl.disable(gl.SCISSOR_TEST);
-        drawPrints();
-        return true;
-      }
-      if(!warm && t<BOARD_END){
-        renderPane({...s,clip:null,a:4,mode:10,h:0,e:0,vel:0},glass.fb,cw,ch);
-      }
+      prepArt(f.now,false);
+      if(warm||phase<.158)renderPane({region:[0,0,cw,ch],...s,clip:null,a:4,mode:10,h:0,e:0,vel:0},glass.pane,cw,ch);
+      const throughLens=warm||phase>=.266;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,throughLens?glass.fb:scene.fb);
+      gl.viewport(0,0,cw,ch);
       gl.disable(gl.SCISSOR_TEST);
-      use('nightSky',city);
-      fill();
-      if(warm || t>.069){
-        gl.enable(gl.DEPTH_TEST);
-        gl.depthMask(true);
-        gl.clearDepth(1);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.DEPTH_TEST);
+      gl.depthMask(true);gl.clearDepth(1);gl.clear(gl.DEPTH_BUFFER_BIT);
+      if(warm||phase>.055&&phase<.869){use('nightSky');quad();}
+      else{gl.clearColor(.032,.07,.076,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.clearColor(0,0,0,0);}
+      gl.enable(gl.BLEND);
+      if(starMesh&&(warm||phase>.075&&phase<.428)){
+        add();use('sidereal');
+        gl.bindVertexArray(starMesh.vao);
+        strip(2*(STAR_STEPS+1),starMesh.count);
+        gl.bindVertexArray(null);
+      }
+      if(warm||phase<.325){
+        if(warm)bind(4,prints);
+        else if(!terrain.bind(w,h))return false;
+        const U=use('ridge');
+        bind(0,throughLens?prints:glass.texture);gl.uniform1i(U.uWindow,0);
+        over();gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+        strip((NX+1)*2,NZ);
+        gl.disable(gl.DEPTH_TEST);terrain.unbind();
+      }
+      if(throughLens){
+        gl.bindFramebuffer(gl.FRAMEBUFFER,scene.fb);
+        gl.disable(gl.BLEND);use('studio');quad();gl.enable(gl.BLEND);
+      }
+      if(warm||phase>.61&&phase<.897){
+        add();use('echoes');strip((SEGMENTS+1)*2,TRAILS);
+      }
+      if(warm||phase>.452){
+        over();gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
         gl.clear(gl.DEPTH_BUFFER_BIT);
-        if(warm || t<.495){
-          const towers=use('towers',city);
-          bind(2,paths);gl.uniform1i(towers.uPaths,2);
-          bind(1,warm?glass.texture:prints);
-          gl.uniform1i(towers.uPrints,1);
-          gl.drawArraysInstanced(gl.TRIANGLES,0,36,t<.16&&!warm?PACKAGES:CITY_COUNT);
-          if(warm || (t>.225&&t<.48)){
-            use('aircars',city);
-            gl.drawArraysInstanced(gl.TRIANGLES,0,TRAFFIC_VERTICES,TRAFFIC_COUNT);
-          }
+        const U=use('stock'),bounds=printTargets(w,h);
+        gl.uniform2f(U.uViewport,w,h);
+        gl.uniform4fv(U.uTo,bounds.to);gl.uniform3fv(U.uPose,bounds.pose);
+        bind(1,codes);gl.uniform1i(U.uCodes,1);
+        if(phase<.944||warm){gl.uniform1i(U.uLayer,0);strip(2*(X+1),Y*16);}
+        if(warm||phase>.769&&phase<.943){
+          gl.disable(gl.DEPTH_TEST);add();
+          gl.uniform1i(U.uLayer,2);strip(2*(X+1),Y*12);
+          gl.enable(gl.DEPTH_TEST);over();
         }
-        if(warm || t>.225){
-          if(vault && vault.tall!==focus[2]){
-            gl.deleteVertexArray(vault.vao);
-            gl.deleteBuffer(vault.buffer);
-            vault=null;
-          }
-          vault??=prepareVault(focus[2]);
-          use('vault',city);
-          gl.bindVertexArray(vault.vao);
-          const start=eye[2]>121?vault.tunnelEnd:0;
-          // From the canal the bend hides the entire cavern.
-          const end=eye[2]<70&&!warm?vault.tunnelEnd:vault.count;
-          gl.drawArrays(gl.TRIANGLES,start,end-start);
-          gl.bindVertexArray(null);
-          if(warm||eye[2]>=70){
-            const iris=use('vaultIris',city);
-            bind(2,paths);
-            gl.uniform1i(iris.uPaths,2);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,3);
-          }
-          if(warm||(eye[2]>50&&eye[2]<153)){
-            const reel=use('filmReel',city);
-            bind(1,warm?glass.texture:prints);
-            gl.uniform1i(reel.uPrints,1);
-            gl.enable(gl.BLEND);
-            gl.depthMask(false);
-            // Keep the water flag in the destination alpha channel.
-            gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(REEL_STEPS+1),2);
-            gl.depthMask(true);
-            gl.disable(gl.BLEND);
-          }
-        }
+        gl.uniform1i(U.uLayer,1);strip(2*(X+1),Y*12);
         gl.disable(gl.DEPTH_TEST);
       }
-      const e=use('exposure',film);
-      bind(0,city.texture); gl.uniform1i(e.uCity,0);
-      bind(1,glass.texture); gl.uniform1i(e.uPlateRoom,1);
-      gl.uniform4fv(e.uBeacons,data,0,4);
-      gl.uniform3fv(e.uTracks,tracks);
-      fill();
-      {
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.ONE,gl.ONE);
-        bind(0,paths);
-        if(t>.212){
-          use('silver',film);
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,phone?102:165);
-        }
-        if(t>.216){
-          const u=use('filaments',film);
-          const steps=phone?144:228;
-          gl.uniform1i(u.uPaths,0); gl.uniform1f(u.uSteps,steps);
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(steps+1),phone?8:12);
-        }
-        if(warm||(t>.03&&t<LIFT+.021)){
-          const u=use('current',film);
-          gl.uniform1i(u.uPaths,0);
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(ARC_STEPS+1),ARC_COUNT);
-        }
-        const r=use('rain',film);
-        gl.uniform1i(r.uPaths,0);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,phone?942:1130);
-        gl.disable(gl.BLEND);
+      if(warm||phase>.43&&phase<.947){
+        add();use('dust');strip(4,SPARKS);
       }
-      const g=use('halation',glow);
-      bind(0,film.texture); gl.uniform1i(g.uFilm,0);
-      fill();
-      const u=use('afterimage',warm?glass:null);
-      bind(1,glow.texture);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.uniform1i(u.uFilm,0); gl.uniform1i(u.uGlow,1);
-      bind(2,paths); gl.uniform1i(u.uPaths,2);
-      bind(3,warm?film.texture:glass.texture); gl.uniform1i(u.uWindow,3);
-      fill();
-      if(warm||t>SHUTTER.start)drawPrints();
+      if(throughLens&&(warm||phase<.869)){
+        over();use('reflex');quad();
+      }
+      if(warm||phase>.43&&phase<.947){add();use('transportLight');quad();}
+      gl.bindFramebuffer(gl.FRAMEBUFFER,warm?glass.fb:null);
+      bind(0,scene.texture);gl.generateMipmap(gl.TEXTURE_2D);
+      over();const U=use('diffusion');gl.uniform1i(U.uScene,0);quad();
       return true;
     }catch(error){
       failed=true;
@@ -363,7 +357,7 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
       return false;
     }finally{
       gl.bindVertexArray(null);
-      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);
       gl.disable(gl.BLEND);
       bind(3,null); bind(2,null); bind(1,null); bind(0,null);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
@@ -374,12 +368,22 @@ export function createAfterimage(gl,programs,renderPane,coarse) {
   return {
     ready,draw,dispose,
     warm(){
+      requestPlates();
       if(warmed||!ready())return;
       warmed=true;
       sheet??=contactSheet();
-      draw(null,{vpW:48,vpH:32,now:0,time:0},.34,true);
-      releaseLayers();
+      draw(null,{vpW:48,vpH:32,now:performance.now(),time:0},.34,true);
+      freeBuffers();
     },
-    sweep(now){if(city && now-used>4000)dispose();},
+    approach(now){
+      requestPlates();
+      if(!ready())return;
+      try{prepArt(now,true);}
+      catch(error){failed=true;dispose();console.warn('Preparing photographic plates failed.',error);}
+    },
+    sweep(now){
+      if(prints&&now-used>22000)dispose();
+      else if(glass&&now-used>4500)freeBuffers();
+    },
   };
 }

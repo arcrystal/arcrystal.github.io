@@ -1,0 +1,141 @@
+import {PATH} from './reel.js';
+
+// The darkroom picks up the same band of light reflected by the glass.
+// Bring its red safelight in behind the paper, ahead of the live page.
+export const STUDIO=PATH+/* glsl */`
+uniform sampler2D uGalaxy;
+out vec4 o;
+void main(){
+ vec2 q=(gl_FragCoord.xy-uPixels*.5)/uPixels.y;
+ vec2 p=q/vec2(max(.78,aspect()*.81),1.);
+ float red=at(.592,.89);
+ float outwards=at(.388,.735);
+ vec2 b=rot(-.394-.16*(1.-outwards))*(p+vec2(.08,0.));
+ vec2 uv=vec2(.5,.5)+b*vec2(.47,.295)/(1.31+.52*outwards);
+ float lane=textureLod(uGalaxy,uv,5.1).g;
+ float haze=smoothstep(.088,.39,lane);
+ float beam=exp(-abs(b.y-.065*b.x)*4.15)*(.51+.54*haze);
+ vec3 violet=mix(vec3(.086,.194,.294),vec3(.348,.072,.173),red);
+ vec3 blue=mix(vec3(.033,.192,.203),vec3(.12,.113,.218),red);
+ vec3 silk=mix(blue,violet,smoothstep(-.63,.48,b.x+.073));
+ vec3 col=mix(vec3(.008,.016,.041),vec3(.068,.016,.033),red)+silk*(.118+.42*beam+.23*haze);
+ // The sky lingers out of focus on the glass, then goes dark as
+ // the first grains become visible in the strip itself.
+ vec2 field=skyUV(q/(1.+.63*outwards));
+ vec3 cloud=textureLod(uGalaxy,field,.81+3.26*outwards).rgb;
+ col+=nightPrint(cloud)*trimSky(field)*.58*(1.-at(.438,.586));
+ col+=vec3(.349,.048,.079)*red*exp(-3.*length(p-vec2(.34,.332)));
+ col+=vec3(.091,.143,.25)*exp(-length(p+vec2(.4,-.31))*3.6)*(1.-red);
+ col*=1.-.35*smoothstep(.23,.826,length(p));
+ // Gentle occlusion behind the camera rather than a pasted silhouette.
+ vec2 pos=rot(-uLens.y)*(q-uLens.zw)/(uLens.x*7.529412);
+ col*=1.-.67*exp(-3.8*length((pos+vec2(.0,.066))*vec2(1.1,1.76)))*(1.-at(.786,.874));
+ float opacity=1.-at(.785,.918);
+ o=vec4(col*opacity,opacity);
+}`;
+
+export const REFLEX=PATH+/* glsl */`
+uniform sampler2D uView,uBody,uEdge;
+out vec4 o;
+const float stepAngle=tau/9.;
+float band(float x,float width){return exp(-abs(x)/width);}
+float lobe(float angle,float sharpness){return pow(.5+.5*cos(angle),sharpness);}
+vec3 optics(vec2 v,float r,float a,float aa,vec3 sky,vec3 mirror){
+ float catchLight=at(.275,.337);
+ float shut=at(.302,.364);
+ float open=at(.371,.411);
+ float pupil=1.026*(1.-shut)+.664*open;
+ float wheel=orbit()-.095*shut+.119*open;
+ float angle=a-wheel;
+ float gap=r*cos(mod(angle+.5*stepAngle,stepAngle)-.5*stepAngle)-pupil;
+ // The trailing edge of every leaf meets a corner of the pupil.
+ // A curved outer section lets all nine seams continue the star arcs.
+ float outer=max(0.,r-pupil/cos(.5*stepAngle));
+ float offset=acos(clamp(pupil/max(.0001,r),0.,cos(.5*stepAngle)));
+ float phase=(angle+offset+.173*outer*outer)/stepAngle;
+ float u=fract(phase);
+ float blade=floor(phase)*stepAngle+wheel;
+ float seam=u*r*stepAngle;
+ float rim=(1.-u)*r*stepAngle;
+ float grazing=lobe(blade-2.28+.42*outer,6.);
+ float fill=lobe(blade+.787,3.);
+ float ray=.56+.44*cos(8.12*r-2.*a+blade);
+ // A soft brush on each blade. Its grain travels with the metal.
+ vec2 grain=rot(-blade)*v;
+ float brush=noise(grain*vec2(124.,714.))-.5;
+ vec3 metal=vec3(.036,.046,.076)+vec3(.196,.244,.315)*grazing+vec3(.105,.096,.147)*fill;
+ metal*=.75+.52*u+.16*r+.124*brush;
+ metal+=vec3(.051,.076,.112)*ray*ray;
+ metal+=mirror*(.163+.334*(1.-shut))*(.27+.73*r);
+ metal*=1.-.62*band(seam,.026);
+ metal+=pearl*(.097+.47*grazing)*band(rim,aa+.00158);
+ metal*=1.-.86*smoothstep(.703,.905,r);
+ metal+=vec3(.267,.356,.467)*band(gap,.0028+aa);
+ vec3 col=mix(sky,metal,smoothstep(-aa,aa,gap));
+ // The arcs condense into the edge of the retaining ring. The glints
+ // inherit the same rotation, with the galaxy still visible behind them.
+ float lead=at(.253,.327)*(1.-at(.327,.38));
+ float clocking=angle+.56*r;
+ float thread=band(r-.842,.0019+aa)+.31*band(r-.826,.004+aa)+.13*band(r-.801,.014);
+ float sheen=lobe(clocking-1.82,4.)+.69*lobe(clocking+1.36,7.);
+ col+=vec3(.549,.736,.945)*thread*lead*(.23+.92*sheen);
+ float glint=band(r-.843,.051)*lobe(clocking-1.87,26.);
+ col+=pearl*glint*lead*.46;
+ float fresnel=at(.321,.447);
+ float grooves=.5+.5*cos(516.*r)*(1.-smoothstep(.004,.016,aa));
+ float key=lobe(a-2.16+.17*open,7.);
+ float bounce=lobe(a+.83,5.);
+ vec3 ring=vec3(.012,.021,.048)+.168*pearl*grooves*(.16+.85*key+.69*bounce);
+ col=mix(col,ring,catchLight*smoothstep(.879,.887+aa,r));
+ col+=pearl*(.051+.36*key)*band(r-.885,.002+aa)*catchLight;
+ vec3 coat=vec3(.14,.506,.691)*key+vec3(.161,.313,.408)*bounce;
+ col+=coat*catchLight*(.212*band(r-.799,.037)+.34*band(r-.968,.011)+.316*r*r);
+ // Two internal reflections on separate elements of the convex glass.
+ float caustic=length(v+vec2(.136,-.294)-open*vec2(.142,.006));
+ col+=vec3(.239,.356,.498)*band(caustic-1.138,.024)*key*fresnel;
+ float window=length((v+vec2(.733,-1.21))*vec2(.879,.947));
+ col+=vec3(.094,.134,.165)*band(window-.801,.089)*open*key;
+ col+=vec3(.143,.116,.207)*band(r-.643,.015)*bounce*open;
+ col*=1.-.46*bell(.368,.014)*exp(-1.22*r);
+ return col;
+}
+void main(){
+ vec2 q=(gl_FragCoord.xy-.5*uPixels)/uPixels.y;
+ vec2 v=(q-uLens.zw)/uLens.x;
+ // Swing past the shoulder as the shutter reopens. The perspective
+ // pivot keeps the slot registered to the film throughout the move.
+ vec2 p=rot(-uLens.y)*v;
+ float yaw=.068*at(.368,.483)*(1.-at(.616,.749));
+ float perspective=1.+yaw*(p.x-2.54);
+ if(perspective<=.1)discard;
+ p.x/=perspective;
+ p.y=(p.y+.381)*(1.-yaw*p.x)-.381;
+ v=rot(uLens.y)*p;
+ float r=length(p);
+ vec2 uv=.5+p*vec2(425./3200.,-425./2100.);
+ vec4 silver=texture(uBody,uv);
+ vec3 mid=texture(uEdge,uv).rgb;
+ if(any(greaterThan(abs(uv-.5),vec2(.5)))||silver.a<.001)discard;
+ // Let the maker's mark stay in shade. A narrow strip of skylight
+ // picks out the winding mechanism where the stock exits.
+ float shoulder=smoothstep(.49,2.87,p.x);
+ float light=at(.349,.451)*(.166+.391*shoulder)*(1.-.49*at(.489,.727));
+ vec3 col=mix(mid,silver.rgb,light);
+ if(r<1.02){
+   float aa=.986/(uLens.x*uPixels.y);
+   float a=atan(v.y,v.x);
+   float reveal=at(.268,.346);
+   float focus=at(.365,.489);
+   vec2 ray=mix(q,v*(.496-.083*sq(r))*span(),at(.332,.392));
+   vec3 sky=textureLod(uView,.5+ray/screen(),0.).rgb;
+   vec3 reflection=textureLod(uView,.5+rot(.196)*ray*.66/screen(),0.).rgb;
+   sky*=mix(vec3(1.),vec3(.373,.49,.618),focus)*(1.-.32*focus*r*r);
+   vec3 glass=mix(sky,optics(v,r,a,aa,sky,reflection),reveal);
+   col=mix(glass,col,smoothstep(.986,1.005,r));
+ }
+ float slot=band(p.x-2.536,.111)*band(p.y+.381,.64);
+ col+=vec3(.113,.242,.277)*slot*bell(.474,.044);
+ col*=1.-(.26+.24*(1.-shoulder))*at(.408,.549)*(1.-.27*at(.61,.726));
+ float opacity=silver.a*(1.-at(.782,.869));
+ o=vec4(col*opacity,opacity);
+}`;

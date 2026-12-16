@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import { mountainPrint, galleryLayout, printLayout, PHOTO_ROUTES, MOUNTAIN } from '../../../static/site/mountain-print.js';
 import { HOLD, holdFor, inkRaw } from '../../../static/site/lerp.js';
@@ -6,9 +7,28 @@ import { PLUMES, CAMERA } from '../../../static/site/scene/ink-tank.js';
 import { POUR_TIMES, POUR_WICK } from '../../../static/site/scene/glsl/mountain-print.js';
 import { createInkMaterialClock, precipitationAt } from '../../../static/site/scene/ink-material-clock.js';
 
-const aspects = [.75,2000/1333,.75,2000/1248,4/3,4/3,.667,2000/1248,4/3,2000/1256,2000/1333,.75];
+const aspects = [4/3,2000/1333,.75,2000/1248,4/3,4/3,.667,2000/1248,4/3,2000/1256,2000/1333,.75];
 const sizes = [[1440,900],[1280,800],[3440,1440],[390,844],[320,568],[844,390],[568,320],
   [768,1024],[1024,1024],[999,1000],[1001,1000]];
+
+test('the developed sky leads the twelve live prints on the film entry side',()=>{
+  const home=readFileSync(new URL('../../../index.html',import.meta.url),'utf8');
+  const reel=home.match(/<ol [^>]*data-reel[^>]*>(.*?)<\/ol>/s)[1];
+  const prints=[...reel.matchAll(/<img src="([^"]+)" width="(\d+)" height="(\d+)"/g)];
+  assert.deepEqual(prints.map(([,src,w,h])=>w/h),aspects);
+  assert.equal(new Set(prints.map(m=>m[1])).size,12);
+  assert.match(prints[0][1],/\/atacama\.jpg\?v=/);
+  assert.ok(reel.includes('href="'+prints[0][1]+'" data-lightbox-item'));
+  assert.match(prints[11][1],/t-torres-towers-/);
+  assert.doesNotMatch(reel,/\/p54-/);
+  for(const [w,h] of sizes){
+    const prints=galleryLayout(w,h,aspects);
+    const top=prints.filter(p=>p.lane===-.5).map(p=>p.rect[0]);
+    assert.equal(prints[0].rect[0],w<h?Math.max(...top):Math.min(...top));
+    assert.equal(prints[11].lane,.5);
+    assert.equal(prints[11].rect[0],Math.max(...prints.filter(p=>p.lane===.5).map(p=>p.rect[0])));
+  }
+});
 
 test('twelve exposures each feed the bath, with a single donor per inlet and the tracked ridge on p33', () => {
   assert.equal(PHOTO_ROUTES.length, 12);

@@ -242,3 +242,9 @@ export function lightPaths(w,h,tracks=circuit(w,h)) {
   }
   return data;
 }
+
+// The shot travels at a constant speed across the nonlinear section hold.
+export function siderealTime(P,pin){
+  const start=darkroomRaw(-.13,pin);
+  return clamp((darkroomRaw(P,pin)-start)/(1-start));
+}

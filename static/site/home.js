@@ -24,7 +24,7 @@ import { printOpacity } from './scene/afterimage-plan.js';
 
 const TAU = Math.PI * 2;
 const CYCLE_MS = 5000;
-const PROCESS = { cosmos: 'Resonance', glass: 'Gravity', folio: 'The mountains rise', darkroom: 'Afterimage', ink: 'Ink finding order' };
+const PROCESS = { cosmos: 'Resonance', glass: 'Gravity', folio: 'The mountains rise', darkroom: 'Sidereal', ink: 'Ink finding order' };
 
 export function mount(main, ctx) {
   const { scope, motion } = ctx;
@@ -452,7 +452,7 @@ export function mount(main, ctx) {
           // The lit emulsion sweeps directly behind the navigation.
           style='darkroom';
           filterOverhead=true;
-          dawn=smoothstep((P-.86)/.033)*(1-smoothstep((P-.993)/.05));
+          dawn=smoothstep((P-.18)/.16)*(1-smoothstep((P-.993)/.05));
         }else if(s.style==='ink'){
           // Let the water shade recede over the sand. Only the lettering
           // switches at a threshold, keeping it legible in both directions.

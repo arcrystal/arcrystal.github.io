@@ -20,7 +20,10 @@ export function printLayout(width, height, aspects) {
   const bow = .041 * height;
   const pitch = (.461 * height - bow - top) / rows;
   return Array.from(aspects, (aspect, i) => {
-    const row = i % rows, col = Math.floor(i / rows);
+    const row = i % rows, column = Math.floor(i / rows);
+    // Portrait film enters from the right. Keep frame 01 on that side
+    // through the lift into the gallery and the handoff to the ink bath.
+    const col = rows === 3 && row === 0 ? columns - 1 - column : column;
     const lane = row / (rows - 1) - .5;
     const offset = (col - (columns - 1) / 2 + lane * .35) * step;
     const cx = width / 2 + offset;

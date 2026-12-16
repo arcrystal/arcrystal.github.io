@@ -250,7 +250,7 @@ try {
         // because the lightweight fallback already shows the links.
         r.printed = Number(s.info.printed);
         if (!s.info.archive || (P < 1.17 && !(r.printed < 1)) || (P > 1.17 && r.printed !== 1)) {
-          console.log('landing: expected the Afterimage print handoff at', P);
+          console.log('landing: expected the Sidereal print handoff at', P);
           failed = true;
         }
       }

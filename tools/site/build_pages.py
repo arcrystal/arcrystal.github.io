@@ -125,18 +125,24 @@ def import_map():
     """Every module the pages can import, mapped to a content-hashed URL, so a new deploy never
     mixes old and new modules (GitHub Pages caches for ten minutes)."""
     if not _IMPORT_MAP:
-        # The historical fire and fluid studies are still exercised by the
+        # The historical fire, fluid and city studies are still exercised by the
         # numerical tests and standalone GPU tools, never by the public pages.
         studies = {f'{SITE_DIR}/scene/{name}.js' for name in (
             'fire-plan', 'glsl/fire', 'living-ink-plan', 'glsl/living-ink',
             'ink-swirl', 'ink-fluid', 'glsl/ink-fluid', 'glsl/ink-fluid-material',
             'ink-occupancy', 'glsl/ink-occupancy', 'ink-sim', 'glsl/ink-sim')}
-        files = [path for path in js_files(SITE_DIR) if path not in studies]
+        studies.add(f'{SITE_DIR}/scene/afterimage-vault.js')
+        files = [path for path in js_files(SITE_DIR) if path not in studies
+                 and not path.startswith(f'{SITE_DIR}/scene/glsl/afterimage')]
         for d in DESTS:
             files += js_files(os.path.join(d['dir'], 'page'))
         files += ['athletics/calculator.js', 'resume/resume.js', 'static/vendor/chess/chess.js']
         # Keep the optical study in sync with the shaders that interpret its channels.
         files.append(f'{SITE_DIR}/scene/data/ink-folds.webp')
+        # Both layouts use the same Atacama exposure, right down to the star trails.
+        files.append(f'{SITE_DIR}/scene/data/atacama.jpg')
+        files += [f'{SITE_DIR}/scene/data/{plate}{size}.webp'
+                  for plate in ('edge', 'reflex') for size in ('', '-small')]
         imports = {url_of(rel): versioned(rel) for rel in files}
         # Persisted simulation data depends on the full module graph, including
         # relative imports made inside workers without the document import map.
@@ -685,6 +691,11 @@ def races_list():
 def gallery_item(ident):
     """A photograph from the album: its smallest web size, its srcset, and the caption and alt text the
     Photography page already gives it."""
+    # The opening exposure links straight to the same photograph as the sky.
+    if ident == 'atacama':
+        src = versioned(f'{SITE_DIR}/scene/data/atacama.jpg')
+        return (src, f'{src} 1024w', 1024, 768, 'Atacama Desert · Chile',
+                'The Milky Way crossing a blue-green night sky above the Atacama Desert', src)
     man = load_json('image portfolio/page/img/manifest.json')[ident]
     widths = man['widths']
     nw, nh = man['native']
