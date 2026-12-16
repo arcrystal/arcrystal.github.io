@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chapterAt } from '../../../static/site/player.js';
+import { chapterAt, playbackDistance } from '../../../static/site/player.js';
+
+test('playback preserves real-time pace but never skips a shot after a stall', () => {
+  for (const hz of [24, 30, 60, 90, 120, 144]) {
+    const frame = playbackDistance(1000 / hz, 900);
+    assert.ok(Math.abs(frame * hz - 540) < 1e-8);
+  }
+  assert.equal(playbackDistance(0, 900), 0);
+  assert.equal(playbackDistance(6800, 900), playbackDistance(1000 / 24, 900));
+});
 
 const chapters = [
   { start: 50, end: 1000 },

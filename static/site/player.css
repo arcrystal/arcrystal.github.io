@@ -122,6 +122,16 @@
   .page-player .player-action { width: 36px; height: 36px; }
   .page-player:not([data-waiting]) .player-status span, .player-status span + b::before { display: none; }
 }
+/* Keep the bottom of the contact sheet and the chessboard visible on
+   short landscape screens. Chapter announcements stay accessible. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .page-player { padding-block: 2px; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
+  .page-player:not([data-waiting]) .player-status {
+    position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0;
+    overflow: hidden; clip-path: inset(50%);
+  }
+  .player-chapters button { min-height: 40px; }
+}
 @media (forced-colors: active) {
   .player-chapters button[aria-current] { outline: 1px solid Highlight; }
   .player-toggle .hero-play-icon { forced-color-adjust: none; color: ButtonText; }

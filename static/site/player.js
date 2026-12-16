@@ -3,6 +3,12 @@
 const SCREENS_PER_SECOND = .6;
 const MAX_WAIT = 8000;
 
+// Never charge a hidden tab, a cold GPU pipeline or a stalled compositor
+// against the choreography. Keep fractional movement on high-refresh screens.
+export function playbackDistance(elapsedMs, height) {
+  return Math.min(Math.max(elapsedMs, 0), 1000 / 24) * SCREENS_PER_SECOND * height / 1000;
+}
+
 export function chapterAt(chapters, y) {
   // A seek to a fractional CSS pixel can land half a pixel short.
   let index = 0;
@@ -123,9 +129,8 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
       player.removeAttribute('data-waiting');
       sync();
     }
-    const dt = last ? (t - last) / 1000 : 0;
+    if (last) carry += playbackDistance(t - last, innerHeight);
     last = t;
-    carry += SCREENS_PER_SECOND * innerHeight * dt;
     const px = Math.floor(carry);
     carry -= px;
     if (px) scrollBy({ top: px, behavior: 'instant' });
