@@ -7,7 +7,7 @@
 //   3. afterSwap: the effect reveals the new page; its hero plays its arrival (hero.js).
 // Back to the homepage folds the page back into its band; other history steps roll fog in, in the
 // destination's colours. With motion paused (or no WebGL for the house pages and fog) a plain fade.
-// While an effect plays, Escape or a click skips to its end.
+// The Photography entrance has its own controls. Other effects skip on pointerdown.
 import { open } from './effects.js';
 import { getScene } from './scene/scene.js';
 
@@ -28,7 +28,7 @@ export function createExpand({ motion }) {
       setTimeout(() => { if (pending === a) pending = null; }, 0);
     }, { capture: true });
     scope.on(document, 'keydown', e => { if (e.key === 'Escape' && current) current.skip?.(); });
-    scope.on(document, 'pointerdown', () => { if (current) current.skip?.(); }, { capture: true });
+    scope.on(document, 'pointerdown', () => { if (current && !current.interactive) current.skip?.(); }, { capture: true });
   }
 
   const cardOf = link => (link?.closest('.ph') && document.querySelector('[data-crystal]'))
@@ -49,6 +49,50 @@ export function createExpand({ motion }) {
     if (current !== run) return;
     current = null;
     delete root.dataset.xp;
+  }
+
+  // Never hold navigation on an optional download. Settle this latch on
+  // Escape, navigation, timeout or import failure, and ignore late imports.
+  function headwaters(intent, anchor) {
+    let player, stopped = false, ready;
+    const loaded = new Promise(resolve => { ready = resolve; });
+    const timer = setTimeout(stop, 3000);
+    function stop() {
+      stopped = true;
+      clearTimeout(timer);
+      ready();
+    }
+    import('./headwaters.js').then(({ enter }) => {
+      if (stopped || intent.signal.aborted || motion.paused || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      player = enter(anchor, motion);
+      // The router retains the last journey while the album is open.
+      player.finished.then(() => { player = null; });
+    }).catch(err => console.warn('Opening Photography directly.', err)).finally(stop);
+    function cancel() { stop(); player?.cancel(); }
+    return {
+      interactive: true,
+      covered: loaded.then(() => player?.covered),
+      finished: loaded.then(() => player?.finished),
+      skip() { stop(); player?.skip(); },
+      cancel,
+      slow() {},
+      fail: cancel,
+      reveal() {
+        if (player) return player.reveal();
+        if (!intent.signal.aborted) document.dispatchEvent(new CustomEvent('xp:reveal'));
+      },
+    };
+  }
+
+  function register(intent, kind, run) {
+    current = run;
+    runs.set(intent, run);
+    root.dataset.xp = kind;
+    return {
+      finished: run.interactive ? run.finished : run.covered,
+      skip: () => run.skip(),
+      cancel: () => { run.cancel(); runs.delete(intent); finish(run); },
+    };
   }
 
   function travel(intent) {
@@ -75,17 +119,19 @@ export function createExpand({ motion }) {
     if (kind === 'glass' && (reduced || !(scene?.iceClickReady?.() ?? scene?.iceReady?.()))) kind = 'fade';
     // (Into Photography, the lens's click, a light defocused, stopped down and reopened, fades too.)
     if (kind === 'darkroom' && reduced) kind = 'fade';
+    // Only a deliberate selection of Photography plays the film. Direct
+    // visits, fragments, alternate links and history keep normal navigation.
+    if (kind === 'darkroom' && intent.source === 'link' && !intent.route.hash &&
+        link?.matches('[data-world="photography"], .site-header [data-nav="photography"], .band--photography a') &&
+        typeof HTMLDialogElement !== 'undefined' && HTMLDialogElement.prototype.showModal) {
+      const box = link.getBoundingClientRect();
+      const anchor = box.width ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : at;
+      return register(intent, 'headwaters', headwaters(intent, anchor));
+    }
     const run = scene?.ready && kind !== 'fade'
       ? scene.open(kind, { rect, point: at, from, to, cardR })
       : open(kind, { rect, point: at, vw, vh, from, to });
-    current = run;
-    runs.set(intent, run);
-    root.dataset.xp = kind;
-    return {
-      finished: run.covered,
-      skip: () => run.skip(),
-      cancel: () => { run.cancel(); runs.delete(intent); finish(run); },
-    };
+    return register(intent, kind, run);
   }
 
   // The router waits for the cover before it swaps.

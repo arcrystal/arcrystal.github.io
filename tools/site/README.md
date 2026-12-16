@@ -8,6 +8,8 @@ Google Chrome already on the machine over the DevTools protocol.
 | `build_pages.py` | writes every page from `static/site/*.json` and the destination packages: `python3 tools/site/build_pages.py [--only chess] [--check]` |
 | `check_pages.py` | structural checks of the generated pages (one `h1`, metadata, every local link resolves, no retired media) |
 | `contrast.mjs` | WCAG contrast of every text pair in `static/site/styles.json` |
+| `headwaters.sh` | Rebuild Photography’s on-demand media with FFmpeg. Run `bash tools/site/headwaters.sh /path/to/HeadwatersII` with the master, score and rendered SLR in place. The seven timestamps choose the prints. |
+| `headwaters_check.mjs` | Run `node tools/site/headwaters_check.mjs` for an end-to-end check of the camera, flight controls, reel, history, reduced motion and media failures. Starts its own local server. |
 | `resume_pdf.mjs` | prints the résumé page to `resume/Alex-Crystal-Resume.pdf` (US Letter, the page's print styles); run it after editing `resume/content.html`: `node tools/site/resume_pdf.mjs` |
 | `og_cards.mjs` | the share cards, `static/og/<page>.jpg`, each drawn by `og/card.html` in its page's style; run it after changing a page's name or line: `node tools/site/og_cards.mjs [id ...]` |
 | `perf.mjs` | wheels down the homepage past the last band and reports frame times, style recalculation and layout, on the GPU, with the CPU throttled 4× and on SwiftShader: `node tools/site/perf.mjs [--strict]` |
