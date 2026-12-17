@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { withBrowser } from './cdp.mjs';
 import { createServer } from './serve.mjs';
+import { ORDER_SECONDS, SCREENS_PER_SECOND } from '../../static/site/lerp.js';
+import { CROSSING } from '../../static/site/scene/order/passage.js';
 
-const desktop = { width: 1440, height: 900 };
-const phone = { width: 390, height: 844, mobile: true, deviceScaleFactor: 2 };
+const desktop = { width: 1440, height: 900, deviceScaleFactor: 2 };
+const phone = { width: 390, height: 844, mobile: true, deviceScaleFactor: 3 };
 
 // Use the layout a visitor sees. The extra travel on short displays lets the
 // sticky board clear the header and is part of the chapter.
@@ -15,8 +17,9 @@ function range(page) {
     const band = document.querySelector('#band-chess');
     const hold = document.querySelector('.seam-hold[data-to=ink]');
     const start = hold.parentElement.getBoundingClientRect().top + scrollY - innerHeight;
-    const span = innerHeight + hold.offsetHeight + parseFloat(band.style.getPropertyValue('--held-shift'));
-    return { start, span, progress: (scrollY - start) / span };
+    const shift = parseFloat(band.style.getPropertyValue('--held-shift'));
+    const span = innerHeight + hold.offsetHeight + shift;
+    return { start, span, shift, height: innerHeight, progress: (scrollY - start) / span };
   });
 }
 
@@ -89,25 +92,60 @@ async function photos(page) {
   await page.waitFor(() => !document.querySelector('dialog[open]'));
 }
 
-// Compare the composited view, excluding navigation and captions. No saved
-// golden images: both approaches to one scroll coordinate must agree.
+// Include the two edge currents, excluding the header, scrollbar and captions.
 async function sample(page) {
   await active(page);
   const clip = await page.eval(() => ({
-    x: Math.floor(innerWidth * .2), y: Math.floor(scrollY + innerHeight * .25),
-    width: Math.floor(innerWidth * .6), height: Math.floor(innerHeight * .5), scale: .25,
+    x: 0, y: Math.floor(scrollY + innerHeight * .15),
+    width: document.querySelector('main').clientWidth, height: Math.floor(innerHeight * .6), scale: .25,
   }));
   return (await page.screenshot(null, { clip })).buffer;
 }
 
+async function edgeJets(page) {
+  const { start, span, shift, height } = await range(page);
+  assert.equal(span - shift, Math.round(height * SCREENS_PER_SECOND * ORDER_SECONDS),
+    'the unshifted chapter has the intended playback length');
+  const drop = 1.14 / ORDER_SECONDS;
+  // The room behind the transparent plate has its own free-running grain.
+  // Compare only the ink, prints and reflection that follow chapter time.
+  const plate = () => page.eval(() => document.querySelector('.ink-passage canvas:last-child').toDataURL());
+  await seek(page, drop);
+  await active(page);
+  const reflection = await plate();
+  // Scrub through the waterline at several times the player speed. Compare
+  // the same advancing tips after a direct jump and both scroll directions.
+  const target = (CROSSING + .4) / ORDER_SECONDS;
+  await seek(page, target);
+  const expected = await sample(page);
+  for (const offset of [-.65, .65]) {
+    await page.eval(async (end, distance) => {
+      for (let i = 8; i >= 0; i--) {
+        scrollTo({ top: end + distance * i / 8, behavior: 'instant' });
+        await new Promise(requestAnimationFrame);
+      }
+    }, start + span * target, span * offset / ORDER_SECONDS);
+    await sleep(350);
+    assert.ok(expected.equals(await sample(page)), `edge jets after fast ${offset < 0 ? 'forward' : 'reverse'} travel`);
+  }
+  await seek(page, drop);
+  assert.ok(reflection === await plate(), 'reverse through the waterline restores the fall and reflection');
+}
+
 async function reverse(page) {
-  await seek(page, .36);
+  const crest = 7.25 / ORDER_SECONDS;
+  await seek(page, crest);
   const first = await sample(page);
+  const descent = 8.43 / ORDER_SECONDS;
+  await seek(page, descent);
+  const middle = await sample(page);
   await seek(page, .73);
   const second = await sample(page);
-  assert.ok(!first.equals(second), 'distinct views through the passage');
-  await seek(page, .36);
-  assert.ok(first.equals(await sample(page)), 'reverse travel reconstructs the same view');
+  assert.ok(!first.equals(middle) && !middle.equals(second), 'distinct views through the passage');
+  await seek(page, descent);
+  assert.ok(middle.equals(await sample(page)), 'reverse travel reconstructs the descent');
+  await seek(page, crest);
+  assert.ok(first.equals(await sample(page)), 'reverse travel reconstructs the crest');
   const y = await page.eval(() => scrollY);
   await page.wheel(100);
   await page.waitFor(start => scrollY > start, { args: [y] });
@@ -151,7 +189,9 @@ async function playback(page) {
   await click(page, '[data-autoscroll]');
   await click(page, '[data-chapter=chess]');
   await active(page);
-  let { progress } = await range(page);
+  await page.waitFor(() => !document.querySelector('[data-waiting]'));
+  const initial = await range(page);
+  let { progress } = initial;
   assert.ok(progress >= 0 && progress < .1, 'player entered through Photography');
   const start = performance.now();
   while (progress < 1) {
@@ -164,9 +204,13 @@ async function playback(page) {
     if (next < .98) await active(page);
     progress = next;
   }
+  const elapsed = (performance.now() - start) / 1000;
+  const played = elapsed / (progress - initial.progress);
+  const expected = initial.span / (initial.height * SCREENS_PER_SECOND);
+  assert.ok(Math.abs(played - expected) < .5, `player took ${played.toFixed(2)}s, expected ${expected.toFixed(2)}s`);
   await page.press('Escape');
   await live(page);
-  console.log('Player traversed Photography to the live board in', ((performance.now() - start) / 1000).toFixed(1), 's');
+  console.log('Player traversed Photography to the live board in', played.toFixed(2), 's');
 }
 
 const server = await createServer();
@@ -182,12 +226,14 @@ try {
       await home();
       // First scroll skips the lazy-loaded photographs altogether.
       await reverse(page);
+      await edgeJets(page);
       await resize(page, { width: 1390, height: 840 });
       await seek(page, 1);
       await live(page);
       await photos(page);
       await seek(page, .46);
       await resize(page, phone);
+      await edgeJets(page);
       await seek(page, 1);
       await live(page);
       await photos(page);
@@ -195,10 +241,12 @@ try {
       await seek(page, 1);
       await live(page);
       await chessLink(page);
-      console.log('Seeks, reversal, resize, Chess navigation and return, lightbox and motion switches passed.');
-      await page.setViewport(desktop);
-      await home();
-      await playback(page);
+      console.log('Seeks, fast jet reversals, resize, Chess navigation and return, lightbox and motion switches passed.');
+      for (const layout of [desktop, phone]) {
+        await page.setViewport(layout);
+        await home();
+        await playback(page);
+      }
     } finally {
       const { exceptions, consoleErrors, logErrors, failedRequests, httpErrors } = page.problems();
       assert.deepEqual([...exceptions, ...consoleErrors, ...logErrors, ...failedRequests, ...httpErrors], []);

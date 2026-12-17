@@ -33,6 +33,7 @@ precision highp float;
 uniform vec3 eye, right, up, fwd;
 uniform vec4 lens;
 uniform vec2 res;
+uniform float strike;
 uniform float t;
 uniform sampler2D grain;
 in float range;
@@ -52,8 +53,8 @@ vec3 water(vec2 uv) {
   return mix(blue,vec3(1.,.936,.782),.82*exp(-2.9*sun*sun));
 }
 vec3 fog(vec3 c, float d){
-  float density=mix(.132,.038,smoothstep(9.,15.,t));
-  density*=1.-smoothstep(13.,17.4,t);
+  float density=mix(.132,.038,smoothstep(-9.,-2.72,t-strike));
+  density*=1.-smoothstep(-4.72,-.32,t-strike);
   float x=max(d-.85,0.)*density;
   return mix(c,water(gl_FragCoord.xy/res),1.-exp(-x*(.77+.32*x)));
 }
@@ -68,19 +69,28 @@ void main(){
 }`;
 export const skyF = fs+`
 in vec2 uv;
-uniform float strike;
 void main(){
   vec2 p=uv;
+  vec2 dir=(p*2.-1.-lens.zw)/lens.xy;
+  vec3 ray=fwd+right*dir.x+up*dir.y;
+  // A shaft of skylight leans across the channel. The eye sweeps
+  // across its axis on the climb, and looks into shade on the dive.
+  float turn=smoothstep(2.62,4.16,t)*(1.-smoothstep(10.88,13.23,t));
+  vec3 sight=normalize(ray);
   float slope=((p.x-.54)*res.x/res.y-.34)/(1.68-p.y)+.1*fwd.x;
+  float side=.91*ray.x+.41*ray.z;
+  slope=mix(slope,(side-.19+.04*eye.x)/(1.73-.81*sight.y),.78*turn);
   float f=fb(vec2(15.*slope,.38*t+.34*p.y));
   float shafts=pow(f,3.)+.12*noise(vec2(120.*slope,t*.51));
   float haze=fb(vec2(4.,7.)*p+vec2(.4*eye.x+.09*eye.z,t*.22));
   vec3 c=water(p)+vec3(.98,.94,.83)*((shafts-.14)*(.24+.64*p.y)+.16*(haze-.5));
+  float glow=dot(sight,normalize(vec3(.65,1.,-.85)));
+  c*=1.+turn*(.17*sight.y-.095);
+  c+=turn*vec3(1.,.94,.78)*(.105+.28*shafts)*smoothstep(.57,1.,glow);
   c=mix(vec3(.067,.048,.055),c,smoothstep(.82,2.38,t));
-  float floorLight=smoothstep(10.8,16.9,t);
+  float floorLight=smoothstep(-6.16,-.82,t-strike);
   if(floorLight>0.){
-    vec2 dir=(p*2.-1.-lens.zw)/lens.xy;
-    vec3 ray=fwd+right*dir.x+up*dir.y;
+
     vec2 v=(eye+ray*((eye.y+1.4)/max(.05,-ray.y))).xz;
     float grainY=hash(floor(v*58.));
     float ripples=sin(2.88*v.y+4.2*fb(.28*v)+.32*v.x+.75*sin(v.x*.69));
@@ -154,5 +164,5 @@ void main(){
   vec2 p=gl_PointCoord*2.-1.;
   float a=1.-smoothstep(.1,1.,length(p));
   outColor=vec4(mix(vec3(.035,.08,.106),vec3(1.,.962,.845),mote.y),
-    a*mote.x*.65*(1.-smoothstep(11.6,15.,t)));
+    a*mote.x*.65*(1.-smoothstep(-5.89,-2.72,t-strike)));
 }`;

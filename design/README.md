@@ -267,8 +267,36 @@ cover the storm, the release and the fallback paths.
 
 The Photography to Chess chapter starts on the visible gallery and ends on the
 live game. Its camera, sources of pigment and 96 moving objects all take the
-same scroll position as input. The player covers 11.7 screen heights in 19.5
-seconds. `static/site/lerp.js` defines both the player speed and the duration.
+same scroll position as input. The player covers 10.44 screen heights in 17.4
+seconds. `ORDER_SECONDS` in `static/site/lerp.js` sets the length of this hold.
+The player still travels at 0.6 screen heights per second across the site.
+
+| Chapter time | What to look for |
+| --- | --- |
+| 0–2.12 s | The sunset print feeds carbon at 1.22 s, then its neighbour feeds ivory at 1.42 s. The camera stays level until the tray passes overhead. |
+| 2.13–3.1 s | Two slower currents enter above the left and right edges. The first pair of plumes opens into a channel. |
+| 3.1–4.95 s | The camera sweeps right, low over the turning sheet of e5. The e2 pawn rounds out ahead of the climb. |
+| 4.95–6.5 s | Look up under the muzzle of the g1 knight as the h8 rook grows on the right. |
+| 6.5–7.4 s | The lens pitches down before the camera reaches the crest. The battlements pass under us as we bank left. |
+| 7.4–9.4 s | We descend diagonally past the f1 bishop and d8 queen. The c7 pawn comes into view below them. |
+| 9.4–11.6 s | The e1 king and c8 bishop rise together. The camera swings right around the king, climbing again as it turns to look back. |
+| 11.6–15.62 s | The pieces converge above the lower layer of squares. Their separate arcs carry them around one another on the way home. Low clouds spread beneath the board as it lands. |
+| 15.62–17.4 s | Sand rolls out into the paper. The final projection coincides with the live Scotch Game. |
+
+In `passage.js`, `route` describes the path in board squares. The climb and
+descent each span nearly four squares vertically. At startup `dolly` measures
+each arc in 24 steps. A second cubic spline controls distance travelled over
+time. Move a row marked `guide` to reshape the bend without adding a speed
+cue. The independent `gaze` curve lets the viewer see into each turn a little
+early. Both position and aim have continuous velocity and acceleration
+through the bends. The portrait camera eases back along the viewing direction
+to hold both silhouettes in frame.
+
+Keep the formations in world space. Only the two late entrances start relative
+to the upper edge of the lens, at distinct depths. Each advances from rest.
+The folds follow the tip and the columns detach from the framing as the
+camera turns right. Keep them until both ends have passed behind the eye.
+Reversing the scroll retraces the entire path.
 
 The scene lives in `static/site/scene/order/`. These are the places to change
 the shot.
@@ -276,8 +304,10 @@ the shot.
 - `mount.js` prepares the scene as the gallery approaches, maintains the two
   canvas layers and returns control to the band at either end. The still
   gallery and live board remain usable when motion is off or rendering fails.
-- `prints.js` uses the gallery's own images and measured layout. The falling
-  streams and their reflections meet the waterline shared with `ocean.js`.
+- `prints.js` samples broad tones from each gallery crop. A lookup table of
+  the darkroom lighting shades each changing cross-section of liquid. The
+  reflection uses the same plate, clipped at the waterline shared with
+  `ocean.js`.
 - `passage.js` determines the camera path, when and where each piece and tile
   forms, and how it travels to its final square. Its last view uses the live
   board rectangle supplied by `home.js`.
@@ -289,7 +319,10 @@ the shot.
   regenerate it. Rebuild the pages after a change so the import maps include
   the current versions of the atlas and shaders.
 
-`node tools/site/order_check.mjs` runs the actual page in Chrome. The unit
+`node tools/site/order_check.mjs` runs the actual page in Chrome. With a
+local server running, use `node tools/site/seam_shots.mjs --seam ink
+--seconds 1.22,2.39,4.83,5.88,7.16,7.88,8.56,9.82,11.35,15.62 --size 1440x900@2`
+to inspect the landmarks. Repeat at `390x844@3` for touch framing. The unit
 tests in `tools/site/tests/order*.test.mjs` also check the camera, the supply
 of ink to each object, the silhouettes, reverse travel and alignment with
 the live board. The separate link into the Chess page uses the live board

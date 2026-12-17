@@ -1,6 +1,6 @@
 // The chapter owns its two transparent layers. Shared scene hosts draw
 // the live Photography and Chess sections beneath them at either end.
-import { DURATION, CROSSING } from './passage.js';
+import { DURATION, CROSSING, IMPACT } from './passage.js';
 
 export function passage(archive, frames, scope) {
   const body = archive.querySelector('.band-body');
@@ -29,7 +29,12 @@ export function passage(archive, frames, scope) {
       const image = frame.querySelector('img');
       image.loading = 'eager';
       return image.decode().catch(() => {});
-    })).then(() => { decoded = true; previous = undefined; });
+    })).then(() => {
+      if (scope.disposed) return;
+      decoded = true;
+      previous = undefined;
+      prints?.measure(layout, decoded);
+    }).catch(fallback);
     const [{ loadWash, ocean }, { createPrints }] = await Promise.all([import('./ocean.js'), import('./prints.js')]);
     const wash = await loadWash();
     if (scope.disposed) return;
@@ -50,8 +55,8 @@ export function passage(archive, frames, scope) {
     if (!gl) throw Error('WebGL2 unavailable');
     scope.on(sea, 'webglcontextlost', fallback);
     shot = ocean(gl, wash);
-    prints = createPrints(canvas());
-    prints.measure(layout);
+    prints = createPrints(canvas(), frames);
+    prints.measure(layout, decoded);
     ready = true;
   }
   function prepare() {
@@ -65,6 +70,9 @@ export function passage(archive, frames, scope) {
     }
     prepare();
     if (!ready || failed) return;
+    // A cold seek to the first two seconds can beat the photo decodes.
+    // Leave the gallery in place until the contact sheet is available.
+    if (!decoded && p * DURATION < CROSSING) return hide();
     if (previous === p && box.every((v, i) => v === previousBox[i])) return;
     previousBox = box;
     // Filter only small wheel steps. Big seeks are absolute, and the
@@ -84,7 +92,7 @@ export function passage(archive, frames, scope) {
       prints.visible = t < CROSSING;
     }
     body.style.visibility = 'hidden';
-    const s = Math.max(0, Math.min(1, (t - 17.94) / 1.48));
+    const s = Math.max(0, Math.min(1, (t - IMPACT - .22) / 1.48));
     layer.style.opacity = String(1 - s * s * (3 - 2 * s));
     if (s < 1) shot.render(t, w, h, box);
   }
@@ -102,7 +110,7 @@ export function passage(archive, frames, scope) {
     measure(items) {
       previous = undefined;
       layout = items;
-      prints?.measure(layout);
+      prints?.measure(layout, decoded);
     },
   };
 }

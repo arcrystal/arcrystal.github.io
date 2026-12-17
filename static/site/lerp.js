@@ -64,7 +64,9 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 
 // Ink finding order uses the player's clock directly on both screen layouts.
 export const SCREENS_PER_SECOND = .6;
-export const ORDER_SECONDS = 19.5;
+export const ORDER_SECONDS = 17.4;
+// Keep the landing and paper settle at their original speed.
+export const ORDER_IMPACT = ORDER_SECONDS - 1.78;
 
 // A seam's hold (home.js): PIN screens of scroll with the seam held full screen. Its transit is
 // drawn as if it were already held, on the whole screen; the strip's real place only reveals it. So
@@ -88,7 +90,7 @@ export const transitP = p => -0.2 + 1.4 * clamp01(p);
 export const GLASS_RELEASE = 1.2;
 export const PRINT_CLEAR = Object.freeze([1.08, 1.17]);
 // Chess lettering sharpens over the last seconds of the sand settling.
-const paper = transitP(18.18 / ORDER_SECONDS);
+const paper = transitP((ORDER_IMPACT + .46) / ORDER_SECONDS);
 export const HELD = Object.freeze({
   glass: [1.08, 0.10],
   darkroom: [PRINT_CLEAR[0], PRINT_CLEAR[1] - PRINT_CLEAR[0]],

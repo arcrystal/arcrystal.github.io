@@ -18,12 +18,12 @@ function grid(cols, rows) {
   return { vertices, indices };
 }
 
-function tile() {
+function tile(flat = false) {
   const vertices = [],
     indices = [];
   for (let axis = 0; axis < 3; axis++)
     for (const side of [-1, 1]) {
-      const steps = axis === 1 ? 18 : 12;
+      const steps = flat ? 1 : axis === 1 ? 18 : 12;
       const { vertices: v, indices: ix } = grid(steps, steps);
       const base = vertices.length / 6;
       for (let i = 0; i < v.length; i += 6) {
@@ -111,10 +111,12 @@ export function ocean(gl, image) {
     }
     return { vao, count: indices.length, stream };
   }
-  const meshes = { S: geometry(tile()) };
+  // Once a sheet has stopped rippling its six faces are exactly planar.
+  const meshes = { S: geometry(tile()), flat: geometry(tile(true)) };
   for (const k of TYPES) meshes[k] = geometry(sculpt(k));
   const skins = geometry(grid(12, 12)),
-    strand = geometry(grid(68, 7));
+    strand = geometry(grid(68, 7)),
+    column = geometry(grid(65, 24));
   const spray = [];
   for (let i = 0; i < 2800; i++)
     spray.push(16 * rng() - 8, 11 * rng() - 5, 27 * rng() - 11, 0.003 + 0.012 * rng() ** 3, +!!(rng() > 0.27), 0);
@@ -160,6 +162,7 @@ export function ocean(gl, image) {
     function use({ id, uniform: u }) {
       gl.useProgram(id);
       gl.uniform1f(u.t, t);
+      if (u.strike) gl.uniform1f(u.strike, IMPACT);
       gl.uniform3fv(u.eye, camera.eye);
       gl.uniform3fv(u.right, camera.right);
       gl.uniform3fv(u.up, camera.up);
@@ -180,10 +183,9 @@ export function ocean(gl, image) {
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     use(sky);
-    gl.uniform1f(sky.uniform.strike, IMPACT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    const groups = { S: [] },
+    const groups = { S: [], flat: [] },
       coils = [];
     for (const k of TYPES) groups[k] = [];
     flow.prepare(t, camera, w, h);
@@ -192,20 +194,21 @@ export function ocean(gl, image) {
       flow.supply(o, p, t, coils);
       const height = TALL[o.kind] || 1;
       if (p.g <= 0) continue;
-      groups[o.kind].push(...p.pos, p.size, ...p.rot, p.g, +o.black, +o.tile, height, o.seed, 0, 0, 0, 0);
+      const key = o.tile && p.g === 1 ? 'flat' : o.kind;
+      groups[key].push(...p.pos, p.size, ...p.rot, p.g, +o.black, +o.tile, height, o.seed, 1 - ease(1.9, 6.4, o.start), 0, 0, 0);
     }
     const { wash: plumes, jets: cores } = flow.buffers();
     gl.enable(gl.DEPTH_TEST);
     use(jets);
-    batch(strand, cores);
+    batch(column, cores);
     use(threads);
     batch(strand, coils);
     use(solids);
     for (const key in groups) batch(meshes[key], groups[key]);
     // Lower rail is forged beneath the floating squares.
-    if (t > 15.24) {
-      const r = ease(15.24, 16.84, t);
-      batch(meshes.S, [0, tide(t) - 0.119 - (1 - r) * 1.6, 0, 8.84 * r, 0, 0, 0, 1, 1, 2, 1, 0, 0, 0, 0, 0]);
+    if (t > IMPACT - 2.48) {
+      const r = ease(IMPACT - 2.48, IMPACT - .88, t);
+      batch(meshes.flat, [0, tide(t) - 0.119 - (1 - r) * 1.6, 0, 8.84 * r, 0, 0, 0, 1, 1, 2, 1, 0, 0, 0, 0, 0]);
     }
 
     gl.depthMask(false);
@@ -214,7 +217,7 @@ export function ocean(gl, image) {
     use(wash);
     gl.uniform1i(wash.uniform.wash, 1);
     batch(skins, plumes);
-    if (t < 15) {
+    if (t < IMPACT - 2.72) {
       use(dust);
       gl.uniform1f(dust.uniform.height, H * ease(1.5, 2.54, t));
       gl.bindVertexArray(specks.vao);

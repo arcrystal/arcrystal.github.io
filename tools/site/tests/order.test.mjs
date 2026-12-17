@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { frameCamera, framePoints, project, startSlots, TALL, TYPES } from '../../../static/site/scene/staunton.js';
-import { cast, DURATION, IMPACT, leads, pose, tide, track, view } from '../../../static/site/scene/order/passage.js';
+import { cast, CROSSING, DURATION, IMPACT, leads, pose, tide, track, view } from '../../../static/site/scene/order/passage.js';
 import { currents } from '../../../static/site/scene/order/currents.js';
 import { waterline } from '../../../static/site/scene/order/prints.js';
 import { playbackDistance } from '../../../static/site/player.js';
@@ -42,21 +42,56 @@ function ndc(cam, p) {
 }
 
 test('a single dolly, level across the two impacts, travelling between the caps by 3s', () => {
-  close(playbackDistance(1000 / 60, 900) * 60 * DURATION, 10530);
+  close(DURATION, 17.4);
+  close(DURATION - IMPACT, 1.78);
+  close(playbackDistance(1000 / 60, 900) * 60 * DURATION, 9396);
   assert.ok(waterline(1.22) > waterline(1.42));
-  close(waterline(2.12), 0);
-  for (let t = 0; t <= 2.12; t += 0.02) {
+  close(waterline(CROSSING), 0);
+  for (let t = 0; t <= CROSSING; t += 0.02) {
     const [, , , yaw, pitch, bank] = track(t);
     close(yaw, 0, 0.01);
     close(pitch, 0, 0.011);
     close(bank, 0, 0.01);
   }
   assert.ok(track(3)[2] - leads[0][3] < 1);
-  for (let t = 0.02; t < 15; t += 0.02) {
-    const a = track(t - 0.02),
-      b = track(t);
-    const speed = Math.hypot(...b.slice(0, 3).map((x, i) => x - a[i])) / 0.02;
-    assert.ok(speed > 0.68 && speed < 6, `camera speed ${speed} at ${t}`);
+  for (const layout of layouts.slice(0, 2)) {
+    let prev = view(0, ...layout).eye;
+    for (let t = .02; t < IMPACT; t += .02) {
+      const eye = view(t, ...layout).eye;
+      const speed = Math.hypot(...eye.map((v, i) => v - prev[i])) / .02;
+      assert.ok(speed < 6.1 && (t > IMPACT - .4 || speed > .68), `camera speed ${speed} at ${t}`);
+      prev = eye;
+    }
+  }
+});
+
+test('the eye turns right, clears the rook, descends diagonally left and cranes around the king', () => {
+  const rook = bodies.find(o => o.kind === 'R' && o.id === 'h8');
+  for (const layout of layouts) {
+    const camera = t => view(t, ...layout);
+    const at = t => camera(t).eye;
+    const right = at(5.4), crest = at(7.33), low = at(10.2);
+    assert.ok(right[0] - at(3.1)[0] > 2.5 && camera(4.92).fwd[0] > .7);
+    assert.ok(crest[1] - right[1] > 3 && camera(5.6).fwd[1] > .35);
+    const { pos, size } = pose(rook, 7.33);
+    assert.ok(crest[1] > pos[1] + TALL.R * size && Math.abs(crest[0] - pos[0]) < .7);
+    assert.ok(low[0] < crest[0] - 5 && low[1] < crest[1] - 3.4 && low[2] < crest[2] - 3);
+    const [x, y] = camera(8.43).fwd;
+    assert.ok(x < -.65 && y < -.4);
+    assert.ok(at(11.9)[1] > low[1] + 4 && camera(11.6).fwd[0] > .5);
+
+    // Check acceleration as well as speed. A sharp corner can have
+    // constant speed yet still be uncomfortable during fast scrolling.
+    const dt = 1 / 60;
+    const delta = (a, b) => a.map((v, i) => (v - b[i]) / dt);
+    let prev = camera(2), velocity;
+    for (let t = 2 + dt; t < 12.8; t += dt) {
+      const next = camera(t), v = delta(next.eye, prev.eye);
+      if (velocity) assert.ok(Math.hypot(...delta(v, velocity)) < 8, `abrupt turn at ${t}`);
+      assert.ok(Math.hypot(...delta(next.fwd, prev.fwd)) < 1.25, `gaze jumped at ${t}`);
+      prev = next;
+      velocity = v;
+    }
   }
 });
 
@@ -74,6 +109,63 @@ test('the first two jets begin at the actual moving waterline on both layouts', 
     }
 });
 
+test('each flanking current starts at rest outside the frame, grows a nose, then rolls out', () => {
+  const flow = currents();
+  for (const layout of layouts.slice(0, 2)) {
+    for (const [x, arrival, , z, dark] of leads.slice(2)) {
+      function front(age) {
+        const t = arrival + age, cam = view(t, ...layout);
+        flow.prepare(t, cam, layout[0], layout[1]);
+        const { jets } = flow.buffers();
+        for (let j = 0; j < jets.length; j += 16) {
+          if (jets[j + 2] !== z || jets[j + 15] !== 0) continue;
+          const head = jets.slice(j + 12, j + 15);
+          const [u, v] = ndc(cam, head);
+          assert.equal(jets[j + 8], +dark);
+          assert.ok(Math.abs((1 + u) / 2 - x) < .1, 'head enters on its own side');
+          return { travel: jets[j + 1] - head[1], y: (1 - v) / 2, width: jets[j + 6] };
+        }
+      }
+      assert.equal(front(0), undefined);
+      const first = front(.001), next = front(.002);
+      assert.ok(first.y < 0 && first.travel < .0001);
+      assert.ok(next.travel / first.travel > 3.9, 'initial travel is quadratic');
+      assert.equal(front(.15).width, 0, 'the solid tip precedes the folds');
+      let last = first.y;
+      for (let i = 1; i <= 30; i++) {
+        const { y } = front(i / 60);
+        assert.ok(y > last && y - last < .029, `advance at frame ${i}: ${last} → ${y}`);
+        last = y;
+      }
+      assert.ok(last > .16 && front(.5).width > .1);
+    }
+  }
+});
+
+test('the diver leaves all four jets behind before they are removed', () => {
+  const flow = currents();
+  for (const layout of layouts) {
+    let previous;
+    for (let t = 2.65; t < 7; t += 1 / 60) {
+      const cam = view(t, ...layout);
+      flow.prepare(t, cam, layout[0], layout[1]);
+      const { jets } = flow.buffers();
+      if (!previous) assert.equal(jets.length, 4 * 6 * 16);
+      assert.ok(jets.every(x => Math.abs(x) < 40), 'no unbounded ray near the bend');
+      if (!jets.length && previous?.length) {
+        for (let i = 0; i < previous.length; i += 16) {
+          for (const start of [i, i + 12]) {
+            const depth = cam.fwd.reduce((d, v, j) => d + v * (previous[start + j] - cam.eye[j]), 0);
+            assert.ok(depth < -1, 'current released in front of camera');
+          }
+        }
+      }
+      previous = jets;
+    }
+    assert.equal(previous.length, 0);
+  }
+});
+
 test('all 96 bodies have distinct histories, a supply line and a destination', () => {
   const pieces = bodies.filter(o => !o.tile),
     tiles = bodies.filter(o => o.tile);
@@ -81,7 +173,7 @@ test('all 96 bodies have distinct histories, a supply line and a destination', (
   assert.equal(tiles.length, 64);
   assert.equal(new Set(tiles.map(o => o.id)).size, 64);
   assert.equal(new Set(bodies.map(o => o.start)).size, 96);
-  assert.ok(bodies.some(o => o.start + o.span > 15));
+  assert.ok(bodies.some(o => o.start + o.span > IMPACT - .7));
   for (const o of bodies) {
     assert.ok(o.start + o.span < o.land && o.land < IMPACT);
     assert.ok(o.span > 2.8);
@@ -113,7 +205,7 @@ test('all 96 bodies have distinct histories, a supply line and a destination', (
   close(tide(IMPACT + 0.55), 0);
 });
 
-test('the square, knight, queen and king are in frame as their contours form', () => {
+test('the featured square and all six types of pieces form in frame on both layouts', () => {
   for (const o of bodies.filter(o => o.star))
     for (const layout of layouts.slice(0, 2)) {
       const t = o.start + o.span * (o.tile ? 0.84 : 0.79);
@@ -129,6 +221,53 @@ test('the square, knight, queen and king are in frame as their contours form', (
     }
 });
 
+test('paired encounters separate the silhouettes and keep them large enough to read', () => {
+  const pieces = Object.fromEntries(bodies.filter(o => !o.tile).map(o => [o.id, o]));
+  const pairs = [[5.81, 'g1', 'h8'], [6.04, 'g1', 'h8'], [7.88, 'f1', 'd8'], [9.82, 'c8', 'e1']];
+  for (const layout of layouts.slice(0, 2)) {
+    function sight(id, t) {
+      const o = pieces[id], { pos, size, g } = pose(o, t);
+      const cam = view(t, ...layout);
+      const [x, y, z] = pos;
+      const [u, top] = ndc(cam, [x, y + size * TALL[o.kind], z]);
+      const [, foot] = ndc(cam, pos);
+      assert.ok(o.star && g > .76 && Math.abs(u) < .85 && top < 1 && foot > -1, `${id} framed at ${t}`);
+      return { u, height: (top - foot) / 2, g };
+    }
+    for (const [t, a, b] of pairs) {
+      const left = sight(a, t), right = sight(b, t);
+      assert.ok(right.u - left.u > .43 && Math.min(left.height, right.height) > .13);
+      assert.ok(Math.min(left.g, right.g) < .9, 'at least one contour is still being fed');
+    }
+    for (const [id, t] of [['e2', 4.83], ['h8', 6.37], ['f1', 7.86]]) {
+      assert.ok(sight(id, t).height > (layout[0] > layout[1] ? .4 : .17), id);
+    }
+  }
+});
+
+test('both pigments remain at multiple depths behind the flight and landing', () => {
+  const flow = currents();
+  for (const layout of layouts.slice(0, 2)) {
+    // Sample only the atmosphere, before the pieces add their local ink.
+    for (const t of [2.6, 3.5, 6, 8.5, 9.5, 11.5, 13.6, 14.7, IMPACT - .025]) {
+      const cam = view(t, ...layout);
+      flow.prepare(t, cam, layout[0], layout[1]);
+      const { wash } = flow.buffers();
+      const depths = [[], []];
+      for (let i = 0; i < wash.length; i += 16) {
+        if (wash[i + 9] < .08) continue;
+        const center = wash.slice(i, i + 3);
+        if (ndc(cam, center).some(v => Math.abs(v) > 1)) continue;
+        const depth = cam.fwd.reduce((d, v, j) => d + v * (center[j] - cam.eye[j]), 0);
+        depths[wash[i + 8]].push(depth);
+      }
+      for (const samples of depths) {
+        assert.ok(Math.max(...samples) - Math.min(...samples) > 4, `flat backdrop at ${t}s on ${layout[0]}px`);
+      }
+    }
+  }
+});
+
 test('direct seeks and reverse reproduce the world including transparent depth order', () => {
   const flow = currents();
   function sample(t) {
@@ -139,7 +278,7 @@ test('direct seeks and reverse reproduce the world including transparent depth o
     bodies.forEach((o, i) => flow.supply(o, states[i], t, lines));
     return { cam, lines, states, ...flow.buffers() };
   }
-  const times = [1.86, 2.9, 4.42, 6.2, 8.37, 10.63, 13.75, 16.8, 17.96, 19.24];
+  const times = [1.86, 2.25, 2.54, 2.9, 4.42, 5.88, 6.41, 7.33, 7.88, 8.43, 10.2, 11.6, 13.75, IMPACT, DURATION];
   const samples = times.map(sample);
   samples.reverse().forEach((s, i) => assert.deepEqual(sample(times[times.length - 1 - i]), s));
 });
@@ -149,7 +288,7 @@ test('the last projection agrees with the live board right through the handoff',
     const [x, y, bw, bh] = rect,
       live = frameCamera(bw / bh);
     const samples = [...framePoints(), ...bodies.map(o => [o.x, TALL[o.kind] || 0, o.z])];
-    for (const t of [IMPACT, 18.25, 19.1, DURATION]) {
+    for (const t of [IMPACT, IMPACT + .53, DURATION - .4, DURATION]) {
       const cam = view(t, w, h, rect);
       for (const point of samples) {
         const [u, v] = ndc(cam, point),

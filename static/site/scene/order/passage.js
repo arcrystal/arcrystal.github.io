@@ -1,10 +1,9 @@
 // Distances are in live board squares. All animation here is a function of
 // chapter time, including the history of bodies now behind the lens.
 import { frameCamera, startSlots, TYPES } from '../staunton.js';
-import { ORDER_SECONDS as DURATION } from '../../lerp.js';
-export { DURATION };
+import { ORDER_SECONDS as DURATION, ORDER_IMPACT as IMPACT } from '../../lerp.js';
+export { DURATION, IMPACT };
 export const CROSSING = 2.12;
-export const IMPACT = 17.72;
 export const clamp = x => Math.max(0, Math.min(1, x));
 export const mix = (x, y, t) => x + (y - x) * t;
 export function ease(a, b, x) {
@@ -19,44 +18,122 @@ export function random(seed) {
   };
 }
 
-// A diver can see through the throat of the vortex from above, then
-// underneath the lake, eye to eye with the horse, up the stepped crown.
-// t, east, altitude, south, yaw, pitch, bank, tangent of half vertical FOV
+// Spatial control points in board squares. The dolly goes around the
+// first bank, over the rook and down across the channel to the king.
+// Seconds, east, height, south. A guide shapes the arc between timed
+// landmarks without imposing another speed change.
+const guide = 'guide';
 const route = [
-  [0, 0, 4.6, 18.6, 0, 0, 0, 0.53],
-  [1.32, 0, 4.1, 17.0, 0, 0, 0, 0.53],
-  [2.15, 0, 2.8, 15.55, 0, 0, 0, 0.53],
-  [3.18, 0.06, 1.56, 13.7, 0.04, -0.12, -0.04, 0.52],
-  [4.63, -0.21, 1.09, 11.1, 0.239, -0.06, -0.1, 0.49],
-  [5.62, -0.1, 0.8, 9.3, -0.09, 0.03, -0.04, 0.48],
-  [6.83, 0.12, 1.01, 7.16, -0.32, 0.05, 0.1, 0.5],
-  [7.68, -0.11, 1.2, 5.63, 0.02, -0.02, 0.06, 0.54],
-  [8.95, -0.27, 1.21, 3.35, 0.33, 0.04, -0.08, 0.5],
-  [10.1, 0.19, 0.87, 1.36, -0.15, 0.06, -0.05, 0.54],
-  [11.1, 0.44, 1.25, -0.18, -0.36, 0.02, 0.05, 0.55],
-  [12.1, 1.1, 2.22, -0.88, -0.83, -0.4, 0.16, 0.58],
-  [13.2, 2.9, 4.05, -0.1, -0.97, -0.85, 0.14, 0.6],
-  [14.5, 4.3, 7.64, 3.3, -0.7, -0.94, 0.07, 0.56],
-  [16, 2.6, 12.5, 8.9, -0.26, -0.93, 0.02, 0.5],
-  [17.7, 0.0, 17.15, 13.3, 0, -0.9, 0, 0.44],
-  [DURATION, 0, 17.65, 13.8, 0, -0.9, 0, 0.42],
+  [0, 0, 4.6, 18.6],
+  [1.32, 0, 4.1, 17],
+  [2.15, 0, 2.80, 15.55],
+  [3.10, .035, 1.65, 13.86],
+  [4.02, .65, .60, 11.99, guide],
+  [4.91, 2.03, .39, 10.47],
+  [5.62, 3.44, 1.18, 9.61, guide],
+  [6.32, 4.76, 2.70, 8.65, guide],
+  [7.12, 5.22, 3.89, 7.13],
+  [7.75, 4.57, 3.76, 5.67, guide],
+  [8.61, 2.73, 2.36, 4.49, guide],
+  [9.53, .48, .69, 3.65],
+  [10.26, -1.22, .32, 2.59, guide],
+  [11.10, -2.46, 1.60, 1.31],
+  [11.83, -2.62, 3.97, 1.65, guide],
+  [12.78, -2.34, 7.97, 4.43],
+  [14.08, -1.31, 12.89, 9.33],
+  [IMPACT, ...frameCamera(1.2).eye],
 ];
 
+// Look into the next bend a little before the eye gets there. At the
+// low point let the king hold our gaze as the dolly cranes backwards.
+// Seconds, yaw, pitch and bank in degrees, tangent of half vertical FOV.
+const gaze = [
+  [2.15, 0, 0, 0, .53],
+  [3.10, 7, -11, -3, .54],
+  [4.02, 34, -5, -9, .555],
+  [4.86, 51, 11, -6, .557],
+  [5.49, 40, 25, 1, .565],
+  [6.14, 16, 15, 7, .575],
+  [6.96, -20, -21, 10, .60],
+  [7.76, -56.5, -32, 7, .58],
+  [8.47, -58, -29, 2, .56],
+  [9.27, -51, -13, -5, .55],
+  [10.03, -18, 10, -9, .56],
+  [10.68, 12, 9, -8, .575],
+  [11.32, 39, -20, -6, .59],
+  [11.95, 42, -45, -5, .59],
+  [12.78, 27, -56, -3, .55],
+  [14.08, 8, -53, -1, .50],
+  [IMPACT, 0, -.9 * 180 / Math.PI, 0, .44],
+];
+
+// Solve the cubic spline once, matching velocity and acceleration at
+// every join. The first column is the parameter, in seconds or squares.
+function curve(keys, { stopAtStart, stopAtEnd } = {}) {
+  const n = keys.length - 1;
+  const slopes = keys.map(row => row.map(() => 0));
+  const span = i => keys[i + 1][0] - keys[i][0];
+  for (let j = 1; j < keys[0].length; j++) {
+    const weight = [0];
+    const rate = i => (keys[i + 1][j] - keys[i][j]) / span(i);
+    if (!stopAtStart) slopes[0][j] = rate(0);
+    if (!stopAtEnd) slopes[n][j] = rate(n - 1);
+    for (let i = 1; i < n; i++) {
+      const a = span(i - 1), b = span(i);
+      const divisor = 2 * (a + b) - b * weight[i - 1];
+      weight[i] = a / divisor;
+      slopes[i][j] = (3 * (b * rate(i - 1) + a * rate(i)) - b * slopes[i - 1][j]) / divisor;
+    }
+    for (let i = n - 1; i > 0; i--) slopes[i][j] -= weight[i] * slopes[i + 1][j];
+  }
+  return t => {
+    let i = 0, hi = n;
+    while (hi - i > 1) {
+      const mid = (i + hi) >> 1;
+      if (t < keys[mid][0]) hi = mid;
+      else i = mid;
+    }
+    const s = clamp((t - keys[i][0]) / span(i));
+    return keys[i].slice(1).map((v, k) => {
+      const j = k + 1;
+      const m = (1 - s) * slopes[i][j] - s * slopes[hi][j];
+      return mix(v, keys[hi][j], s * s * (3 - 2 * s)) + s * (1 - s) * span(i) * m;
+    });
+  };
+}
+
+// Measure the actual arcs, then key distance at just a few landmarks.
+// A bend can be tightened without accelerating the camera on either side.
+function dolly() {
+  const point = curve(route.map(row => row.slice(0, 4)));
+  const samples = [[0, ...point(0)]], marks = [[0, 0]];
+  let distance = 0;
+  for (let i = 1; i < route.length; i++) {
+    const a = route[i - 1][0], b = route[i][0];
+    for (let j = 1; j <= 24; j++) {
+      const p = point(mix(a, b, j / 24));
+      const last = samples.at(-1);
+      distance += Math.hypot(...p.map((v, k) => v - last[k + 1]));
+      samples.push([distance, ...p]);
+    }
+    if (route[i][4] !== guide) marks.push([b, distance]);
+  }
+  const position = curve(samples), travel = curve(marks, { stopAtEnd: true });
+  return t => position(travel(t)[0]);
+}
+
+const eyeAt = dolly();
+const lookAt = curve(gaze, { stopAtStart: true, stopAtEnd: true });
 export function track(t) {
-  let i = 0;
-  while (i + 2 < route.length && t > route[i + 1][0]) i++;
-  const a = route[Math.max(0, i - 1)],
-    b = route[i],
-    c = route[i + 1];
-  const d = route[Math.min(route.length - 1, i + 2)];
-  const span = c[0] - b[0],
-    s = clamp((t - b[0]) / span);
-  return b.slice(1).map((v, k) => {
-    const j = k + 1;
-    const m = ((c[j] - a[j]) * span) / (c[0] - a[0]);
-    const n = ((d[j] - b[j]) * span) / (d[0] - b[0]);
-    return mix(v, c[j], s * s * (3 - 2 * s)) + s * (1 - s) * ((1 - s) * m - s * n);
-  });
+  const [yaw, pitch, bank, tan] = lookAt(t);
+  const rad = Math.PI / 180;
+  return [...eyeAt(t), rad * yaw, rad * pitch, rad * bank, tan];
+}
+
+// Camera offsets need zero acceleration as they join the main path.
+function glide(a, b, t) {
+  const u = clamp((t - a) / (b - a));
+  return u ** 3 * (10 + u * (-15 + 6 * u));
 }
 
 // The screen window becomes the actual Chess viewport, continuously. We
@@ -65,8 +142,13 @@ export function view(t, w, h, rect) {
   const [bx, by, bw, bh] = rect;
   const cam = frameCamera(bw / bh);
   const [x, y, z, yaw, pitch, roll, tan] = track(t);
-  const dock = ease(15.15, 17.71, t);
-  const portrait = Math.min(1.64, Math.max(1, Math.pow(h / w, 0.67)));
+  const dock = ease(IMPACT - 2.56, IMPACT, t);
+  // Widen gently during the paired encounters on narrow screens.
+  const group = ease(2.8, 4.45, t) * (1 - ease(9.02, 11.8, t));
+  const portrait = Math.min(1.64 + .38 * group, Math.max(1, Math.pow(h / w, .67 + .255 * group)));
+  // Step back along the channel on phones. Hold both bases in frame as
+  // the eye passes from the white knight to the black rook.
+  const setback = .52 * ease(1.2, 2.1, h / w) * glide(2.88, 5.34, t) * glide(11.32, 9.32, t);
   const cp = Math.cos(pitch),
     sp = Math.sin(pitch),
     cy = Math.cos(yaw),
@@ -76,11 +158,15 @@ export function view(t, w, h, rect) {
     u = [-sy * sp, cp, cy * sp];
   const basis = (p, q, s) => p.map((v, j) => Math.cos(roll) * v + s * Math.sin(roll) * q[j]);
   const blend = (a, b) => a.map((v, i) => mix(v, b[i], dock));
+  // The route already aims at the board. Correct only the difference
+  // in the live box's aspect, so the dolly never accelerates twice.
+  const end = route.at(-1);
+  const eye = [x, y, z].map((v, i) => v - setback * fwd[i] + dock * (cam.eye[i] - end[i + 1]));
   const d = Math.max(0, t - IMPACT);
   const recoil = -0.017 * Math.sin(d * 32) * Math.exp(-d * 8) * clamp(1 - 2 * d);
   const f = mix(1 / (tan * portrait), bh / h / cam.tanY, dock);
   return {
-    eye: blend([x, y, z], cam.eye),
+    eye,
     right: blend(basis(r, u, 1), cam.right),
     up: blend(basis(u, r, -1), cam.up),
     fwd: blend(fwd, cam.fwd),
@@ -94,15 +180,36 @@ export const leads = [
   // print X, arrival, lateral bank, depth, ink
   [0.455, 1.22, -1.28, 13.1, true],
   [0.74, 1.42, 1.74, 12.48, false],
-  [0.13, 2.13, -2.94, 11.68, false],
-  [0.92, 2.18, 3.03, 10.35, true],
+  [0.132, 2.13, -3.21, 11.68, false],
+  [0.908, 2.18, 3.37, 10.35, true],
 ];
 
+// Centre at the base, scale, first pull, growth time, feeding side,
+// heading and lean. The offset in depth buys time to read both silhouettes
+// before parallax sweeps the nearer one past the edge of the frame.
 const encounters = {
-  e5: [0.85, 1.03, 8.89, 1.23, 1.87, 2.96, 1],
-  g1: [-1.05, 0.21, 5.34, 1.37, 3.26, 3.54, -1],
-  d8: [0.89, 0.34, 1.05, 1.38, 5.13, 3.65, 1],
-  e1: [-0.55, 0.15, -2.44, 1.43, 7.0, 4.24, -1],
+  e5: [1.79, .46, 9.02, 1.24, 1.61, 2.88, -1, .6, -.29],
+  e2: [4.13, -.24, 9.67, 1.64, 1.93, 2.9, 1, -.18, -.11],
+  g1: [4.24, 1.93, 6.85, 1.52, 2.77, 3.48, -1, -.29, -.12],
+  h8: [6.67, 2.21, 5.92, 1.94, 2.92, 3.6, 1, .23, -.065],
+  f1: [1.12, 1.08, 5.02, 1.64, 4.53, 3.54, -1, .32, -.097],
+  d8: [1.13, -.19, 2.19, 1.69, 4.72, 3.92, 1, .56, .11],
+  c7: [-.74, -.51, 4.19, 1.52, 5.31, 3.58, -1, .54, -.036],
+  e1: [-.88, -.12, -.38, 1.56, 6.28, 4.09, 1, .22, -.065],
+  c8: [-3.17, .27, -.54, 1.6, 6.29, 4.1, -1, -.59, .10],
+};
+
+// Where incoming ranks cross, route one body above or around the other.
+// These offsets peak halfway home and vanish at both ends of the arc.
+const clearance = {
+  d8: [.1, 0, 0],
+  b7: [.3, 0, .7],
+  d7: [1, .3, -.5],
+  h7: [1.1, .1, .4],
+  e2: [1.1, 0, -1],
+  f2: [-.3, 0, .1],
+  d1: [.6, .2, -.5],
+  e1: [0, -.2, .6],
 };
 
 export function cast() {
@@ -114,27 +221,35 @@ export function cast() {
     }
   return all.map((o, index) => {
     const id = 'abcdefgh'[o.file] + o.rank;
-    const star = encounters[id] && (o.kind === 'S') === (id === 'e5');
+    const star = !!encounters[id] && (o.kind === 'S') === (id === 'e5');
     const side = o.x > 0 ? 1 : -1;
-    const z = o.z * 2.01 + rand() * 2.66 - 2.1;
-    const radius = 1.38 + Math.abs(o.x) * 1.07 + rand() * 1.65;
-    const arrival = Math.min(12, 3 + (14 - z) / 1.8);
+    // The sheets travel in a lower stratum. Vary their spacing with the
+    // current so neighbouring tiles approach along compatible arcs.
     const tile = o.kind === 'S';
-    const [x0, y0, z0, size, start, duration, hand] = star
+    const z = o.z * 2.01 + (rand() - .5) * (tile ? 1.35 : 2.66) - .77;
+    // Hold the outer ranks beyond the east crest and the west turn.
+    const bank = side > 0 ? 4.55 * ease(-1, 5, z) : 1.5 * ease(5, 1, z);
+    const radius = 1.89 + Math.abs(o.x) * 1.49 + (rand() - .5) * 1.02 + bank;
+    const arrival = Math.min(10.54, 3 + (14 - z) / 2.13);
+    const [x0, y0, z0, size, start, duration, hand, yaw, slant] = star
       ? encounters[id]
       : [
           side * radius,
-          (rand() - 0.5) * 6.6 + 0.36,
+          tile ? -2.7 + rand() * 2.13 : 0.16 + rand() * 2.04,
           z,
           0.89 + rand() * 0.46,
-          Math.max(3, arrival - 3.4) + rand() * 3.8,
+          Math.max(2.87, arrival - 3.34) + rand() * 3.87,
           2.9 + rand() * 1.85,
           side,
         ];
-    const leave = (tile ? 11.45 : 12.48) + rand() * 1.53;
-    const land = (tile ? 16.56 : 17.01) + rand() * 0.7;
+    const leave = (tile ? 9.86 : 10.84) + rand() * 1.22;
+    const land = IMPACT - (tile ? 1.22 : 0.64) + rand() * (tile ? .62 : .63);
     const span = Math.min(duration, land - start - 0.27);
     const seed = rand() * 6.283;
+    const arch = tile ? .18 + rand() * .78 : 1.26 + rand() * 1.29;
+    const bend = tile ? .23 * z + (rand() - .5) * .74 : (rand() - .5) * 2.96;
+    const drift = tile ? .27 * x0 : hand * arch * .74;
+    const offset = !tile && clearance[id];
     return {
       ...o,
       index,
@@ -151,10 +266,10 @@ export function cast() {
       seed,
       leave,
       land,
-      arch: 0.66 + rand() * 1.65,
-      bend: (rand() - 0.5) * 3.7,
-      yaw: star ? (tile ? 0.23 : o.kind === 'N' ? 0.15 : -0.35) : rand() * 3.8 - 1.9,
-      slant: star ? (tile ? 0.31 : 0.11) * hand : (rand() - 0.5) * (tile ? 2.72 : 1.16),
+      arc: [bend, arch, -drift].map((v, j) => offset ? v + offset[j] : v),
+      bank: bend * .25,
+      yaw: yaw ?? rand() * 3.8 - 1.9,
+      slant: slant ?? (rand() - 0.5) * (tile ? 2.72 : 1.16),
     };
   });
 }
@@ -162,7 +277,7 @@ export function cast() {
 // A low common swell carries the entire frame until the instant of contact.
 export function tide(t) {
   const d = Math.max(0, t - IMPACT);
-  const fall = clamp((t - 16.88) / (IMPACT - 16.88));
+  const fall = clamp(1 + (t - IMPACT) / 0.84);
   return 0.85 * (1 - fall * fall * fall) + 0.091 * Math.sin(19 * d) * Math.exp(-9 * d) * clamp(1 - 2 * d);
 }
 
@@ -173,16 +288,22 @@ export function pose(o, t) {
   const grow = ease(0, 0.99, g),
     twirl = 1 - grow;
   const k = o.seed + 0.6 * t;
+  // Seat the sheets underneath the feet before the last downward stroke.
+  const tuck = o.tile ? .61 * lift * ease(.05, .64, f) : 0;
+  // The same current that lifts us rolls the rook inward under the eye.
+  const tower = o.star && o.kind === 'R';
+  const crest = tower ? glide(5.04, 7.71, t) : 0;
+  const tilt = tower ? .31 - .18 * crest : 0;
   return {
     pos: [
-      mix(o.x0 + 0.09 * Math.cos(k), o.x, f) + lift * o.bend,
-      mix(o.y0 + 0.13 * Math.sin(k), tide(t) - (o.tile ? 0.064 : 0), f) + lift * o.arch,
-      mix(o.z0 + 0.12 * Math.sin(k), o.z, f) - lift * o.hand * o.arch * 0.74,
+      mix(o.x0 - 1.69 * crest + 0.09 * Math.cos(k), o.x, f) + lift * o.arc[0],
+      mix(o.y0 - .69 * crest + 0.13 * Math.sin(k), tide(t) - (o.tile ? 0.064 : 0), f) + lift * o.arc[1] - tuck,
+      mix(o.z0 + .14 * crest + 0.12 * Math.sin(k), o.z, f) + lift * o.arc[2],
     ],
     rot: [
-      (o.tile ? 0.92 - 0.87 * twirl : 0.11 * Math.sin(k)) * (1 - f),
+      (o.tile ? 0.92 - 0.87 * twirl : tilt + 0.11 * Math.sin(k)) * (1 - f),
       mix(o.yaw + twirl * o.hand * (o.tile ? 2.25 : 1.4), o.spin, f) + lift * o.hand * 0.66,
-      (o.slant + 0.13 * Math.cos(k) + twirl * o.hand * 0.83) * (1 - f) + lift * o.bend * 0.25,
+      (o.slant + 0.13 * Math.cos(k) + twirl * o.hand * 0.83) * (1 - f) + lift * o.bank,
     ],
     size: mix(o.size, 1, f),
     g,

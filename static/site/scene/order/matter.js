@@ -20,6 +20,10 @@ void send(vec3 p,vec3 norm,float rough,float wet){
 export const bodyV = form+`
 void main(){
   float g=angles.w, h=data.z, seed=data.w;
+  if(g>=1. && data.y<1.5){
+    send(a,n,0.,0.);
+    return;
+  }
   float l=level(g);
   float swirl=seed-t*2.6;
   float wet=1.-smoothstep(.63,1.,g);
@@ -41,7 +45,12 @@ void main(){
     p.y=h*min(v,l+.09)+.018*roll*plume;
     p.xz=rot(plume*(v*7.+swirl*.6))*p.xz;
     p.xz+=plume*vec2(.126*sin(v*7.+swirl),.081*cos(v*9.+swirl));
-    p.y+=.17*(1.-rise);
+    // The first castings still carry waves from the plunge. A travelling
+    // capillary ridge retracts into their feet as the neck settles.
+    float mobile=extra.x*(1.-smoothstep(.68,1.,g));
+    p.xz*=1.+mobile*(.066*roll+.06*sin(18.*v+swirl));
+    p.x+=mobile*.027*sin(11.*v+swirl);
+    p.y+=mobile*(.021*roll+.018*sin(A+swirl))+.17*(1.-rise);
     p*=rise;
     rough=plume;
   }else if(data.y<1.5){
@@ -76,13 +85,13 @@ vec3 path(float u,float g){
   float phase=extra.w;
   float hand=sign(extra.x);
   float coil=smoothstep(.06,.96,u);
-  float theta=hand*(u*(9.2+2.*tile)-t*2.92)+phase;
+  float theta=hand*(u*(6.1+1.8*tile)-t*1.83+.54*sin(7.*u+seed)) + phase;
   float sink=smoothstep(.62,.99,g);
   float v=clamp(l-(1.-u)*.17,.02,.97);
   float r=mix(.266+.078*cos(v*6.28),.33+.2*l,tile)+.12*(1.-u);
-  r*=1.-sink*.63*(1.-tile);
+  r*=1.-sink*.89*(1.-tile);
   r*=smoothstep(.01,.33,g);
-  float h=mix(data.z*v,.02+.12*(1.-u),tile);
+  float h=mix(data.z*v,.02+.12*(1.-u),tile)-.04*sink;
   vec3 p=vec3(r*cos(theta),h+.059*sin(3.*theta+seed),r*sin(theta));
   p.xz*=1.-mix(.68,.12,tile)*smoothstep(.87,1.,u);
   p.y-=.085*smoothstep(.91,1.,u);
@@ -99,12 +108,12 @@ void main(){
   vec3 b=normalize(cross(d,vec3(.02,1.,.001)));
   float az=a.y*6.283185;
   vec3 norm=cos(az)*b+sin(az)*cross(d,b);
-  float strength=smoothstep(.0,.18,g)*(1.-smoothstep(.69,.958,g));
+  float strength=smoothstep(.0,.18,g)*(1.-smoothstep(.62,.892,g));
   float r=mix(.159,.026,pow(u,.46))*(1.+.28*sin(29.*u-7.*t+k));
   r+=.032*pow(max(0.,cos(19.*u-4.*t+k)),5.);
   r*=k==0.?1.:(k<2.?.43:.14);
   r*=strength*(1.-smoothstep(.91,1.,u));
-  send(p+r*norm,norm,.28,1.);
+  send(p+r*norm,norm,.59,1.);
 }`;
 
 export const bodyF = fs+`
@@ -123,7 +132,7 @@ void main(){
   vec2 p=vec2(coord.x+.48*coord.z,coord.y+.28*coord.x-.33*coord.z);
   vec2 q=p*6.+ink.w;
   float vein=.5;
-  if(wet>.001 || t<14.){
+  if(wet>.001 || t<strike-3.72){
     vec2 drift=vec2(t*.24,-t*.53);
     float swirl=fb(q*.63+drift);
     vein=fb(q*vec2(1.3,4.)+vec2(4.,9.)*swirl-drift);
@@ -132,14 +141,17 @@ void main(){
   vec3 ivory=mix(vec3(.35,.405,.422),vec3(1.08,1.023,.89),nl);
   vec3 carbon=mix(vec3(.012,.017,.027),vec3(.14,.168,.19),nl*nl);
   vec3 c=mix(ivory,carbon,ink.x);
-  float lines=(vein-.5)*(.06+.28*wet);
+  float lines=(vein-.5)*(.048+.185*wet);
   c+=vec3(.87,.96,1.)*lines;
   float glint=pow(max(0.,dot(R,light)),72.);
   float strip=pow(max(0.,1.-abs(R.y-.54)),20.)*smoothstep(-.6,.4,R.x);
-  c+=vec3(1.,.94,.79)*(.83*glint+.46*strip)+vec3(.58,.83,.96)*rim*.59;
-  c+=vec3(.36,.41,.49)*pow(max(0.,dot(R,normalize(vec3(.62,.52,-.7)))),12.);
+  float jet=step(2.5,ink.y);
+  c+=vec3(1.,.94,.79)*(.31*glint+.17*strip)+vec3(.58,.83,.96)*rim*.35;
+  c+=vec3(.12,.13,.12)*pow(max(0.,dot(R,light)),9.);
+  if(jet>.5) c=mix(c,mix(vec3(1.,.938,.78),vec3(.032,.027,.039),ink.x),.21);
+  c+=vec3(.19,.22,.25)*pow(max(0.,dot(R,normalize(vec3(.62,.52,-.7)))),12.);
   if(ink.y<.5)c*=.71+.29*smoothstep(.0,.13,coord.y);
-  float dry=smoothstep(14.,17.55,t);
+  float dry=smoothstep(-3.72,-.17,t-strike);
   if(dry>0.){
     vec3 finish=mix(vec3(1.,.958,.874),vec3(.261,.235,.212),ink.x);
     finish*=.39+.625*nl;
@@ -162,7 +174,7 @@ void main(){
       vec2 ray=vec2(.35,-.38*side);
       float reach=clamp(dot(cell,ray)/dot(ray,ray),0.,1.);
       float shade=1.-smoothstep(.114,.234,length(cell-reach*ray));
-      finish*=1.-smoothstep(16.75,17.57,t)*(.275*foot+.32*shade);
+      finish*=1.-smoothstep(-.97,-.15,t-strike)*(.275*foot+.32*shade);
     }
     if(ink.y>1.5) finish=vec3(.173,.158,.146)*(.7+.3*abs(N.y));
     c=mix(c,finish,dry);
@@ -176,25 +188,39 @@ export const jetV = form+`
 void main(){
   float age=angles.x;
   float u=a.x, az=a.y*6.283185;
-  float lobe=smoothstep(.52,.98,u);
   float split=extra.w;
-  float clock=split*2.4+t*1.2;
-  float angle=az+clock;
-  float radius=angles.y*(1.+.27*sin(17.*u-7.*t));
-  radius*=mix(1.,.16,smoothstep(.88,1.,u));
-  vec3 p=mix(center.xyz,extra.xyz,u);
-  p.y+=.061*lobe*cos(az*5.+clock)*age;
-  p.x+=angles.y*(sin(u*9.-age*4.)*.65+sin(u*5.-age))*u;
+  float clock=split*2.4+data.w+t*.74;
+  float dist=length(extra.xyz-center.xyz);
+  float stem=angles.y;
+  float bloom=smoothstep(.12,.72,age);
+  // Round the nose with a half ellipsoid. Resolve it in physical units
+  // even when it occupies a tiny fraction of a long column.
+  float bulb=min(stem*(1.81+.36*bloom),.29*dist);
+  float dome=smoothstep(.80,1.,u)*1.570796;
+  float s=min(1.,u/.80);
+  float h=(dist-bulb)*s+bulb*sin(dome);
+  vec3 p=mix(center.xyz,extra.xyz,h/max(.0001,dist));
+  float flare=smoothstep(0.,1.,1.-(1.-s)*dist/max(.0001,bulb*3.8));
+  float ripple=.08*sin(13.*s-5.*age+data.w)+.035*cos(19.*s+az*2.-age*3.);
+  float radius=mix(min(stem,bulb)*(1.04-.23*s+ripple),bulb,flare);
+  float lobe=(.35+.65*bloom)*sin(az*3.+clock+2.*s);
+  radius*=cos(dome)*(1.+flare*(.115*lobe+.057*sin(az*5.-3.*age)));
+  p.x+=stem*(.46*sin(s*6.-3.*age)+.33*sin(s*4.+data.w))*s*smoothstep(0.,.48,age);
+  p.y+=bulb*.18*flare*lobe*cos(dome);
   vec3 norm=vec3(cos(az),0.,sin(az));
-  float push=angles.z*lobe*smoothstep(.79,.95,u);
   if(split>0.){
-    float roll=4.2*smoothstep(.74,1.,u);
-    p+=vec3(cos(clock),0.,sin(clock))*(.136-.131*cos(roll))*push;
-    p.y+=.087*(1.-sin(roll))*push;
-    radius*=.44;
+    // Five scallops turn back out of the thickening edge. At rest the
+    // smaller cores are enclosed entirely within the nose.
+    float fold=smoothstep(.61,1.,u)*bloom;
+    float roll=4.1*fold;
+    vec3 outwards=vec3(cos(clock),0.,sin(clock));
+    p+=outwards*(.165-.16*cos(roll))*angles.z*fold;
+    p.y+=.105*(1.-sin(roll))*angles.z*fold;
+    radius*=.42+.12*sin(split*7.);
   }
   p+=norm*radius;
-  point=p; coord=p; normal=norm;
-  ink=data; state=vec2(.7,.94);
+  point=p; coord=(p-center.xyz)*vec3(.58,.21,.58);
+  normal=vec3(norm.x*cos(dome),-sin(dome),norm.z*cos(dome));
+  ink=data; state=vec2(.31,.88);
   gl_Position=project(point);
 }`;
