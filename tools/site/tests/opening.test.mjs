@@ -57,6 +57,27 @@ test('the camera retraces its close pass and stays continuous as the cloth separ
   }
 });
 
+test('the camera turns once to look into the loop and settles on the pen without a snap', () => {
+  for (const [w,h] of screens) {
+    const dial=[.75*w,.48*h,Math.min(.195*w,.33*h,316)];
+    const yaw=[];
+    for(let i=90;i<=410;i++){
+      const {lens:[,,c,s]}=ribbonCamera(i/1000,w,h,dial);
+      yaw.push(Math.atan2(s,c));
+    }
+    const peak=Math.max(...yaw), turn=yaw.indexOf(peak);
+    assert.ok(peak>Math.PI/3 && peak<Math.PI/2);
+    assert.ok(yaw.at(-1)<Math.PI/12);
+    for(let i=1;i<yaw.length;i++){
+      const speed=yaw[i]-yaw[i-1];
+      assert.ok(i<=turn ? speed>=-1e-10 : speed<=1e-10);
+      // In radians per .001 of opening phase, including both ends of the turn.
+      assert.ok(Math.abs(speed)<.02);
+      if(i>1) assert.ok(Math.abs(speed-(yaw[i-1]-yaw[i-2]))<.0009);
+    }
+  }
+});
+
 test('the lettering fits on the sheet and clears both edges in portrait and landscape', () => {
   const pen=signaturePlan();
   for (const [w,h] of screens) {

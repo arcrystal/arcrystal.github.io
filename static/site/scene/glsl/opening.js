@@ -53,6 +53,17 @@ vec3 reel(vec2 px) {
     ink=mix(ink,image,1.-smoothstep(-aa,aa,edge));
   }
   ink+=vec3(.89,.31,.12)*preview*(1.-smoothstep(1.,4.,abs(edge-5.)));
+  // Contact shadow left on the paper as the stripe ends lift away.
+  if(P>.085 && P<.164) {
+    vec2 r=q/218.;
+    float height=ramp(.085,.151);
+    float spread=.01+.18*height;
+    float y=abs(r.y-label(r.x-.08*height)-.178*height);
+    float shade=1.-smoothstep(.35-spread,.35+spread,y);
+    float extent=1.+1.4*ramp(.085,.151);
+    shade*=1.-smoothstep(extent-.2,extent+.1,length(r));
+    ink*=1.-.46*shade*ramp(.085,.108)*(1.-ramp(.108,.164));
+  }
   return mix(desk,ink,card.a);
 }
 

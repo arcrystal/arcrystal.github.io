@@ -290,7 +290,9 @@ try {
       return s;
     }
 
-    const checks = [.16, .42, .67, .8, .86, .91, .975], forward = new Map();
+    // Revisit the peel, the open loop and the gather after the canvas
+    // has been reused by Science. These are fractions of scroll travel.
+    const checks = [.09, .16, .18, .24, .27, .34, .42, .67, .8, .86, .91, .975], forward = new Map();
     for (const p of [...new Set([...points, ...checks, 0, 1])].sort((a, b) => a - b))
       forward.set(p, await sample('p' + p, p, points.includes(p)));
     // Jump past the last frame directly into the cube storm, then rewind.

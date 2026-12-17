@@ -25,18 +25,26 @@ the opening is available. The remaining scenes prepare independently.
 Pause, resume or replay a chapter in the dock. Choosing a chapter jumps to the start
 of its transition. Close the dock to keep reading from the same spot.
 
-Scroll or choose **Play the page** for **In color**. Six stripes peel off the reel
-as silk ribbons. The camera passes between the folds as they curl into a glass pen.
+Scroll or choose **Play the page** for **In color**. The red and teal corners of
+the label lift first. Six stripes unfurl into silk ribbons, sweep through a single
+loop and draw tight into a glass pen.
 Its nib writes “hello” and the last stroke reveals a sheet of ivory paper. A pullback
 shows the note tucked into an airmail envelope. The letter slips free and fills the
 screen. The greeting stays on the page above the live About Me link. Clicking the
 reel’s About Me window still takes the shorter maze route.
 
-The ribbon meshes begin on the three cubic curves printed on the label. During the
-close pass a depth texture controls focus and shadows. Each ribbon then winds
-around one sixth of the glass shaft, turning its weave into a raised flute. The
-shaft, split nib and contact shadow follow the same moving point. The mark on the
-nib also appears in the wax seal.
+The ribbon meshes start on the three cubic curves printed on the label. At
+opening phase .085 the ends curl up, casting a shadow on the paper. The teal
+edge leads the bend. As the camera turns to look along the loop around .23,
+the six crests pass through view in sequence. The desktop framing leaves room
+above the loop for the navigation. A depth texture controls focus and shadows.
+
+The free ends taper together before they swing back into view. A glint runs
+down the gold thread to the point around .33 and lights the engraving on the
+nib. Each ribbon winds around one sixth of the shaft, turning its weave into a
+raised glass flute. The loose threads take the same path. The shaft, split nib
+and contact shadow follow the same moving point. The mark on the nib also
+appears in the wax seal.
 
 `scene/signature-plan.js` samples the Bézier strokes at equal distances. Their
 turning angles set the pen speed. Three lifts connect the four strokes without

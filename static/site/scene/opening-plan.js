@@ -54,23 +54,29 @@ export function reelView(p,w,h,dial) {
   ];
 }
 
-// Match the paper while the six stripes peel free. Follow the fold
-// to the right, bank across the weave and ease back for the loose ends.
+// Follow the lifted edge along one turn of the silk. Looking along
+// the coil makes a loop like the one the pen is about to write. The
+// camera banks into the angle of the nib as the coil draws tight.
 export function ribbonCamera(p,w,h,dial) {
   const ease=(a,b)=>smoothstep((p-a)/(b-a));
-  const side=Math.min(w,h);
+  const side=Math.min(w,h), portrait=1-smoothstep((w/h-.52)/.64);
   const reel=reelView(p,w,h,dial);
   const radius=reel[2]*sealRadius/side;
-  const lift=ease(.094,.186), approach=ease(.153,.255);
-  const release=ease(.248,.402);
-  const yaw=-.96*approach+1.38*release;
-  const roll=reel[3]-.23*lift+.57*approach-.53*release;
-  const pitch=.37*lift-.73*approach+.48*release;
-  const f=1.58-.37*approach+.42*release;
-  const span=(1-lift)/radius+lift*(1.47-.61*approach+1.16*release);
+  const lift=ease(.094,.19), turn=ease(.106,.231), unwind=ease(.217,.364);
+  const loop=turn-unwind;
+  const roll=reel[3]-.142*lift+.585*ease(.128,.235)-.913*ease(.194,.346);
+  const yaw=.09*lift+1.181*turn-1.165*unwind;
+  const pitch=-.058*lift+.151*turn-.093*unwind;
+  const f=1.96+.18*loop;
+  // The arch clears the page header on wide screens. Portrait can
+  // fill the short axis without competing with the top or bottom UI.
+  const arch=ease(.168,.224)*(1-ease(.246,.31));
+  const distance=1.5+.91*loop-.53*ease(.218,.303)+.94*unwind
+    +.285*arch*(1-portrait)+portrait*(.061-.25*turn+.29*unwind);
+  const span=(1-lift)/radius+lift*distance;
   return {
     lens:[f,span*f,Math.cos(yaw),Math.sin(yaw)],
-    aim:[-.29*lift+.67*approach-.44*release,-.334*lift+.337*approach,pitch,roll],
+    aim:[-.058*lift+.168*turn-.11*unwind,-.415*lift+.305*turn+.11*unwind,pitch,roll],
     frame:[(reel[0]-w/2)/side,(reel[1]-h/2)/side,Math.min(.876*w/side,1.20*h/side),0],
   };
 }

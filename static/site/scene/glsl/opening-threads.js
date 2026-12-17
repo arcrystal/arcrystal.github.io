@@ -132,7 +132,7 @@ void main() {
   vec2 q=(vec2(gl_FragCoord.x,uPixels.y-gl_FragCoord.y)/uPixels-.5)*uView/side();
   vec4 pen=penFrame();
   vec2 p=tipSpace(q,pen);
-  float start=ramp(.331,.374);
+  float start=ramp(.32,.376);
   float outOfFrame=ramp(.667,.699);
   float wet=ramp(.424,.439)*(1.-uPen.w)*(1.-ramp(.741,.757));
   vec2 tip=q-uPen.xy*uFrame.z;
@@ -189,10 +189,14 @@ void main() {
   vec3 gold=vec3(.47,.155,.063)+vec3(.72,.53,.23)*reflectance+vec3(1.,.91,.66)*(.59*ivory+.53*bell((rim-.009)*136.));
   vec3 alloy=mix(obsidian,gold,stripes);
   alloy+=vec3(.97,.73,.38)*.34*line(band,.005,aa);
-  float made=smoothstep(.0,.30,start-.63*x);
+  // The glint along the silk reaches the tip first. Trace the two
+  // chased edges just ahead of the advancing gold surface.
+  float trace=line(border2,.005,aa)*smoothstep(.035,.2,x)*(1.-cuff);
+  float front=start-.63*x;
+  float made=smoothstep(.0,.30,front+.113*trace*ramp(.32,.336));
   float alpha=max(nib,cuff)*made*(1.-outOfFrame);
   vec3 surface=mix(brass,alloy,cuff);
-  surface+=vec3(1.,.82,.51)*bell(8.*(x-1.58*start+.013))*.73;
+  surface+=vec3(1.,.82,.51)*bell(10.*(front-.047))*(.73+.6*trace);
   color=vec4(surface*alpha+light*start,alpha);
 }
 `;
