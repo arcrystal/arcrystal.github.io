@@ -2,7 +2,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import { mountainPrint, galleryLayout, printLayout, PHOTO_ROUTES, MOUNTAIN } from '../../../static/site/mountain-print.js';
-import { HOLD, holdFor, inkRaw } from '../../../static/site/lerp.js';
+import { HOLD, holdFor, inkRaw, inkEase, transitP } from '../../../static/site/lerp.js';
 import { PLUMES, CAMERA } from '../../../static/site/scene/ink-tank.js';
 import { POUR_TIMES, POUR_WICK } from '../../../static/site/scene/glsl/mountain-print.js';
 import { createInkMaterialClock, precipitationAt } from '../../../static/site/scene/ink-material-clock.js';
@@ -49,15 +49,21 @@ test('each print strikes the surface before its current feeds the corresponding 
   }
 });
 
-test('the whole gallery pours together before the camera follows the last drops',()=>{
+test('the lens follows falling paint before the first impact and starts diving with it',()=>{
+  const first=Math.min(...POUR_TIMES.map(p=>p.contact));
   const start=Math.max(...POUR_TIMES.map(p=>p.contact));
   const end=Math.min(...POUR_TIMES.map(p=>p.finish));
-  assert.ok(start<CAMERA.start && end>CAMERA.start);
+  assert.ok(CAMERA.follow<first && CAMERA.start<start && start<end);
+  assert.equal(CAMERA.start,.082);
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
     const hold=holdFor('ink',pin);
     const span=hold.leadIn+pin*hold.pin+hold.leadOut;
-    const seconds=(inkRaw(end,pin)-inkRaw(start,pin))*span/.6;
-    assert.ok(seconds>=(pin===HOLD.pin?1.5:.9),'allow time to see every stream feeding the bath');
+    const seconds=(a,b)=>(inkRaw(b,pin)-inkRaw(a,pin))*span/.6;
+    assert.ok(seconds(CAMERA.follow,first)>.13 && seconds(CAMERA.follow,first)<.16,'track the drops in air');
+    assert.ok(Math.abs(seconds(first,CAMERA.start))<.001,'the lens dips within a millisecond of contact');
+    assert.ok(seconds(first,start)>.33 && seconds(first,start)<.36,'the leading drops land in succession');
+    assert.ok(seconds(CAMERA.start,end)>.90,'the whole overlap falls inside the dive');
+    assert.ok(Math.abs(seconds(start,end)-(pin===HOLD.pin?.590:.600))<.01,'all streams overlap during the melt');
   }
 });
 
@@ -175,6 +181,28 @@ test('the lift is continuous, reversible and clear of neighbouring tilted prints
       forward[i] = frame;
     }
     for (let i = 120; i > 0; i--) assert.deepEqual(sample(i),forward[i]);
+  }
+});
+
+test('the photographs coast out of scroll without a sudden stop', () => {
+  for (const [w,h] of sizes) {
+    const pin=w<900?HOLD.pinTouch:HOLD.pin;
+    const {seek}=fixture(w,h,pin),hold=holdFor('ink',pin);
+    const span=hold.leadIn+pin*hold.pin;
+    // At .6 screens per second the gallery travels .01 screen per frame.
+    const frame=i=>seek(transitP(inkEase(i*.01/span,pin))).rects.slice();
+    let prev=frame(1);
+    const velocity=aspects.map(()=>1);
+    for(let i=2;i<=60;i++){
+      const next=frame(i);
+      for(let j=0;j<velocity.length;j++){
+        const v=(prev[4*j+1]-next[4*j+1])/(h*.01);
+        assert.ok(Math.abs(v-velocity[j])<.2,'each print eases out of its initial lift');
+        velocity[j]=v;
+      }
+      prev=next;
+    }
+    assert.ok(velocity.every(v=>Math.abs(v)<.001));
   }
 });
 

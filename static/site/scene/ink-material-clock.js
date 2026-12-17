@@ -1,61 +1,57 @@
 // Camera travel follows scroll. Rain and its submerged pigment share one
 // preparation clock, which can advance while the underwater view is held.
-import { integratedRamp, inkRaw, HOLD, holdFor } from '../lerp.js';
+import { integratedRamp, inkRaw, inkTravelBetween, HOLD, holdFor } from '../lerp.js';
 import { CAMERA } from './ink-tank.js';
 export const INK_BREATH = Object.freeze({period:9, amplitude:.008, delay:.25, response:.45, excursion:.06});
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const quintic=x=>{x=clamp(x);return x*x*x*(10+x*(-15+6*x));};
 const smooth=(a,b,x)=>quintic((x-a)/(b-a));
 const TAU=2*Math.PI;
-const PLUNGE_SECONDS=12, MATURE=.675, ROLL=.47, COLLECT=.69, REJOIN=.745, STILL=.913;
+const PLUNGE_SECONDS=8.5, MATURE=.675, COLLECT=.69, REJOIN=.745, STILL=.913;
 const WATERLINE=(CAMERA.start+CAMERA.end)/2;
 const inkPlungeRate=P=>1+.72*smooth(CAMERA.start,.63,P);
-// The current stirs as the camera dives. Give the heads two complete rolls
-// at either scroll scale, then ease out as the first deposits bind.
-function flowAt(P){
-  const dive=integratedRamp(P,CAMERA.start,.55);
-  const roll=integratedRamp(P,ROLL,.62);
-  const bind=integratedRamp(P,COLLECT,REJOIN);
-  // The first sculpture can already be moving while another plume is
-  // still feeding. Let those last curls coast for their whole intake.
-  const coast=integratedRamp(P,REJOIN,STILL);
-  return 30*(dive-roll)+44*(roll-bind)+22*(bind-coast);
-}
 export const SCULPTURE_PERIOD=16;
 // The lens slows as it passes between the pieces. Measure the current's
 // turn along the authored playback distance so it keeps flowing through
 // the pass and doesn't suddenly race ahead as the lens pulls back.
 // A given pose has one angle across resizes, quick seeks and rewinds.
-// Average the two playback curves in the same units. Touch spends a
-// little more of the shot on the initial wrap. Using just one curve
-// makes the other speed up sharply on entering the faster flight.
-function turnTravel(pin){
-  const first=inkRaw(.745,pin),span=inkRaw(1.04,pin)-first;
-  return P=>(inkRaw(P,pin)-first)/span;
-}
-const desktopTurn=turnTravel(HOLD.pin),touchTurn=turnTravel(HOLD.pinTouch);
+const turnTravel=inkTravelBetween(REJOIN,1.04);
 const hold=holdFor('ink',HOLD.pin);
-const travelSeconds=(inkRaw(1.04)-inkRaw(.745))*(hold.pin*HOLD.pin+hold.leadIn)/.6;
-const sculptureTravel=P=>.5*(desktopTurn(P)+touchTurn(P))*travelSeconds;
+const travelSeconds=(inkRaw(1.04)-inkRaw(REJOIN))*(hold.pin*HOLD.pin+hold.leadIn)/.6;
+const sculptureTravel=P=>turnTravel(P)*travelSeconds;
 
-// As the airborne streams thin, sustain the flow of dye along the water.
-// The extra travel counters the longer scroll through the rising surface.
-// The second current picks up the falling heads before the lens levels off.
-const FALL=.19,DRAG=.077,SURFACE=.29,BANK=.645;
-const rainAt=P=>.10+FALL*(P-.10)-(1-FALL)*DRAG*Math.expm1(-(P-.10)/DRAG)
-  +SURFACE*integratedRamp(P,.27,.51);
-// Solve the area under the velocity ramps so both position and velocity
-// agree with the original material clock at the first deposit.
-const catchUp=1-(FALL+SURFACE+(1-FALL)*Math.exp(-(COLLECT-.10)/DRAG));
-const plungeGain=(2*(COLLECT-rainAt(COLLECT))-catchUp*(COLLECT-BANK))/(COLLECT-ROLL);
+// Measure descent in playback distance. Start transferring velocity to
+// the collection clock while the falling dye is still spreading out.
+const BLOOM=.182,TAKEUP=.325,RELEASE=.505;
+const settle=P=>integratedRamp(P,RELEASE,COLLECT);
+const plungeTravel=inkTravelBetween(BLOOM,COLLECT);
+function plunge(P){
+  if(P<=BLOOM)return 0;
+  if(P>=COLLECT)return 1;
+  const t=plungeTravel(P),rise=.32,fall=.59;
+  return (integratedRamp(t,0,rise)-integratedRamp(t,fall,1))/((1+fall-rise)*.5);
+}
+function flowAt(P){
+  // Carry a gentle, steady turn through the waterline. Let the receivers
+  // accelerate their own spirals only once they begin to draw in mist.
+  const drift=1.25,draw=17;
+  return drift*integratedRamp(P,.202,.573)+(draw-drift)*integratedRamp(P,COLLECT,REJOIN)
+    -draw*integratedRamp(P,REJOIN,STILL);
+}
+
+const FALL=.19,DRAG=.077;
+const rainAt=P=>.10+FALL*(P-.10)-(1-FALL)*DRAG*Math.expm1(-(P-.10)/DRAG);
+// Ease the falling stream into that current while it is still attached
+// to the surface. Return to the collection clock at unit velocity.
+const submerged=COLLECT-rainAt((BLOOM+TAKEUP)/2)-settle(COLLECT);
 export function precipitationAt(P,plungeSeconds=0){
   if(P<=.10 || P>=COLLECT)return P;
-  const scrub=rainAt(P)+plungeGain*integratedRamp(P,ROLL,BANK)
-    +(catchUp-plungeGain)*integratedRamp(P,BANK,COLLECT);
+  const fall=P-integratedRamp(P,BLOOM,TAKEUP);
+  const scrub=rainAt(fall)+submerged*plunge(P)+settle(P);
   // The settling law already gives a young head more travel per unit
   // of material time. Keep the clock moving through the later turns too.
   const t=clamp(plungeSeconds/PLUNGE_SECONDS),ramp=t*t*(3-2*t);
-  const descent=ramp*(.8+.2*ramp)*smooth(0,.04,t)*smooth(CAMERA.start,CAMERA.end-.025,P);
+  const descent=ramp*(.8+.2*ramp)*smooth(0,.04,t)*smooth(CAMERA.start,WATERLINE,P);
   // Ease out of the mature hold as scroll catches up. The two ends of
   // this quadratic match the velocities of the hold and the scrub.
   const rounding=.008,hold=MATURE+.006*smooth(.57,COLLECT,P);

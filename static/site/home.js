@@ -224,6 +224,7 @@ export function mount(main, ctx) {
       if (s.hold) {
         const { leadIn, leadOut } = holdFor(s.style, pin);
         Object.assign(s.hold, { leadIn, leadOut, ease: easeFor(s.style, pin) });
+        if (s.style === 'ink') s.hold.followInk = inkScrollFollower(pin);
       }
       s.seam = a && a.style !== s.style && !s.hold ? Math.min(vh * 0.85, 820, 0.9 * Math.min(a.h, s.h)) : 0;
     });
@@ -609,14 +610,13 @@ export function mount(main, ctx) {
     // top, 1 at the bottom); the seam leans with it.
     bands.forEach((b, i) => {
       if (i === 0) return;
-      const followInk = inkScrollFollower();
       scope.add(scene.add({
         update(dt) {
           const a = sections[i - 1], c = sections[i];
           if (!a || !c) return null;
           if (c.hold) {
             const { y, raw, target } = holdState(c.hold);
-            const p = c.style === 'ink' ? followInk(target,dt) : target;
+            const p = c.hold.followInk ? c.hold.followInk(target,dt) : target;
             // The track detaches before its tile leaves. Clear the text while
             // the lanes coast to a stop so the short phone layout stays legible.
             const lift = c.style === 'folio' && a.card && raw > 0;

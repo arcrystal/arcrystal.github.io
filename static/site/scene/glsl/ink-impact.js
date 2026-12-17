@@ -1,5 +1,6 @@
 import { DROPS,PRECIPITATION,PLUME_COUNT,INK_PLUME_VORTEX_GLSL,TANK_GLSL,projectTank,tankCamera } from '../ink-tank.js';
 import { INK_MATERIAL_WATER_CLOCK } from './ink-material-water-light.js';
+import { INK_RECEIVER_LENS } from './ink-pigment-resolve.js';
 
 // The same instance attributes supply flight and waves. Record zero is the
 // wet edge of the filter. Subdraws use local bounds, even during long falls.
@@ -54,6 +55,7 @@ precision highp float;
 uniform vec2 uSize;
 uniform float uProgress,uCameraP;
 uniform bool uRibbonEntry;
+${INK_RECEIVER_LENS}
 ${attributes}
 ${TANK_GLSL}
 ${INK_PLUME_VORTEX_GLSL}
@@ -87,15 +89,21 @@ void main(){
    // The submerged core takes over within the first few radii. Sample
    // its curved centreline there, keeping the feeding end on the surface
    // as the camera crosses the waterline.
-   float depth=.12*(1.-exp(-flow.z/.12));
+   float depth=.142*(1.-exp(-flow.z/.142));
    vec2 shaft=plumeFlowFrame(depth,drop,flow,aspect).xy;
    vec2 tip=tankPoint(vec3(shaft.x,depth,shaft.y),cam,aspect).xy;
-   float radius=outlet.w*(1.+.22*(1.-cam.w))/tankW(outlet.y,cam);
+   float radius=outlet.w*tankScale(cam)/tankW(outlet.y,cam);
    axis=(tip-mouth)*scale/radius;
-   life.w=flow.x;
+   // Match the bend at the shoulder as well as at the tip. The two
+   // incoming folds turn on the same clock as the growing jet below.
+   vec2 mid=plumeFlowFrame(.5*depth,drop,flow,aspect).xy;
+   vec2 shoulder=tankPoint(vec3(mid.x,.5*depth,mid.y),cam,aspect).xy;
+   float turn=plumeRollClock(drop,P,0.);
+   life=vec4((shoulder.x-mouth.x)*scale.x/radius-.5*axis.x,
+             plumePressure(drop,turn,-1.),turn,flow.x);
    material=vec4(clock.w,radius*min(uSize.x,uSize.y),pore.z,outlet.w);
-   p=mix(vec2(-2.+min(0.,axis.x),axis.y-.4),vec2(2.+max(0.,axis.x),.65),uv);
-   gl_Position=vec4(2.*(mouth+p*radius/scale)-1.,0.,1.);
+   p=mix(vec2(-2.6+min(0.,axis.x),axis.y-.4),vec2(2.6+max(0.,axis.x),.65),uv);
+   gl_Position=vec4(2.*umReceiver(mouth+p*radius/scale)-1.,0.,1.);
    return;
  }
  if(gl_InstanceID==0){
@@ -254,21 +262,23 @@ vec4 entryFromBelow(float white,float aa,float past,float seed){
 // below the interface and its light cools as the camera moves under it.
 vec4 ribbonInlet(float white,float aa,float past,float seed){
  float depth=-p.y,span=max(.01,-axis.y),v=clamp(depth/span,0.,1.);
- float turn=seed-38.*past+6.2*v;
- float shoulder=exp(-4.*abs(depth));
- float x=p.x-axis.x*v*v-.11*v*sin(turn);
- float width=.32+.43*shoulder+.10*sin(turn+1.7*x)+.08*v;
+ float turn=seed-3.7*life.z+6.2*v;
+ float shoulder=exp(-2.9*abs(depth));
+ float fan=4.*v*(1.-v);
+ float x=p.x-axis.x*v-fan*(life.x+.093*sin(turn));
+ float width=(.39+.48*shoulder+.09*sin(turn+1.7*x)+.14*v)*(1.+.22*life.y);
  float across=x/(width+aa);
  float pleat=.5+.5*cos(5.2*across+turn+.54*sin(2.8*across-turn));
- float density=exp(-1.82*across*across)*(.59+.63*pleat);
- density+=.25*exp(-2.7*abs(abs(across)-1.19))*(.32+.68*pleat);
- float extent=smoothstep(-.35-aa,.04,depth)*(1.-smoothstep(.45*span,span+aa,depth));
- float wet=smoothstep(0.,.012,past)*(1.-below);
- float alpha=wet*extent*(1.-exp(-density*(.86+.72*shoulder)));
+ float fold=abs(across)-1.06-.24*fan*sin(turn+.95*across);
+ float density=exp(-1.67*across*across)*(.64+.62*pleat);
+ density+=.37*exp(-3.4*abs(fold))*(.34+.66*pleat);
+ float extent=smoothstep(-.38-aa,.04,depth)*(1.-smoothstep(.34*span,span+aa,depth));
+ float wet=smoothstep(0.,.010,past)*(1.-below*below);
+ float alpha=wet*extent*(1.-exp(-density*(1.04+.67*shoulder)));
  vec3 carbon=mix(vec3(.026,.032,.038),vec3(.031,.075,.108),below);
  vec3 ivory=mix(vec3(.87,.84,.77),vec3(.65,.81,.88),below);
  vec3 ink=mix(carbon,ivory,white)*(.77+.26*pleat);
- ink+=vec3(.12,.17,.19)*pleat*pleat*shoulder;
+ ink+=vec3(.12,.17,.19)*pleat*pleat*(shoulder+.42*fan);
  return vec4(ink*alpha,alpha);
 }
 void main(){

@@ -6,7 +6,7 @@ import {turningParcel,sampleTurningParcel} from '../ink_roll_tracking.mjs';
 import {createInkMaterialClock} from '../../../static/site/scene/ink-material-clock.js';
 import { HOLD,holdFor,inkRaw } from '../../../static/site/lerp.js';
 import { INK_ASSEMBLY, KNIGHT_SHOT, inkAssemblyBox, inkLens, inkScreenPoint } from '../../../static/site/scene/ink-assembly.js';
-import {driftToCourt,pocket} from '../../../static/site/scene/ink-field.js';
+import {pocket} from '../../../static/site/scene/ink-field.js';
 import {swimCamera,swimPoses} from '../../../static/site/scene/ink-swim.js';
 import { TILE_RESERVE, TILE_SCHEDULES, tileFormation } from '../../../static/site/scene/ink-tiles-plan.js';
 import { TALL,TYPES } from '../../../static/site/scene/staunton.js';
@@ -14,7 +14,7 @@ import { materialAnatomyField } from '../../../static/site/scene/ink-material-an
 import { sculptureAngle, sculptureHand } from '../../../static/site/scene/ink-sculpture.js';
 import { BODY_KERNEL_EXTENT_SCALE,headKernelSampling,HEAD_FRAME_EDGE,HEAD_SHARE_EDGE,HEAD_KERNEL_AXES,HEAD_KERNEL_SHEARS,HEAD_KERNEL_SUPPORT } from '../../../static/site/scene/ink-material-support.js';
 import { INK_ROLL_RADIAL_REACH, INK_ROLL_AXIAL_REACH, materialApproachStart } from '../../../static/site/scene/ink-material-config.js';
-import { PRECIPITATION,PLUMES,plumeCapRadius,plumeLength,plumeWidth,plumeBend,plumeRingDepth,plumeRollClock,mix,smooth } from '../../../static/site/scene/ink-tank.js';
+import { CAMERA,PRECIPITATION,PLUMES,plumeCapRadius,plumeLength,plumeWidth,plumeBend,plumeRingDepth,plumeRollClock,mix,smooth } from '../../../static/site/scene/ink-tank.js';
 
 const desktop=prepareInkMaterial(1440/900,false),phone=prepareInkMaterial(390/844,true);
 const near=(a,b,e,message='')=>assert.ok(Math.abs(a-b)<=e,`${message}: ${a} != ${b} (±${e})`);
@@ -75,19 +75,21 @@ test('both branches of a plume bank independently and carry the piece while it f
     }
     assert.ok(curved>=20,'most collectors leave the direct line to the board by at least 2.5% of the frame');
     const H=meta.mobile?844:900,W=aspect*H;
-    for(const P of [.74,.78,.82,.845,.85]){
+    for(const P of [.74,.78,.82,.845,.848]){
       const times=sites.map((s,i)=>P+.005*Math.sin(i));
       const poses=materialPoses(meta,P,W,H,[0,0,W,H],undefined,times);
       for(const [i,pose] of poses.entries()){
         const frame=intakeFrame(sites[i],times[i]);
-        // Each eddy opens into its own part of the wide shot. Its
-        // pigment still follows the local intake clock during the turn.
-        const at=pocket(pose.slot,aspect),[,,range,scale,u,v]=at;
-        const spread=driftToCourt(range,P);
-        near(pose.x,mix(frame.x,u,spread)*W,1e-8);
-        near(pose.y,mix(frame.y,v,spread)*H,1e-8);
-        near(pose.z,mix(frame.z,.22+.095*Math.sin(frame.seed*3.6),spread),1e-8);
-        if(pose.field)near(pose.field.spread,spread,1e-8);
+        // Before launch there is only the original intake and the
+        // three-dimensional pocket in which it gathers.
+        const at=pocket(pose.slot,aspect),scale=at[3];
+        near(pose.x,frame.x*W,1e-8);
+        near(pose.y,frame.y*H,1e-8);
+        near(pose.z,frame.z,1e-8);
+        if(pose.field){
+          near(pose.field.spread,0,1e-8);
+          assert.deepEqual(pose.field.center,pose.field.origin);
+        }
         if(P===.82){
           near(pose.field.unit,scale,1e-8);
           for(let j=0;j<3;j++)near(pose.field.center[j],at[j],.062,'the sculpture occupies its eddy');
@@ -409,8 +411,7 @@ test('all 32 bodies grow by actual collected mass and finish before their flight
       const when=fraction=>{let lo=.5,hi=1.04;for(let iteration=0;iteration<40;iteration++){const mid=(lo+hi)*.5;if(at(mid)<fraction)lo=mid;else hi=mid;}return (lo+hi)*.5;};
       const span=site.formEnd-site.formStart;
       assert.ok(when(.995)-when(.005)>=.71*span,'actual .5–99.5% growth occupies most of this wave');
-      // The lead knight spends the end of its close-up fully gathered.
-      assert.ok(span>=(site.slot===1?.110:.16)&&site.formEnd<=1.04);
+      assert.ok(span>=.16&&site.formEnd<=1.04);
       assert.ok(site.depart>site.formEnd&&site.land<=1.132);
       let previous=0;
       for(let k=0;k<MATERIAL.keys;k++){
@@ -427,12 +428,14 @@ test('all 32 bodies grow by actual collected mass and finish before their flight
   }
 });
 
-test('Play Page leaves room for free ink, then sculpts each piece over several seconds',()=>{
+test('the descent stays liquid and each sculpture takes several seconds to collect',()=>{
   for(const {meta} of [desktop,phone]){
     const pin=meta.mobile?HOLD.pinTouch:HOLD.pin,hold=holdFor('ink',pin);
     const seconds=P=>inkRaw(P,pin)*(hold.pin*pin+hold.leadIn)/.6;
     const freeUntil=.675;
-    assert.ok(seconds(freeUntil)-seconds(.565)>(meta.mobile?2.3:3.7));
+    const start=seconds(.69),roll=start-seconds(CAMERA.end);
+    near(start,3,.03,'the knight begins gathering three seconds into the descent');
+    assert.ok(roll>.17 && roll<.26,`uninterrupted underwater roll lasts ${roll}s`);
     for(const [id,site] of meta.sites.entries()){
       assert.equal(materialGrowth(meta,freeUntil,id),0);
       // Measure actual deposition, excluding the faint first and last wisps.
@@ -444,9 +447,28 @@ test('Play Page leaves room for free ink, then sculpts each piece over several s
         }
         return seconds(b);
       };
-      assert.ok(atMass(.95)-atMass(.05)>(meta.mobile?2.4:3.5),`piece ${site.slot} sets too quickly`);
+      const duration=atMass(.95)-atMass(.05);
+      assert.ok(duration>(meta.mobile?1.85:2.65),`piece ${site.slot} sets in ${duration}s`);
     }
     assert.ok(TILE_SCHEDULES.every(tile=>tile.peel>=freeUntil));
+  }
+});
+
+test('the knight leads several growing sculptures into view at different depths',()=>{
+  for(const {meta} of [desktop,phone]){
+    const order=meta.sites.toSorted((a,b)=>a.formStart-b.formStart);
+    assert.equal(order[0].slot,1);
+    assert.equal(order[0].formStart,.69);
+    assert.ok(order[1].formStart>order[0].formStart);
+    for(const [p,min] of [[.754,4],[.78,5],[KNIGHT_SHOT.out,7]]){
+      const field=projectedAt(meta,p).filter(q=>inView(q)&&q.growth>.10);
+      assert.ok(field.length>=min,`only ${field.length} growing pieces in view at ${p}`);
+      assert.equal(new Set(field.map(q=>q.black)).size,2,'carbon and ivory both gather in the approach');
+      const depths=field.map(q=>q.viewDepth);
+      assert.ok(Math.max(...depths)>1.7*Math.min(...depths),'foreground and background separate');
+      const knight=field.find(q=>q.slot===1);
+      assert.ok(knight && field.some(q=>q.growth<knight.growth-.20),'the knight leads its neighbours');
+    }
   }
 });
 
@@ -464,30 +486,31 @@ test('the camera overtakes the b8 knight and finds it again on the turn',()=>{
   }
 });
 
-test('ten close passes coincide with partly gathered sculptures',()=>{
-  // Sample the actual deposited pigment during the close passes. The
-  // scheduled start and finish alone can hide an almost empty silhouette
-  // or a fully hardened piece behind a cloud of uncollected ink.
+test('the bank meets progressively fuller sculptures still taking in pigment',()=>{
+  // Use the real deposited mass at each encounter. The lens can skim a
+  // crest with its centre off-screen, especially in a portrait crop.
+  const passes=[
+    [3,.830,.70,.80],[19,.834,.74,.82],[27,.837,.80,.86],[4,.840,.77,.86],
+    [14,.845,.82,.90],[5,.851,.85,.93],[11,.857,.65,.74],[23,.861,.85,.90],
+    [13,.865,.90,.96],[25,.871,.90,.96],
+  ];
   for(const {meta} of [desktop,phone]){
-    const passes=[[3,.830],[19,.834],[4,.840],[14,.845],[27,.848],
-      [5,.851],[11,.857],[23,.861],[13,.865],[25,.871]];
-    for(const [slot,p] of passes){
+    for(const [slot,p,low,high] of passes){
       const id=meta.sites.findIndex(s=>s.slot===slot),collected=t=>materialGrowth(meta,t,id);
       const enter=collected(p-.012),peak=collected(p),exit=collected(p+.030);
-      assert.ok(enter>=.30&&enter<=.45,`slot ${slot} intake on approach ${enter}`);
-      assert.ok(peak>=(slot===11?.55:.60)&&peak<=.75,`slot ${slot} on the close pass ${peak}`);
+      assert.ok(peak>=low&&peak<=high,`slot ${slot} on the close pass ${peak}`);
+      assert.ok(peak>enter+.025 && exit>peak+.02,`slot ${slot} keeps gathering through the pass`);
+      if(slot===27)assert.ok(collected(.842)>peak+.02,'the queen keeps building as the eye passes her crown');
       if(slot===11){
-        // d7 still receives a late surge as the camera comes around.
-        assert.ok(exit>peak+.14&&exit<.85&&collected(meta.sites[id].formEnd)>.99);
+        // d7 receives a late surge from the same plume as the black queen.
+        assert.ok(exit>peak+.05&&exit<.85&&collected(meta.sites[id].formEnd)>.99);
       }else assert.ok(exit>=.90&&exit<=.995,`slot ${slot} on departure ${exit}`);
 
-      // A crest can leave its centre outside the frame. Require at least
-      // a quarter of the projected height to cross the lens while liquid.
       let visible=false;
       for(let step=-6;step<=6&&!visible;step++){
         const q=projectedAt(meta,p+.0005*step)[id];
         visible=q.visibility>.5&&q.u>0&&q.u<1&&q.v>-.25*q.height&&q.v<1+.25*q.height
-          &&q.height>.21&&q.growth>.5&&q.growth<.75;
+          &&q.height>.21&&q.growth>=low&&q.growth<=high;
       }
       assert.ok(visible,`slot ${slot} crosses the lens near ${p} at aspect ${meta.aspect}`);
     }
@@ -516,26 +539,32 @@ test('piece flights overlap the assembling board and arrive in succession',()=>{
     const {sites}=meta;
     const handoff=KNIGHT_SHOT.wide;
     assert.ok(sites.filter(s=>s.formEnd>handoff).length>=20,'most plumes are still making their pieces');
-    // The first accelerations are gentle. Check actual travel and the
-    // growing number in flight through the first second of assembly.
-    for(const [P,pieces,tiles] of [[handoff,1,4],[.90,4,16],[.918,8,24]]){
-      const moving=p=>p.flight>0&&p.flight<1;
-      const bodies=projectedAt(meta,P).filter(moving);
-      const sheets=TILE_SCHEDULES.map(t=>tileFormation(P,t)).filter(moving);
-      assert.ok(bodies.length>=pieces&&sheets.length>=tiles,`overlapping departures at ${P}`);
-      if(P===.918){
-        assert.ok(bodies.filter(p=>p.flight>.06).length>=4);
-        assert.ok(sheets.filter(t=>t.flight>.06).length>=16);
-      }
+    // Every moving receiver and its sheets are already on their way
+    // as the camera banks. Nothing stops to wait for the wide shot.
+    const before=projectedAt(meta,.875),wide=projectedAt(meta,handoff),after=projectedAt(meta,.9);
+    for(const [id,s] of sites.entries()){
+      const {launch,square}=INK_ASSEMBLY.pieces[s.slot];
+      assert.ok(launch<s.depart&&s.land-launch>.08);
+      assert.ok(before[id].flight>0 && before[id].flight<wide[id].flight);
+      assert.ok(wide[id].flight>.12 && wide[id].flight<after[id].flight);
+      assert.ok(TILE_SCHEDULES[square].depart<launch);
     }
-    assert.ok(sites.every(s=>s.land-s.depart>.085));
-    const arcs=sites.map((s,id)=>{
-      const start=projectedAt(meta,s.depart)[id],middle=projectedAt(meta,(s.depart+s.land)/2)[id];
-      return {rise:middle.v-start.v,approach:start.viewDepth-middle.viewDepth};
-    });
+    for(const tile of TILE_SCHEDULES){
+      const at=p=>tileFormation(p,tile).flight;
+      assert.ok(at(.875)>0&&at(.875)<at(handoff));
+      assert.ok(at(handoff)>.06&&at(handoff)<at(.90));
+    }
+    // Check screen motion immediately across the turn. Follow the
+    // slower bows in depth through the first few square landings.
+    const landing=projectedAt(meta,.920);
+    const crossings=wide.map((p,i)=>({
+      rise:after[i].v-p.v,approach:p.viewDepth-landing[i].viewDepth,
+      distance:Math.hypot(p.u-after[i].u,p.v-after[i].v),
+    }));
+    assert.ok(crossings.filter(a=>a.distance>.012).length>=24,'motion carries through the wide view');
     for(const direction of [-1,1]){
-      assert.ok(arcs.filter(a=>direction*a.rise>.04).length>=8,'pieces rise and descend');
-      assert.ok(arcs.filter(a=>direction*a.approach>.5).length>=8,'pieces approach and recede');
+      assert.ok(crossings.filter(a=>direction*a.rise>.01).length>=6,'pieces rise and descend');
+      assert.ok(crossings.filter(a=>direction*a.approach>.02).length>=6,'pieces approach and recede');
     }
   }
 });
@@ -551,8 +580,18 @@ test('the two sides form in staggered order, measured by actual half-mass times'
       return {slot:s.slot,time:(a+b)*.5};
     }).sort((a,b)=>a.time-b.time);
     assert.equal(halfMass[0].slot,1,'the first recognizable silhouette is the b8 knight');
-    assert.ok(inkLens(halfMass[0].time)[2]>2.2,'b8 is still in the close shot');
-    assert.ok(materialGrowth(plan.meta,KNIGHT_SHOT.out,0)>.99,'the knight sets before the bank');
+    // The eye is already moving toward b8 during deposition. Measure
+    // the projected body rather than treating zoom as its apparent size.
+    const knightAt=p=>projectedAt(plan.meta,p).find(q=>q.slot===1);
+    const half=knightAt(halfMass[0].time),entry=knightAt(KNIGHT_SHOT.out);
+    assert.ok(inView(half)&&Math.abs(half.u-.5)<.23&&Math.abs(half.v-.5)<.20);
+    assert.ok(half.height>.15*Math.min(1,plan.meta.aspect),'the half-built knight is legible');
+    assert.ok(entry.viewDepth<.72*half.viewDepth && entry.height>1.5*half.height,
+      'the eye closes the distance as the knight takes shape');
+    const passing=knightAt(.814);
+    assert.ok(inView(passing)&&passing.growth>=.65&&passing.growth<=.78,'the knight is still forming at the bank');
+    assert.ok(knightAt(.821).growth>passing.growth+.035 && knightAt(KNIGHT_SHOT.wide).growth>.99,
+      'the chest keeps gathering as the camera overtakes the knight');
     assert.equal(halfMass.at(-1).slot,28,'the white king closes the sequence');
     assert.ok(halfMass.at(-1).time-halfMass[0].time>.13);
     for(let i=0;i<24;i++)assert.ok(halfMass[i+8].time-halfMass[i].time>.01,'no simultaneous rank');
@@ -592,7 +631,8 @@ test('the two sides, piece types and interior squares interleave through indepen
       }
     }
     staggered(TILE_SCHEDULES,'release',meta.mobile?.80:1.30,meta.mobile?.12:.20);
-    for(const key of ['depart','contact','outline','dock']){
+    staggered(TILE_SCHEDULES,'depart',meta.mobile?1.8:2.95,meta.mobile?.19:.32);
+    for(const key of ['contact','outline','dock']){
       staggered(TILE_SCHEDULES,key,meta.mobile?2:3.25,meta.mobile?.22:.36);
     }
     const [firstLanding,,thirdLanding]=pieces.map(p=>p.land).sort((a,b)=>a-b);

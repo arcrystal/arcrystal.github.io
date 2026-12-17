@@ -1,7 +1,7 @@
 import { createBanks } from './ink-banks.js';
 import { BANK_VS,BANK_FS } from './glsl/ink-banks.js';
 import { ENTRAINMENT_VS, ENTRAINMENT_FS } from './glsl/ink-entrainment.js';
-import { swimCamera, swimPoses } from './ink-swim.js';
+import { swimCamera, jetCamera, swimPoses } from './ink-swim.js';
 import { inkLens } from './ink-assembly.js';
 import { pigmentBounds, densityBounds } from './ink-material-bounds.js';
 import { cloudContacts } from './ink-cloud-contact.js';
@@ -385,7 +385,7 @@ export function createInkMaterial(gl,coarse=false){
   if(!referenceReady){const saved=bodyTimes.slice();bodyTimes.fill(meta.end);drawBodies(meta.end,true);bodyTimes.set(saved);}
   const ridge=state.drawRidge && lastSample<cloudIntakes[7]+CLOUD_DRAW_IN;
   const cameraP=state.cameraP??P;
-  const swim=swimCamera(cameraP,w/h);
+  const swim=swimCamera(cameraP,w/h),jet=jetCamera(swim);
   const world=state.poses??materialPoses(meta,P,w,h,box,undefined,bodyTimes);
   poses=swimPoses(world,swim,w,h);
   // At intake the chart is no longer tied to the falling jet. Carry it
@@ -413,7 +413,7 @@ export function createInkMaterial(gl,coarse=false){
   else if(!allCollected||!bodySettled){drawBodies(P,false,needsHeads&&sheetCount>0,allCollected);drawBodyBounds(P,needsHeads&&sheetCount>0,allCollected);bodySettled=allCollected;bodyHadMaterial=true;}
   if(needsHeads){
    drawHeadPhase(P);
-   if(gathering){if(freeHead)drawHeadMask(P,swim);drawHeadVolume(P);}
+   if(gathering){if(freeHead)drawHeadMask(P,jet);drawHeadVolume(P);}
    if(freeHead&&lastSample<CLOUD_GATHER_END){
     const t=targets.capLit,p=programs.cloudVolume,U=p.U;
     gl.bindFramebuffer(gl.FRAMEBUFFER,t.fb);gl.viewport(0,0,t.w,t.h);
@@ -494,7 +494,7 @@ export function createInkMaterial(gl,coarse=false){
   if(tendrils){
    const {p,U}=programs.tendril;
    gl.useProgram(p);gl.uniform1f(U.uAspect,aspect);gl.uniform4fv(U.uCam,view);
-   gl.uniformMatrix4fv(U.uSwim,false,swim);
+   gl.uniformMatrix4fv(U.uSwim,false,jet);
    gl.uniform3fv(U.uInkLens,lens);gl.uniform1f(U.uFilmHeight,targets.figures.h*zoom);
    gl.uniform1f(U.uMaterialP,lastSample);gl.uniform1f(U.uJetDrift,state.heldSeconds??0);
    gl.uniform1f(U.uBloomP,state.bloomP??1);gl.uniform4fv(U.uCloudIntakes,cloudIntakes);
@@ -528,7 +528,7 @@ export function createInkMaterial(gl,coarse=false){
   if(layersOccupied){
    const c=programs.composite;gl.useProgram(c.p);gl.uniform3fv(c.U.uInkLens,lens);gl.uniform1f(c.U.uMaterialP,lastSample);gl.uniform1i(c.U.uNoReceiver,pigmentOnly);bind(0,gl.TEXTURE_2D_ARRAY,targets.density,c.U,'uDensity');bind(1,gl.TEXTURE_2D,targets.figures.textures[0],c.U,'uFigures');bind(2,gl.TEXTURE_2D,targets.figures.depthTexture,c.U,'uDepth');gl.uniform2f(c.U.uSize,pixelWidth,pixelHeight);gl.uniform1i(c.U.uLayerCount,targets.layers);gl.drawArrays(gl.TRIANGLES,0,3);
   }
-  if(!pigmentOnly&&lastSample>.739&&lastSample<1.022){
+  if(!pigmentOnly&&lastSample>.44&&lastSample<1.022){
    const count=banks.collect(world,meta.sites,intakeFolds,lastSample,turn,swim);
    const bank=programs.bank,U=bank.U;
    gl.useProgram(bank.p);
@@ -557,6 +557,7 @@ export function createInkMaterial(gl,coarse=false){
    }
    const current=programs.entrainment,U=current.U;
    gl.useProgram(current.p);gl.uniform3fv(U.uInkLens,lens);gl.uniform1f(U.uAngle,turn);gl.uniform1f(U.uAspect,aspect);
+   gl.uniform1f(U.uMaterialP,lastSample);
    gl.uniform4fv(U.uSource,sourcesByDepth);gl.uniform4fv(U.uFold,collectorFolds);
    gl.uniform2f(U.uSize,pixelWidth,pixelHeight);
    bind(4,gl.TEXTURE_2D,targets.figures.depthTexture,U,'uDepth');
@@ -568,7 +569,7 @@ export function createInkMaterial(gl,coarse=false){
   if(needsHeads&&freeHead){
   if(layout.chart)gl.drawBuffers([gl.COLOR_ATTACHMENT0,pigmentOnly?gl.NONE:gl.COLOR_ATTACHMENT1,gl.COLOR_ATTACHMENT2]);
   const hLight=programs.headLight;gl.useProgram(hLight.p);const HU=hLight.U;
-  gl.uniformMatrix4fv(HU.uSwim,false,swim);
+  gl.uniformMatrix4fv(HU.uSwim,false,jet);
   gl.uniform3fv(HU.uInkLens,lens);gl.uniform4fv(HU.uCloudIntakes,cloudIntakes);
   gl.uniform1f(HU.uBloomP,state.bloomP??1);
   gl.uniform1f(HU.uIntakeTurn,turn);

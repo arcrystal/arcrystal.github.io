@@ -1,12 +1,14 @@
-import { KNIGHT_SHOT, swimTrack, OVERLOOK } from './ink-assembly.js';
+import { swimTrack, OVERLOOK } from './ink-assembly.js';
 import { channelWidth,waterDepth } from './ink-field.js';
 import { mix,smooth } from './ink-tank.js';
 
 // World-to-eye frame. Store eye translation in the fourth component of
-// each camera axis. The unrotated injection uses WebGL's zero default.
+// each camera axis. The free jet is still in the surface camera's
+// coordinates until the eye passes the origin. Apply only the travel
+// past that plane to its rays, keeping the stems on their inlets.
 const resting=new Float32Array(16);
+export const jetCamera=eye=>eye[11]<=0?resting:eye;
 export function swimCamera(P,aspect){
-  if(P<=KNIGHT_SHOT.out)return resting;
   const [,,,push,truck,lift,angle,yaw=0,pitch=0]=swimTrack(P);
   const width=channelWidth(aspect);
   const start=mix(mix(aspect/1.6,width,smooth(.74,1.30,push)),1,smooth(1.3,2.9,push));
@@ -51,7 +53,8 @@ export function swimPoint(m,u,v,depth){
 // one frame. Give its last film a minimum depth in the water. The phone
 // flies faster and the same curl covers more of its narrow frame.
 export function nearFilm(depth,near,far,aspect){
-  const thickness=mix(.32,.27,smooth(.54,1.46,aspect));
+  const thickness=mix(.32,.27,smooth(.54,1.46,aspect))
+    +.065*(1-smooth(.09,.18,near));
   return smooth(near,Math.max(near+thickness,far),depth);
 }
 
@@ -64,10 +67,10 @@ export function swimPoses(poses,m,w,h){
     if(!field)return p;
     const {center,unit,gather,spread}=field;
     const [x,y,d]=eyeSpace(m,center);
-    const ratio=d/unit;
-    if(ratio<=.59)return {...p,hidden:true,viewDepth:d,pixels:0};
+    const ratio=d/unit,near=Math.max(.075,.59*unit);
+    if(d<=near)return {...p,hidden:true,viewDepth:d,pixels:0};
     const k=h/d;
-    const wake=nearFilm(d,.59*unit,1.04*unit,w/h);
+    const wake=nearFilm(d,near,1.04*unit,w/h);
     const roll=p.roll,cr=Math.cos(roll),sr=Math.sin(roll);
     const se=Math.sin(p.elev),ce=Math.cos(p.elev);
     // Rotate the local axes towards the final bearing while the eddy

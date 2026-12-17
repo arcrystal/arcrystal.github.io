@@ -1,6 +1,6 @@
-import { inkRaw } from '../lerp.js';
+import { integratedRamp, inkRaw, inkTravelBetween } from '../lerp.js';
 import { startSlots, TYPES, TALL } from './staunton.js';
-import { DROPS, seeded } from './ink-tank.js';
+import { CAMERA, DROPS, seeded } from './ink-tank.js';
 
 // Model-space landmarks, expressed as fractions of height. The order controls
 // which part catches a sheet first. The knight's muzzle and mane precede its foot.
@@ -29,19 +29,32 @@ export function inkOwners(){
 // One falling current can release a piece while the next is still building
 // its stem. Keep the leads distinct and let faster, smaller forms pass a
 // slow crest. Each row follows a..h, in the order used by startSlots.
-// Intake, final deposit, departure and touchdown in thousandths of P.
+// Intake, final deposit, release of the last fold, launch, touchdown
+// in thousandths of P. Launch moves the eddy itself. The receiver
+// keeps gathering ink in that moving frame until its last fold lets go.
 const PIECE_TIMES=[
-  [711,876,929,1040], [690,808,886,976], [719,884,902,1019], [764,934,995,1082],
-  [747,913,935,1023], [741,905,914,1002], [794,968,980,1071], [720,882,893,983],
-  [834,995,1004,1092], [732,899,922,1034], [776,961,973,1076], [799,972,984,1096],
-  [708,873,895,986], [786,950,965,1052], [754,926,943,1045], [756,919,956,1062],
-  [724,885,894,1009], [827,992,1011,1102], [802,966,969,1066], [730,896,917,1027],
-  [849,1012,1020,1111], [816,981,989,1086], [716,877,899,990], [773,936,946,1038],
-  [762,932,939,1056], [780,943,953,1059], [818,982,1000,1090], [793,969,978,1080],
-  [858,1021,1030,1119], [727,890,906,994], [841,1006,1014,1106], [789,951,960,1068],
+  [696,876,929,856,1006], [690,881,886,849,936], [701,866,902,854,983], [764,934,995,859,1052],
+  [747,913,935,861,987], [741,905,914,867,964], [794,968,980,866,1040], [720,882,893,862,944],
+  [709,995,1004,853,1062], [732,899,922,864,999], [776,961,973,858,1045], [799,972,984,864,1067],
+  [708,873,895,865,947], [786,950,965,870,1019], [754,926,943,862,1011], [756,919,956,870,1030],
+  [705,872,894,852,972], [827,992,1011,857,1073], [761,966,969,861,1034], [730,896,917,862,992],
+  [788,1012,1020,868,1083], [743,981,989,866,1056], [716,877,899,854,951], [773,936,946,868,1004],
+  [762,932,939,853,1023], [780,943,953,872,1026], [766,982,1000,858,1060], [742,924,978,864,1049],
+  [858,1021,1030,867,1092], [727,890,906,855,956], [726,1006,1014,850,1078], [789,957,960,867,1036],
 ];
 
 export const TILE_FLOW_SPAN=.109;
+
+// The first sheets turn in the open water beside the b8 knight. The
+// deeper pair sits behind its shoulder, leaving the face unobstructed.
+// Values are peel times in thousandths of P, keyed by the final cell.
+const firstSheets=new Map([
+  [2,707],[40,711],[50,714],[10,717],[34,721],[3,725],
+  [35,729],[9,733],[26,736],[0,741],[48,745],[42,750],
+  [24,754],[19,758],[16,762],[37,766],[45,770],[18,773],
+  // The first foreground sheets peel below b8 and beside the d1 crown.
+  [1,798],[22,813],
+]);
 
 function assembly(){
   const pieces=[],tiles=[],random=seeded(7831);
@@ -55,29 +68,28 @@ function assembly(){
   }
   for(const [slot,{rank,file,black}] of startSlots().entries()){
     const row=8-rank,pawn=row===1||row===6;
-    const [start,full,depart,land]=PIECE_TIMES[slot].map(t=>t/1000);
+    const [start,full,depart,launch,land]=PIECE_TIMES[slot].map(t=>t/1000);
     const square=row*8+file;
     const inside=(black?(pawn?2:3):(pawn?5:4))*8+file;
-    pieces[slot]={start,full,depart,land,square,inside};
+    pieces[slot]={start,full,depart,launch,land,square,inside};
     for(const cell of [square,inside]){
       const footing=cell===square;
-      const dock=footing?land-.005-.007*random():.951+.00453*(order[cell-16]+.8*random());
+      const dock=footing?land-.005-.007*random():.907+.0052*(order[cell-16]+.8*random());
       const settling=footing?.022+.009*random():.024+.017*random();
-      const contact=dock-settling;
-      // Hold the individual sheets in the current until the turn reveals
-      // all 64. The first one is already veering towards the board as
-      // the last pocket enters the lens.
-      const launch=footing?depart-.002-(depart-.885)*.20*random():
-        contact-Math.min(.081+.024*random(),(contact-.882)*(.69+.28*random()));
+      const contact=Math.max(.890+.36*(dock-.909),dock-settling);
+      // A foot travels with its supporting sheet. The unoccupied
+      // square peels away on either side of the same passing crest.
+      const peel=launch-(footing?.001+.004*random():.010*random()-.004);
       // Withdraw the right dye before the last parcel in this file enters
       // a body. Its charge needs time in the current before leaving the fold.
       const source=(file+(cell>>3))%2===0?16:0;
       const lastFeed=Math.max(PIECE_TIMES[source+file][1],PIECE_TIMES[source+8+file][1])/1000;
-      const release=Math.min(.665+.074*random(),launch-.134,lastFeed-TILE_FLOW_SPAN-.026);
-      tiles[cell]={
-        slot,footing,release,depart:launch,contact,dock,
-        outline:contact+(.55+.10*random())*settling,absorb:dock-.28*settling,
-      };
+      const open=firstSheets.has(cell)?firstSheets.get(cell)/1000:null;
+      const release=Math.min(.687+.059*random(),peel-.134,lastFeed-TILE_FLOW_SPAN-.026,
+        open===null?1:open-.068);
+      const outline=contact+(.55+.10*random())*(dock-contact);
+      tiles[cell]={slot,footing,release,open,depart:peel,contact,dock,
+        outline,absorb:dock-.28*(dock-contact)};
     }
   }
   return {pieces,tiles};
@@ -97,11 +109,21 @@ export function assemblyTravel(progress) {
   return t<.5?traveled:1-traveled;
 }
 
-// The entrance is still the camera of the falling drops. The sensor centres
-// as the eye takes over. At the end of the dive the swimmer turns round to
-// look across the same field, with the board directly down the final axis.
-export const KNIGHT_SHOT=Object.freeze({in:.56,near:.762,out:.811,wide:.889,settled:.935});
-const still=[.058,.547,2.33,0,0,0,0];
+// The camera spends more scroll distance in the turn than in the
+// approach to the board. Measure a flight on the same continuous clock
+// so its velocity carries through the end of the turn in either direction.
+export function assemblyProgress(P,launch,contact){
+  if(P<=launch)return 0;
+  if(P>=contact)return 1;
+  const start=inkRaw(launch);
+  return assemblyTravel((inkRaw(P)-start)/(inkRaw(contact)-start));
+}
+
+// The eye starts behind the first plume and moves forward while the
+// surface passes overhead. The knight marks the origin of the route
+// through the deeper field.
+export const KNIGHT_SHOT=Object.freeze({in:CAMERA.follow,entry:CAMERA.follow,near:.797,out:.811,wide:.889,settled:.935});
+const portrait=[.058,.547,2.33];
 
 function cubic(path,u){
   const at=Math.max(0,Math.min(1,u))*(path.length-3);
@@ -117,11 +139,13 @@ function ease(a,b,x){
 // Forward, starboard, height, yaw, pitch, bank, focal length. The eye
 // climbs and dives around the pieces while the gaze follows a shallower
 // arc. Start turning back during the ascent to spread the long pan over
-// the final third. Repeated end knots give zero velocity and acceleration.
-const origin=[0,0,0,0,0,0,still[2]];
+// the final third. Equal spacing at entry matches the incoming velocity with zero
+// acceleration. Repeated end knots settle the final turn.
+const stride=.046;
+const origin=z=>[z,0,0,0,0,0,portrait[2]];
 export const OVERLOOK=Object.freeze([8.88,5.44,.09,-1.84,0,0,1.055]);
-const flight=[origin,origin,origin,
-  [ .092,-.041, .004,     0, .005, .004,2.315],
+const flight=[origin(-stride),origin(0),origin(stride),
+  [ .134,-.041, .004,     0, .005, .004,2.315],
   [ .287,-.122, .009,  .008, .014, .024, 2.26],
   [ .548,-.169, .025,  .046, .038, .055,2.165],
   [ .853,-.172, .042,  .115, .082,  .08, 2.06],
@@ -161,26 +185,39 @@ const flight=[origin,origin,origin,
 
 const startDistance=inkRaw(KNIGHT_SHOT.out),endDistance=inkRaw(KNIGHT_SHOT.wide);
 export const swimTime=P=>(inkRaw(P)-startDistance)/(endDistance-startDistance);
+const enter=swimTime(KNIGHT_SHOT.entry),cruise=swimTime(.318);
+const approach=integratedRamp(0,enter,cruise);
 export function swimTrack(P){
-  if(P<=KNIGHT_SHOT.out)return still;
   const t=swimTime(P);
+  if(P<=KNIGHT_SHOT.out){
+    const push=stride*(flight.length-3)*(integratedRamp(t,enter,cruise)-approach);
+    return [...entryLens(P),push,0,0,0,0,0];
+  }
   const [push,truck,lift,yaw,pitch,roll,zoom]=cubic(flight,t);
   const center=ease(0,.18,t);
   const coast=(OVERLOOK[6]-1)*ease(inkRaw(.875),inkRaw(KNIGHT_SHOT.settled),inkRaw(P));
-  return [still[0]+(.5-still[0])*center,still[1]+(.5-still[1])*center,
+  return [portrait[0]+(.5-portrait[0])*center,portrait[1]+(.5-portrait[1])*center,
           zoom-coast,push,truck,lift,roll,yaw,pitch];
 }
 
+const followTravel=inkTravelBetween(KNIGHT_SHOT.in,KNIGHT_SHOT.near);
+const aimTravel=inkTravelBetween(KNIGHT_SHOT.in,KNIGHT_SHOT.out);
+function entryLens(P){
+  if(P<=KNIGHT_SHOT.in)return [.5,.5,1];
+  const travel=followTravel(P);
+  // Leave the whole mouth of the channel in view through the crossing.
+  // Bring the knight under the lens as the two flanking currents part.
+  const aim=ease(.355,1,aimTravel(P));
+  // Take up speed as the first drops strike. A long section of
+  // constant optical speed connects the dive and the near pass.
+  const u=Math.min(1,travel);
+  const push=(integratedRamp(u,0,.26)-integratedRamp(u,.74,1))/.74;
+  const zoom=Math.pow(portrait[2],push);
+  return [.50+(portrait[0]-.50)*aim,.50+(portrait[1]-.50)*aim,zoom];
+}
 export function inkLens(P){
-  const {in:start,near,out,settled}=KNIGHT_SHOT;
-  if(P<=start||P>=settled)return [.5,.5,1];
-  if(P>out)return swimTrack(P).slice(0,3);
-  const zoom=Math.pow(still[2],ease(start,near,P));
-  const bank=ease(.641,.807,P),lift=ease(.644,.787,P);
-  // Stay between the ivory and carbon shoulders while the ink turns.
-  // Release the outside of the frame gradually as the knight emerges.
-  const pair=.094*ease(.568,.680,P)*(1-ease(.689,.795,P));
-  return [.207+bank*(still[0]-.207)+pair,.632+lift*(still[1]-.632),zoom];
+  if(P>=KNIGHT_SHOT.settled)return [.5,.5,1];
+  return P<=KNIGHT_SHOT.out?entryLens(P):swimTrack(P).slice(0,3);
 }
 
 export function inkScreenPoint(P,width,height,x,y){
@@ -193,7 +230,7 @@ export function inkScreenPoint(P,width,height,x,y){
 // arrivals. It never changes the projection or resizes the board texture.
 export function inkAssemblyBox(P,w,h,box){
   if(!box||P<=.78||P>=1.04)return box;
-  const t=assemblyTravel((P-.895)/.145);
+  const t=assemblyProgress(P,.868,1.04);
   const k=assemblyTravel((P-.78)/.08)*(1-t);
   return [box[0]+k*((w-box[2])*.5-box[0]),box[1]+k*((h-box[3])*.5-box[1]),box[2],box[3]];
 }

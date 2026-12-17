@@ -57,13 +57,13 @@ vec4 shoulderBank(vec3 p,float az,float orbit,float turn,vec3 salt,float lod,vec
   // while the tucked side is still collecting dye from the stem.
   float load=.5+.5*sin(mark+.49*turn);
   float fan=stroke.x*(.33+.67*load),lift=stroke.y*(1.-.59*load);
-  float cycle=turn*(.80+.12*cos(2.*mark))+cloudHand(salt)*angle+.73*sin(2.*mark)
-             +.47*fan+.77*lift;
+  float cycle=turn*(.765+.114*cos(2.*mark))+cloudHand(salt)*angle+.73*sin(2.*mark)
+             +.74*fan+1.13*lift;
   float angleHere=angle-orbit+.118*sin(cycle+mark);
   vec2 radial=vec2(cos(angleHere),sin(angleHere));
   vec2 tangent=vec2(-radial.y,radial.x);
-  float rr=.735+.247*sin(cycle)+.092*sin(3.*mark)+.141*fan-.086*lift;
-  float yy=-.03+.32*cos(cycle)+.078*cos(2.*mark)-.202*lift;
+  float rr=.728+.283*sin(cycle)+.092*sin(3.*mark)+.18*fan-.095*lift;
+  float yy=-.03+.343*cos(cycle)+.078*cos(2.*mark)-.241*lift;
   vec3 local=vec3(dot(p.xz,radial)-rr,p.y-yy,dot(p.xz,tangent));
   float size=.92+.19*sin(2.*mark)+.094*cos(cycle);
   vec4 lobe=cloudEllipsoid(local,vec3(.364+.085*fan,.395+.065*lift,2.63/count)*size);
@@ -82,11 +82,16 @@ vec4 shoulderBank(vec3 p,float az,float orbit,float turn,vec3 salt,float lod,vec
   // narrow neck stretch behind it, with thinner water between the two
   // faces. Only foreground jets have the resolution for this small fold.
   if(vDrop<4){
-   float age=.5+.5*sin(.73*cycle+2.*mark);
-   float rollBack=1.76+3.94*age+.48*sin(mark)+.97*lift;
-   vec2 hook=vec2(.178+.278*sin(rollBack),-.242+.29*cos(rollBack));
-   vec3 localHook=local/size-vec3(hook,.24+.128*sin(cycle));
-   vec4 shed=cloudEllipsoid(localHook+.077*drift,vec3(.22,.218,.254));
+   float age=.5+.5*sin(.83*cycle+2.*mark);
+   float rollBack=1.45+3.38*age+.48*sin(mark)+.74*lift;
+   vec2 hook=vec2(.195+.302*sin(rollBack),-.259+.302*cos(rollBack));
+   vec3 localHook=local/size-vec3(hook,.23+.148*sin(cycle));
+   vec4 shed=cloudEllipsoid(localHook+.077*drift,vec3(.237,.243,.27));
+   // The foam stays attached to the outside of its roll. A smaller
+   // pocket catches the light just ahead of each turning crest.
+   vec3 curl=vec3(.196*sin(rollBack+.83),.185*cos(rollBack+.83),-.128);
+   vec4 bead=cloudEllipsoid(localHook-curl+.058*drift,vec3(.154,.162,.19));
+   shed=joinBillows(shed,bead,.235);
    tuck=max(tuck,.82*(1.-smoothstep(.03,.48,abs(lobe.w-shed.w))));
    lobe=joinBillows(lobe,shed,.21);
   }
@@ -95,8 +100,8 @@ vec4 shoulderBank(vec3 p,float az,float orbit,float turn,vec3 salt,float lod,vec
    float exposed=smoothstep(-.94,-.45,lobe.w);
    // A small ripple rides on a long unbroken shoulder. Keep the
    // silhouette and the light on its surface in phase as it turns.
-   lobe.w-=.166*exposed*(furrows.w-.24);
-   lobe.xyz-=.166*exposed*furrows.xyz;
+   lobe.w-=.219*exposed*(furrows.w-.24);
+   lobe.xyz-=.219*exposed*furrows.xyz;
    tuck=max(tuck,.23*exposed*(1.-smoothstep(.09,.38,furrows.w)));
   }
   vec2 n=radial*lobe.x+tangent*lobe.z;
@@ -147,7 +152,7 @@ vec2 cloudSample(vec3 source,float turn,vec3 salt,float inlet,float opened,float
   float h=clamp(-q.y/max(.28,inlet),0.,1.);
   vec3 jet=textureLod(uInkEddies,.32*q+salt-vec3(0.,.088*turn,0.),.55).rgb-.5;
   vec2 dir=q.xz/max(.013,radius);
-  float twist=atan(dir.y,dir.x+.00001)+1.34*q.y-.31*turn+salt.y;
+  float twist=atan(dir.y,dir.x+.00001)+1.73*q.y-.51*turn+salt.y;
   float curtain=.5+.5*cos(3.*twist+.69*sin(1.8*q.y+salt.z)+.69*jet.r);
   // Draw the outer wall into uneven strands. Keep each filament on the
   // same turning sheet as the wider pleat that carries it down.
@@ -159,14 +164,19 @@ vec2 cloudSample(vec3 source,float turn,vec3 salt,float inlet,float opened,float
   // Keep the feed broad at the surface while the emulsion is pouring.
   // The neck draws in behind the descending head as the supply tails off.
   float feed=smoothstep(.32,.94,h)*(1.-smoothstep(.244,.440,uMaterialP));
+  // The fresh emulsion keeps a continuous, luminous core. Its wider
+  // pleats wrap the same falling column all the way into the shoulder.
+  float milk=1.-smoothstep(.39,.654,uMaterialP);
   float root=mix(.321,.131,h)+.078*feed+.061*jet.g+.086*swell;
+  root+=milk*(.073+.070*(1.-h)+.038*strand);
   float core=exp(-.94*pow(radius/max(.09,root),2.));
   float width=root+.036+.068*strand+(.291+.132*cos(twist))*(1.-h)*curtain;
-  float wall=(radius-width)/(.069+.085*(1.-h)+.023*jet.g);
+  float wall=(radius-width)/(.069+.085*(1.-h)+.023*jet.g+.058*milk);
   float lace=exp(-wall*wall)*(.29+.71*curtain);
   float skirt=radius-width-.19-.084*swell-.21*jet.b;
   float wisps=exp(-82.*skirt*skirt)*curtain*(1.-h)*(.46+.39*strand);
   stemDensity=(core*(1.78+.58*jet.b)+(.19+.75*strand)*lace+wisps)*smoothstep(.14,.61,-q.y);
+  stemDensity+=milk*(.30*core+.38*lace+.17*wisps)*smoothstep(.14,.54,-q.y);
   stemLight=.22+.53*dot(dir,window.xz)+.16*curtain+.18*jet.r+.27*strand*lace+.14*wisps+.25*surge*(.31+.69*lace);
   if(q.y> -1.71 && radius>.08 && vDrop<4){
    vec2 collar=collarFilm(q,radius,twist,turn,grain,window);
@@ -231,7 +241,11 @@ vec2 cloudSample(vec3 source,float turn,vec3 salt,float inlet,float opened,float
  float lamina=exp2(.74*dye.x+.24*dye.y+.31*returnLip);
  float ink=surface*mix(.86,2.34*membrane,skin)*lamina*(1.+.68*crest-.66*backFold);
  float fringe=border-.215-.185*grain.x-.075*spiral.x;
- float veil=exp(-23.*fringe*fringe)*(.084+.512*gauze)*(.39+.61*gauze);
+ // The thin outside of a rolling crest separates from the dense
+ // part. A narrow layer of clearer water shows through the gap.
+ float returnEdge=fringe-.248-.061*rollBand*spiral.y+.045*paper.a;
+ float gauzeEdge=exp(-68.*returnEdge*returnEdge)*(.26+.74*returnLip);
+ float veil=(exp(-33.*fringe*fringe)+.66*gauzeEdge)*(.074+.49*gauze)*(.39+.61*gauze);
  veil*=1.-smoothstep(.46,.72,head.w);
  // The stretched edge lets more light through. Its dye thickens as
  // the roll gathers against the throat. Feather only the outer skin
@@ -338,10 +352,13 @@ vec3 billowRoll(vec3 q,vec3 hub,vec2 axis,float rate,float reach){
 // in the feed. The oblique crossing makes one shoulder lead the other.
 vec2 capStroke(vec3 q,vec3 salt,float hand,float turn,float opened){
  vec4 jet=inkJetSource[vDrop];
- float span=.120+.074*(1.-jet.y)+.032*sin(2.85*jet.z+.79*float(vDrop));
+ float span=.109+.057*(1.-jet.y)+.022*sin(2.85*jet.z+.79*float(vDrop));
  float side=dot(q.xz,vec2(.74*hand,.43));
  float delay=side*inversesqrt(1.+side*side);
  float age=(uMaterialP-jet.w)/span-.34*delay;
+ // The first lip fans out while the eye crosses the surface. Stretch
+ // its upward roll so the nearest banks turn back into one another.
+ age+=.12*smoothstep(.038,.194,uMaterialP-jet.w);
  float brake=smoothstep(.35,1.,age);
  float curl=smoothstep(.99,1.76,age);
  float tuck=smoothstep(1.57,2.49,age);
@@ -356,8 +373,15 @@ vec3 skirtPosition(vec3 q,vec3 salt,float opened,float turn,float inlet,out vec2
  float height=clamp(-q.y/max(.01,inlet),0.,1.);
  // Follow a crest from the inlet toward its head. Its outside edge
  // coasts a little behind the center, then folds back up underneath it.
- float flutter=(salt.x-.56*turn)+q.y*2.34;
+ float milk=1.-smoothstep(.43,.66,uMaterialP);
+ float flutter=(salt.x-.56*turn)+q.y*(2.34-.98*milk);
  float trail=4.*height*(1.-height)*opened;
+ // One long helix winds out of the mouth into the cap. Let the
+ // adjacent stream see its other face, then hand over to the wake.
+ float spiral=3.45*height+1.81*uMaterialP+1.29*float(vDrop%2)-.24*turn;
+ float reach=mix(.19,.32,smoothstep(2.,5.3,inlet));
+ q.xz-=trail*milk*reach*vec2(cos(spiral),.76*sin(spiral));
+ trail*=1.-.84*milk;
  q.xz-=trail*(vec2(.46,.28)*sin(vec2(flutter,1.41*flutter+salt.z))
            +vec2(.118,.087)*cos(vec2(1.8*flutter,2.11*flutter-salt.y)));
  stroke=vec2(0.);
@@ -367,16 +391,20 @@ vec3 skirtPosition(vec3 q,vec3 salt,float opened,float turn,float inlet,out vec2
  // The crest widens as the new charge reaches the bottom. Its
  // returning flow pulls the margin back up on a slanted axis. Apply
  // the inverse displacement to the entire bank, down to the fine dye.
- stroke=capStroke(q,salt,hand,turn,opened);
+ stroke=capStroke(q,salt,hand,turn,opened)*mix(.36,.78,smoothstep(.58,.77,uMaterialP));
  float push=stroke.x,returning=stroke.y;
  float bank=smoothstep(-1.72,-.5,q.y);
  // The skirt spreads mainly across the current. Its turned-up lip
  // lifts around a dense nose which continues to descend in the middle.
  float margin=smoothstep(.12,1.09,length(q.xz));
- float swell=bank*(.206*push-.097*returning);
- q.xz/=1.+swell*vec2(1.,.51);
- q.y+=bank*(margin*(.147*push+.312*returning)-.083*push)+swell*q.y;
- float pitch=bank*hand*(.24*lean*opened+.15*(push-returning));
+ float swell=bank*(.337*push-.106*returning+milk*(.079+.10*returning));
+ q.xz/=1.+swell*vec2(1.,.53);
+ q.y+=bank*(margin*(.15*push+.41*returning)-.122*push)+swell*q.y*(1.-.55*milk);
+ // The pressure front spreads faster than the liquid turning up
+ // behind it. Wind the trailing edge around that moving shoulder.
+ float swirl=hand*bank*opened*(.69*returning-.38*push+.42*sin(.67*turn+salt.z-1.84*q.y));
+ q.xz=mat2(cos(swirl),sin(swirl),-sin(swirl),cos(swirl))*q.xz;
+ float pitch=bank*hand*(.23*lean*opened+.17*(push-returning));
  q.xy=mat2(cos(pitch),sin(pitch),-sin(pitch),cos(pitch))*q.xy;
  float side=q.x*hand;
  float spread=opened*smoothstep(-.92,1.16,side+.31*q.z);
@@ -393,7 +421,7 @@ vec3 skirtPosition(vec3 q,vec3 salt,float opened,float turn,float inlet,out vec2
  return q;
 }
 float cloudHand(vec3 salt){return sin(salt.x+salt.z)<0.?-1.:1.;}
-float cloudOrbit(float turn,vec3 salt){return cloudHand(salt)*(.115+.030*sin(salt.y))*turn;}
+float cloudOrbit(float turn,vec3 salt){return cloudHand(salt)*(.238+.052*sin(salt.y))*turn;}
 float cloudRim(float az,float turn,vec3 salt){
  return .70+.115*sin(2.*az+salt.x+.72*sin(.48*turn))+.074*sin(5.*az-salt.z+.52*sin(.72*turn));
 }
@@ -468,13 +496,14 @@ void main(){
  // No folded field, shadow or lighting can give this voxel weight.
  if(clearance<=.5||softness<=0.)return;
  float turn=billowTurn(drop,uMaterialP,uJetDrift);
- float opened=smoothstep(.05,.32+.092*sin(3.*seed),params.x);
+ float opened=smoothstep(.025,.194+.047*sin(3.*seed),params.x);
+ opened=mix(opened,smoothstep(.015,.118+.022*sin(3.*seed),params.x),1.-smoothstep(.29,.48,uMaterialP));
  // The water ahead of the falling jet pushes the exposed folds back
  // up into the cap. Round the advancing end in tank space, before a
  // leaning shoulder can carry a broad face into the atlas boundary.
  float resistance=smoothstep(.39,1.05,q.y);
  q.y+=resistance*resistance*(.28+.19*rim+.06*sin(5.7*q.x+.81*turn+salt.z));
- float contactTime=uMaterialP+.087*sin(.56*uJetDrift)*(1.-${CLOUD_GATHER_GLSL});
+ float contactTime=uMaterialP+.034*sin(.56*uJetDrift)*(1.-${CLOUD_GATHER_GLSL});
  float bank;vec3 source=contactSource(q,contactTime,bank);
  // The volume is stored in tank axes. Trace the shaft to its actual inlet
  // and put the cap in the tilted jet frame before tracing its material.
@@ -512,7 +541,7 @@ vec4 cloudVoxel(vec3 p,vec3 lower,int n,vec2 texSize){
 vec3 cloudPigment(float opacity,float light,float z){
  // The advancing nose can catch a second lip of the same window.
  // Roll the brightest layers off softly, preserving their marbling.
- float excessLight=max(0.,light-.73);
+ float excessLight=max(0.,light-.68);
  light=max(.014,light-excessLight*excessLight/(.61+excessLight));
  // A grazing chord catches the window through the outermost ply. The
  // glint is lost in the thick central column and in the distant jets.
@@ -536,7 +565,7 @@ vec3 cloudPigment(float opacity,float light,float z){
  // The converging pair have enough contrast to see the material they
  // entrain. Water between successive curtains softens their far banks.
  float water=1.-smoothstep(.14,.76,z);
- float haze=.42*water;
+ float haze=.51*water;
  rgb=mix(min(rgb,vec3(1)),vec3(.11,.239,.291),haze);
  return rgb;
 }
@@ -604,6 +633,13 @@ vec4 mushroomCloud(vec2 uv,vec4 frame,float seed,float share,float split,float s
  nearInk=vec4(0);facing=vec4(0);
  if(frame.z<.003||share<=.0001||min(vCloudPull.z,vCloudPull.w)>=1.)return vec4(0);
  float radius=frame.z,depth=frame.w,inlet=vCloudSpan.x;
+ // The early opposing plies are transparent and share a rolling bank.
+ // Keep their optical split inside that bank. Otherwise a nearly clear
+ // corner of a passing sheet can sort an entire cap across its neighbour.
+ if(split<100.&&uMaterialP<.642){
+  float film=(1.-smoothstep(.42,.642,uMaterialP))*(1.-smoothstep(.42,.89,solid));
+  split=mix(split,frame.y+.37*radius,film);
+ }
  vec2 pull=vCloudPull.zw;
  bool taking=max(pull.x,pull.y)>0.;
  float breadth=1.-.79*min(pull.x,pull.y);
@@ -658,6 +694,10 @@ vec4 mushroomCloud(vec2 uv,vec4 frame,float seed,float share,float split,float s
  float turn=billowTurn(vDrop,uMaterialP,uJetDrift);
  vec3 drift=vec3(.13*sin(turn*.32+seed),-.078*turn,.17*cos(.41*turn-seed));
  float fine=detail*(1.-smoothstep(.31,.86,min(pull.x,pull.y)));
+ // As the eye approaches the nose of the plume, let the front
+ // shoulder transmit more of the rolling layers beyond it.
+ float close=smoothstep(.28,.491,uMaterialP)*(1.-smoothstep(.655,.76,uMaterialP));
+ float wash=max(close,smoothstep(.47,.674,uMaterialP))*smoothstep(.32,.84,frame.y);
  float distance=0.;
  for(int i=0;i<51;i++){
   if(distance>=rayLength)break;
@@ -745,7 +785,8 @@ vec4 mushroomCloud(vec2 uv,vec4 frame,float seed,float share,float split,float s
    float drain=smoothstep(.03,.31,spanUp);
    density*=max(0.,1.-detached*release)*(1.-.9*thinning*drain);
   }
-  float alpha=1.-exp(-span*pathMetric*density*3.16*share*visibility);
+  float absorb=3.16-wash*(.64+.52*gauze);
+  float alpha=1.-exp(-span*pathMetric*density*absorb*share*visibility);
   float weight=transmission[layer]*alpha;
   if(visibleSkin){
    // Deeply overlapping folds have different meridian labels. Carry a

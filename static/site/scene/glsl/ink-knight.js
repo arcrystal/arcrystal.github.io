@@ -127,18 +127,22 @@ vec3 knightLight(vec3 q,vec3 n,vec3 V,vec3 wood,float theta,float lod,out float 
  float film=smoothstep(-.33,.35,crest+.23*sin(8.*h-theta));
  vec3 lustre=mix(vec3(.20,.14,.34),vec3(.23,.56,.68),film);
  dye+=lustre*skin*(.57*rim+.14*window+.13*shoulder*smoothstep(.1,.72,r.z));
- vec3 c=mix(dye,black,glaze)+vec3(.13,.34,.46)*line*(.029+.52*rim+.21*window+.088*max(0.,crest));
+ // Light catches the wet cheek before the collar sets. Only the dye
+ // already drawn into the face reflects it. Keep transmission intact.
+ float cheekSet=smoothstep(.42,.80,uMassFraction-lag)*smoothstep(.41,.74,h);
+ float sheen=mix(glaze,1.,.52*cheekSet);
+ vec3 c=mix(dye,black,sheen)+vec3(.13,.34,.46)*line*(.029+.52*rim+.21*window+.088*max(0.,crest));
  alpha=mix((1.-transmission)*(.99-.047*smoothstep(-.092,.36,crest)),1.,glaze);
  // Shade the carved recesses, then let a single small reflection pass
  // over the cornea. The inlay stays dark on either side of the glint.
- float eyeSet=smoothstep(.72,.91,elapsed);
+ float eyeSet=max(smoothstep(.72,.91,elapsed),smoothstep(.52,.78,uMassFraction));
  c*=1.-eyeSet*(.98*(1.-smoothstep(.014,.030,socket))+.88*(1.-smoothstep(.008,.024,nose)));
  float lower=smoothstep(-.006,.021,-eye.y);
  float lid=knightBump((socket-.025)/.005)*lower;
  float iris=knightBump((socket-.012)/.004)*lower;
  float brow=knightBump((socket-.035)/.007)*smoothstep(.006,.020,eye.y);
  c+=eyeSet*vec3(.056,.139,.19)*(.80*lid+.28*iris+.31*brow);
- c+=glaze*vec3(.036,.081,.105)*knightBump((nose-.021)/.005)*smoothstep(.003,.017,-snout.y);
+ c+=sheen*vec3(.036,.081,.105)*knightBump((nose-.021)/.005)*smoothstep(.003,.017,-snout.y);
  float time=(uCameraP-.818)/.010;
  float pulse=1.-smoothstep(.0,1.,abs(time));
  vec2 ray=eye-vec2(-.006+.013*time,.005);

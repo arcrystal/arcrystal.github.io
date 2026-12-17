@@ -140,9 +140,7 @@ function paceTable(PACE) {
 // the motes settling, and the band surfacing. The lead-in's stretch is found for each pin (lensTable).
 const LENS_PACE = lead => [[-0.2, lead], [-0.142, lead], [-0.124, 1.48], [0.054, 1.48], [0.066, 1.87], [0.314, 1.87], [0.326, 1.98],
   [0.55, 1.98], [0.562, 2.23], [0.734, 2.23], [0.746, 2.97], [0.994, 2.97], [1.006, 1.86], [1.074, 1.86], [1.086, 2.68], [1.2, 2.68]];
-// Reference distances for Chess's opening, through the camera's entry into the water.
-const INK_PACE = [[-.2,2.4],[-.05,1.3],[.08,1.7],[.20,2.1],[.42,2.4],[.55,1.8],[.67,2.4],[.80,2.3],[.91,1.4],[1.06,1.5],[1.2,1.4]];
-const GLASS_TABLE = paceTable(GLASS_PACE), FOLIO_TABLE = paceTable(FOLIO_PACE), INK_TABLE = paceTable(INK_PACE);
+const GLASS_TABLE = paceTable(GLASS_PACE), FOLIO_TABLE = paceTable(FOLIO_PACE);
 // Preserve the original lens clock for the camera and light paths. The
 // glass rests for 0.99 screens before the first current leaves a summit.
 const lensSpan = pin => 5.2 * pin + HOLD.leadIn;
@@ -258,51 +256,52 @@ export function cosmosRaw(P, pin = HOLD.pin) {
 }
 export const cosmosEase = (raw, pin = HOLD.pin) => invertHold(raw, pin, cosmosRaw);
 const cosmosTouchEase = raw => cosmosEase(raw, HOLD.pinTouch);
-const inkOpeningSpan=pin=>3.75*pin+HOLD.leadIn;
-function makeInkPacing(pin,dive,roll,knight,land,settle){
-  // Give the last long threads of the prints and the camera's descent
-  // one continuous change of pace, already underway as the lens moves.
-  const enter=.32;
-  // Keep the lead-in and entry velocity locked to the page. Take time
-  // out of the long pour only, after the gallery has reached the water.
-  const opening=P=>INK_TABLE.inverse(P)*inkOpeningSpan(pin)
-    - .25*pin*stretch(P,.056,.146,.24,.317);
-  const start=opening(enter),entryRate=(start-opening(enter-.00001))/.00001;
-  // Rates in screens per unit of material progress. Roll through the
-  // diffuse clouds, slow down as the b8 knight resolves, then draw the
-  // other pieces in more quickly. The last glide follows the seabed.
-  const distance=P=>{
-    if(P<=enter)return opening(P);
-    // Hold the moving view through the first meeting and the recoil.
-    // Rejoin the original rate before the knight begins taking shape.
-    const crossing=(pin===HOLD.pin?1.55:1.02)*stretch(P,.516,.552,.653,.690);
-    // Borrow half a second from the rolling water. Give it back to the
-    // liquid portrait and widening lens without moving either page anchor.
-    const portrait=(pin===HOLD.pin?.30:.18)*
-      (stretch(P,.715,.769,.848,.9)-stretch(P,.43,.53,.62,.695));
-    // Linger through the first coil and the folds that give the horse
-    // its profile. Overlap the last turn with the start of the flight.
-    const carving=(pin===HOLD.pin?1.86:1.42)*stretch(P,.654,.722,.810,.824);
-    const swim=(pin===HOLD.pin?5.05:3.10)*stretch(P,.810,.825,.877,.898);
+// The last sheets still trail the lens as it crosses the surface.
+// Let the dive and the flight exchange speed over the first intake.
+const INK_INTAKE=.690;
+const inkPickup=P=>integratedRamp(P,.655,.722);
+function inkIntro(P){
+  const lift=4.48,gather=1.07,drop=2.23,dive=1.98;
+  return lift*(P+.2)
+    +(gather-lift)*integratedRamp(P,-.17,-.05)
+    +(drop-gather)*integratedRamp(P,-.05,.085)
+    +(dive-drop)*integratedRamp(P,.160,.285)
+    -dive*inkPickup(P);
+}
+function makeInkPacing(pin,roll,knight,land,settle){
+  const pace=.82,touch=pin===HOLD.pinTouch;
+  // The first folds start gathering during the last turn of the jet.
+  // Release their overlap as the camera approaches the knight.
+  const overlap=(touch?.36:.60)/.22;
+  const flight=P=>{
+    const carving=(touch?1.42:1.86)/.129*(integratedRamp(P,.674,.736)-integratedRamp(P,.810,.824));
+    const portrait=(touch?.18:.30)*stretch(P,.715,.769,.848,.900);
+    const swim=(touch?3.10:5.05)*stretch(P,.810,.825,.877,.898);
     // The far rank and later squares are still taking shape during
     // the reveal. Give them a final turn before the first landings.
-    const flights=(pin===HOLD.pin?1.92:1.32)*stretch(P,.874,.901,1.010,1.070);
-    return start+crossing+portrait+carving+swim+flights+entryRate*(P-enter)+(dive-entryRate)*integratedRamp(P,enter,.555)
-      +(roll-dive)*integratedRamp(P,.515,.585)
-      +(knight-roll)*integratedRamp(P,.613,.711)
-      +(land-knight)*integratedRamp(P,.828,.929)
-      +(settle-land)*integratedRamp(P,INK_CLEAR[0],1.085);
+    const flights=(touch?1.32:1.92)*stretch(P,.874,.901,1.010,1.070);
+    return (roll-overlap)*inkPickup(P)
+      +(pace*knight-roll)*integratedRamp(P,.651,.715)
+      +overlap*integratedRamp(P,INK_INTAKE,.804)
+      +pace*(carving+portrait+swim+flights
+        +(land-knight)*integratedRamp(P,.828,.929)
+        +(settle-land)*integratedRamp(P,INK_CLEAR[0],1.085));
   };
+  // At .6 screens/s the eye reaches the dispersing plumes at 3s.
+  // Include the overlap with the first sculpture in those three seconds.
+  const scale=(1.8-flight(INK_INTAKE))/inkIntro(INK_INTAKE);
+  const distance=P=>P<=-.2?0:scale*inkIntro(P)+flight(P);
   return {distance,total:distance(1.2)};
 }
-const inkDesktop=makeInkPacing(HOLD.pin,12.65,10.8,11.85,8.5,9.7);
-const inkTouch=makeInkPacing(HOLD.pinTouch,7.2,6.4,7.1,5.1,5.7);
+const inkDesktop=makeInkPacing(HOLD.pin,5.25,11.85,8.5,11.3);
+const inkTouch=makeInkPacing(HOLD.pinTouch,3.6,7.1,5.1,7.0);
 HOLD.by.ink={pin:(inkDesktop.total-HOLD.leadIn)/HOLD.pin};
 function inkPacing(pin){
   if(pin===HOLD.pin)return inkDesktop;
   if(pin===HOLD.pinTouch)return inkTouch;
   // A custom pin scales the entire desktop curve with its opening.
-  const scale=inkOpeningSpan(pin)/inkOpeningSpan(HOLD.pin);
+  const span=pin=>3.75*pin+HOLD.leadIn;
+  const scale=span(pin)/span(HOLD.pin);
   return {distance:P=>inkDesktop.distance(P)*scale,total:inkDesktop.total*scale};
 }
 export function inkRaw(P,pin=HOLD.pin){
@@ -310,13 +309,24 @@ export function inkRaw(P,pin=HOLD.pin){
   return P>=1.2?1:pace.distance(P)/pace.total;
 }
 export const inkEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,inkRaw);
+// The two layouts spend different amounts of time on the knight. Give
+// the lens and the current the same fraction of travel on either screen.
+export function inkTravelBetween(start,end){
+  function travel(pin){
+    const first=inkRaw(start,pin),span=inkRaw(end,pin)-first;
+    return P=>(inkRaw(P,pin)-first)/span;
+  }
+  const desktop=travel(HOLD.pin),touch=travel(HOLD.pinTouch);
+  return P=>.5*(desktop(P)+touch(P));
+}
 // Exact critically damped response to a scroll step. Discard momentum
 // away from the target, including on a reversal partway through a step.
 function scrollFollower(omega,limit,weight){
+  const jumped=typeof limit==='function'?limit:(a,b)=>Math.abs(a-b)>limit;
   let position=0,velocity=0,previous=null;
   return (target,dt)=>{
     const blend=weight(target);
-    if(previous===null || !blend || Math.abs(target-previous)>limit || dt>.25 || dt<=1e-6){
+    if(previous===null || !blend || jumped(previous,target) || dt>.25 || dt<=1e-6){
       position=target;velocity=0;
     }else{
       const error=position-target;
@@ -332,8 +342,17 @@ function scrollFollower(omega,limit,weight){
     return target+(position-target)*blend;
   };
 }
-export function inkScrollFollower(){
-  return scrollFollower(54,.025,target=>{
+export function inkScrollFollower(pin=HOLD.pin){
+  // The melt and the descent cover different distances per unit of P.
+  // Distinguish a wheel step from a seek by its actual scroll distance.
+  const screens=inkPacing(pin).total;
+  const jumped=(from,to)=>{
+    if(Math.abs(to-from)<=.025)return false;
+    const a=transitP(from),b=transitP(to);
+    if(Math.min(a,b)<0||Math.max(a,b)>.69)return true;
+    return Math.abs(inkRaw(b,pin)-inkRaw(a,pin))*screens>.25;
+  };
+  return scrollFollower(54,jumped,target=>{
     const P=transitP(target);
     return smoothstep((P+.08)/.08)*(1-smoothstep((P-1.145)/.05));
   });

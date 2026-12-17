@@ -81,17 +81,18 @@ export function mountainPrint(reel) {
       spilling = true;
       reel.classList.add('is-spilling');
     }
-    // Keep the same frame, crop and angle from the first exposure.
-    // Only the height changes as the bath rises into the lower half.
+    // Follow the gallery exactly during the handoff. The Hermite curve
+    // starts at scroll speed and ends at rest before the first drip.
     const take = smoothstep((P + .2) / .009);
-    const scroll = Math.min(.122 * H, H - distance);
+    const travel = (H - distance) / H, coast = .116;
+    const t = Math.min(1, Math.max(0, (travel - coast) / .315));
     reel.style.setProperty('--reel-ink', String(1 - take));
     for (let i = 0; i < prints.length; i++) {
       const {rect:[x,y,w,h],tilt,lane} = layout[i];
-      const from = gallery[i].rect[1] - scroll;
-      const lift = smoothstep((P + .191) / (.098 + .008 * (lane + .5)));
+      const rise = (gallery[i].rect[1] - y) / H;
+      const remaining = (rise - coast) * (1 - smoothstep(t)) - (travel - coast) * (1 - t) ** 2;
       rects[i*4] = x;
-      rects[i*4+1] = from + (y - from) * lift;
+      rects[i*4+1] = y + H * remaining;
       rects[i*4+2] = w;
       rects[i*4+3] = h;
       pose[i*3] = aspects[i];

@@ -17,14 +17,16 @@ const distance=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
 // cannot switch an established sheet to a different vortex while scrubbing.
 function neighbours(aspect){
  // A late snapshot misses contacts that have already rolled apart.
- // Reserve a reciprocal face at the closest pass across both strokes.
+ // Reserve a reciprocal face where adjacent plumes come closest.
  const encounters=[.32,.395,.47,.525,.57,.63,.685].map(t=>headsAt(t,aspect));
  const heads=encounters[0],pairs=[],count=new Uint8Array(heads.length);
  for(let i=0;i<heads.length;i++)for(let j=i+1;j<heads.length;j++){
   const d=Math.min(...encounters.map(h=>distance(h[i],h[j])/(h[i][3]+h[j][3])));
-  // Keep a face between the two leading plumes when they meet. The
-  // other faces go to the nearest neighbours across the whole shot.
-  if(d<1.64)pairs.push({i,j,d,priority:i===0&&j===1?0:d});
+  // Each lead must first roll around its smaller neighbour, then meet
+  // the opposite lead. Keep those contacts even in the crowded portrait
+  // view. The measured separation still controls the actual pressure.
+  const crossing=(i===0&&(j===1||j===3))||(i===1&&j===2);
+  if(d<1.64)pairs.push({i,j,d,priority:crossing?0:d});
  }
  const selected=pairs.sort((a,b)=>a.priority-b.priority).filter(({i,j})=>{
   if(count[i]>=slots||count[j]>=slots)return false;

@@ -341,14 +341,14 @@ void shadeHead(){
  float source=born*dilution*mix(sqrt(vCloudMass),vCloudMass,bank)
               *(1.-.44*gathering)*(1.-.974*bank);
  source*=ivoryDraw(1.36,vHeadWhite);
- // The leading carbon fans into two thinner layers as it turns.
- // Expose the deeper ivory just as its own lip catches the light.
- float roll=smoothstep(.305,.486,uMaterialP)*(1.-smoothstep(.701,.767,uMaterialP));
- float part=smoothstep(.510,.653,uMaterialP)*(1.-smoothstep(.717,.768,uMaterialP));
- // A wider frame also catches the two flanking carbon plumes.
- float flank=smoothstep(.66,1.45,uAspect)*part;
- float crest=part*smoothstep(.649,.697,uMaterialP);
- source*=mix(1.-.36*roll-.30*part-.135*flank-.088*crest,1.+.29*roll+.41*part+.33*flank+.32*crest,vHeadWhite);
+ // As the eye reaches the lips the near folds thin first. Leave a
+ // translucent veil around the deeper shoulders while the intake
+ // filaments coil through it, including beyond the end of the dive.
+ float roll=smoothstep(.305,.486,uMaterialP);
+ float part=smoothstep(.315,.667,uMaterialP);
+ float nearLip=smoothstep(.28,.80,vCloud.y);
+ source*=mix(1.-.29*roll-.15*part,1.+.18*roll-.53*part,vHeadWhite);
+ source*=1.-part*mix(.58,.978,nearLip);
  vec4 cloud=mushroomCloud(uv,vCloud,inkJetSource[vDrop].z,source,split,solid,frontCloud,visibleFold);
  visibleFold*=1.-solid;
  rear=cloud;front=frontCloud;resolveFold(solid);

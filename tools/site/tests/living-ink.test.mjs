@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { KEYS,END,bakeLivingInk,birthSites,piecePoses,decodePosition,pocketFlow,fillRadius,filledShare,frontDistance,setOf } from '../../../static/site/scene/living-ink-plan.js';
 import { CAMERA,DROPS,PRECIPITATION,PIGMENT_TOTALS,PLUMES,poolsOfPaint,dropDepth,dropLedger,tankCamera,projectTank } from '../../../static/site/scene/ink-tank.js';
+import { precipitationAt } from '../../../static/site/scene/ink-material-clock.js';
 import { INK_DRIP_INSTANCES } from '../../../static/site/scene/glsl/ink-impact.js';
 import { frameCamera,project,TALL,TYPES } from '../../../static/site/scene/staunton.js';
 
@@ -34,7 +35,11 @@ test('discrete viscous drips leave the upper lip, strike the pool, and keep fall
     assert.equal(DROPS.filter(s=>s.white===side).length,16);
     assert.equal(PRECIPITATION.filter(s=>s.white===side).length,64);
   }
-  const landingCells=new Set();
+  // Hit times are on the pigment clock. Split the dive at the midpoint
+  // of the surface crossing to check both halves of the falling stream.
+  const start=precipitationAt(CAMERA.start),mid=precipitationAt((CAMERA.start+CAMERA.end)/2);
+  const end=precipitationAt(CAMERA.end);
+  const firstCells=new Set(),landingCells=new Set();
   for(const s of PRECIPITATION){
     assert.equal(s.white,DROPS[s.parent].white);
     assert.ok(s.gather<s.detach && s.detach<s.hit && s.outletRadius>0);
@@ -45,20 +50,28 @@ test('discrete viscous drips leave the upper lip, strike the pool, and keep fall
     }
     assert.ok(Math.abs(dropDepth(s,s.hit))<1e-12);
     assert.ok(Math.abs(dropDepth(s,s.detach)-dropDepth(s,s.detach+1e-6))<1e-6);
-    // (Drops landing on the open pool; later ones meet the rising surface or enter above the screen.)
-    if(s.hit<CAMERA.start)for(const aspect of [.46,1.6]){
-      const cam=tankCamera(s.hit),[ix,iy]=projectTank(s.x,dropDepth(s,s.hit),s.z,cam,aspect);
-      const [x,y]=projectTank(s.nozzleX,-s.ceiling,s.nozzleZ,tankCamera(s.detach),aspect);
+    // Measure every impact in the same open-pool view. Camera motion
+    // must never count as extra coverage of the water.
+    for(const aspect of [.46,1.6]){
+      const [ix,iy]=projectTank(s.x,dropDepth(s,s.hit),s.z,view,aspect);
+      const [x,y]=projectTank(s.nozzleX,-s.ceiling,s.nozzleZ,view,aspect);
       assert.ok(x>.025&&x<.98&&y>.975&&y<1.015,'viscous source is attached to the top border');
       assert.ok(ix>.01&&ix<.99&&iy>=.15&&iy<=.60,'contact lies inside intended wet area');
       assert.ok(iy<y-.3,'the airborne fall reads from the side');
-      landingCells.add(Math.min(7,Math.floor(ix*8))+8*Math.min(3,Math.floor((iy-.15)*4/.45)));
+      const cell=Math.min(7,Math.floor(ix*8))+8*Math.min(3,Math.floor((iy-.15)*4/.45));
+      if(s.hit<mid)firstCells.add(cell);
+      if(s.hit<end)landingCells.add(cell);
     }
   }
-  assert.ok(landingCells.size>=25,'impacts cover many different patches of the pool');
-  const hits=PRECIPITATION.map(d=>d.hit);
-  assert.ok(hits.filter(h=>h>CAMERA.start && h<CAMERA.end).length>=15,'drops keep landing as the surface rises over the camera');
-  assert.ok(hits.filter(h=>h>=CAMERA.end).length>=8 && Math.max(...hits)<.68,'and enter from above once it is under, before the air drops are let go');
+  assert.ok(firstCells.size>=20,'the first drops reach most of the pool halfway through the dive');
+  assert.ok(landingCells.size>=25,'impacts cover the pool by the end of the dive');
+  for(const side of [0,1]){
+    const hits=PRECIPITATION.filter(d=>d.white===side).map(d=>d.hit);
+    assert.ok(Math.min(...hits)>start,'the dive begins before any pigment enters the submerged jets');
+    assert.ok(hits.filter(h=>h<mid).length>=24,'both streams enter during the first half');
+    assert.ok(hits.filter(h=>h>=mid && h<end).length>=32,'both keep pouring as the surface moves overhead');
+    assert.ok(Math.max(...hits)<end,'the final impacts feed the plumes before the crossing ends');
+  }
   assert.equal(PLUMES.length,16);
   assert.equal(PRECIPITATION.filter(d=>d.lead).length,16);
   assert.deepEqual(['front','middle','back'].map(b=>PLUMES.filter(p=>p.depthBand===b).length),[4,6,6]);

@@ -1,7 +1,7 @@
 // Shared by the display and the worker. Reading a baked history should
 // never require importing the solver or constructing its anatomy tables.
-import { INK_ASSEMBLY, assemblyTravel } from './ink-assembly.js';
-import { pocket, fieldPose, driftToCourt } from './ink-field.js';
+import { INK_ASSEMBLY, assemblyProgress } from './ink-assembly.js';
+import { fieldPose } from './ink-field.js';
 import * as chess from './staunton.js';
 import { TILE_SCHEDULES } from './ink-tiles-plan.js';
 import { CAMERA, tankRayPoint, mix } from './ink-tank.js';
@@ -67,39 +67,27 @@ export function materialGrowth(meta,P,id){
 export function materialPoses(meta,P,W,H,box,camera=chess.frameCamera(box[2]/box[3]),bodyTimes){
   return meta.sites.map((site,id)=>{
     const s=intakeFrame(site,bodyTimes?.[id]??P);
-    const [,,range,,uWide,vWide]=pocket(site.slot,W/H);
-    const approach=driftToCourt(range,P);
-    const homeX=mix(s.x,uWide,approach),homeY=mix(s.y,vWide,approach);
     const piece=s.piece,tall=chess.TALL[chess.TYPES[piece.type]],[u,v,depth]=chess.project(camera,[piece.x,tall*.5,piece.z]);
     // Share the horizontal and depth trajectory with the footing, then
     // settle the last film of water vertically as the sheet spreads.
-    const {square}=INK_ASSEMBLY.pieces[s.slot], {contact}=TILE_SCHEDULES[square];
-    const flight=assemblyTravel((P-s.depart)/(s.land-s.depart));
-    const glide=assemblyTravel((P-s.depart)/(contact-s.depart));
+    const {square,launch}=INK_ASSEMBLY.pieces[s.slot], {contact}=TILE_SCHEDULES[square];
+    const flight=assemblyProgress(P,launch,s.land);
+    const glide=assemblyProgress(P,launch,contact);
     const focal=box[3]/(2*camera.tanY);
     const settle=glide*(1-ease(contact,s.land,P))*focal/depth*.052;
     const targetX=box[0]+(u+1)*box[2]*.5,targetY=H-box[1]-(1-v)*box[3]*.5;
-    // A bank carries each sculpture round the last plume and out into
-    // the clear. The two components of the arc follow its own clock and
-    // flatten at contact so even a lone arrival meets the moving board.
     const turn=4*glide*(1-glide);
-    const sweep=turn*(1+.27*(1-2*glide)*Math.sin(s.seed));
-    const bank=turn*(1-1.55*glide)*clamp((targetX-homeX*W)/Math.min(W,H),-.65,.65);
+    const bank=turn*(1-1.55*glide)*clamp((targetX-s.x*W)/Math.min(W,H),-.65,.65);
     const twist=turn*.42*Math.cos(s.seed);
-    // Let the foreground fold recede before it passes the later ones.
-    const retreat=glide*(1+.70*(1-glide));
-    // A late receiver moves with the current through its release. Its
-    // offset vanishes with the same glide that delivers the plinth.
-    const swell=ease(Math.max(.855,s.depart-.105),s.depart+.015,P)*(1-glide);
-    const z=mix(s.z,.22+.095*Math.sin(s.seed*3.6),approach);
-    const pose={x:mix(homeX*W,targetX,glide)+(s.arcX*sweep+(s.swellX??0)*swell)*W,
-      y:mix(homeY*H,targetY,glide)+(s.arcY*turn+(s.swellY??0)*swell)*H+settle,
-      pixels:mix(s.size*(1-(.29-.14*clamp((1.4-W/H)/.85))*approach)*Math.min(W,H)/tall,focal/depth,retreat),tall,slot:s.slot,type:piece.type,black:piece.black,
+    const pose={x:mix(s.x*W,targetX,glide),y:mix(s.y*H,targetY+settle,glide),
+      pixels:mix(s.size*Math.min(W,H)/tall,focal/depth,glide),tall,slot:s.slot,type:piece.type,black:piece.black,
       fill:0,set:ease(s.formEnd-.02,s.formEnd,P),spin:piece.spin+s.turn*(1-glide)+twist,
       roll:s.turn*.45*(1-glide)+bank*.31,
-      growth:materialGrowth(meta,P,id),flight,nuclei:s.nuclei,z:mix(z,.095,glide),elev:mix(.28,camera.elev,glide),
+      growth:materialGrowth(meta,P,id),flight,nuclei:s.nuclei,z:mix(s.z,.095,glide),elev:mix(.28,camera.elev,glide),
       slopeX:mix((s.x-.5)*.19,u*camera.tanY*camera.aspect,glide),slopeY:mix((s.y-.5)*.12,v*camera.tanY,glide),distance:mix(5,depth,glide)};
-    if(P>.754)pose.field=fieldPose(pose,s,P,W,H,glide);
+    // Entrainment starts ahead of the first grain. Establish its
+    // projection before any of the suspended folds become visible.
+    if(P>.60)pose.field=fieldPose(pose,s,P,W,H,glide,[targetX/W,(targetY+settle)/H,focal/depth/H]);
     return pose;
   });
 }

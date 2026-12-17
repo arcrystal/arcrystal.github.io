@@ -7,7 +7,7 @@ import { INK_ASSEMBLY, inkOwners } from './ink-assembly.js';
 import * as chess from './staunton.js';
 import { TILE_RESERVE, TILE_SCHEDULES, TILE_FLOW_SPAN, tileTransfer } from './ink-tiles-plan.js';
 import { INK_MATERIAL_APPROACH, INK_FREE_PLUNGE, INK_MIN_APPROACH, materialApproachStart, INK_ROLL_RADIAL_REACH, INK_ROLL_AXIAL_REACH } from './ink-material-config.js';
-import { rollParcelPoint, rollMaterialMark, INK_FOLD_REACH } from './ink-roll-flow.js';
+import { rollParcelPoint, rollMaterialMark, INK_FOLD_REACH, ROLL_SECOND_FOLD } from './ink-roll-flow.js';
 import { repairMaterialSupport,headKernelSampling,HEAD_FRAME_EDGE,HEAD_KERNEL_AXES,HEAD_KERNEL_SUPPORT } from './ink-material-support.js';
 import { membraneCellIntegral,MEMBRANE_TOTAL_INTEGRAL } from './ink-material-membrane.js';
 import { materialAnatomyTable, sampleMaterialAnatomy, prepareAnatomyStream, sampleAnatomyStream, MATERIAL_ANATOMY_BYTES } from './ink-material-anatomy.js';
@@ -46,23 +46,19 @@ export function tankToFigure(site,aspect,p){
 // including the cross, eight coronet tines, mitre slit and rook battlements.
 const shapeTable=materialAnatomyTable,sampleVolume=sampleMaterialAnatomy;
 
-// At the turn of each wake there is a clear pocket where its sculpture
-// can open. The first pair marks that pocket in the tank view. The second
-// bows its exit around neighbouring silhouettes on the way to the board.
-// The third pair offsets that arc for portrait, where the board is below
-// the main current. Optional pairs carry the last swell into release
-// and its portrait offset. Values are thousandths of the frame, a through h
-// in the order of startSlots, beginning with the rear black pieces.
-// Light and dark curls wind through one another even within a single file.
+// Each receiver starts in a curl of the parent plume. The next two
+// numbers bend its route to the board and the last two adjust that
+// arc for portrait. Values are in thousandths of the frame, indexed
+// by chess slot. Each path curves independently from its own eddy.
 const eddies=[
-  [356,543,9,79,58,-104], [218,529,19,-103,-5,39], [377,670,70,64,-27,-6], [318,589,87,-67,-87,-6,25,0,-15,0],
-  [611,662,25,72,25,15,-20,0,20,0], [732,379,79,-80,2,29], [504,588,-73,-97,137,46,-10,-80,10,94], [788,744,27,7,35,80],
-  [188,655,-47,-67,-9,-17,0,47,-25,-47], [435,423,-106,90,156,-65], [192,758,59,-99,-116,150], [469,612,-99,-84,55,-8],
-  [442,499,78,-77,3,74], [556,543,-25,52,-36,-53,0,0,11,-17], [565,689,-18,-99,-62,9,-12,22,12,-22], [875,677,77,21,-12,-42],
-  [389,527,-20,-57,-59,27], [162,719,-1,87,-80,-5,0,-68,17,68], [455,415,16,-35,70,123,8,-23,-8,23], [462,722,31,87,-114,-75],
-  [673,235,0,-56,-8,-1], [673,810,-89,109,106,-13], [677,258,11,-3,-24,11], [807,336,16,5,0,0],
-  [191,213,-69,95,31,-57], [316,547,-94,69,19,21,-18,0,2,0], [300,652,13,-17,-49,124,-8,0,8,0], [493,405,-21,-73,8,-14,29,-14,-16,14],
-  [318,272,80,-75,-49,-17], [561,494,74,12,0,-37], [642,464,14,-45,-22,10,0,32,0,-44], [867,262,144,-34,-117,44],
+  [356,543,-1,244,-90,-10], [218,529,-187,179,-47,-80], [377,670,58,249,-54,-3], [318,589,-223,-444,330,190],
+  [611,662,-169,-432,-125,124], [732,379,248,-369,-308,27], [504,588,33,171,-209,162], [788,744,133,167,116,-111],
+  [188,655,-169,207,139,-348], [435,423,417,-277,-467,-81], [192,758,-298,-428,299,70], [469,612,389,-318,-554,-88],
+  [442,499,-141,459,85,105], [556,543,200,-335,-381,-28], [565,689,385,-193,-344,526], [875,677,70,166,-438,117],
+  [389,527,-264,-243,121,35], [162,719,-87,316,67,0], [455,415,-305,263,116,-110], [462,722,24,-376,-267,494],
+  [673,235,241,353,-53,-155], [673,810,-109,20,454,136], [677,258,130,127,-386,-162], [807,336,2,428,-137,-433],
+  [191,213,-24,-291,-66,101], [316,547,-8,59,-78,-148], [300,652,-275,421,718,-193], [493,405,-123,145,466,-47],
+  [318,272,102,-328,-132,31], [561,494,134,-404,-171,235], [642,464,35,-149,103,-51], [867,262,303,445,-618,-33],
 ];
 
 // Depth along the original viewing ray. Higher values approach the lens.
@@ -87,11 +83,10 @@ export function materialSites(aspect){
     s.depart=schedule.depart;s.land=schedule.land;
     s.seed=TAU*rng();s.axis=norm([.24+.5*rng(),.3+.3*rng(),.65+.3*rng()]);
     const kind=chess.TYPES[s.piece.type],pawn=kind==='P';
-    const [x,y,arcX,arcY,dxPort,dyPort,sx=0,sy=0,px=0,py=0]=eddies[s.slot];
+    const [x,y,arcX,arcY,dxPort,dyPort]=eddies[s.slot];
     s.x=.001*x;s.y=.001*y;
     const narrow=1-ease(.63,1.06,aspect);
     s.arcX=.001*(arcX+narrow*dxPort);s.arcY=.001*(arcY+narrow*dyPort);
-    s.swellX=.001*(sx+narrow*px);s.swellY=.001*(sy+narrow*py);
     const portrait=1-smooth(.56,1.38,aspect);
     const scale=pawn?.124:kind==='N'?.185:.155;
     const width=Math.min(scale/Math.max(1,aspect),mix(pawn?.081:.098,pawn?.111:.144,portrait));
@@ -207,24 +202,22 @@ function firstWash(folds,type,tall){
   return folds.sort((a,b)=>a.station-b.station);
 }
 
-// Midpoints of the close passes. Time the thickest incoming turn to
-// the eye's arrival, leaving enough earlier and later ink for the exposed
-// shoulder to keep turning as the camera banks over it.
-const passes=new Map([[3,.830],[4,.840],[14,.845],[19,.834],[5,.851],[27,.848],[11,.857],[23,.861],[13,.865],[25,.871]]);
+// Landmarks in the camera's bank. Start the tall d1 spiral below its
+// close pass so the tines are drawing in when the eye reaches the crown.
+const passes=new Map([[3,.830],[4,.840],[14,.845],[19,.834],[5,.851],[27,.827],[11,.857],[23,.861],[13,.865],[25,.871]]);
 const halfTurn=.023;
 function passDeposit(site,centre,rank){
-  // The tall d1 crown and h2's long incoming current need a broader
-  // turn. Spread their contraction across more history samples while
-  // keeping the close pass and the last splash on their original beats.
+  // Advance the thick turn further ahead of each successive encounter.
+  // Keep d7 and h2 flowing through their passes while the late splash dives.
+  const bank=ease(.830,.869,centre);
+  const advance=site.slot===11?.015:site.slot===23?.027:.014+.022*bank;
+  const middle=centre-advance;
   const spread=site.slot===27?.051:site.slot===23?.039:.033;
-  const remaining=spread>.033?.13:.16;
+  const remaining=spread>.033?.13:.16-.035*bank;
   const lead=clamp((.32-rank)/.32),tail=clamp(1-(1-rank)/remaining);
-  // The queen also receives the final, late splash. Give the first
-  // turn a head start so its crown is legible as the lens clears it.
-  const shift=site.slot===3?.0065:.006;
-  const middle=centre-shift+spread*(rank-.5);
-  return middle+(site.formStart+halfTurn-centre+shift+.5*spread)*lead*lead
-    +(site.formEnd-halfTurn-centre+shift-.5*spread)*tail*tail;
+  // Pin the first and last deposits to their individual wave boundaries.
+  return middle+spread*(rank-.5)+(site.formStart+halfTurn-middle+.5*spread)*lead*lead
+    +(site.formEnd-halfTurn-middle-.5*spread)*tail*tail;
 }
 
 function feedSculpture(group,site,mobile){
@@ -266,7 +259,9 @@ function feedSculpture(group,site,mobile){
   let mass=0;
   for(const {n} of order){
     const quantile=(mass+.5*(n.mass-first.n.mass))/(total-.5*(first.n.mass+last.n.mass));
-    const rank=mix(quantile,materialEase(quantile),mobile?.23:.14);
+    const orderRank=mix(quantile,materialEase(quantile),mobile?.23:.14);
+    // Lead with the b8 jaw, then stretch the lower folds through the bank.
+    const rank=site.slot===1?orderRank*orderRank*(2-orderRank):orderRank;
     // Let the last splash finish its own dive before drawing it in. All
     // intakes close on the scheduled beat, even in the very first wave.
     // A long, narrow stream feeds the horse's jaw while the chest sets.
@@ -439,7 +434,7 @@ function makeNodes(aspect,mobile,sites){
         n.u=(1+az/TAU)%1;
         const next=(Math.floor(lane/4)+Math.floor(lane%4/2)+side)%2===0;
         const slip=.26+.32*((lane*.41421356237+.23*phase)%1);
-        mark=(next?-2.22:0)+(Math.floor(lane/4)%2?-slip:slip);
+        mark=(next?ROLL_SECOND_FOLD:0)+(Math.floor(lane/4)%2?-slip:slip);
       }
       n.rollMark=mark/TAU-Math.floor(mark/TAU);
       n.radial=Math.sqrt((j*.569840290998+.73*phase)%1);n.head=true;n.seed=drop.seed+TAU*((j*.438447187191)%1);
@@ -517,6 +512,25 @@ function makeNodes(aspect,mobile,sites){
     }
     feedSculpture(group,site,mobile);
   });
+  // On a narrow screen the front face of a fold may have only one
+  // sample. Keep it in the billow as long as its reverse face, even if
+  // the first piece starts pulling from this inlet early. Exchange the
+  // bearings within each band, leaving timing and ownership untouched.
+  if(mobile){
+    const lips=PRECIPITATION.map(()=>[[],[]]);
+    for(const n of nodes){
+      if(!n.inRoll||n.innerTurn)continue;
+      const phase=TAU*(n.rollMark-Math.round(n.rollMark));
+      if(Math.abs(phase)<.50)lips[n.drop][0].push(n);
+      else if(Math.abs(phase-ROLL_SECOND_FOLD)<.50)lips[n.drop][1].push(n);
+    }
+    for(const pair of lips)for(const band of pair){
+      if(band.length<2)continue;
+      const last=band.reduce((a,b)=>a.capture>b.capture?a:b);
+      const front=band.reduce((a,b)=>Math.sin(TAU*a.u)>Math.sin(TAU*b.u)?a:b);
+      [front.u,last.u]=[last.u,front.u];
+    }
+  }
   // Each chart is packed contiguously in row-major order. The renderer can
   // reconstruct a bounded 4x4 neighbourhood directly from u/v spacing, so
   // its rolled surface follows the actual trajectories rather than flat

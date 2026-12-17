@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { INK_BREATH,SCULPTURE_PERIOD,createInkMaterialClock,materialTimeAt,materialTimeFor,breathAmplitude,massAt } from '../../../static/site/scene/ink-material-clock.js';
-import { CAMERA,PLUMES,plumeLength,plumeRollClock,projectTank } from '../../../static/site/scene/ink-tank.js';
+import { CAMERA,PLUMES,plumeBend,plumeCapRadius,plumeLength,plumeRingDepth,plumeRollClock,projectTank,tankCamera } from '../../../static/site/scene/ink-tank.js';
+import {inkLens,inkScreenPoint,KNIGHT_SHOT} from '../../../static/site/scene/ink-assembly.js';
 import { HOLD,holdFor,inkRaw,inkEase,transitP } from '../../../static/site/lerp.js';
 const near=(a,b,e=1e-9)=>assert.ok(Math.abs(a-b)<=e,`${a} != ${b}`);
 const run=(clock,P,start,end,dt=1/120,options={})=>{let result;for(let t=start;t<=end+dt*.01;t+=dt)result=clock.sample(P,t,options);return result;};
@@ -139,14 +140,15 @@ test('scroll resumes in the intended direction after any length of hold',()=>{
 
 test('the plunge starts during the dive and can finish at fixed scroll',()=>{
   const c=createInkMaterialClock();
+  const parked=.48;
   let entry;
-  const at=frame=>CAMERA.start+(.568-CAMERA.start)*frame/120;
+  const at=frame=>CAMERA.start+(parked-CAMERA.start)*frame/120;
   for(let frame=0;frame<=120;frame++)entry=c.sample(at(frame),frame/60);
-  assert.ok(entry.precipitation>.35 && entry.precipitation<.38);
+  assert.ok(entry.precipitation>.42 && entry.precipitation<.45,'the foreground curls are spreading below the surface');
   let prior=entry;
   for(let frame=1;frame<=900;frame++){
-    const sample=c.sample(.568,2+frame/60);
-    assert.equal(sample.anchor,.568);
+    const sample=c.sample(parked,2+frame/60);
+    assert.equal(sample.anchor,parked);
     assert.ok(sample.precipitation>=prior.precipitation-1e-12);
     assert.ok(sample.flowSeconds>prior.flowSeconds);
     prior=sample;
@@ -161,10 +163,11 @@ test('the plunge starts during the dive and can finish at fixed scroll',()=>{
 });
 
 test('stopping just beyond the waterline advances the ink before camera travel resumes',()=>{
-  const c=createInkMaterialClock(),entry=c.sample(.51,0);
-  const held=run(c,.51,1/60,9,1/60);
+  const parked=(CAMERA.start+CAMERA.end)/2+.015;
+  const c=createInkMaterialClock(),entry=c.sample(parked,0);
+  const held=run(c,parked,1/60,9,1/60);
   assert.ok(held.precipitation>entry.precipitation+.30);
-  near(held.anchor,.51);
+  near(held.anchor,parked);
 });
 
 test('a slow continuous approach arrives at the same point in the plunge',()=>{
@@ -174,22 +177,52 @@ test('a slow continuous approach arrives at the same point in the plunge',()=>{
   near(arrival.precipitation,createInkMaterialClock().sample(CAMERA.end,0).precipitation);
 });
 
-test('dye runs along the surface at a steady rate as the last prints empty',()=>{
+test('the steady surface feed picks up smoothly with the lens during the descent',()=>{
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
     const hold=holdFor('ink',pin),span=hold.pin*pin+hold.leadIn;
     const clock=createInkMaterialClock(),rates=[];
     const time=x=>inkRaw(x,pin)*span/.6;
     let prev=clock.sample(.33,time(.33));
-    for(let i=331;i<=470;i++){
+    for(let i=331;i<=CAMERA.end*1000;i++){
       const P=i/1000,next=clock.sample(P,time(P));
-      rates.push((next.precipitation-prev.precipitation)/(time(P)-time(prev.anchor)));
+      const speed=(next.precipitation-prev.precipitation)/(time(P)-time(prev.anchor));
+      if(rates.length){
+        const ratio=speed/rates.at(-1);
+        assert.ok(ratio>.978&&ratio<1.017,'no sudden change in the feed');
+      }
+      rates.push(speed);
       prev=next;
     }
-    assert.ok(Math.max(...rates)<1.15*Math.min(...rates),'the pigment keeps flowing as the camera picks up speed');
+    // Across the surface the mist should keep a steady pace. A second
+    // surge here reads as a separate beat before the first intake.
+    const peak=Math.max(...rates);
+    assert.ok(peak<.43&&Math.min(...rates)>.36);
+    assert.ok(peak<1.10*Math.min(...rates));
+    let easing=false;
+    for(let i=1;i<rates.length;i++){
+      if(rates[i]<rates[i-1]-1e-5)easing=true;
+      if(easing)assert.ok(rates[i]<rates[i-1]+1e-5,'a single smooth acceleration and release');
+    }
   }
 });
 
-test('the leading plume carries its speed and turn through the camera stop',()=>{
+test('the lens follows the poured ink into a turn that begins above the waterline',()=>{
+  const {follow,start,end}=CAMERA;
+  const clock=createInkMaterialClock();
+  const at=p=>clock.sample(p,0);
+  const first=at(start),crossing=at((start+end)/2),clear=at(end);
+  assert.ok(follow<start && inkLens(start)[2]>inkLens(follow)[2]);
+  assert.ok(inkLens(crossing.anchor)[2]>1.06 && inkLens(clear.anchor)[2]>1.2);
+  for(const plume of PLUMES.slice(0,2)){
+    const turn=s=>plumeRollClock(plume,s.material,s.flowSeconds);
+    const depth=s=>plumeLength(plume,s.material);
+    assert.ok(turn(crossing)-turn(first)>.5 && turn(crossing)-turn(first)<.85,'the crest is already curling at the surface');
+    assert.ok(turn(clear)>turn(crossing) && depth(clear)>depth(crossing));
+    assert.ok(turn(at(.69))-turn(clear)<Math.PI/4,'no extra spin between immersion and the first deposits');
+  }
+});
+
+test('the leading plume slows progressively while its lip keeps turning through submersion',()=>{
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
     const hold=holdFor('ink',pin),seconds=(hold.pin*pin+hold.leadIn)/.6;
     const plume=PLUMES[0],clock=createInkMaterialClock();
@@ -198,15 +231,57 @@ test('the leading plume carries its speed and turn through the camera stop',()=>
       return {t,depth:plumeLength(plume,s.material),turn:plumeRollClock(plume,s.material,s.flowSeconds)};
     };
     const speeds=[];
-    let prev=pose(CAMERA.end-.015);
-    for(let i=-14;i<=30;i++){
+    let prev=pose(CAMERA.end-.046);
+    for(let i=-45;i<=0;i++){
       const next=pose(CAMERA.end+i*.001),dt=next.t-prev.t;
       speeds.push([(next.depth-prev.depth)/dt,(next.turn-prev.turn)/dt]);
       prev=next;
     }
-    for(const [axis,ratio] of [[0,1.25],[1,1.60]]){
-      const values=speeds.map(pair=>pair[axis]);
-      assert.ok(Math.min(...values)>0 && Math.max(...values)<ratio*Math.min(...values));
+    for(let i=1;i<speeds.length;i++){
+      const ratio=speeds[i][0]/speeds[i-1][0];
+      assert.ok(ratio>.975&&ratio<1,'the head loses downward speed gradually');
+    }
+    const turns=speeds.map(pair=>pair[1]);
+    assert.ok(turns[0]<2.4 && turns.at(-1)>.94*turns[0]);
+    for(let i=1;i<turns.length;i++)assert.ok(turns[i]<turns[i-1] && turns[i]>.997*turns[i-1]);
+  }
+});
+
+test('the projected lips, local turn and lens stay smooth from first impact through intake',()=>{
+  for(const [pin,aspect] of [[HOLD.pin,1.6],[HOLD.pinTouch,390/844]]){
+    const h=holdFor('ink',pin),seconds=(h.pin*pin+h.leadIn)/.6;
+    const clock=createInkMaterialClock(),dt=1/60,touch=pin===HOLD.pinTouch;
+    let previous,zoomRate=0;
+    // Measure the projected lips at equal playback intervals, including
+    // the angular motion of the folds within each descending plume.
+    for(let time=seconds*inkRaw(CAMERA.follow,pin);time<seconds*inkRaw(KNIGHT_SHOT.near,pin);time+=dt){
+      const P=transitP(inkEase(time/seconds,pin)),view=tankCamera(P);
+      const {material:q,flowSeconds}=clock.sample(P,time),zoom=inkLens(P)[2];
+      const turn=plumeRollClock(PLUMES[0],q,flowSeconds);
+      const angularRate=previous?(turn-previous.turn)/dt:0;
+      if(previous && time>=2.1 && time<=2.95){
+        assert.ok(angularRate>0 && angularRate<2.4);
+        assert.ok((angularRate-previous.angularRate)/dt<1.1,'no kick as mist fills the frame');
+      }
+      const lips=PLUMES.slice(0,2).map(p=>{
+        const y=plumeRingDepth(plumeLength(p,q),plumeCapRadius(p,q,aspect),p,q);
+        const [dx,dz]=plumeBend(p,y,false,q,aspect);
+        const [x,v]=projectTank(p.x+dx/Math.max(1,aspect),y,p.z+dz,view,aspect);
+        return inkScreenPoint(P,1,1,x,v);
+      });
+      if(previous){
+        const rate=(zoom-previous.zoom)/dt;
+        assert.ok(rate>=-1e-10 && Math.abs(rate-zoomRate)/dt<(touch?.92:.62),'one continuous push into the knight');
+        zoomRate=rate;
+        for(const [i,[x,y]] of lips.entries()){
+          const [u,v]=previous.lips[i];
+          // The waterline moves up through the lens here. Bound both
+          // that motion and the sideways swing of the two lips.
+          assert.ok(Math.hypot(x-u,y-v)/dt<(touch?.65:.56),'the lips glide through their turn');
+          assert.ok(Math.abs(x-u)/dt<(P<=.69?.11:touch?.61:.43),'no sudden sideways sweep');
+        }
+      }
+      previous={zoom,lips,turn,angularRate};
     }
   }
 });
@@ -234,14 +309,15 @@ test('a late foreground jet never overtakes the dive in a single burst',()=>{
   }
 });
 
-test('two full turns travel through clear water on a parked foreground plume',()=>{
+test('two full turns travel through clear water when the dive pauses below the surface',()=>{
+  const parked=.43;
   const clock=createInkMaterialClock(),plumes=PLUMES.filter(p=>p.depthBand==='front');
   const phase=(p,s)=>plumeRollClock(p,s.material,s.flowSeconds);
-  const row=(p,s)=>1-projectTank(p.x,plumeLength(p,s.material),p.z,CAMERA.below,1.6)[1];
-  const start=clock.sample(CAMERA.end,0);
+  const row=(p,s)=>1-projectTank(p.x,plumeLength(p,s.material),p.z,tankCamera(parked),1.6)[1];
+  const start=clock.sample(parked,0);
   const tracks=plumes.map(p=>({angle:phase(p,start),row:row(p,start),turns:0}));
   for(let i=1;i<=60*12;i++){
-    const s=clock.sample(CAMERA.end,i/60);
+    const s=clock.sample(parked,i/60);
     for(const [id,p] of plumes.entries()){
       const track=tracks[id];
       if(track.turns===2||phase(p,s)<track.angle+2*Math.PI)continue;
@@ -283,7 +359,7 @@ test('a held roll continues into the first deposits and resumes scrolling withou
   }
 });
 
-test('homepage playback gives each foreground plume two turns during the plunge and first deposits',()=>{
+test('the foreground plumes carry a gentle turn into the passing sculptures',()=>{
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
     const hold=holdFor('ink',pin),span=hold.pin*pin+hold.leadIn;
     const clock=createInkMaterialClock(),plumes=PLUMES.filter(p=>p.depthBand==='front');
@@ -296,7 +372,7 @@ test('homepage playback gives each foreground plume two turns during the plunge 
     }
     for(const plume of plumes){
       const turns=(plumeRollClock(plume,s.material,s.flowSeconds)-plumeRollClock(plume,entry.material,entry.flowSeconds))/(2*Math.PI);
-      assert.ok(turns>=2,`plume ${plume.id} completes ${turns} turns`);
+      assert.ok(turns>.13&&turns<.18,`plume ${plume.id} completes ${turns} turns`);
     }
   }
 });

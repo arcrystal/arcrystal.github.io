@@ -269,9 +269,15 @@ cover the storm, the release and the fallback paths.
 
 ### Ink under the darkroom surface
 
-The gallery and ink share the tilted print positions in `mountain-print.js`. Each
-image contributes to one of sixteen surface tributaries, with four exposures
-each contributing a second stream. The snow seam in p33 stays in a separate
+The gallery and ink share the tilted print positions in `mountain-print.js`.
+The prints inherit the gallery's scroll velocity and coast to rest along
+a cubic Hermite curve. The lower edges soften during the lift. Pigment
+pools in hanging lobes, with different amounts of adhesion across each
+print. As the wet front climbs, the lobes draw out narrow necks that pinch
+off at different times.
+Each row falls toward the projected waterline at its own time of impact.
+The twelve photographs supply sixteen streams, with four exposures each
+contributing a second stream. The snow seam in p33 stays in a separate
 crop as its dark fold enters the first plume. The images share the airborne
 texture until submersion. If the collection is incomplete, that visit uses
 the original airborne ink. The surface currents meet the inlet positions on
@@ -279,10 +285,11 @@ the impact clock. The fallback overhead filter, 128 impact events, perspective p
 live in `ink-tank.js` and `glsl/ink-impact.js`. Four foreground,
 six middle-distance and six distant inlets each have a lead drop with 15% more
 radius and seven smaller impacts. Each impact deposits its pigment in the water
-and produces a ripple. The leading pigment plunges, slows, then spreads into an inverted mushroom.
-A mild current drifts the head sideways. The near charcoal reaches deeper
+and produces a ripple. The leading pigment slows as it spreads into an inverted mushroom.
+The current bends each column gently with depth. Only the lip curls back,
+so the centre keeps descending as the lens passes it. The near charcoal reaches deeper
 than the ivory. Smaller inlets at the rear leave channels of clear water between the foreground heads.
-Portrait framing narrows the jets while retaining their plunge depth. Their second roll overlaps the first intake at the knight’s muzzle and brow.
+Portrait framing narrows the jets while retaining their plunge depth. The last part of the curl feeds the knight’s muzzle and brow.
 Two groups of marked parcels turn under the nose and rise around its rim.
 The free cloud is raymarched in tank space in `glsl/ink-mushroom.js`.
 The shoulders orbit the stem as they turn under the nose and back over the lip.
@@ -300,8 +307,9 @@ continues down as the last pieces land, carrying the surface above the frame.
 The projection in `ink-seabed.js` and `glsl/ink-seabed.js` places the floor below
 the board. Sand ridges grow in perspective as the gap closes. The shader
 uses their slopes to light each crest. Refracted light moves across the
-pieces and the sand. At contact the rim stirs fine sediment, the ridges
-blend into the ink washes, and paper grain replaces the sand.
+pieces and the sand. At contact the escaping water lifts uneven jets of
+sediment around the rim. Coarse grains travel out ahead of the fine silt
+as the ridges blend into the ink washes and paper grain replaces the sand.
 
 Adjacent parcels share a fold as they descend. When their destinations differ,
 both ends of the fold contract toward their own parcels as gathering begins.
@@ -314,8 +322,10 @@ The first wash spreads through the whole anatomy. A greedy spacing
 pass over the core parcels supplies the thin tips and the broad base
 before the heavier sheets curl in. The knights gather head first.
 The queen exchanges part of her last splash for earlier pigment from
-the same plume’s pawn. Both keep their mass. The queen, king and two
-pawns are around two-thirds full as the camera passes. Each piece
+the same plume’s pawn. Both keep their mass. At P .814 the knight has
+collected 76–78% of its pigment. The ivory queen has about 84% at
+P .837. The f8 bishop reaches roughly 89% at P .851 and the f7 pawn
+and b1 knight each pass 92% by their close views. Each piece
 banks around its neighbours along a separate arc, adjusted for portrait
 screens. A seeded shuffle scatters the unoccupied squares between
 arrivals. Each occupied square sets shortly before its piece lands.
@@ -328,7 +338,8 @@ are prepared, in addition to the piece quota. Each source retains its share
 until individual square flows begin. During preparation, the worker selects a
 persistent parcel in a dense part of the issuing plume for each square. A
 translucent sheet peels from that parcel, carrying the column's photographic
-folds toward the board. Its front slows against the board plane, mounds up
+folds toward the board. Four rounded corners emerge while the pieces beside
+it are still taking shape. Its front slows against the board plane, mounds up
 and spreads sideways until four wet corners meet the adjacent cells. The
 perimeter stays in place as light moves across its meniscus and the current
 turns inside. The paper fibers and wash granules come from the board's own
@@ -488,10 +499,11 @@ Once submerged, elapsed time advances that history toward the mature plumes
 even at fixed scroll. The crest of each new surge moves down the core, around
 the nose and back up the rim. Its displacement affects the pigment silhouette
 as well as the fine fold shading, and continues at mature length.
-Two opposing currents bring the first clouds together. The dark roll passes
-under the ivory and curls upward into the knight. The feed stays anchored to
-the print. Its tangent steers the lip, and the material plan samples the same
-moving lip when it starts the wakes that supply each sculpture.
+The first clouds meet as their skirts widen. The feed stays anchored to the
+print. Its tangent steers the lip, and the material plan samples the same
+moving lip when it starts the wakes that supply each sculpture. On mobile
+the longest-lived parcel on each outer fold carries its front face so that
+the fold stays visible while a piece draws away the other parcels.
 
 Scrolling toward collection brings the material back onto the board's
 timeline. During piece formation, a damped nine-second breath retraces up to
@@ -533,37 +545,71 @@ The two smoke color targets
 can use more pixels for fine curls. Both optical studies and the 3D dye field
 include their complete mip chains in the same budget. If a study fails to
 load the volume still renders with a neutral sample.
-The Chess hold releases at P 1.2. The full sequence including the lead-in
-uses 21.52 screens on desktop and 13.42 on touch. Automatic playback takes
-about 35.9 and 22.4 seconds respectively. The pour accelerates after the
-gallery reaches the pool. A 2.33× push follows the first curl to the b8
-knight, keeping the neighbouring plumes in view. From P .690 to .811 the
-knight takes shape over 5.4 seconds on desktop and 3.7 on touch.
-The camera leaves the knight at P .811 and a glint crosses the eye at
-P .818. The flight to the wide view at P .889 takes 10.2 seconds on
-desktop and 6.2 seconds on touch.
+
+The Chess hold releases at P 1.2. Including the lead-in it spans 13.29
+screens on desktop and 9.13 on touch. Automatic playback at 0.6 screens
+per second takes 22.15 and 15.22 seconds respectively.
+
+On both layouts the first deposits start at P .690, three seconds
+from the gallery. The first drops strike over 0.34 seconds on desktop
+and 0.35 on touch. Forward travel starts at P .036 during the fall.
+The lens enters the water with the first impact at P .082 and clears
+the surface at P .645. On desktop this takes the camera from 1.03 to
+2.76 seconds. The surface stays level across the frame. Its reflection
+and refracted view share the same ripples and small waves.
+
+The streams stay attached to their surface inlets as the near folds
+thin into mist. Distant plumes come into view between the two closest
+rolls. The gentle turn continues through the waterline, then individual
+spirals draw mist into the first contours of the knight and the squares.
+The lens reaches 2.33× at P .797 while the camera continues toward
+the knight. At P .811 the eye crosses the origin of the flight spline
+with matching forward speed and acceleration. The approach from first
+deposit to that point takes 3.96 seconds on desktop and 2.72 on touch.
+Light crosses the eye of the knight at P .818.
+
+The passage from the knight to the wide view at P .889 takes 8.34
+seconds on desktop and 5.12 on touch. The two layouts use the same
+bearings at every knot.
 
 The cubic spline in `ink-assembly.js` carries the eye, gaze, bank and
 lens along one forward path. The swimmer passes the knight, climbs over
 the queen and banks around the king before diving past the suspended
-pawns. The eye advances 8.88 scene units. A shallower turn of the gaze
-spreads the pan over the final third of the flight.
+pawns. During the climb, eight threads in `glsl/ink-queen.js` spiral up
+the tines of the ivory queen as another winds around the central finial.
+The eye advances 8.88 scene units from the flight origin. A shallower turn of the gaze spreads
+the pan over the final third of the flight.
 
 In `ink-swim.js` the pieces, dye, folds and forming squares share a
 reciprocal distance scale. Its zero is the board plane. The camera can
 pass through the field while landed squares stay aligned with the live
-board. Geometry behind the eye is clipped. In `ink-material-sampling.js`
-the closest sculptures move around the camera to rejoin the assembly,
-starting with b8. A last swell carries the later arrivals
-through the turn into their own landing arcs.
+board. Geometry behind the eye is clipped. Fourteen wisps in
+`ink-banks.js` hang at different depths along the route, with the last
+three behind the dive and the turn. Eighteen outer rolls of carbon
+and ivory extend the field along both sides. They keep their positions
+in the water as the camera passes and dissipate by P .928. The shader
+packs four rolls’ optical parameters into three uniform vectors.
+
+Each piece follows a single arc from the eddy where it forms to its
+place on the board. Between P .849 and .872 the eddies start moving
+while the pieces still gather their last folds of ink. The arcs in
+`ink-field.js` use elapsed scroll distance to keep the motion continuous
+through the camera turn. The board starts tracking toward its final
+position at P .868 and reaches its landing alignment at P 1.04.
 
 The two curls in `glsl/ink-entrainment.js` shade the water drawn in
 by each collector at two depths. They follow the receiver, sample the
 existing volume of folded dye, and contract as local pigment collects.
 The front and rear optical targets split them at the carving's depth.
-They add no simulation particles or persistent image buffers. The
-suspended pools draw out soft corners in flight on individual clocks.
-The final margin spreads across the board on contact.
+They add no simulation particles or persistent image buffers.
+
+Two sheets of pigment unfurl beside each sculpture. One travels beneath
+its foot and meets the board just before the piece settles. The other
+peels away from its shoulder into an unoccupied square. The first 18 folds begin
+opening between P .707 and .773 as the near pieces take shape. All
+64 sheets travel toward the board during the turn. Their corners
+spread to the edges on contact. A fixed seed keeps the
+interleaved arrivals consistent when scrolling back through the shot.
 
 The background shader traces rays to the bubbles, suspended particles,
 overhead light and far wall at different depths. In the close pass the
@@ -571,10 +617,13 @@ renderer solves the inverse projection at every occupied depth slice,
 splitting the volume in front of and behind the nearest surface. The simulation
 keeps its original coordinates and mass throughout.
 The camera levels at P .889 and keeps widening
-through P .935 as the first squares take shape. The approach to the floor overlaps
-the last flights. The sand starts blending into paper at P 1.14 and finishes
-at P 1.196, just before the live game takes over. Click navigation keeps
-its own choreography.
+through P .935 as the first squares land. The approach to the floor overlaps
+the last flights. At P 1.094 the eye moves ahead of the assembled board.
+The board drops into the sand at P 1.14. Its downward speed transfers to a
+brief camera recoil while the board stays planted. The camera settles by
+P 1.165 and the sediment clears by P 1.189. The sand blends into paper
+from impact through P 1.196, just before the live game takes over.
+Click navigation keeps its own choreography.
 The worker receives the page's versioned planner and cache-helper URLs. Its fresh
 module map revalidates the bounded static dependency graph before importing the
 planner, preventing an old cached anatomy module from breaking a new preparation.

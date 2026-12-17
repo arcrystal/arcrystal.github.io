@@ -1,4 +1,6 @@
 import { SWIM_GLSL } from '../ink-swim.js';
+import { INK_INTAKE_SCALE } from './ink-entrainment.js';
+import { CROWN_FINGERS, IVORY_QUEEN, INK_CROWN_VS, INK_CROWN_FS } from './ink-queen.js';
 import { INK_RECEIVER_LENS } from './ink-pigment-resolve.js';
 import { INK_SCULPTURE_GLSL, INK_FEED_GLSL, TURNED_DRAW, horseJaw } from '../ink-sculpture.js';
 import { bodyOf, fromY, halfWidth, knightHalfThickness, SQ, SR, TALL, TYPES } from '../staunton.js';
@@ -20,47 +22,39 @@ const ribbons=PLUMES.flatMap(({id,seed,z})=>{
   if(id<4)rolls.push([id,2*side,reach,seed+1.37],[id,-2*side,reach*.91,seed+3.74]);
   return rolls.map((roll,i)=>({roll,depth:z+.047*i}));
 }).sort((a,b)=>a.depth-b.depth).map(s=>s.roll);
-// An early exchange between near neighbours travels across the frame.
-// The two heavy streams pass in depth, then their smaller neighbours
-// curl through the gap. Each row defines a source, partner, first and
-// last material times, signed roll radius, downward bow and thickness.
-// Mark folds that branch or roll up into a little mushroom at their tip.
+// Pair each of the four near pours with its immediate neighbour. In
+// each pair the earlier charge turns under, the other folds over it.
+// Their lips have already joined by the time the longer exchanges begin.
 const fork=1,cap=2;
-const exchanges=[
-  [7,4,.222,.447,-.92,.56,.46],
-  [8,5,.251,.494,.87,.76,.50],
-  [6,1,.288,.521,-1.27,.37,.35],
-  [4,7,.346,.559,1.18,.65,.64,cap],
-  [5,2,.357,.610,-1.01,.42,.56,cap],
-  [3,0,.196,.413,1.33,.53,.60,fork|cap],
-  [0,3,.225,.487,-1.21,1.22,.78,fork|cap],
-  [1,2,.242,.468,1.32,.97,.76,fork|cap],
-  [2,1,.289,.532,-1.08,.39,.69],
-  [3,2,.243,.470,1.28,.77,.57,fork|cap],
-  [0,1,.259,.565,-1.27,1.06,.66,fork|cap],
-  [1,0,.299,.609,1.18,.48,.65,fork|cap],
-  [2,3,.382,.661,-1.38,.40,.41,fork|cap],
-  [0,1,.451,.681,1.06,1.17,.62,fork|cap],
-  [3,0,.430,.707,1.41,.67,.78,fork|cap],
-  [0,2,.506,.736,-1.03,.61,.50,fork],
-  [3,0,.565,.768,-1.18,-.84,.58,fork|cap],
-  [7,0,.524,.699,1.12,.44,.42,fork],
-  [1,2,.506,.686,-1.13,-.42,.54],
-  [2,3,.246,.414,-1.18,1.05,.50,fork|cap],
-  [7,0,.191,.364,-.80,.77,.46],
-  [1,3,.231,.416,-1.05,.97,.47,cap],
-  [3,1,.203,.367,1.29,.61,.61,fork|cap],
-  [1,0,.217,.398,.96,1.42,.66,fork|cap],
-  [0,5,.205,.358,-.83,.67,.47],
-  [3,0,.263,.492,-1.06,-.67,.43],
+const partnersAtEntry=[
+  [3,0,.176,.519,-1,.42,.82],
+  [0,3,.183,.544,-1,.56,.93],
+  [1,2,.209,.551, 1,.39,.91],
+  [2,1,.241,.568, 1,.51,.79],
+];
+// Keep the later seeds fixed as the number of early pours changes.
+// Source, partner, first and last material time, roll, bow, width,
+// branch flags and the original phase index of the passing fold.
+const exchanges=[...partnersAtEntry,
+  [2,3,.442,.661,-1.38,.40,.41,fork|cap,12],
+  [0,1,.451,.681,1.06,1.17,.62,fork|cap,13],
+  [3,0,.430,.707,1.41,.67,.78,fork|cap,14],
+  [0,2,.506,.736,-1.03,.61,.50,fork,15],
+  [3,0,.565,.768,-1.18,-.84,.58,fork|cap,16],
+  [7,0,.524,.699,1.12,.44,.42,fork,17],
+  [1,2,.506,.686,-1.13,-.42,.54,0,18],
 ];
 const records=rows=>rows.map(v=>'vec4('+v.map(n=>n.toFixed(6)).join(',')+')').join(',');
 const paths=exchanges.map(([id,other,a,b])=>[id,other,a,1/(b-a)]);
-const turns=exchanges.map(([id,other,,,r,y,w],i)=>[r,y,w,PLUMES[id].seed+1.817*i+.53*PLUMES[other].seed]);
+const turns=exchanges.map(([id,other,,,r,y,w],i)=>[r,y,w,PLUMES[id].seed+1.817*(exchanges[i][8]??i)+.53*PLUMES[other].seed]);
 const flagged=flag=>exchanges.flatMap((row,i)=>row[7]&flag?[i]:[]);
 // Offshoots share their parent trajectory. A returning head uses a
 // single quad, in the same draw as the moving folds.
 const branches=flagged(fork),tips=flagged(cap);
+// Two close lobes trace each shared vortex. Draw them in the same pass
+// as the smaller whorls at the ends of the later tributaries.
+const earlyTips=tips.length;
+for(const i of partnersAtEntry.keys())tips.push(i,i);
 // Follow the same cuts as the live board. The liquid grazes a rounded
 // envelope around the turned collars while the finer cuts are filling.
 const stations=48;
@@ -76,11 +70,14 @@ const meridians=[...TYPES].flatMap(type=>{
 // station gives the centre, in-plane reach and sculpted half-thickness.
 const neck=horseJaw.map(([x,h],i)=>[x,h*TALL.N,
   [.215,.169,.135,.128,.128,.12,.105,.086,.047][i],knightHalfThickness(x,h*TALL.N)]);
-const sheets=ribbons.length+exchanges.length+branches.length;
+// The travelling exchanges cover the greatest screen distance. Use
+// two strips end to end so the tightest of their curls stay round.
+const sheets=ribbons.length+2*(exchanges.length+branches.length);
 const along=52,across=8;
 const plies=4,beads=30;
 export const FEED_CURLS=32*plies*beads;
-export const TENDRIL_COUNT=sheets*across+tips.length, INTAKE_COUNT=32*across,FEED_FILMS=INTAKE_COUNT*plies;
+export const TENDRIL_COUNT=sheets*across+tips.length, INTAKE_COUNT=32*across;
+export const FEED_FILMS=INTAKE_COUNT*plies+(CROWN_FINGERS+1)*across;
 export const TENDRIL_VERTICES=(along+1)*2;
 
 export const INK_TENDRIL_VS=/*glsl*/`#version 300 es
@@ -96,6 +93,7 @@ uniform vec4 uPlyPose[32]; // spin, roll, elevation, distance
 uniform vec3 uPlyView[32]; // off-axis slopes and near-plane fade
 uniform vec4 uIntake[32]; // received mass, wet turn, seed, ivory
 uniform vec2 uGrowth[32]; // local progress, piece type
+${INK_INTAKE_SCALE}
 ${INK_SCULPTURE_GLSL}
 ${INK_FEED_GLSL}
 ${TANK_GLSL}
@@ -222,6 +220,70 @@ vec4 lipAt(int id,float metric){
  return vec4(p*vec3(metric,1,1),r);
 }
 
+void plyCloud(vec3 point,vec3 axis,float metric,int id,float seed,float turn,float age,float radius,float density){
+ vec3 tank=point/vec3(metric,1.,1.);
+ vec3 screen=tankPoint(tank,uCam,uAspect);
+ float pitch=radius/tankW(tank.z,uCam);
+ int corner=min(gl_VertexID,3);
+ vCloth=vec2(float(corner&1),float(corner>>1))*2.-1.;
+ vec2 pos=screen.xy+vCloth*pitch*vec2(tankScale(uCam)/metric,uCam.z);
+ gl_Position=vec4(umReceiver(swimPoint(pos,screen.z))*2.-1.,1.-2.*screen.z,1.);
+ vSurface=vec4(axis.x,-axis.y,axis.z,seed);
+ vDensity=density;
+ vWhite=float(id%2);vExchange=2.;vFold=turn;vAlong=age;vDepth=tank.z;vAcross=0.;
+}
+
+// The two rolls share a sloping axle between the mouths. The broad
+// sheet leaving each head turns through the other in depth, then curls
+// into the lip. Its reach is limited by the amount of dye in that pair.
+void pairedPly(int id,vec4 a,vec4 b,vec4 path,float metric,float age,float turn,float span,float v,bool tip){
+ vec3 d=b.xyz-a.xyz;
+ float r=max(.001,mix(a.w,b.w,.26));
+ float gap=length(d.xy);
+ float weight=smoothstep(.03,.23,age)*(1.-smoothstep(.39,.96,age));
+ weight*=.57+.43*smoothstep(.306,.49,uMaterialP);
+ weight*=smoothstep(.009,.044,min(a.w,b.w))*smoothstep(.08,.65,gap/r);
+ if(weight<.002){gl_Position=vec4(3,3,3,1);return;}
+ float split=0.;
+ if(tip){
+  split=float((gl_InstanceID-${sheets*across+earlyTips})%2);
+  span=.33+.26*split+.15*age;
+  v=0.;
+ }
+ float s=span*smoothstep(0.,.53,age);
+ float phase=4.84*s+2.1*age+path.y;
+ vec2 spin=vec2(cos(phase),sin(phase));
+ float swell=sin(3.141593*s),slope=3.141593*cos(3.141593*s);
+ float reach=min(.76,1.93*r/gap),flow=s*s*(3.-2.*s)*reach;
+ vec3 radial=path.x*vec3(-d.y,d.x,0.)/gap;
+ vec3 curl=.66*radial*spin.y+vec3(0.,0.,.53*spin.x);
+ vec3 p=mix(a.xyz,b.xyz,flow)+r*(vec3(0.,.11,.45)+swell*curl);
+ vec3 tangent=6.*s*(1.-s)*reach*d+r*(slope*curl+4.84*swell*(.66*radial*spin.x-vec3(0.,0.,.53*spin.y)));
+ vec3 axis=normalize(tangent+vec3(.0001,0.,0.));
+ vec3 side=normalize(vec3(-axis.y,axis.x,.01));
+ vec3 face=cross(axis,side);
+ vec3 label=vec3(.97*s-.34*age,.34*v,.21*spin.y)+path.w;
+ vec3 grain=textureLod(uInkEddies,label,.55).rgb-.5;
+ float width=r*path.z*(.81+.12*spin.y+.15*grain.r)*(1.-.46*s*s);
+ if(tip){
+  float bloom=smoothstep(.11,.37,age)*(1.-smoothstep(.57,.89,age));
+  plyCloud(p,axis,metric,id,path.w+split,turn,age,width*(1.10+.41*bloom),1.04*weight*bloom);
+  return;
+ }
+ float cant=.81*spin.x+.34*v;
+ vec3 edge=cos(cant)*side+sin(cant)*face;
+ float pleat=sin(8.1*s+2.71*v-2.3*age+path.w);
+ p+=width*(edge*(v+.21*pleat)+face*.42*(1.-v*v)+(.31+.43*abs(v))*grain);
+ vec3 tank=p/vec3(metric,1.,1.);
+ vec3 screen=tankPoint(tank,uCam,uAspect);
+ gl_Position=vec4(umReceiver(swimPoint(screen.xy,screen.z))*2.-1.,1.-2.*screen.z,1.);
+ shadePly(cross(axis,edge-.84*v*face)+.29*grain,width,tank.z);
+ vAcross=v;vAlong=span;vWhite=float(id%2);vFold=pleat;
+ vDensity=.92*weight*smoothstep(0.,.17,span)*(.81+.19*pleat);
+ vRay=.58+.36*spin.x;
+ vCloth=vec2(s-.26*age-.031*turn,.57*v+.14*spin.x)+path.w;
+}
+
 void exchangePly(int index,float span,float v,bool tip){
  bool tributary=index>=${exchanges.length};
  if(tributary)index=branches[index-${exchanges.length}];
@@ -231,23 +293,27 @@ void exchangePly(int index,float span,float v,bool tip){
  int id=int(pair.x),other=int(pair.y);
  float seed=path.w,hand=sign(path.x),reach=.66*abs(path.x);
  vExchange=1.;
- float fresh=1.-smoothstep(.314,.486,uMaterialP);
+ float tangled=1.-smoothstep(.58,.746,uMaterialP);
  float turn=billowTurn(id,uMaterialP,uJetDrift);
  float metric=max(${PLUME_MIN_ASPECT},uAspect);
  vec4 a=lipAt(id,metric),b=lipAt(other,metric);
+ if(index<${partnersAtEntry.length}){
+   pairedPly(id,a,b,path,metric,age,turn,span,v,tip);return;
+ }
  if(tip){
-   // One tip per instance. Collapse all vertices after its fourth.
-   span=.78-.23*smoothstep(.39,.90,age);
+   // Carry each bulb on a different part of the rising lip.
+   span=(tributary?.783:.724)-.16*smoothstep(.44,.95,age);
    v=0.;
  }
- float slip=tributary?.067:0.;
- float head=smoothstep(slip,.61+slip,age);
- float release=smoothstep(.61,1.,age);
+ float slip=tributary?.04:0.;
+ float head=smoothstep(slip,.65+slip,age);
+ float release=smoothstep(.58,1.,age);
  // The far bank catches first. A slower curl follows the fold and
  // stretches its two margins apart as the roll travels along it.
- float s=span*head*(1.-.38*release);
+ float s=span*head*(1.-.25*release);
  float bend=.73*turn+seed;
- float advance=sin(10.*s-bend+.5*cos(4.*s+seed));
+ float ripplePhase=10.*s-bend+.5*cos(4.*s+seed);
+ float advance=sin(ripplePhase);
  float wave=sin(3.141593*s);
  float r=.5*(a.w+b.w);
  float wavefront=sin(3.141593*age);
@@ -256,53 +322,50 @@ void exchangePly(int index,float span,float v,bool tip){
  // both sides of the fold at different depths.
  vec3 d=b.xyz-a.xyz;
  float flow=smoothstep(0.,.91,s);
- float width=path.z*r*mix(.37,.61,wavefront)*(1.+.31*fresh);
- float peel=smoothstep(.09,.57,s)*float(tributary);
+ float width=path.z*r*mix(.39,.67,wavefront);
+ float peel=smoothstep(.046,.42,s)*float(tributary);
  float whirl=sin(5.74*s+.54*turn+seed);
- width*=1.-.58*peel;
- float phase=seed+.37*turn+hand*(2.28*s+8.08*s*s-2.37*age)+peel*(.76+.54*whirl);
- float swirl=phase+.17*advance;
+ width*=1.-.50*peel;
+ // As the outer banks separate, stretch the eddy with the gap.
+ // Keep its centre pinned at both mouths, including on the return.
+ float thrust=.9*r*reach*(1.-.21*tangled);
+ float torque=.79+.12*sin(seed);
+ float bendRate=hand*torque;
+ float phase=seed+.36*turn+bendRate*(4.1*s+6.2*s*s-3.25*age)
+            +peel*(1.39+.70*whirl+.37*hand);
+ float swirl=phase+.23*advance;
  vec2 roll=vec2(cos(swirl),sin(swirl));
- float size=r*reach*wave*(1.+.21*whirl-.12*peel);
- float depth=.13+.43*sin(phase+.57*turn)+.23*peel;
+ float size=thrust*wave*(1.+.26*whirl-.21*peel);
+ float depth=.18+.43*sin(phase+.57*turn)+.23*peel;
  vec3 point=mix(a.xyz,b.xyz,flow);
- point.z+=mix(.43*a.w,.52*b.w,flow)+fresh*.23*r*wave;
+ point.z+=mix(.43*a.w,.52*b.w,flow);
  path.y*=.76;
- point+=size*vec3(roll.x,path.y+.79*roll.y,depth);
- float speed=hand*(2.28+16.16*s)+1.7*cos(10.*s-bend+.5*cos(4.*s+seed));
- float dilation=(1.+.21*whirl-.12*peel)*3.141593*cos(3.141593*s)
-                +1.2054*wave*cos(5.74*s+.54*turn+seed);
+ point+=size*vec3(roll.x,path.y+.88*roll.y,depth);
+ float speed=bendRate*(4.1+12.4*s)+.23*cos(ripplePhase)*(10.-2.*sin(4.*s+seed));
+ float dilation=(1.+.26*whirl-.21*peel)*3.141593*cos(3.141593*s)
+                +1.4924*wave*cos(5.74*s+.54*turn+seed);
  vec3 tangent=d*(6.*clamp(s/.91,0.,1.)*max(0.,1.-s/.91)/.91)
-             +r*reach*dilation*vec3(roll.x,path.y+.79*roll.y,depth)
-             +size*speed*vec3(-roll.y,.79*roll.x,.43*cos(phase+.57*turn));
+             +thrust*dilation*vec3(roll.x,path.y+.88*roll.y,depth)
+             +size*speed*vec3(-roll.y,.88*roll.x,.43*cos(phase+.57*turn));
  vec3 axis=normalize(tangent+vec3(.0001,0.,0.));
  vec3 side=normalize(vec3(-axis.y,axis.x,.001));
  vec3 normal=cross(axis,side);
  // A narrow reflected edge opens into a pair of unequal lobes. Stretch
  // the dye in the flow direction, keeping its grain fixed to the sheet.
- float wind=13.4*s-.92*turn+seed;
+ float wind=17.4*s-.92*turn+seed;
  vec3 label=vec3(1.59*s-.064*turn,.13*v+.085*roll.x,.23*sin(bend))+.43*seed;
  vec3 curl=textureLod(uInkEddies,label,.54).rgb-.5;
  vec3 ripple=textureLod(uInkEddies,label*2.49+.21*curl,1.03).rgb-.5;
  float grain=sin(wind+.72*v+1.52*curl.r);
- float weight=smoothstep(slip,.26+slip,age)*(1.-smoothstep(.63,1.,age));
+ float weight=smoothstep(slip,.27+slip,age)*(1.-smoothstep(.54,1.,age));
  float charge=1.-smoothstep(.07,.83,inkPull(uCloudIntakes[2*id+1].w,uMaterialP));
  float pulse=plumePressure(id,turn,1.34+5.72*s);
- float feed=smoothstep(.007,.045,min(a.w,b.w))*charge*weight;
- point+=r*wave*(.39*curl+.11*ripple);
+ float feed=.16*smoothstep(.007,.045,min(a.w,b.w))*charge*weight*smoothstep(.486,.658,uMaterialP);
+ point+=r*wave*(.64*curl+.24*ripple);
  if(tip){
-   vec3 tank=point/vec3(metric,1.,1.);
-   vec3 screen=tankPoint(tank,uCam,uAspect);
-   float bloom=smoothstep(.14,.44,age)*(1.-smoothstep(.59,.93,age));
-   float radius=width*(1.11+.78*bloom+.41*pulse);
-   float pitch=radius/tankW(tank.z,uCam);
-   int corner=min(gl_VertexID,3);
-   vCloth=vec2(float(corner&1),float(corner>>1))*2.-1.;
-   vec2 pos=screen.xy+vCloth*pitch*vec2((1.+.22*(1.-uCam.w))/metric,uCam.z);
-   gl_Position=vec4(umReceiver(swimPoint(pos,screen.z))*2.-1.,1.-2.*screen.z,1.);
-   vSurface=vec4(axis,seed);
-   vDensity=(2.52+1.64*pulse)*feed*bloom;
-   vWhite=float(id%2);vExchange=2.;vFold=turn;vAlong=age;vDepth=tank.z;vAcross=0.;
+   float bloom=smoothstep(.066+slip,.37+slip,age)*(1.-smoothstep(.6,.94,age));
+   float radius=width*(1.02+.79*bloom+.46*pulse);
+   plyCloud(point,axis,metric,id,seed,turn,age,radius,(2.51+1.22*pulse)*feed*bloom*(1.-.29*tangled));
    return;
  }
  float cant=.59*sin(.67*phase-.51*turn)+.56*advance+.16*v;
@@ -310,14 +373,15 @@ void exchangePly(int index,float span,float v,bool tip){
  float flare=1.+.23*grain+.13*sin(2.42*wind+.5*v)+.39*curl.g;
  float taper=(1.-.56*smoothstep(.55,1.,span))*(1.-.62*release);
  width*=taper*mix(.39,1.,smoothstep(.12,1.41,length(tangent)/r));
- point+=width*(crossFlow*v*flare+(.41+.5*abs(v))*(curl+.36*ripple)
-              +normal*(.31*(1.-v*v)+.28*grain)+.10*axis*sin(2.62*v+wind));
+ float pleat=sin(2.4*v+.75*wind+.41*ripple.g);
+ point+=width*(crossFlow*(v*flare+.43*pleat)+(.58+.76*abs(v))*(curl+.51*ripple)
+              +normal*(.37*(1.-v*v)+.41*grain)+.19*axis*sin(2.62*v+wind));
  vec3 tank=point/vec3(metric,1.,1.);
  vec3 screen=tankPoint(tank,uCam,uAspect);
  gl_Position=vec4(umReceiver(swimPoint(screen.xy,screen.z))*2.-1.,1.-2.*screen.z,1.);
  shadePly(cross(axis,crossFlow-.81*v*normal)+.51*curl,width,tank.z);
- if(tributary)feed*=.79*smoothstep(.02,.39,s);
- vDensity=feed*smoothstep(.0,.10,span)*(1.18+.39*grain+.91*pulse)*(1.+fresh*.54);
+ if(tributary)feed*=.57*smoothstep(.02,.39,s);
+ vDensity=feed*smoothstep(.0,.10,span)*(1.-smoothstep(.55,.98,span))*(.74+.32*grain+.51*pulse)*(1.-.50*tangled);
  vAcross=v;vAlong=span*.93;vWhite=float(id%2);vFold=grain;
  vCloth=vec2(1.38*s-.079*turn+.06*advance,.68*v+.09*sin(phase)+.052*curl.g)+seed;
  vRay=.38+1.24*pulse+.3*advance;
@@ -399,6 +463,20 @@ float meridian(int type,float h){
  int i=min(int(t),${stations-2}),j=type*${stations}+i;
  return mix(radii[j],radii[j+1],t-float(i));
 }
+vec3 contractingSection(vec3 q,float tall,float mass,bool horse,float seed){
+ // Match the forward deformation used by the worker as the liquid
+ // contracts. The tighter, turned pieces pull in before the mane.
+ float m=clamp(mass*(horse?1.:${TURNED_DRAW}),0.,1.);
+ float smoke=1.-m*m*m*(10.+m*(-15.+6.*m));
+ float y=q.y/tall;
+ float winding=smoke*(1.8*(y-.5)+.37*sin(5.4*y+seed));
+ float skirt=1.+smoke*(.18+.11*cos(8.*y+seed));
+ vec2 bow=smoke*tall*vec2(.074*sin(5.7*y+.37*seed),.042*sin(5.*y+seed));
+ q.y=(q.y-.5*tall)*(1.+.13*smoke)+smoke*.065*(q.x*sin(7.*y)+q.z);
+ q.xz=skirt*mat2(cos(winding),sin(winding),-sin(winding),cos(winding))*q.xz+bow;
+ return q;
+}
+${INK_CROWN_VS}
 // The arriving strand rides up the piece. A second, lighter strand
 // peels off into the wake, turns out of plane and folds back against
 // the sheltered side. A third hangs back against the cut, washing
@@ -417,24 +495,35 @@ void intakeFold(int id,float span,float v,int ply){
  float tall=texelFetch(uSites,ivec2(id,1),0).x;
  float seed=flow.z,hand=sculptureHand(seed);
  float phase=flow.y+seed;
- float wind=phase+2.34*loose+6.4*mass+4.21*trail+1.57*bud;
+ float side=ply==0||ply==2?-1.:1.;
+ float lagAngle=intakeLag(side)+4.21*trail-.77*bud;
+ float wind=phase+6.4*mass+lagAngle;
+ // The curl, its wet grain and the mist outside it travel inwards
+ // together. Let the returning edges trail by a fraction of a fold.
+ float travel=intakeTravel(span,mass);
+ float current=intakeCurrent(travel,phase+lagAngle);
  // Two feeders and their thinner returning edges follow the signed
  // contact front used by the volume march. Span zero lives in the
  // deposit. At span one the tail is still in the parent eddy.
- float side=ply==0||ply==2?-1.:1.;
  float crest=type==0?.798:type==1?.844:type==4?.90:.95;
  bool jaw=horse&&ply==1;
  float signY=horse&&!jaw?-1.:1.;
  float path=feedStation(horse,jaw,mass);
+ // Split the broad stream into its eight tributaries above the cup.
+ if(id==${IVORY_QUEEN}){
+   float crown=smoothstep(.49,.76,mass);
+   path=mix(path,.626,crown);
+   wet*=1.-.83*crown;
+ }
  float lag=.052*loose+.106*bud+.16*trail;
  float seat=path-signY*lag;
  if(horse&&ply==3)seat=.05+.13*smoothstep(.35,.80,mass);
- float pulse=sin(11.2*span-wind+.73*sin(4.8*span+phase)+1.37*v);
+ float pulse=sin(current+.73*sin(4.8*span+phase)+1.37*v);
  float sweep=sin(5.2*span+wind+.8*cos(phase));
  float fold=smoothstep(.035,.57,span);
  float slack=(1.-smoothstep(.62,.99,mass))*fold;
  float edge=smoothstep(.34,.94,abs(v));
- float swell=.81+.16*sin(8.3*span-wind)+.24*sweep;
+ float swell=.81+.14*sin(8.3*span+wind)+.21*sweep;
  float tip=1.-smoothstep(.52,1.,span);
  float width=(.166-.029*loose+.022*trail-.061*bud)*tall*swell*(.49+.51*tip);
  float lengthwise=span+fold*(.023*v+.014*pulse);
@@ -456,7 +545,7 @@ void intakeFold(int id,float span,float v,int ply){
  float angle=windingAngle(seed,seat,mass,phase)+hand*(1.69*loose-swing+.31*sweep+bud*(1.34-.61*span));
  if(ply==2)angle=sculptureAngle(seed,h)+hand*(.87+.92*sweep+.78*sin(phase));
  angle+=fold*(.31*v+.23*pulse+.21*sin(2.*cant));
- vec3 uvw=vec3(1.07*span-.31*mass,.27*v+.14*loose,.14*sin(phase))+seed;
+ vec3 uvw=vec3(1.07*travel,.27*v+.14*loose,.14*sin(phase))+seed;
  vec3 dye=textureLod(uInkEddies,uvw,.63).rgb-.5;
  vec3 jets=textureLod(uInkEddies,2.47*uvw+.27*dye,1.07).gbr-.5;
  vec3 ripple=dye+.49*jets;
@@ -489,16 +578,7 @@ void intakeFold(int id,float span,float v,int ply){
  float flick=slack*(1.-.76*trail)*tip;
  q+=tall*flick*(.055+.044*bud)*(cos(loop)*up+sin(loop)*radial);
  q+=tall*fold*((.054+.105*slack+.103*edge)*ripple+.084*hook*sin(curl)*up);
- // Match the forward deformation used by the worker as the liquid
- // contracts. The tighter, turned pieces pull in before the mane.
- float m=clamp(mass*(horse?1.:${TURNED_DRAW}),0.,1.);
- float smoke=1.-m*m*m*(10.+m*(-15.+6.*m));
- float y=q.y/tall;
- float winding=smoke*(1.8*(y-.5)+.37*sin(5.4*y+seed));
- float skirt=1.+smoke*(.18+.11*cos(8.*y+seed));
- vec2 bow=smoke*tall*vec2(.074*sin(5.7*y+.37*seed),.042*sin(5.*y+seed));
- q.y=(q.y-.5*tall)*(1.+.13*smoke)+smoke*.065*(q.x*sin(7.*y)+q.z);
- q.xz=skirt*mat2(cos(winding),sin(winding),-sin(winding),cos(winding))*q.xz+bow;
+ q=contractingSection(q,tall,mass,horse,seed);
  // Use exactly the carving's perspective ray and depth convention. The
  // far side is occluded by the wet body even on a steeply banked pass.
  vec3 cs=cos(pose.xyz),sn=sin(pose.xyz);
@@ -514,12 +594,14 @@ void intakeFold(int id,float span,float v,int ply){
  vec3 arm=intakeOrbit(seed,side,mass,phase,span);
  vec2 normalArm=normalize(arm.xy);
  vec2 tangent=vec2(-normalArm.y,normalArm.x);
- float wave=14.7*span+wind+1.47*v;
+ float wave=current+1.47*v;
  float marg=.12*span+.076;
  float rib=sin(wave)+.52*sin(wave+6.8*span+1.36*sin(wave));
  float plume=.78*v*marg*(1.+.37*pulse)+.047*rib+.13*ripple.r;
  arm.xy+=normalArm*plume+tangent*(.045*cos(wave)+.086*ripple.b+.057*v*sweep);
  arm.z+=marg*v*sin(cant)+.063*cos(wave);
+ float extent=intakeScale(site.w*tall);
+ arm*=extent;
  distance=mix(distance,arm.z*tall,reach);
  float z=pose.w+distance,mag=pose.w/max(.051,z);
  vec2 offset=mix(local-view.xy*distance,arm.xy*tall,reach);
@@ -532,30 +614,31 @@ void intakeFold(int id,float span,float v,int ply){
  normal.yz=mat2(cs.z,sn.z,-sn.z,cs.z)*normal.yz;
  normal.y=-normal.y;
  normal=mix(normal,vec3(normalArm*(.46+.33*v),.69+.24*cos(wave)),reach);
- shadePly(normal,width*site.w*mag,depth);
+ shadePly(normal,width*site.w*mag*mix(1.,extent,reach),depth);
  vWhite=flow.w;vAcross=v;vAlong=span;vFold=pulse;vExchange=-1.;
- float race=.5+.5*cos(12.7*span+wind+3.54*mass+.73*v+.95*ripple.g);
+ float race=.5+.5*cos(current+.73*v+.95*ripple.g);
  if(gl_VertexID>=${TENDRIL_VERTICES}){
    // Cross sections of the same moving film travel from the roll to
    // the contact. The deposited surface occludes the far side of each
    // curl. These translucent edges never occlude the growing contour.
    vec2 corner=vec2(gl_VertexID&1,(gl_VertexID-${TENDRIL_VERTICES})>>1)*2.-1.;
    float pressure=.98+.26*race+.17*pulse+.21*sweep;
-   float radius=tall*mix(.11,.275,smoothstep(.04,.79,span))*pressure;
+   float radius=tall*mix(.11,.275,smoothstep(.04,.79,span))*pressure*extent;
    vec2 spread=radius*site.w*mag*corner/vec2(uAspect,1.);
    float soft=smoothstep(.34,1.67,pose.w);
    gl_Position=vec4(umReceiver(uv+spread)*2.-1.,1.-2.*depth,1.);
    vExchange=-2.;vCloth=corner;
    vSurface=vec4(normalArm,seed+1.23*side+2.3*bud,hand);
-   vRay=phase;vFold=wind;
-   vDensity=wet*mix(.76,1.52,flow.w)*(.096+.168*race)*contact*(1.-.51*trail-.41*bud)*soft
-            *smoothstep(.01,.17,span)*(1.-smoothstep(.70,1.,span));
+   vRay=phase;vFold=current;vAlong=travel;
+   vDensity=wet*mix(.73,1.27,flow.w)*(.072+.150*race)*contact*(1.-.51*trail-.41*bud)*soft
+            *smoothstep(.01,.17,span)*(1.-smoothstep(.70,1.,span))*extent*extent;
    return;
  }
  vDensity=wet*contact*smoothstep(.04,.21,z)*root*(3.15-.6*loose-.9*trail-.76*bud)
-          *(.56+.69*race+.5*dye.r)*(.68+.40*tip)*(1.-.39*reach);
+          *(.43+.86*race+.34*dye.r)*(.68+.40*tip)*(1.-.39*reach)
+          *mix(1.,extent*extent,smoothstep(.065,.64,span));
  vRay=wet*(.27+.92*race)*(.72+.28*fold);
- vCloth=vec2(1.34*span+1.16*mass+.077*sin(phase)+.047*pulse,
+ vCloth=vec2(1.34*travel+.077*sin(phase)+.047*pulse,
              .52*v+.097*sweep+.059*ripple.g)+seed+loose;
 }
 void main(){
@@ -566,7 +649,7 @@ void main(){
   vec4 flow=uIntake[id];
   // A whole period of the held clock must return the exact same
   // sample set. Extinction tapers to zero at both ends of the path.
-  float span=fract((float(instance%${beads})+.5)/${beads}.-1.48*flow.x-flow.y/6.28318531);
+  float span=fract((float(instance%${beads})+.5)/${beads}.-intakeTravel(0.,flow.x)-flow.y/6.28318531);
   intakeFold(id,span,0.,strand%${plies});return;
  }
  if(uFeeding)instance+=${TENDRIL_COUNT+INTAKE_COUNT};
@@ -579,12 +662,18 @@ void main(){
  float v=-1.+2.*float(instance%${across} + gl_VertexID%2)/${across}.;
  if(strip>=${sheets}+32){
   int arm=strip-${sheets}-32;
+  if(arm>=${32*plies}){
+   crownThread(arm-${32*plies},span,v);return;
+  }
   intakeFold(arm/${plies},span,v,arm%${plies});return;
  }
  if(uMaterialP>=.828){gl_Position=vec4(3,3,3,1);return;}
  if(strip>=${sheets}){wakePly(strip-${sheets},span,v);vDensity*=1.-smoothstep(.784,.828,uMaterialP);return;}
  if(uMaterialP>=${CLOUD_GATHER_END}){gl_Position=vec4(3.,3.,0.,1.);return;}
- if(strip>=${ribbons.length}){exchangePly(strip-${ribbons.length},span,v,false);return;}
+ if(strip>=${ribbons.length}){
+   int stripPart=strip-${ribbons.length};
+   exchangePly(stripPart/2,.5*(span+float(stripPart%2)),v,false);return;
+ }
  vec4 record=ribbons[strip];int id=int(record.x);
  vec4 params=plumeFlowParams(id,uMaterialP,uAspect),pose=plumeLipPose(id,params,uAspect);
  if(id==0)params.y*=ridgeBloom(uBloomP);
@@ -592,7 +681,7 @@ void main(){
  bool returning=abs(record.y)>1.;
  vec4 upper=uCloudIntakes[2*id],lower=uCloudIntakes[2*id+1];
  vec2 pull=vec2(inkPull(upper.w,uMaterialP),inkPull(lower.w,uMaterialP));
- float opening=smoothstep(.042+.019*cos(seed),.184+.042*sin(seed)+.12*(1.-reach),params.x);
+ float opening=smoothstep(.026+.015*cos(seed),.127+.032*sin(seed)+.088*(1.-reach),params.x);
  float turn=billowTurn(id,uMaterialP,uJetDrift);
  float front=opening*(.94+.06*sin(.48*turn+seed))*(1.-smoothstep(.32,1.,pull.y));
  if(front<.003){gl_Position=vec4(3.,3.,0.,1.);return;}
@@ -602,6 +691,26 @@ void main(){
  vec3 q;
  if(returning)q=returnPly(s,v,seed,turn,reach,side,normal,width);
  else q=scrollPly(s,v,seed,turn,.94*reach,side,normal,width);
+ // Momentum carries the rim past the nose. The outer margin opens
+ // first, then the flank overtakes it and pulls the lip back up.
+ float shedTime=params.x+.021*cos(1.8*seed);
+ float throwOut=smoothstep(.036,.169,shedTime)*(1.-smoothstep(.163,.489,shedTime));
+ float bankBack=smoothstep(.139,.375,shedTime)*(1.-smoothstep(.392,.581,shedTime));
+ float margin=smoothstep(.012,.35,s);
+ float smoke=1.-smoothstep(.465,.69,uMaterialP);
+ float swing=side*margin*((returning?.62:.87)*throwOut-.54*bankBack
+                 +.23*(throwOut+bankBack)*sin(4.9*s+.54*turn+seed));
+ // Keep each thin ply close to its own shoulder. The advancing nose
+ // turns up into the water it displaced instead of trailing a loop.
+ swing=mix(swing,-side*margin*(.24+.31*bankBack),smoke);
+ q.y*=1.-.24*smoke;
+ q.z-=smoke*.19*margin;
+ q.x*=1.-.17*smoke*margin;
+ mat2 swivel=mat2(cos(swing),sin(swing),-sin(swing),cos(swing));
+ q.xy=swivel*q.xy;normal.xy=swivel*normal.xy;
+ q.x*=1.+(.32*throwOut+.12*bankBack)*margin;
+ q.z+=.32*margin*(throwOut+bankBack)*sin(9.7*s+seed-turn);
+ width*=1.+.34*throwOut;
  vec2 tilt=pose.zw*plumeHeadTilt(params.w,params);
  // In the lighter, slower return current the rising ply trails the
  // lateral turn of the nose and stretches farther into clear water.
@@ -633,10 +742,12 @@ void main(){
  // As the branch turns inward, shed the trailing end first. The free
  // fibre meets the bank in a soft shoulder, never an isolated hook.
  float shed=1.-smoothstep(.49,.97,span+.35*pull.y);
- if(returning)shed*=.57;
+ if(returning)shed*=.51+.18*throwOut;
+ shed*=1.+.23*throwOut-.16*bankBack;
  // The outside sheet mixes into the shoulder before the whole
  // column banks into its receivers. Its core continues to roll.
- shed*=1.-.63*smoothstep(.523,.730,uMaterialP);
+ shed*=1.-.68*smoothstep(.386,.674,uMaterialP);
+ shed*=1.-smoke*(returning?.68:.39);
  vDensity=swimVisibility(screen.xy,screen.z)*(.91+.49*line)*shed*smoothstep(.04,.51,opening)*(1.-smoothstep(.15,.70,max(pull.y,.83*pull.x)))
           *smoothstep(0.,.13,span)*(.43+.45*reach);
  vCloth=vec2(1.4*label+.071*v+.079*sin(7.1*s+.28*turn),.38*v+.14*sin(6.*s+seed))+vec2(.19,.31)*seed;
@@ -654,6 +765,7 @@ uniform sampler2D uInkFolds;
 uniform float uMaterialP;
 uniform bool uDepthPass;
 out vec4 ink;
+${INK_CROWN_FS}
 // At the turning tip, denser dye overtakes the outside of the filament
 // and rolls back over it. Integrate a small vortex ring in the tangent
 // frame of this fold. It opens onto the parent rather than closing into
@@ -673,23 +785,31 @@ vec4 tipCloud(){
    float axial=dot(direction,p);
    vec3 radial=p-direction*axial;
    float r=length(radial);
-   vec2 d=vec2(r-.48,axial+.07);
-   float spin=roll*exp(-5.4*dot(d,d));
+   float petal=sin(dot(radial,vec3(6.,3.,-5.))+seed+.68*turn);
+   float crown=sin(dot(radial,vec3(-3.,7.,4.))-.42*turn+1.3*seed);
+   // The heavy front flares into petals. A thinner sheet backrolls
+   // between them and dark water shows through at their roots.
+   vec2 d=vec2(r-.49-.07*petal,axial+.05-.093*crown);
+   float spin=(roll+.56*petal)*exp(-5.4*dot(d,d));
    vec2 arc=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*d;
    vec3 trace=p+radial*((arc.x-d.x)/max(.025,r))+direction*(arc.y-d.y);
    vec4 eddy=textureLod(uInkEddies,.68*trace+bias,.22)-.5;
    vec4 fine=textureLod(uInkEddies,1.57*trace+.21*eddy.xyz+bias,1.02)-.5;
-   vec3 q=p+.33*eddy.xyz+.18*fine.xyz;
+   vec3 q=p+.38*eddy.xyz+.21*fine.xyz;
    float h=dot(q,direction),w=length(q-h*direction);
    float bonnet=1.43*w*w+3.9*(h+.49*w*w-.15)*(h+.49*w*w-.15);
    float stem=9.*w*w+1.38*(h+.39)*(h+.39);
-   float body=1.-smoothstep(.09,.95,min(bonnet,stem));
-   float lip=exp(-14.*dot(d,d));
+   float body=1.-smoothstep(.09,.95,min(bonnet+.18*petal,stem));
+   float pocket=length(arc+.116*eddy.xz);
+   float lip=exp(-26.*pocket*pocket);
    float silk=1.-abs(1.64*eddy.a+.45*fine.a);
-   float dye=(body+.64*lip)*(.36+.26*silk+.48*eddy.g+.31*fine.r)
-             *(1.-smoothstep(.48,.97,dot(p,p)));
+   float vein=arc.x+.31*arc.y-.064+.085*fine.g;
+   float foam=exp(-97.*vein*vein-.79*arc.y*arc.y)*lip;
+   float returnVeil=sin(16.*arc.y+27.*arc.x+2.8*eddy.a+7.*fine.g);
+   float dye=(.78*body+.43*lip+.73*foam)*(.39+.30*silk+.67*eddy.g+.53*fine.r)
+             *(1.-smoothstep(.48,.97,dot(p,p)))*(.92+.37*returnVeil);
    float weight=transmission*(1.-exp(-max(.0,dye)*vDensity*stepSize));
-   sun+=weight*(.58-.30*p.y-.18*p.x+.44*eddy.b+.38*fine.b+.34*silk*lip-.19*body);
+   sun+=weight*(.53+.33*p.y-.18*p.x+.53*eddy.b+.45*fine.b+.24*silk*lip-.21*body+.41*foam+.13*returnVeil);
    transmission-=weight;
  }
  float alpha=1.-transmission;
@@ -709,7 +829,7 @@ vec4 feedingCurl(){
  float hand=vSurface.w,seed=vSurface.z;
  vec2 n=vSurface.xy;
  vec2 q=vec2(dot(p,n),dot(p,vec2(-n.y,n.x)));
- float wind=vFold+13.*vAlong;
+ float wind=vFold;
  float a=hand*(2.9+.87*sin(wind))/(1.+4.3*r);
  vec2 curl=mat2(cos(a),sin(a),-sin(a),cos(a))*q;
  vec3 chart=vec3(.54*curl+.07*vec2(sin(wind),cos(wind)),1.42*vAlong+.084*sin(vRay)+.37*sin(wind))+seed;
@@ -729,6 +849,7 @@ vec4 feedingCurl(){
  return vec4(mix(blue,pearl,vWhite)*alpha,alpha);
 }
 void main(){
+ if(vExchange< -2.5){ink=crownLight();return;}
  if(vExchange< -1.5){ink=feedingCurl();return;}
  if(vExchange>1.5){ink=tipCloud();return;}
  // Both studies travel with the same piece of dye. Footprint-filter the
@@ -771,6 +892,21 @@ void main(){
  opening*=mix(grazingLoss,1.,smoothstep(.67,.79,uMaterialP));
  float tau=vDensity*margin*tip*(.71+.16*vFold)*(layers*lace+wash)
           *(1.-.68*grazing)*opening;
+ // At a rapid turn a stretched sheet can fold across its own face.
+ // Thin these compressed crossings before the lace is composited.
+ float area=1.;
+ if(vExchange>.5||(vExchange==0. && uMaterialP<.65)){
+  float press=abs(dFdx(vAcross)*dFdy(vAlong)-dFdy(vAcross)*dFdx(vAlong));
+  area=1./(1.+1420.*press+16.*fwidth(vAcross));
+ }
+ if(vExchange==0. && uMaterialP<.65){
+  // The outside scroll shears out as the jet accelerates. Break its
+  // lifting edge into narrow strands before the saddle folds over.
+  vec3 dye=textureLod(uInkEddies,vec3(1.82*vCloth,.21*vFold+.67*vAlong),vSurface.w+.32).rgb-.5;
+  float bank=smoothstep(-.30,.24,dye.x+.44*study.g+.23*dye.b);
+  float veil=.29+.76*bank+.39*threads*bank;
+  tau*=mix(1.22*area*veil/(1.+.61*tau),1.,smoothstep(.57,.65,uMaterialP));
+ }
  if(vExchange>.5){
   // A wet inner cord, a translucent lifting veil, then scattered fine
   // returns. Break the boundary before a fold grazes the camera.
@@ -782,9 +918,7 @@ void main(){
   float cord=.47*exp(-5.*slip*slip)+.61*exp(-31.*pow(abs(slip+.13*filament),2.));
   float wet=.52+.23*filament+.78*drift.x+.74*flow.z;
   float fade=smoothstep(.0,.88,wet+.21*cord);
-  float press=abs(dFdx(vAcross)*dFdy(vAlong)-dFdy(vAcross)*dFdx(vAlong));
-  float openArea=1./(1.+1420.*press+16.*fwidth(vAcross));
-  tau*=(.23+cord+.58*fade)*(.19+.86*fade)*openArea;
+  tau*=(.23+cord+.58*fade)*(.19+.86*fade)*area;
   study+=.46*drift+.38*flow;
  }
  // A captive fold stretches into ropes just before the liquid sets.

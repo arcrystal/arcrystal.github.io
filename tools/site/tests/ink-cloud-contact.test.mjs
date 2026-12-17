@@ -18,39 +18,49 @@ test('the moving lip follows the tangent of its own current from impact through 
  }
 });
 
-test('the converging plumes turn past each other in depth before the carbon rises',()=>{
+test('each plume advances along a gentle current without recoiling as its cap opens',()=>{
  for(const aspect of [.46,1.6,2.4]){
-  function lips(time){
-   return PLUMES.slice(0,2).map(p=>{
-    const r=plumeCapRadius(p,time,aspect),y=plumeRingDepth(plumeLength(p,time),r,p,time);
-    const [dx,dz]=plumeBend(p,y,false,time,aspect);
-    return {x:p.x*Math.max(1,aspect)+dx,y,z:p.z+dz,r};
-   });
+  for(const plume of PLUMES){
+   let depth=0,x=0,z=0;
+   for(let i=1;i<=200;i++){
+    const t=plume.hit+(.69-plume.hit)*i/200;
+    const radius=plumeCapRadius(plume,t,aspect);
+    const y=plumeRingDepth(plumeLength(plume,t),radius,plume,t);
+    const [nextX,nextZ]=plumeBend(plume,y,false,t,aspect);
+    assert.ok(y>depth,'the head keeps descending, including during the roll of the skirt');
+    assert.ok(Math.hypot(nextX-x,nextZ-z)<.15*(y-depth),'no sudden lateral sweep');
+    depth=y;x=nextX;z=nextZ;
+   }
+   assert.ok(depth>.18,'even the shallowest head has penetrated the water by intake');
   }
-  const entering=lips(.25),meeting=lips(.48),leaving=lips(.66);
-  const gap=pair=>pair[1].x-pair[0].x;
-  assert.ok(gap(entering)-gap(meeting)>1.45*meeting[0].r,'real travel toward each other');
-  assert.ok(gap(leaving)-gap(meeting)>.55*meeting[0].r,'the two fronts part');
-  assert.ok(meeting[0].z-meeting[1].z>.09,'carbon passes on the near side');
-  assert.ok(meeting[0].y>meeting[1].y+.06,'carbon undercuts the milk');
-  assert.ok(leaving[0].y<leaving[1].y-.02,'the leading carbon turns back up');
-  assert.deepEqual(lips(.48),meeting,'the stroke retraces on reverse');
  }
 });
 
-test('the two smaller plumes pass in front of their neighbours in turn and recede on the return stroke',()=>{
+test('neighboring plumes retain depth order and exchange pressure without snapping sideways',()=>{
  for(const aspect of [.46,1.6,2.4]){
   const field=cloudContacts(aspect,1);
-  const incoming=field.at(.28),first=field.at(.48),second=field.at(.57),returning=field.at(.705);
-  for(const [small,large,pass] of [[2,1,first],[3,0,second]]){
-   const gap=frame=>frame.heads[small][2]-frame.heads[large][2];
-   assert.ok(gap(incoming)<-.02&&gap(pass)>.005&&gap(returning)<-.01);
-   const dx=frame=>Math.abs(frame.heads[small][0]-frame.heads[large][0]);
-   assert.ok(dx(incoming)-dx(first)>.05,'the neighbours converge before the second turn');
-   const impulse=id=>Array.from(first.flow.slice(id*12,id*12+12)).filter((v,k)=>k%4===0&&v>.02);
-   assert.ok(impulse(small).some(v=>impulse(large).includes(v)),'the pair share a pressure impulse');
+  const incoming=field.at(.25),gap=frame=>frame.heads[1][0]-frame.heads[0][0];
+  let last=incoming;
+  for(let i=1;i<=180;i++){
+   const frame=field.at(.25+(.69-.25)*i/180);
+   const [carbon,ivory,smallBlack,smallWhite]=frame.heads;
+   assert.ok(gap(frame)>0 && gap(frame)<gap(last),'the leading pair converge without crossing');
+   assert.ok(carbon[1]>ivory[1] && carbon[2]>ivory[2],'carbon stays below and in front of ivory');
+   assert.ok(smallBlack[2]<ivory[2]-.02 && smallWhite[2]<carbon[2]-.02,'the two smaller heads stay behind their neighbors');
+   for(let k=0;k<frame.flow.length;k+=4){
+    assert.ok(Math.abs(frame.flow[k]-last.flow[k])<.06,'pressure comes on gradually');
+    if(frame.flow[k]>.04){
+     const turn=Math.hypot(...[0,1,2].map(axis=>frame.face[k+axis]-last.face[k+axis]));
+     assert.ok(turn<.025,'the contact normal turns smoothly while the rim carries pigment');
+    }
+   }
+   last=frame;
   }
-  assert.deepEqual(field.at(.48),first,'the meeting repeats after rewinding past the return');
+  const travel=gap(incoming)-gap(last),radius=last.heads[0][3];
+  assert.ok(travel>.15*radius && travel<.4*radius,'a modest inward drift through the dive');
+  const impulse=id=>Array.from(last.flow.slice(id*12,id*12+12)).filter((v,k)=>k%4===0&&v>.1);
+  assert.ok(impulse(3).some(v=>impulse(0).includes(v)),'the black head and the smaller ivory head share a pressure impulse');
+  assert.deepEqual(field.at(.25),incoming,'the inlet positions retrace after rewinding');
  }
 });
 

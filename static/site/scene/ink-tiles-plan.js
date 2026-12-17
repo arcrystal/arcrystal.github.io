@@ -1,4 +1,4 @@
-import { INK_ASSEMBLY, TILE_FLOW_SPAN, assemblyTravel } from './ink-assembly.js';
+import { INK_ASSEMBLY, TILE_FLOW_SPAN, assemblyProgress, assemblyTravel } from './ink-assembly.js';
 // A tile carries a fixed quarter of its column's reserved square pigment.
 // A folded sheet unfurls while it fills, then travels in the mixed assembly.
 export const TILE_RESERVE = .30;
@@ -17,13 +17,12 @@ export function tileSchedule(square) {
   // The charge is still mixed into the plume until a fold peels away.
   // Keep its flight asymmetric: some jets lunge, others turn slowly and
   // spend their momentum in the second half of the arc.
-  const bias=.32*Math.sin(3.177*square+4.2*Math.sin(square*1.19));
+  const bias=.19*Math.sin(3.177*square+4.2*Math.sin(square*1.19));
   // Each cell pulls itself out of the wake on its own clock. The four
   // corner folds gather in the pool before they can hold a square.
-  const late=clamp((timing.depart-.885)/.15);
-  const first=.779+.028*(1+Math.sin(14.71*square+4.2))+.015*late;
-  const peel=Math.max(join+.025,Math.min(first,timing.contact-.006));
-  const corners=Math.min(timing.outline-.003,peel+.032+.008*Math.sin(5.28*square)+.008*late);
+  const first=timing.open??.775+.027*(1+Math.sin(14.71*square+4.2));
+  const peel=Math.max(join+.023,Math.min(first,timing.depart-.019));
+  const corners=Math.min(timing.contact-.011,peel+.033+.007*Math.sin(5.28*square));
   return {...timing,join,full:join+TILE_FLOW_SPAN,bias,peel,corners};
 }
 export const TILE_SCHEDULES = Array.from({ length: 64 }, (_, square) => tileSchedule(square));
@@ -32,11 +31,14 @@ export const TILE_FIRST_DOCK = Math.min(...TILE_SCHEDULES.map(tile => tile.dock)
 export const TILE_FIRST_OUTLINE = Math.min(...TILE_SCHEDULES.map(tile => tile.outline));
 export const TILE_LAST_DOCK = Math.max(...TILE_SCHEDULES.map(tile => tile.dock));
 export function tileFormation(P,{peel,corners,depart,contact,outline,absorb,dock,bias=0}){
-  const t=clamp((P-depart)/(contact-depart));
-  const flight=assemblyTravel(t+bias*t*(1-t));
+  const t=assemblyProgress(P,depart,contact);
+  const flight=t+bias*t*(1-t);
   const spread=assemblyTravel((P-contact)/(outline-contact));
   const cure=assemblyTravel((P-absorb)/(dock-absorb));
-  const unfurl=tileEase((P-peel)/(corners-peel));
+  // A first curl exposes four rounded lobes. The bank draws the remaining
+  // folds out at slightly different rates, thinning the pool as it widens.
+  const turn=tileEase((P-.788+.04*bias)/.090);
+  const unfurl=tileEase((P-peel)/(corners-peel))*(.55+.45*turn);
   return {unfurl,flight,spread,cure};
 }
 export function tileTransfer(P, square) {
@@ -79,12 +81,12 @@ export function tileAreaScale(shape, area) {
 // polygon encloses the clear water between folds as well as the pigment.
 // Area × mean thickness × concentration gives the original withdrawn volume.
 export const TILE_THICKNESS = .075;
-// The free current fans out without taking on a straight edge. Pressure
-// in the approach pushes the folds towards the corners. Only the wet
-// margin spreading across the board can reach all four of them.
+// Four lobes unfurl by the same wisp as each carving. The wet corners
+// are discernible in the approach, but only meet their neighbours
+// after the low film touches the table and spreads into the grain.
 export function tileShape(deposited,flight,spread,unfurl=deposited){
   const fan=deposited*tileEase(.12*deposited+.88*unfurl);
-  const soft=fan*(.19+.43*tileEase(flight));
+  const soft=fan*(.80+.03*tileEase(flight));
   return soft+(1-soft)*spread*(.67+.33*spread);
 }
 export function tilePoolSection(withdrawn,deposited,flight,spread,unfurl=deposited){

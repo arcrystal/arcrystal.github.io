@@ -80,6 +80,16 @@ vec3 ridgePoint(vec2 st,vec2 origin,vec4 cam,out float station){
   p.x+=fan*(.037*u+.010*sin(11.*v+3.*u))/metric;
   p.z+=fan*(.013*u+.012*cos(9.*v+3.*u));
  }
+ // On the way to the first roll the snow follows the actual bent
+ // shaft. Wet fibres wind round its shoulder rather than running in a
+ // straight line between the surface and the far side of the cap.
+ if(n==3){
+  vec4 neck=plumeFlowFrame(p.y,0,params,aspect);
+  float wrap=4.*t*(1.-t);
+  float a=4.3*t+.73*u+.61*uRidgeTurn;
+  vec2 ply=width*(.16+.18*t)*vec2(sin(a)/metric,cos(a));
+  p.xz=mix(p.xz,neck.xy+ply,.86*wrap*wrap);
+ }
  // The forward skin slows in the water. Corrugations spread across its
  // free margin while the denser middle keeps its downward momentum.
  float soft=smoothstep(3.,3.92,station)*(1.-smoothstep(5.,7.,station));

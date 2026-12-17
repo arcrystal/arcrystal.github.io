@@ -1,11 +1,34 @@
-import { BED_GAP } from '../ink-seabed.js';
+import { BED_GAP, LANDING } from '../ink-seabed.js';
 import { BOARD } from '../staunton.js';
 import { SINK } from '../ink-tank.js';
 
 // The sand is lit and sampled in the same world as the Staunton set.
-// The camera and board descend as one. A grain below them moves up the
-// image and expands in perspective until the base meets the floor.
+// Distances are in squares. Positive board height moves it up towards
+// the camera, positive floor depth puts the sand further below it.
 export const INK_SEABED = /* glsl */ `
+const float UM_DROP=${LANDING.start}, UM_HIT=${LANDING.contact}, UM_STILL=${LANDING.steady};
+const float UM_RIM=${(BOARD.half+BOARD.frame).toFixed(4)};
+
+// Mirror landingAt. The final downward velocity goes into the camera.
+vec2 umLanding(float P){
+  float t=clamp((P-UM_DROP)/(UM_HIT-UM_DROP),0.,1.);
+  float gap=${BED_GAP}*(1.-tankDescent(P+(${SINK.rest}-UM_HIT)*smoothstep(0.,1.,t)));
+  float lift=6.75*${LANDING.lift}*t*t*(1.-t);
+  float u=clamp((P-UM_HIT)/(UM_STILL-UM_HIT),0.,1.);
+  float tail=(1.-u)*(1.-u);
+  float kick=6.75*${LANDING.lift}*(UM_STILL-UM_HIT)/(UM_HIT-UM_DROP)*u*tail*tail*(1.-2.5*u);
+  return vec2(lift-kick,gap+kick);
+}
+
+// Reproject the whole assembled set as a rigid object. Intersect the
+// raised top, then look up that same point in the live board's image.
+vec2 umLandingPx(vec3 ray,float height){
+  vec3 point=ray*((uB3Eye.y-height)/max(.12,-ray.y));
+  point.y=-uB3Eye.y;
+  vec2 film=vec2(point.x,-dot(point,UM_UP))/max(.1,dot(point,UM_FWD));
+  return uB3Box.xy+.5*uB3Box.zw+film*(.5*uB3Box.w/UM_TAN);
+}
+
 vec2 umBedPoint(vec3 ray,float gap){
   return uB3Eye.xz+ray.xz*((uB3Eye.y+UM_SLAB+gap)/max(.12,-ray.y));
 }
@@ -61,15 +84,69 @@ vec3 umBedRelief(vec2 p,float coarse,float detail){
   return .34*swell+.064*coarse*crest+.012*detail*umBedSin(2.13*a+1.5*shift);
 }
 
-// Water disturbed by the frame lifts a low, uneven veil of fine sand.
-// Its foot is tied to the rim. Larger grains stay close to the ground.
-float umSilt(vec2 p,float side,float d,float P){
-  float pulse=smoothstep(.81,.992,d)*(1.-smoothstep(${SINK.rest},1.181,P));
-  float puff=smoothstep(1.115,1.178,P);
-  vec2 wind=p+vec2(.39,.75)*puff;
-  float plume=fbm3(wind*vec2(1.16,1.74)+.54*noise(3.2*wind));
-  float edge=(side-.19-.92*puff)/(.28+.97*plume+.28*puff);
-  return pulse*exp(-edge*edge)*smoothstep(.26,.69,plume)*(.64+.36*noise(8.1*p));
+float umRimDistance(vec2 p){
+  vec2 q=abs(p)-UM_RIM;
+  return length(max(q,0.))+min(0.,max(q.x,q.y));
+}
+
+// Sample the displaced sand at three elevations. Heavy grains race
+// along the bed. Fine silt rolls up over the near lip in slower folds.
+vec3 umSediment(vec3 col,vec3 ray,vec2 boardPx,float gap,float P){
+  float t=(P-UM_HIT)/(${LANDING.clear}-UM_HIT);
+  if(t<=0.||t>=1.)return col;
+  vec2 foot=umBedPoint(ray,gap);
+  float side=umRimDistance(foot);
+  float travel=t*(2.-t);
+  if(side< -1.8||side>2.3+3.*travel)return col;
+  float rise=1.-(1.-travel)*(1.-travel);
+  float force=smoothstep(0.,.10,t)*(1.-smoothstep(.26,1.,t));
+  force*=1.-smoothstep(1.74,2.3,side-3.*travel);
+  float top=umSeen(boardPx,umRay(boardPx)).x+UM_SLAB;
+  vec2 radial=sign(foot)*smoothstep(UM_RIM-1.5,UM_RIM+.6,abs(foot));
+  radial/=max(.1,length(radial));
+  // Follow the ridges around the foot. Deep pockets eject much more
+  // material than bare stretches, with jets carrying grains past the silt.
+  vec2 rim=clamp(foot,-UM_RIM,UM_RIM);
+  float jet=noise(.89*rim+vec2(1.79,3.34));
+  float speed=.55+1.86*jet;
+  float grain=2.*UM_TAN*uB3Eye.y/(uB3Box.w*max(.12,-ray.y));
+  float shade=exp(-2.3*abs(side-.22-speed*travel));
+  col*=1.-.36*force*shade*jet*(1.-smoothstep(.0,.15,top));
+  for(int i=0;i<3;i++){
+    float layer=.5*float(i);
+    float h=(.15+1.03*layer)*rise*(1.-.32*t);
+    vec2 p=umBedPoint(ray,gap-h);
+    float d=umRimDistance(p);
+    float visible=smoothstep(-.07,.12,d)*smoothstep(-.06,.12,h-top);
+    if(visible<=0.)continue;
+    // Advect the grain with the escaping current, turning it around
+    // larger eddies as the plume spreads and starts to settle.
+    vec2 q=p-radial*(speed-.65*layer)*travel+vec2(.38,-.14)*rise;
+    float gust=noise(q*1.26+3.2);
+    vec2 roll=vec2(noise(2.8*q+.7*layer),noise(2.4*q-3.1-.69*rise))-.5;
+    q+=.23*roll+.29*vec2(-radial.y,radial.x)*(gust-.5);
+    float curl=fbm3(2.35*q+.87*layer-.56*rise);
+    float cloud=.58*gust+.87*curl+.19*noise(q*16.)-.26;
+    float radius=(speed+1.50*(gust-.5)-.74*layer)*travel;
+    float width=.09+.57*rise+.33*cloud;
+    float edge=(d-.08-radius-.64*(curl-.42))/width;
+    float veil=exp(-edge*edge)*smoothstep(.17,.68,cloud-.09*layer);
+    float lit=smoothstep(.30,.98,.45*gust+.98*curl+.19*layer+.09*edge);
+    vec3 sand=mix(vec3(.374,.295,.211),vec3(1.,.925,.72),lit);
+    sand+=vec3(.01,.051,.085)*layer;
+    sand+=.29*(noise(28.*q)-.5)*(1.-smoothstep(.016,.049,grain));
+    float volume=.36+.60*smoothstep(.14,.74,jet);
+    col=mix(col,sand,force*visible*veil*volume);
+  }
+  // Expand the flecks from the centre so that two outgoing currents
+  // cannot stretch one shell into a streak where they meet at a corner.
+  vec2 cells=7.2*foot*(UM_RIM/(UM_RIM+2.64*travel));
+  vec2 seed=hash2(floor(cells));
+  vec2 delta=fract(cells)-.23-.54*seed;
+  float shell=exp(-43.*dot(delta,delta))*smoothstep(.62,.94,seed.x);
+  float spray=exp(-1.08*abs(side-.2-(speed+1.)*travel))*smoothstep(.0,.46,side);
+  col+=vec3(.56,.51,.41)*sign(seed.y-.32)*shell*force*spray;
+  return col;
 }
 
 float umBedClock(float d){return .48*T+1.98*d;}
@@ -88,9 +165,9 @@ float umBoardSun(vec2 px,float P){
 // The water column scatters the distant sand into teal haze. Nearer
 // ripples become visible first. When the board rests, sand grains
 // become paper fibres and the ink washes replace the dune shadows.
-vec3 umSeabed(vec3 water,vec2 uv,vec2 px,vec3 ray,float P,float paper){
-  float d=tankDescent(P),gap=${BED_GAP}*(1.-d);
-  vec2 p=umBedPoint(ray,gap);
+vec3 umSeabed(vec3 water,vec2 uv,vec2 px,vec3 ray,vec2 landing,float P,float paper){
+  float d=tankDescent(P);
+  vec2 p=umBedPoint(ray,landing.y);
   vec2 dx=dFdx(p),dy=dFdy(p);
   float pixel=max(length(dx),length(dy));
   float resolved=1.-smoothstep(.044,.212,pixel);
@@ -130,15 +207,12 @@ vec3 umSeabed(vec3 water,vec2 uv,vec2 px,vec3 ray,float P,float paper){
   vec3 haze=mix(vec3(.06,.269,.342),vec3(.167,.513,.587),dune);
   sand=mix(haze,sand,.30+.70*clarity);
 
-  vec2 rim=abs(p)-${(BOARD.half+BOARD.frame).toFixed(4)};
-  float side=length(max(rim,0.))+min(0.,max(rim.x,rim.y));
-  vec2 shade=abs(p-vec2(.30,.42)*gap)-${(BOARD.half+BOARD.frame).toFixed(4)};
-  float spread=.23+.54*gap;
+  // The board's cast shadow sharpens as the last water is forced out.
+  float clearance=landing.x+landing.y;
+  vec2 shade=abs(p-vec2(.30,.42)*clearance)-UM_RIM;
+  float spread=.23+.54*clearance;
   float occlusion=1.-smoothstep(-spread,spread,max(shade.x,shade.y));
-  sand*=1.-occlusion*.32*smoothstep(.39,.91,d)*(1.-smoothstep(.964,1.,d));
-  float silt=umSilt(p,side,d,P);
-  sand=mix(sand,vec3(.93,.84,.65)+.19*(dune-.39),.61*silt);
-  sand+=vec3(.123,.11,.09)*silt;
+  sand*=1.-occlusion*.32*smoothstep(.39,.91,d)*smoothstep(0.,.42,clearance);
   // Let the hot cores approach white gradually, keeping detail even
   // where several refracted rays cross the same sunlit crest.
   vec3 hot=max(vec3(0),sand-.809);

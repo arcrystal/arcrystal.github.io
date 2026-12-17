@@ -13,7 +13,7 @@ import { inkWaterLayout } from './ink-material-layout.js';
 
 // Leave the free-ink targets in place after warming the finished board.
 // The first waterline crossing can then use those same allocations.
-const WARM_STATES=[.18,.66,.87,1.04,1.15,.18];
+const WARM_STATES=[.18,.66,.746,.87,1.04,1.15,.18];
 // Decode the same local exposures as the monitor wall independently of
 // lazy DOM visibility. One atlas borrows the airborne target until the dive.
 // Clamp samples to texel centres inside each cell to keep adjacent dyes apart.
@@ -252,6 +252,8 @@ export function createLivingInk(gl,coarse,programs){
     gl.uniform2f(U.uSize,air.w,air.h);
     gl.uniform1f(U.uProgress,rain);gl.uniform1f(U.uCameraP,P);
     gl.uniform1i(U.uRibbonEntry,Number(contactOnly));
+    // The offscreen air texture is already magnified in the composite.
+    gl.uniform3fv(U.uInkLens,printAir?inkLens(P):[.5,.5,1]);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(dripGeometry);
     gl.drawArraysInstanced(gl.TRIANGLES,contactOnly?12:0,contactOnly?6:18,(contactOnly?PLUME_COUNT:PRECIPITATION.length)+1);
@@ -281,6 +283,7 @@ export function createLivingInk(gl,coarse,programs){
     gl.uniform4fv(U.uPrint,photo.rect);
     gl.uniform2f(U.uScreen,w,h);gl.uniform1f(U.uPixelRatio,gl.drawingBufferWidth/w);
     gl.uniform1f(U.uProgress,P);gl.uniform1f(U.uRain,rain);gl.uniform1f(U.uOpacity,photo.transfer);
+    gl.uniform3fv(U.uInkLens,inkLens(P));
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform1i(U.uSurfaceRipples,5);
     bind(12,gl.TEXTURE_2D,material.textures.folds,U.uVeinFolds);

@@ -152,8 +152,14 @@ ${INK_SEABED}
 // The underside reflects grazing daylight. Ripples spread from the same
 // sixteen tank positions that feed the columns, in surface coordinates.
 const vec3 umInlets[16]=vec3[16](${PLUMES.map(s=>'vec3('+[s.x,s.z,s.hit].map(f).join(',')+')').join(',')});
-vec3 umSilverSurface(vec2 plane,float phase,float P,float aspect,float rows){
- vec2 p=plane*vec2(aspect,1.);
+vec2 umImpactSlope(vec2 uv){
+ vec4 waves=texture(uReach,uv);
+ return vec2(.21,.24)*vec2(waves.r-waves.g,waves.b-waves.a);
+}
+vec3 umSilverSurface(vec2 plane,float phase,float P,float aspect,float rows,vec2 impact,float below){
+ // See the same wave crests through the air and through the lip.
+ // The finer underside facets emerge as the surface clears the eye.
+ vec2 p=plane*vec2(mix(clamp(aspect,.65,2.2),aspect,below),1.);
  // Crossed travelling waves wrinkle the underside in two directions. The
  // gradient of their height field tilts each reflected patch of daylight.
  float t=.38*phase;
@@ -161,15 +167,16 @@ vec3 umSilverSurface(vec2 plane,float phase,float P,float aspect,float rows){
  float roll=6.28318*noise(p*4.1+drift);
  float a=dot(p,vec2(36.,17.))+1.78*sin(roll)+t;
  float b=dot(p,vec2(-21.,32.))+2.3*cos(roll+.43)-.81*t;
- vec2 slope=umSwell(p,phase,rows)*1.23+vec2(.069,.033)*cos(a)+vec2(-.041,.063)*cos(b);
  float resolved=smoothstep(48.,160.,rows);
+ vec2 slope=umSwell(p,phase,rows)*(1.+.23*below)+impact;
+ slope+=below*resolved*(vec2(.069,.033)*cos(a)+vec2(-.041,.063)*cos(b));
  for(int i=0;i<16;i++){
   vec2 delta=(plane-umInlets[i].xy)*vec2(aspect,1.);
   float radius2=dot(delta,delta);
   if(radius2<.18*.18 && P>umInlets[i].z){
    float d=sqrt(radius2);
    float envelope=(1.-smoothstep(.018,.18,d))*smoothstep(0.,.018,P-umInlets[i].z);
-   slope+=delta/max(.004,d)*(.056*resolved*envelope*cos(155.*d-phase*1.3+float(i)));
+   slope+=delta/max(.004,d)*(.056*below*resolved*envelope*cos(155.*d-phase*1.3+float(i)));
   }
  }
  vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
@@ -207,7 +214,7 @@ float umRimArrival(ivec2 square){
   ivec2 cell=clamp(square,ivec2(0),ivec2(7));
   return UM_OUTLINE[8*cell.y+cell.x];
 }
-vec4 umAssembledBoard(vec2 px,float P){
+vec4 umAssembledBoard(vec2 px,float P,float clearance){
   if(P<${TILE_FIRST_OUTLINE.toFixed(8)})return vec4(0);
   vec4 color=umBoard(px);
   if(P>=1.168||color.a<.001)return color;
@@ -220,7 +227,7 @@ vec4 umAssembledBoard(vec2 px,float P){
   // isolated, wet squares there is no whole slab to cast that shadow.
   // Soften it until the feet approach the sand.
   float shadow=1.-smoothstep(-UM_SLAB,-UM_SLAB+.007,seen.x);
-  color*=1.-shadow*(1.-smoothstep(.85,1.,tankDescent(P)));
+  color*=1.-shadow*smoothstep(0.,.79,clearance);
   vec2 b=(uB3Eye+distance*ray).xz;
   ivec2 square=clamp(ivec2(floor(b+4.)),ivec2(0),ivec2(7));
   float dock=UM_DOCK[8*square.y+square.x];
@@ -392,11 +399,39 @@ vec3 umOpenWater(vec3 eye,vec3 ray,float P,float phase,inout vec3 foreground){
  return water;
 }
 
+// A few pockets of air peel off the crest. Follow their buoyant
+// paths at two depths so the near, softer bubbles pass the eye first.
+vec3 umWakeAir(vec2 uv,float t,float depth,float layer,float aspect){
+  vec2 scale=vec2(aspect,1.);
+  float pitch=mix(5.6,13.2,layer);
+  vec2 drift=vec2(.025*sin(8.*uv.y-3.*t)+.041*t,t*(.34-.19*layer));
+  vec2 q=((uv-.5)*scale-drift)*pitch+31.27*layer;
+  vec2 cell=floor(q);
+  vec2 scatter=hash2(cell+7.5);
+  float weight=hash(cell-6.7);
+  if(weight<.52)return vec3(0.);
+  vec2 r=fract(q)-mix(vec2(.23),vec2(.77),scatter);
+  float size=.022+.079*pow(hash(cell+18.41),2.);
+  r.x*=.88+.13*sin(13.*t+28.*scatter.y);
+  float d=length(r);
+  if(d>2.1*size+.02)return vec3(0.);
+  float blur=mix(.021,.013,layer)+pitch/uRegion.w;
+  vec2 n=r/max(.001,d);
+  float rim=1.-smoothstep(.0,blur+.19*size,abs(d-size));
+  float spark=pow(max(0.,dot(n,vec2(-.54,.84))),6.);
+  float core=1.-smoothstep(.22*size,size+blur,d);
+  float born=smoothstep(.015,.17,depth);
+  float a=smoothstep(.52,.91,weight)*born*(1.-smoothstep(.41,.96,depth));
+  return a*(vec3(.52,.82,.88)*rim*(.10+.88*spark+.21*max(0.,-n.y))
+            -vec3(.044,.093,.12)*core);
+}
+
 vec3 umFill(vec2 uv,vec3 ray,vec2 px,float P,float entry,out vec3 surface,out float underwater,
-            out float pigmentThrough,out float lip,out vec3 foreground){
+            out float pigmentThrough,out float lip,out vec3 foreground,out vec2 refractUV){
+  refractUV=uv;
   vec4 cam=waterCamera(P);
   vec3 eye=vec3(uSwim[0].w,uSwim[1].w,uSwim[2].w);
-  float voyage=smoothstep(0.,.735,eye.z);
+  float voyage=smoothstep(.50,.745,P);
   vec2 slope=ray.xy/max(.20,ray.z);
   // Transfer the motion of the tray to the camera without freezing its
   // reflections at the first instant of the descent.
@@ -422,17 +457,21 @@ vec3 umFill(vec2 uv,vec3 ray,vec2 px,float P,float entry,out vec3 surface,out fl
   float near=umNear(ceilingRay,cam,phase),farEdge=umBack(ceilingRay,cam,phase);
   float level=cam.x+.5*cam.y,surfaceY=ceilingRay.y;
   float crossing=smoothstep(.008,.23,cam.w)*(1.-smoothstep(.57,1.,cam.w));
-  float glint=0.;
+  float glint=0.,swell=0.,steep=0.;
   if(crossing>0.){
     // The camera skims a long swell. Short waves running up its face
     // refract the window in little streaks before it passes overhead.
-    float x=(uv.x-.5)*clamp(uRegion.z/uRegion.w,.83,2.2);
-    float swell=sin(9.2*x+phase+1.24*sin(3.9*x-.79*phase));
-    float chop=sin(25.1*x-1.6*phase+1.65*swell);
+    float x=(ceilingRay.x-.5)*clamp(uRegion.z/uRegion.w,.83,2.2);
+    swell=sin(6.42*x+.73*phase+1.04*sin(3.9*x-.57*phase));
+    float chop=sin(19.1*x-1.04*phase+1.65*swell);
     float skim=sin(59.*x+2.48*phase+1.26*chop);
-    near+=crossing*(.016*swell+.006*chop+.0019*skim);
+    // The lens parts the meniscus in the centre. Its two shoulders
+    // ride up at different times and slip past the edge of the glass.
+    steep=.54*chop+.24*skim+.22*swell;
+    float bow=.052*exp(-6.8*x*x);
+    near+=crossing*(.012*swell+.006*chop+.002*skim+.018-bow);
     glint=.5+.5*cos(18.*x-1.58*phase+1.44*chop+.65*skim);
-    surfaceY=mix(uv.y,level-cam.y*(farEdge-uv.y)/(farEdge-near),crossing);
+    surfaceY=mix(ceilingRay.y,level-cam.y*(farEdge-ceilingRay.y)/(farEdge-near),crossing);
   }
   float distanceUnder=near-ceilingRay.y;
   float exposure=smoothstep(0.,.078,P);
@@ -443,16 +482,20 @@ vec3 umFill(vec2 uv,vec3 ray,vec2 px,float P,float entry,out vec3 surface,out fl
   float w=tankW(plane.y,cam);
   float projectedRows=uRegion.w*cam.y*(1.+tankK(cam))/(w*w);
   float edge=farEdge-ceilingRay.y;
-  float water=smoothstep(-aa,aa,edge);
+  float farRim=aa+.012*crossing;
+  float water=smoothstep(-farRim,farRim,edge);
   // From below the surface an upward look beyond the lip still sees
   // the underside, even above the top edge of the original projection.
   water=mix(water,1.,smoothstep(.78,.81,P));
-  underwater=smoothstep(-.012,.018+.024*crossing,distanceUnder)*smoothstep(.015,.37-.08*crossing,cam.w);
+  underwater=smoothstep(-.012-.015*crossing,.018+.023*crossing,distanceUnder)*smoothstep(.015,.37,cam.w);
   float throughUnder=exp(-max(0.,distanceUnder)*16.)*.22*(1.-smoothstep(.94,1.,cam.w));
   // The tank projection clamps outside the free surface. Bound its reflected
   // underside at both lips so no last row is stretched up the dry wall.
-  float grazing=crossing*exp(11.*min(0.,distanceUnder));
-  float ceiling=mix(chamber,1.,.93*grazing)*water*(1.-smoothstep(-.003,.022+.041*crossing,distanceUnder));
+  float grazing=crossing*exp(7.*min(0.,distanceUnder));
+  float ceiling=mix(chamber,1.,.54*grazing)*water*(1.-smoothstep(-.003-.028*crossing,.022+.057*crossing,distanceUnder));
+  float below=smoothstep(.35,.655,P);
+  vec2 impact=vec2(0.);
+  if(water>.001 && below<1.)impact=(1.-below)*umImpactSlope(uv);
   surface=vec3(0);
   // In full immersion the silver underside below supplies the entire
   // ceiling. Those pixels can skip both darkroom samples and the upper
@@ -465,20 +508,18 @@ vec3 umFill(vec2 uv,vec3 ray,vec2 px,float P,float entry,out vec3 surface,out fl
     if(water<=.001){
       surface=dry;
     }else{
-      vec4 waves=texture(uReach,uv);
-      vec2 impact=vec2(waves.r-waves.g,waves.b-waves.a);
       vec2 p=plane*vec2(clamp(uRegion.z/uRegion.w,.65,2.2),1.);
       vec2 swell=umSwell(p,phase,projectedRows);
       // A replayed impact perturbs the local normal and the transmitted ray.
       // Breaking its crest into small highlights prevents dark concentric rims.
-      vec2 surfaceTilt=swell+vec2(.27,.31)*impact;
+      vec2 surfaceTilt=swell+impact;
       vec3 N=normalize(vec3(-surfaceTilt.x,1.,-surfaceTilt.y));
       vec3 V=normalize(vec3((.5-uv.x)*.47,.27+.42*plane.y,1.-.23*plane.y));
       vec3 refl=reflect(-V,N);
       float cosine=clamp(dot(V,N),0.,1.);
       float fresnel=.0204+.9796*pow(1.-cosine,5.);
       reflected=fresnel*(1.-ceiling);
-      vec2 bend=swell*vec2(28.,-34.)+impact*vec2(62.,-52.);
+      vec2 bend=swell*vec2(28.,-34.)+impact*vec2(164.,-144.);
       vec2 offset=bend*shortSide/800.*water*exposure;
       vec3 refracted=sceneDarkroom(px+offset);
       float farDistance=1.-plane.y;
@@ -488,7 +529,7 @@ vec3 umFill(vec2 uv,vec3 ray,vec2 px,float P,float entry,out vec3 surface,out fl
       vec3 top=mix(body,environment,fresnel)+environment*.088;
       float thread=.31+.69*noise(vec2(plane.x*35.,phase*.42));
       top*=1.-.116*exp(-abs(edge-.0039)/.0024);
-      top+=vec3(.174,.139,.113)*exp(-abs(edge-.0014)/max(.00065,aa))*thread;
+      top+=vec3(.174,.139,.113)*exp(-abs(edge-.0014)/max(.00065,aa))*thread*(1.-crossing);
       surface=mix(dry,top,water*exposure);
     }
   }
@@ -500,7 +541,8 @@ vec3 umFill(vec2 uv,vec3 ray,vec2 px,float P,float entry,out vec3 surface,out fl
   vec2 light=(uv-vec2(.68,.72))*vec2(.95,.86);
   float transmission=exp(-1.45*dot(light,light));
   vec3 bath=mix(vec3(.235,.258,.267),vec3(.82,.79,.752),transmission);
-  vec3 tray=umTrayLight(slope,max(0.,distanceUnder),phase,chamber,P);
+  vec2 levelSlope=mix(slope,(uv-.5)*vec2(uRegion.z/uRegion.w,1.),1.-voyage);
+  vec3 tray=umTrayLight(levelSlope,max(0.,distanceUnder),phase,chamber,P);
   vec3 deepWater=mix(tray,openWater,voyage)+pearls;
   bath=mix(bath,deepWater,mix(.80+.14*crossing,1.,chamber));
   float ceilingGlow=exp(-4.7*max(.03,distanceUnder));
@@ -510,23 +552,36 @@ vec3 umFill(vec2 uv,vec3 ray,vec2 px,float P,float entry,out vec3 surface,out fl
     // under the crest briefly catch the same highlights in reverse.
     vec2 lens=plane;
     lens.y-=crossing*max(0.,distanceUnder)*(1.38+.84*glint);
-    lens+=vec2(uSwim[0].w*uRegion.w/uRegion.z,-.49*uSwim[2].w);
+    lens+=vec2(uSwim[0].w*uRegion.w/uRegion.z,-.49*max(0.,uSwim[2].w));
     lens.y-=max(0.,-edge)/cam.y;
-    vec3 mirror=umSilverSurface(lens,phase,uPrecipitationP,uRegion.z/uRegion.w,projectedRows);
+    vec3 mirror=umSilverSurface(lens,phase,uPrecipitationP,uRegion.z/uRegion.w,projectedRows,impact,below);
     surface=mix(surface,mirror,ceiling);
     bath=mix(bath,mirror,ceiling);
   }
   bath=mix(bath,surface,throughUnder);
-  lip=exp(-abs(distanceUnder)/max(.0019,aa))*smoothstep(.04,.51,cam.w);
+  lip=exp(-abs(distanceUnder)/max(.0019+.004*crossing,aa))*smoothstep(.04,.51,cam.w)*(1.-.64*crossing);
   lip*=.13+.45*noise(vec2(uv.x*23.+.21*phase,phase*.27));
   if(crossing>0.){
-    float inner=distanceUnder-.007-.004*glint;
-    float line=exp(-abs(inner)/max(aa,.0026));
-    float mist=exp(-abs(inner)*48.);
-    vec3 sheen=crossing*(.07+.93*glint*glint)*(
-      vec3(.37,.44,.43)*line+vec3(.072,.192,.232)*mist);
-    bath+=sheen;
-    surface+=sheen;
+    // Refraction is confined to the curved skin around the lens.
+    // Sample the underlying ink along that ray. The silver window and
+    // its much thinner secondary reflection ride the same moving crest.
+    float aspect=uRegion.z/uRegion.w;
+    float height=.028+.008*swell+.005*steep;
+    float band=distanceUnder/height;
+    float skin=crossing*exp(-.56*band*band);
+    float shoulder=band-.26*steep;
+    float bright=exp(-13.*shoulder*shoulder);
+    float glimmer=exp(-57.*(shoulder+.72)*(shoulder+.72));
+    float dark=exp(-3.9*(shoulder-.77)*(shoulder-.77));
+    vec2 offset=vec2(.011*steep/aspect,.022*(.7*band-.36+.31*steep));
+    refractUV+=skin*offset;
+    float key=(.12+.88*glint*glint)*(.44+.56*noise(vec2(43.*uv.x,.52*phase)));
+    vec3 flash=vec3(.40,.49,.50)*(bright+.35*glimmer);
+    foreground+=skin*(key*flash+vec3(.023,.049,.057)-vec3(.12,.175,.178)*dark);
+    foreground+=vec3(.066,.124,.125)*crossing*key*exp(-12.*abs(distanceUnder));
+    float bubbles=smoothstep(.1,.55,cam.w)*(1.-smoothstep(.53,${CAMERA.end},P));
+    foreground+=bubbles*(umWakeAir(uv,cam.w,distanceUnder,0.,aspect)
+                        +umWakeAir(uv,cam.w,distanceUnder,1.,aspect));
   }
   return bath;
 }
@@ -585,13 +640,19 @@ vec3 groundUnmix(vec2 q, vec2 px, float P) {
   }
   vec3 surface,foreground;
   float underwater,pigmentThrough,lip;
+  vec2 refractUV;
   vec3 ray=umWaterRay(uv);
-  float entry=1.-smoothstep(.53,.600,P);
-  vec3 bath=umFill(uv,ray,px,P,entry,surface,underwater,pigmentThrough,lip,foreground);
+  float entry=1.-smoothstep(.57,${CAMERA.end},P);
+  vec3 bath=umFill(uv,ray,px,P,entry,surface,underwater,pigmentThrough,lip,foreground,refractUV);
   vec3 col=mix(surface,bath,underwater);
   float immersion=inkWaterImmersion(P);
+  vec3 bedRay;
+  vec2 landing=vec2(0.,1.);
   if(P>UM_CLEAR.x){
-    col=umSeabed(col,uv,px,umRay(boardPx),P,1.-immersion);
+    bedRay=umRay(boardPx);
+    landing=umLanding(P);
+    if(P>UM_DROP&&P<UM_STILL&&uB3On>.5)boardPx=umLandingPx(bedRay,landing.x);
+    col=umSeabed(col,uv,px,bedRay,landing,P,1.-immersion);
   }
   // The overhead softbox is to the left, matching the key on the ink.
   // Dense columns interrupt its scattered light. Transparent curls cast a
@@ -621,13 +682,14 @@ vec3 groundUnmix(vec2 q, vec2 px, float P) {
   // The same underwater grading travels with a surface through docking.
   float pigmentGrey=P>UM_CLEAR.x?.13*immersion:mix(.85,.13,immersion);
   if (P>=${TILE_FIRST_OUTLINE.toFixed(8)} && uB3On>.5) {
-    vec4 board=umAssembledBoard(boardPx,P);
+    vec4 board=umAssembledBoard(boardPx,P,landing.x+landing.y);
     if(P>UM_CLEAR.x && board.a>.001){
       float light=umBoardSun(boardPx,P)*immersion;
       board.rgb+=light*(board.a*vec3(.034,.059,.065)+board.rgb*vec3(.085,.128,.142));
     }
     float grey=dot(board.rgb,vec3(.2126,.7152,.0722));
     col=mix(board.rgb,vec3(grey),pigmentGrey)+col*(1.-board.a);
+    if(P>UM_HIT)col=umSediment(col,bedRay,boardPx,landing.y,P);
   }
   if(entry>0. && P>.22){
     // While looking through the surface, the incoming column cuts a
@@ -637,12 +699,12 @@ vec3 groundUnmix(vec2 q, vec2 px, float P) {
     float shade=.62*texture(uFlow,uv+.52*offset).a+.38*texture(uFlow,uv+offset).a;
     col*=1.-.21*shade*entry*smoothstep(.22,.39,P)*pigmentThrough;
   }
-  col=umOverPigment(col,uv,pigmentThrough,pigmentGrey,closeUp*smoothstep(.706,.778,P),entry);
+  col=umOverPigment(col,refractUV,pigmentThrough,pigmentGrey,closeUp*smoothstep(.706,.778,P),entry);
   col=mix(col,col*vec3(.66,.71,.76)+vec3(.009,.024,.035),veil);
   umVisibleDye*=1.-.34*veil;
   if(P>.55 && P<.99){
     float tide=.81*P+.0039*T;
-    col+=umPearls(ray.xy/max(.20,ray.z),P,.666,11.8,tide)*(.33+1.30*uSwim[2].w);
+    col+=umPearls(ray.xy/max(.20,ray.z),P,.666,11.8,tide)*(.33+1.30*max(0.,uSwim[2].w));
   }
   col+=foreground;
   vec3 lipColour=vec3(.47,.40,.319);

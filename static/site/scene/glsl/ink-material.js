@@ -106,7 +106,7 @@ export const INK_MATERIAL_HEAD_MASK_FS=INK_MATERIAL_MASK_FS;
 const CARRIED_DYE=/*glsl*/`
 uniform vec4 uCollector[32];
 vec3 carriedDye(int owner,vec2 screen,float depth){
- float pull=smoothstep(.754,.815,uMaterialP);
+ float pull=smoothstep(.69,.815,uMaterialP);
  if(pull==0.)return vec3(screen,depth);
  vec4 cup=uCollector[owner],source=site(owner,0);
  float unit=source.w*min(1.,uAspect)/site(owner,1).x;
@@ -390,7 +390,8 @@ void main(){
   vec3 C=vNormal*normalSigma;
   // Jacobian of the perspective projection in physical tank coordinates.
   float k=tankK(uCam);
-  vec3 jx=vec3((1.+.22*(1.-uCam.w))/uAspect,0.,.072*uCam.w/max(1.,uAspect)+(screen.x-.5)*k)/projectionW;
+  float shear=tankShear(1.,uCam,uAspect)-tankShear(0.,uCam,uAspect);
+  vec3 jx=vec3(tankScale(uCam)/uAspect,0.,shear+(screen.x-.5)*k)/projectionW;
   vec3 jy=vec3(0.,-uCam.z,-uCam.y+(screen.y-uCam.x-.5*uCam.y)*k)/projectionW;
   vec3 x=vec3(dot(jx,A),dot(jx,B),dot(jx,C)),y=vec3(dot(jy,A),dot(jy,B),dot(jy,C));
   vec2 pixel=.45/uSize;
