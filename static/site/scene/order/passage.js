@@ -1,8 +1,8 @@
 // Distances are in live board squares. All animation here is a function of
-// chapter time, including the history of bodies now behind the lens.
+// scene time, including the history of bodies now behind the lens.
 import { frameCamera, startSlots, TYPES } from '../staunton.js';
-import { ORDER_SECONDS as DURATION, ORDER_IMPACT as IMPACT } from '../../lerp.js';
-export { DURATION, IMPACT };
+import { ORDER_SCENE } from '../../lerp.js';
+export const { duration: DURATION, impact: IMPACT } = ORDER_SCENE;
 export const CROSSING = 2.12;
 export const clamp = x => Math.max(0, Math.min(1, x));
 export const mix = (x, y, t) => x + (y - x) * t;

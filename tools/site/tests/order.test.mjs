@@ -6,6 +6,7 @@ import { frameCamera, framePoints, project, startSlots, TALL, TYPES } from '../.
 import { cast, CROSSING, DURATION, IMPACT, leads, pose, tide, track, view } from '../../../static/site/scene/order/passage.js';
 import { currents } from '../../../static/site/scene/order/currents.js';
 import { waterline } from '../../../static/site/scene/order/prints.js';
+import { ORDER_SECONDS } from '../../../static/site/lerp.js';
 import { playbackDistance } from '../../../static/site/player.js';
 
 const bodies = cast();
@@ -42,9 +43,12 @@ function ndc(cam, p) {
 }
 
 test('a single dolly, level across the two impacts, travelling between the caps by 3s', () => {
-  close(DURATION, 17.4);
-  close(DURATION - IMPACT, 1.78);
-  close(playbackDistance(1000 / 60, 900) * 60 * DURATION, 9396);
+  close(ORDER_SECONDS, 16);
+  close(playbackDistance(1000 / 60, 900) * 60 * ORDER_SECONDS, 8640);
+  const rate = DURATION / ORDER_SECONDS;
+  close(rate, 1.0875);
+  close(CROSSING / rate, 1.95, .005);
+  close(IMPACT / rate, 14.36, .005);
   assert.ok(waterline(1.22) > waterline(1.42));
   close(waterline(CROSSING), 0);
   for (let t = 0; t <= CROSSING; t += 0.02) {
@@ -53,13 +57,15 @@ test('a single dolly, level across the two impacts, travelling between the caps 
     close(pitch, 0, 0.011);
     close(bank, 0, 0.01);
   }
-  assert.ok(track(3)[2] - leads[0][3] < 1);
-  for (const layout of layouts.slice(0, 2)) {
+  assert.ok(track(3 * rate)[2] - leads[0][3] < 1);
+  // Measure the actual distance covered per playback frame. The source
+  // animation advances by slightly more than 1/60 s at this speed.
+  for (const layout of layouts) {
     let prev = view(0, ...layout).eye;
-    for (let t = .02; t < IMPACT; t += .02) {
+    for (let t = rate / 60; t < IMPACT; t += rate / 60) {
       const eye = view(t, ...layout).eye;
-      const speed = Math.hypot(...eye.map((v, i) => v - prev[i])) / .02;
-      assert.ok(speed < 6.1 && (t > IMPACT - .4 || speed > .68), `camera speed ${speed} at ${t}`);
+      const speed = Math.hypot(...eye.map((v, i) => v - prev[i])) * 60;
+      assert.ok(speed < 6.1 && (t > IMPACT - .4 || speed > .68), `camera speed ${speed} at ${t / rate}s`);
       prev = eye;
     }
   }

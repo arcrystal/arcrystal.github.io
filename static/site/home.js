@@ -10,7 +10,7 @@
 import { createCover } from './cover.js';
 import { galleryLayout } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
-import { approach, smoothstep, seamAt, HOLD, HELD, holdAt, holdFor, easeFor, darkroomScrollFollower, ORDER_SECONDS, ORDER_IMPACT, transitP } from './lerp.js';
+import { approach, smoothstep, seamAt, HOLD, HELD, holdAt, holdFor, easeFor, darkroomScrollFollower, ORDER_SCENE, transitP } from './lerp.js';
 import { getScene, STYLE_ID } from './scene/scene.js';
 import { skyline } from './skyline.js';
 import { passage } from './scene/order/mount.js';
@@ -480,10 +480,10 @@ export function mount(main, ctx) {
           filterOverhead=true;
           dawn=smoothstep((P-.18)/.16)*(1-smoothstep((P-.993)/.05));
         }else if(s.hold.passage){
-          const t = raw * ORDER_SECONDS;
-          submerged = smoothstep((t-1.7)/.5) * (1-smoothstep((t-ORDER_IMPACT+3.15)/2.35));
-          style = t < ORDER_IMPACT - 1.7 ? 'darkroom' : 'ink';
-          filterOverhead = t < ORDER_IMPACT - 1.7;
+          const t = raw * ORDER_SCENE.duration;
+          submerged = smoothstep((t-1.7)/.5) * (1-smoothstep((t-ORDER_SCENE.impact+3.15)/2.35));
+          style = t < ORDER_SCENE.impact - 1.7 ? 'darkroom' : 'ink';
+          filterOverhead = t < ORDER_SCENE.impact - 1.7;
         }else style=y<s.hold.top+s.hold.h/2?sections[i-1].style:s.style;
         break;
       }
@@ -703,7 +703,7 @@ export function mount(main, ctx) {
             if (cap && Math.abs(cap.p - raw) > 0.002) {
               cap.p = raw;
               cap.el.style.setProperty('--p', raw.toFixed(3));
-              if (c.hold.passage) cap.el.style.setProperty('--caption-alpha', (1 - smoothstep((raw * ORDER_SECONDS - ORDER_IMPACT + 1.12) / .84)).toFixed(3));
+              if (c.hold.passage) cap.el.style.setProperty('--caption-alpha', (1 - smoothstep((raw * ORDER_SCENE.duration - ORDER_SCENE.impact + 1.12) / .84)).toFixed(3));
               if (c.style === 'cosmos') {
                 // Leave the first impression of the wave unobstructed,
                 // then clear the caption before the Science heading rises.

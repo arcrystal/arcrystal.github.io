@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { withBrowser } from './cdp.mjs';
 import { createServer } from './serve.mjs';
 import { ORDER_SECONDS, SCREENS_PER_SECOND } from '../../static/site/lerp.js';
-import { CROSSING } from '../../static/site/scene/order/passage.js';
+import { CROSSING, DURATION } from '../../static/site/scene/order/passage.js';
 
 const desktop = { width: 1440, height: 900, deviceScaleFactor: 2 };
 const phone = { width: 390, height: 844, mobile: true, deviceScaleFactor: 3 };
@@ -106,7 +106,7 @@ async function edgeJets(page) {
   const { start, span, shift, height } = await range(page);
   assert.equal(span - shift, Math.round(height * SCREENS_PER_SECOND * ORDER_SECONDS),
     'the unshifted chapter has the intended playback length');
-  const drop = 1.14 / ORDER_SECONDS;
+  const drop = 1.14 / DURATION;
   // The room behind the transparent plate has its own free-running grain.
   // Compare only the ink, prints and reflection that follow chapter time.
   const plate = () => page.eval(() => document.querySelector('.ink-passage canvas:last-child').toDataURL());
@@ -115,7 +115,7 @@ async function edgeJets(page) {
   const reflection = await plate();
   // Scrub through the waterline at several times the player speed. Compare
   // the same advancing tips after a direct jump and both scroll directions.
-  const target = (CROSSING + .4) / ORDER_SECONDS;
+  const target = (CROSSING + .4) / DURATION;
   await seek(page, target);
   const expected = await sample(page);
   for (const offset of [-.65, .65]) {
@@ -124,7 +124,7 @@ async function edgeJets(page) {
         scrollTo({ top: end + distance * i / 8, behavior: 'instant' });
         await new Promise(requestAnimationFrame);
       }
-    }, start + span * target, span * offset / ORDER_SECONDS);
+    }, start + span * target, span * offset / DURATION);
     await sleep(350);
     assert.ok(expected.equals(await sample(page)), `edge jets after fast ${offset < 0 ? 'forward' : 'reverse'} travel`);
   }
@@ -133,10 +133,10 @@ async function edgeJets(page) {
 }
 
 async function reverse(page) {
-  const crest = 7.25 / ORDER_SECONDS;
+  const crest = 7.25 / DURATION;
   await seek(page, crest);
   const first = await sample(page);
-  const descent = 8.43 / ORDER_SECONDS;
+  const descent = 8.43 / DURATION;
   await seek(page, descent);
   const middle = await sample(page);
   await seek(page, .73);

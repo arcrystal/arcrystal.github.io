@@ -1,5 +1,6 @@
 // The chapter owns its two transparent layers. Shared scene hosts draw
 // the live Photography and Chess sections beneath them at either end.
+import { ORDER_SECONDS } from '../../lerp.js';
 import { DURATION, CROSSING, IMPACT } from './passage.js';
 
 export function passage(archive, frames, scope) {
@@ -77,7 +78,7 @@ export function passage(archive, frames, scope) {
     previousBox = box;
     // Filter only small wheel steps. Big seeks are absolute, and the
     // built-in player already advances at the display refresh rate.
-    const gap = Math.abs(p - previous) * DURATION;
+    const gap = Math.abs(p - previous) * ORDER_SECONDS;
     if (dt && gap > 0.0008 && gap < 0.45) p += (previous - p) * Math.exp(-dt / 0.04);
     previous = p;
     const t = p * DURATION;

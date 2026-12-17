@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   parseHex, toOklab, oklabCss, mixOklab, approach, seamAt, smoothstep, easeInOutCubic,
-  transitP, flightAt, HOLD, HELD, ORDER_SECONDS, ORDER_IMPACT, SCREENS_PER_SECOND, holdAt, holdFor, holdEase, easeFor,
+  transitP, flightAt, HOLD, HELD, ORDER_SECONDS, ORDER_SCENE, SCREENS_PER_SECOND, holdAt, holdFor, holdEase, easeFor,
   layerArrival, filmArrival, filmU, filmNeg, carveMaze, VORTEX, vortexWindOn, vortexPace, coreEase, vortexTurn, vortexAt,
   vortexBand, vortexWide, vortexClearY, vortexSharp, vortexFunnel, vortexHug, vortexSweep, vortexSwarm, vortexSwerve, vortexRise, vortexOrbit,
   vortexPlan, vortexPlanTexels,
@@ -27,7 +27,7 @@ test('the Photography to Chess scroll follows the same clock on desktop and touc
   }
   const [start, span] = HELD.ink;
   assert.equal(SCREENS_PER_SECOND, .6);
-  assert.equal(start, transitP((ORDER_IMPACT + .46) / ORDER_SECONDS));
+  assert.equal(start, transitP((ORDER_SCENE.impact + .46) / ORDER_SCENE.duration));
   assert.ok(start > transitP(0) && span > 0);
   assert.equal(start + span, transitP(1));
 });

@@ -2,8 +2,8 @@
 // Screenshots of one seam's transition at chosen moments of its clock P (−0.2 … 1.2, as lerp.js transitP),
 // scrolled to exactly, in order; and past its release (P > 1.2: that much past it, in screens).
 //   node tools/site/seam_shots.mjs --seam ink --size 1440x900@2 --at=-0.1,0,0.15,0.3 --out DIR [--base URL]
-//   node tools/site/seam_shots.mjs --seam ink --size 390x844@3 --seconds 1.22,1.42,2.12,2.3,2.55,2.85
-//   node tools/site/seam_shots.mjs --seam ink --size 1440x900@2 --seconds 4.83,5.88,7.16,7.88,8.56,9.82,11.35,15.62
+//   node tools/site/seam_shots.mjs --seam ink --size 390x844@3 --seconds 1.12,1.31,1.95,2.11,2.34,2.62
+//   node tools/site/seam_shots.mjs --seam ink --size 1440x900@2 --seconds 4.44,5.41,6.58,7.25,7.87,9.03,10.44,14.36
 // --seconds uses chapter time from the served site, so the same tool can capture either revision.
 // --seam: the style the seam goes to (cosmos, glass, folio, darkroom, ink). Sizes as cdp.mjs parseSize has
 // them (narrow sides are phones). Prints the held band position at each moment. Needs the site served.
