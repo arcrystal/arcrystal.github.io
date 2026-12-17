@@ -573,8 +573,6 @@ html.gl .band-art { opacity: 0; }
   .dr-print a:hover img { box-shadow: 0 0 0 var(--edge, 3px) #fff9e9, 0 0 34px #fe764f91; }
   .dr-print a:hover figcaption { opacity: 1; }
 }
-.dr-reel.is-spilling { opacity: var(--reel-ink, 1); }
-.dr-reel.is-spilling a, .has-prints:has(.is-spilling) :is(.band-head, .band-info) { pointer-events: none; }
 
 /* Chess: the board and the live ratings. */
 .ch-band { display: grid; gap: var(--s-5); justify-items: start; }

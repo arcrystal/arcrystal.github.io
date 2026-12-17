@@ -1,34 +1,11 @@
 // Module workers have no document import map. Before loading the versioned
 // planner in a fresh worker, refresh its relative imports in the HTTP cache.
 // This helper itself is imported using the page's versioned URL.
-export const INK_MATERIAL_DEPENDENCIES=Object.freeze([
-  '../lerp.js',
-  './ink-assembly.js',
-  './ink-cloud-contact.js',
-  './ink-field.js',
-  './ink-wake.js',
-  './ink-material-anatomy.js',
-  './ink-material-config.js',
-  './ink-material-membrane.js',
-  './ink-material-plan.js',
-  './ink-material-sampling.js',
-  './ink-material-support.js',
-  './ink-roll-flow.js',
-  './ink-sculpture.js',
-  './ink-plan.js',
-  './ink-tank.js',
-  './ink-tiles-plan.js',
-  './staunton.js',
-]);
 export const DEW_DEPENDENCIES = Object.freeze([
   '../lerp.js', './accretion-optics.js', './accretion-plan.js', './dew-config.js',
   './dew-plan.js', './giants.js', './palette.js', './track-plan.js',
 ]);
 export const CACHE_LIMITS=Object.freeze({concurrency:3,moduleBytes:256*1024,totalBytes:512*1024,timeoutMs:20000});
-
-export function refreshInkMaterialDependencies(url, options) {
-  return refreshDependencies(url, 'ink-material-plan.js', INK_MATERIAL_DEPENDENCIES, options);
-}
 
 export function refreshDewDependencies(url, options) {
   return refreshDependencies(url, 'dew-plan.js', DEW_DEPENDENCIES, options);
@@ -95,9 +72,12 @@ export function planCache(kind, workerURL) {
       const skip = () => { available = false; finish(); };
       const timer = setTimeout(skip, value ? 500 : 150);
       try {
-        const request = indexedDB.open('ac-scene-plans', 1);
+        const request = indexedDB.open('ac-scene-plans', 2);
         request.onupgradeneeded = () => {
-          for (const name of ['ink', 'dew']) request.result.createObjectStore(name);
+          const db = request.result;
+          // Drop only the retired simulation cache, preserving Racing's plan.
+          if (db.objectStoreNames.contains('ink')) db.deleteObjectStore('ink');
+          if (!db.objectStoreNames.contains('dew')) db.createObjectStore('dew');
         };
         request.onerror = request.onblocked = skip;
         request.onsuccess = () => {

@@ -125,20 +125,16 @@ def import_map():
     """Every module the pages can import, mapped to a content-hashed URL, so a new deploy never
     mixes old and new modules (GitHub Pages caches for ten minutes)."""
     if not _IMPORT_MAP:
-        # The historical fire, fluid and city studies are still exercised by the
-        # numerical tests and standalone GPU tools, never by the public pages.
+        # Standalone fire and city studies stay outside the public module map.
         studies = {f'{SITE_DIR}/scene/{name}.js' for name in (
-            'fire-plan', 'glsl/fire', 'living-ink-plan', 'glsl/living-ink',
-            'ink-swirl', 'ink-fluid', 'glsl/ink-fluid', 'glsl/ink-fluid-material',
-            'ink-occupancy', 'glsl/ink-occupancy', 'ink-sim', 'glsl/ink-sim')}
-        studies.add(f'{SITE_DIR}/scene/afterimage-vault.js')
+            'fire-plan', 'glsl/fire', 'afterimage-vault')}
         files = [path for path in js_files(SITE_DIR) if path not in studies
                  and not path.startswith(f'{SITE_DIR}/scene/glsl/afterimage')]
         for d in DESTS:
             files += js_files(os.path.join(d['dir'], 'page'))
         files += ['athletics/calculator.js', 'resume/resume.js', 'static/vendor/chess/chess.js']
-        # Keep the optical study in sync with the shaders that interpret its channels.
-        files.append(f'{SITE_DIR}/scene/data/ink-folds.webp')
+        # The ink atlas and its shader must use the same channels.
+        files.append(f'{SITE_DIR}/scene/order/wash.webp')
         # Both layouts use the same Atacama exposure, right down to the star trails.
         files.append(f'{SITE_DIR}/scene/data/atacama.jpg')
         files += [f'{SITE_DIR}/scene/data/{plate}{size}.webp'
@@ -148,8 +144,7 @@ def import_map():
         # relative imports made inside workers without the document import map.
         scene = {k: v for k, v in imports.items() if k.startswith('/static/site/')}
         revision = hashlib.sha256(json.dumps(scene, sort_keys=True).encode()).hexdigest()[:16]
-        for worker in ('dew-worker', 'ink-material-worker'):
-            imports[f'/static/site/scene/{worker}.js'] += f'&plan={revision}'
+        imports[f'{url_of(SITE_DIR)}/scene/dew-worker.js'] += f'&plan={revision}'
         _IMPORT_MAP.append(json.dumps({'imports': imports}, separators=(',', ':'), ensure_ascii=False))
     return _IMPORT_MAP[0]
 

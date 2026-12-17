@@ -54,7 +54,7 @@ export const UNIT7 = `(() => {
     let loc = locs.get(prog);
     if (loc === undefined) {
       // Opening silk also has a uPlate, a separate colour texture on unit 5.
-      const terrain = gl.getUniformLocation(prog, 'uPlateOn') || gl.getUniformLocation(prog, 'uInkAir');
+      const terrain = gl.getUniformLocation(prog, 'uPlateOn');
       loc = terrain ? gl.getUniformLocation(prog, 'uPlate') : null;
       locs.set(prog, loc);
     }
@@ -73,11 +73,28 @@ export const UNIT7 = `(() => {
   }
 })();`;
 
+// The passage loads its own WebGL context and wash when Photography approaches.
+export async function preparePassage(page) {
+  const animated = await page.eval(() => {
+    const hold = document.querySelector('.seam-hold[data-to="ink"]');
+    if (!hold) return false;
+    scrollBy({ top: hold.parentElement.getBoundingClientRect().top - innerHeight, behavior: 'instant' });
+    return true;
+  });
+  if (!animated) return;
+  await page.waitFor(() => document.documentElement.classList.contains('ink-static') ||
+    (document.querySelector('.ink-passage canvas') && [...document.querySelectorAll('.dr-print img')].every(im => im.complete)),
+    { timeout: 60000 });
+  if (await page.eval(() => document.documentElement.classList.contains('ink-static'))) {
+    throw Error('The Photography to Chess passage fell back to the still board');
+  }
+}
+
 export async function openHome(page, base, { ink = false } = {}) {
   await page.goto(`${base}/`, { waitUntil: 'load', timeout: 30000 });
   await page.waitFor(() => /\bgl\b/.test(document.documentElement.className), { timeout: 20000 });
   await page.waitFor(() => document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
-  if (ink) await page.waitFor(async () => (await import('/static/site/scene/scene.js')).getScene()?.inkReady?.(), { timeout: 90000 });
+  if (ink) await preparePassage(page);
   await sleep(3000);
   await page.eval(async () => {
     const L = await import('/static/site/lerp.js');
@@ -225,4 +242,5 @@ export function frameDiff(A, B, dyCss = 0, cssW = A.w, [y0 = -Infinity, y1 = Inf
   return { mean: +(sum / Math.max(1, n)).toFixed(3), max: +max.toFixed(2) };
 }
 
-export const HIDE_TEXT = `body * { visibility: hidden !important } canvas.scene { visibility: visible !important }`;
+export const HIDE_TEXT = `body * { visibility: hidden !important }
+  canvas.scene, .ink-passage canvas { visibility: visible !important }`;

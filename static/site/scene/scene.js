@@ -7,20 +7,15 @@
 // marks the moment the canvas takes over. Effects draw in front of the page (.scene.is-front) for
 // their cover and behind it for their reveal.
 import { onTick, motion } from '../lib/util.js';
-import { inkLens } from './ink-assembly.js';
-import { swimCamera } from './ink-swim.js';
-import { CAMERA as INK_CAMERA } from './ink-tank.js';
 import { smoothstep, transitP } from '../lerp.js';
 import { RUBBER } from './track-plan.js';
 import { EASEL, EASEL_WORDS, easelPose } from './easel-plan.js';
 import { startSlots } from './staunton.js';
-import { inkFineDisplay, INK_UHD_PIXELS } from './ink-material-layout.js';
-import { CLOUD_GATHER_END } from './ink-material-config.js';
 
 export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkroom: 5 };
 const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uOrbitSeconds', 'uStorm', 'uFormation', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
-  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uFlow', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On', 'uInkAir', 'uPrintAir', 'uPrecipitationP', 'uInkPigmentOnly', 'uInkDetail', 'uInkWaterCache', 'uInkLens', 'uSwim', 'uBathRoom', 'uB3Geo', 'uB3Eye',
+  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On',
   'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uEasel'];
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
@@ -66,7 +61,6 @@ function createScene() {
   });
 
   const coarse = matchMedia('(pointer: coarse)').matches;
-  const textureLimit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   const quality = coarse || innerWidth < 900 ? 4 : 5;
   const hosts = new Set();
   let program = null, U = {}, ready = false, drewLast = false, transit = null, board3d = null, inkBoardBox = null;
@@ -122,21 +116,17 @@ function createScene() {
         gl.uniform1i(U.uTerrain, 4);
         gl.uniform1i(U.uTerrainDetail, 6);
         gl.uniform1i(U.uPlate, 7);
-        gl.uniform1i(U.uFlow, 8);
         gl.uniform1i(U.uB3, 11);
         gl.uniform1i(U.uB3Mask, 12);
-        gl.uniform1i(U.uB3Geo, 13);
         // (Outdoors → Photography: the window's field and the lens's discs, bound by transit.js while it draws.)
         gl.uniform1i(U.uLensField, 14);
         gl.uniform1i(U.uLensAcc, 15);
-        gl.uniform1i(U.uInkAir, 9);
-        gl.uniform1i(U.uBathRoom, 10);
         // Draw once, off screen, so the driver finishes the work before the first visible frame.
         gl.viewport(0, 0, 1, 1);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         ready = true;
         transit = createTransit(gl, { renderWorld, renderPane, coarse, board3d: () => board3d, restored });
-        // Chess's board, in three dimensions (board3d.js): the tile's, and its transition's.
+        // Chess uses the live board for playback and link navigation.
         board3d = createBoard3D(gl, { coarse });
         requestAnimationFrame(() => { if (ready && !gl.isContextLost()) root.classList.add('gl'); });
         resolve(true);
@@ -157,12 +147,9 @@ function createScene() {
   addEventListener('blur', () => { ptrTarget = 0; });
 
   // ---- drawing --------------------------------------------------------------------------------
-  let dewSeam = false,inkSeam=false,focusInk=false,largeInk=false,inkScale=1;
+  let dewSeam = false;
   function resize(opening) {
     const w = vpW, h = vpH;
-    const fineInk = inkSeam && inkFineDisplay(coarse || w < 700, textureLimit, navigator.deviceMemory);
-    const detail = fineInk && (focusInk || w*h*(devicePixelRatio || 1)**2 >= 2560*1440);
-    if (largeInk !== detail) { slow = fast = slowShare = 0; largeInk = detail; }
     let d = Math.min(devicePixelRatio || 1, w < 900 ? 1.25 : 1.5) * scale;
     // Limit the silk close-up on large displays. Keep the still reel,
     // live previews and the final subpixel marks at the normal resolution.
@@ -172,14 +159,6 @@ function createScene() {
     if (effect) d = Math.min(d, Math.sqrt(EFFECT_PX / Math.max(1, w * h)));
     // Very large screens (over 2.5 M CSS px) a little lower still: the dew is right at a frame there.
     if (dewSeam) d = Math.min(d, Math.sqrt((w * h > 2.5e6 ? DEW_PX_BIG : DEW_PX) / Math.max(1, w * h)));
-    if (inkSeam) {
-      // Resolve the thin folds at display pitch. The reflecting plane
-      // outside the dive is bandwidth limited on high-DPI displays.
-      // Keep that pass close to the resolution of the live Chess canvas.
-      const pixels=focusInk?INK_UHD_PIXELS:2250000;
-      d = fineInk ? (largeInk ? inkScale : scale) * Math.min(devicePixelRatio || 1, focusInk?Infinity:1.5,
-        textureLimit / Math.max(1,w,h),Math.sqrt(pixels / Math.max(1,w*h))) : Math.min(d, Math.sqrt(2e6 / Math.max(1,w*h)));
-    }
     if (w === cssW && h === cssH && d === dpr) return;
     still = null;
     cssW = w; cssH = h; dpr = d;
@@ -196,21 +175,8 @@ function createScene() {
     const X1 = Math.min(canvas.width, Math.ceil((cx + cw) * dpr)), Y0 = Math.max(0, Math.floor(cy * dpr));
     if (X1 <= X0 || Y1 <= Y0) return false;
     gl.scissor(X0, canvas.height - Y1, X1 - X0, Y1 - Y0);
-    if(s.inkFinish){
-      const {p,U:finish}=s.inkFinish;
-      gl.useProgram(p);
-      transit?.bindPlate();
-      gl.uniform1i(finish.uInkAir,9);gl.uniform1i(finish.uTerrain,4);gl.uniform1i(finish.uPlate,7);
-      gl.uniform4f(finish.uPixels,x*dpr,canvas.height-(y+h)*dpr,w*dpr,h*dpr);
-      gl.uniform2fv(finish.uBathPixels,s.bathPixels);
-      gl.uniform3fv(finish.uInkLens,inkLens(transitP(s.h)));
-      gl.drawArrays(gl.TRIANGLES,0,3);
-      gl.useProgram(program);
-      return true;
-    }
     const paused = motion.paused;
     gl.uniform1i(U.uMode, s.mode);
-    gl.uniform1i(U.uInkWaterCache,s.inkWaterCache??0);
     gl.uniform4f(U.uRegion, x, y, w, h);
     gl.uniform1i(U.uA, s.a ?? 0);
     gl.uniform1i(U.uB, s.b ?? 0);
@@ -236,20 +202,10 @@ function createScene() {
     // (The text over a darkroom, which its motes leave clear: glsl/darkroom.js drKeep.)
     const k = s.keep;
     gl.uniform4f(U.uKeep, k ? k[0] : 0, k ? k[1] : 0, k ? k[2] : 0, k ? k[3] : 0);
-    // (Photography → Chess's board, curing out of its ink: glsl/unmix.js.)
+    // A Chess link uses the live board image and a mask of its pieces.
     const bb = s.b3box;
     gl.uniform4f(U.uB3Box, bb ? bb[0] : 0, bb ? bb[1] : 0, bb ? bb[2] : 1, bb ? bb[3] : 1);
     gl.uniform1f(U.uB3On, s.b3on ? 1 : 0);
-    if (s.precipitationP !== undefined) {
-      gl.uniform3fv(U.uInkLens,inkLens(transitP(s.h)));
-      gl.uniformMatrix4fv(U.uSwim,false,swimCamera(transitP(s.h),w/h));
-      gl.uniform1i(U.uPrintAir, s.printAir ? 1 : 0);
-      gl.uniform1f(U.uPrecipitationP, s.precipitationP);
-      gl.uniform1i(U.uInkPigmentOnly, s.pigmentOnly);
-      gl.uniform1i(U.uInkDetail,s.inkDetail);
-    }
-    gl.uniform3fv(U.uB3Eye, s.b3eye ?? [0, 16, 13]);
-    // (A click into Chess binds the board's picture and its ink itself; a seam's transit has bound them.)
     if (s.b3on && (s.mode === 2 || s.mode === 3)) {
       const ink = transit?.inkClick(cssW, cssH);
       gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, board3d?.texture ?? null);
@@ -339,8 +295,6 @@ function createScene() {
     // Racing's dew is held to its pixel budget whether scrolled through or clicked into.
     // (So does the White Mountains' seam, Racing → Outdoors: a raymarch at every point.)
     dewSeam = effect ? !!effect.racing : states.some(s => s.mode === 6 && s.p > 0 && s.p < 1 && ((s.a === STYLE_ID.cosmos && s.b === STYLE_ID.glass) || (s.a === STYLE_ID.glass && s.b === STYLE_ID.folio)));
-    inkSeam=!effect&&states.some(s=>s.mode===6&&s.a===STYLE_ID.darkroom&&s.b===STYLE_ID.ink);
-    focusInk=inkSeam&&states.some(s=>s.mode===6&&s.b===STYLE_ID.ink&&transitP(s.p)>INK_CAMERA.end&&transitP(s.p)<CLOUD_GATHER_END);
     resize(!effect && states[0]?.opening);
     const front = effect?.front ? effect.state() : null;
     const behind = !front && effect?.behind ? effect.state() : null;
@@ -383,10 +337,8 @@ function createScene() {
     const now = performance.now();
     const info = transit && !paused ? { scale, now, time, orbitSeconds, vpW: cssW, vpH: cssH, ptr: { x: ptrX, y: ptrY, on: ptrOn } } : null;
     if (info) {
-      // Resizing may retire the previous ink textures. Do that before a seam
-      // selects its textures, so a frame cannot sample a retired allocation.
       transit.inkBoard(inkBoardBox, cssW, cssH);
-      transit.bake(cssW, cssH);
+      transit.prepareChessMask(cssW, cssH);
       if(list.some(s=>s.a===STYLE_ID.folio||s.b===STYLE_ID.folio))transit.preparePhotography(now);
       for (const u of [0, 1, 2, 5, 14, 15]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
       gl.activeTexture(gl.TEXTURE0);
@@ -407,13 +359,9 @@ function createScene() {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.useProgram(program);
     }
-    // The seam and the playing tile share a target. While pieces are aloft
-    // only the seam has the right set of occupied squares. Updating that
-    // target twice would also discard its accumulated antialiasing each frame.
-    const inkBoard = list.find(s => s.transit && s.mode === 6 && s.b === STYLE_ID.ink && s.board);
     if (board3d) {
       for (const s of list) {
-        if (s.board && (!inkBoard || s === inkBoard)) s.boardOk = board3d.render(s.board.rect, s.board.pos);
+        if (s.board) s.boardOk = board3d.render(s.board.rect, s.board.pos);
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.useProgram(program);
@@ -449,7 +397,7 @@ function createScene() {
     // Chess's board is the band's content, as its card was: over every world, a seam's strip too (with motion
     // paused, the seam into Chess straddles the band's top, where the board is), and not cut to the band's
     // world (that strip's half is not the band's region, though the board's box is in the band).
-    if (boards.length && !inkBoard) {
+    if (boards.length) {
       gl.disable(gl.SCISSOR_TEST);
       for (const s of boards) { board3d.blit(s.board.rect, dpr, canvas.height, s.board.alpha ?? 1); restoreMain(); }
       gl.enable(gl.SCISSOR_TEST);
@@ -462,31 +410,23 @@ function createScene() {
 
   // Dynamic resolution: drop the buffer scale when frames run long, recover when they are quick.
   function adapt(dt, racing) {
-    // In the knight close-up the overlapping ink volumes run at their
-    // own capped resolution. A missed refresh can cost less than resizing
-    // the display buffers mid-shot. Keep the detail through those frames,
-    // but still step down if playback repeatedly falls below 30 fps.
-    const late = largeInk && focusInk ? .034 : .0205, quick = .0178;
+    const late = .0205, quick = .0178;
     if (dt > late) { slow++; fast = 0; } else if (dt < quick) { fast++; slow = Math.max(0, slow - 1); }
     // Frames just over budget miss every other vsync: no run of slow frames, but half of them late.
     // Their share over the last fifty or so counts too.
     slowShare += ((dt > late ? 1 : 0) - slowShare) * 0.02;
     const behind = slow > 24 || slowShare > 0.15;
-    const nativePixels=cssW*cssH*(devicePixelRatio||1)**2;
-    const minInkScale=focusInk&&nativePixels>=2560*1440?.35:focusInk?.55:.5;
     // Drop only fine fractures and secondary glints before reducing principal ice quality.
     if (behind && racing && iceDetail > 0) { iceDetail = 0; slow = 0; slowShare = 0; }
-    else if (behind && (largeInk ? inkScale : scale) > (largeInk ? minInkScale : .5)) {
-      if(largeInk) inkScale = Math.max(minInkScale,inkScale-.15);
-      else scale = Math.max(.5,scale-.15);
+    else if (behind && scale > .5) {
+      scale = Math.max(.5, scale - .15);
       slow = 0; slowShare = 0;
     }
     // A 30 Hz display or browser power policy also produces long frames. Keep the
     // prepared scene alive at the minimum scale until the browser schedules it faster.
     // Quick again for a while: the resolution back first, then the fine detail.
-    if (fast > 300 && (largeInk ? inkScale : scale) < 1) {
-      if(largeInk) inkScale = Math.min(1,inkScale+.1);
-      else scale = Math.min(1,scale+.1);
+    if (fast > 300 && scale < 1) {
+      scale = Math.min(1, scale + .1);
       fast = 0;
     }
     else if (fast > 300 && iceDetail < 1) { iceDetail = 1; fast = 0; }
@@ -525,7 +465,7 @@ function createScene() {
       state() {
         const region = [0, 0, vpW, vpH];
         const h = fog ? 1 : 0;
-        // (Into Chess: the board it builds, where it stands, and its ink: glsl/unmix.js umClickCover.)
+        // Chess links use the board in its starting position.
         const ink = style === STYLE_ID.ink && !close && !fog && board3d?.ready() ? transit?.inkClick(vpW, vpH) : null;
         const b3 = ink ? { board: { rect: ink.box, pos: { slots: startSlots(), marks: null }, alpha: 0 }, b3box: ink.box, b3on: true } : null;
         if (run.front) return { region, mode: revealing ? 3 : close ? 4 : 2, a: style, e, h, card, cardR, point: at, ...b3 };
@@ -648,17 +588,12 @@ function createScene() {
     get pointer() { return { x: ptrX, y: ptrY, on: ptrOn }; },
     // Whether Chess's board is drawn by the scene (its tile then gives way to it).
     boardDrawn: () => !!board3d?.drawn,
-    // Where Chess's board waits during its transition (CSS px [x, y, w, h] on the screen): its fluid is baked for
-    // it; and the scroll at which that transition begins (document px), so the bake is in by then.
+    // Keep Chess link masks registered to the live board in CSS pixels.
     setInkBoard(box) {
       inkBoardBox = box;
       transit?.inkBoard(box, vpW, vpH);
       still = null;
     },
-    // Whether that fluid is baked (for the tools).
-    inkReady: () => !!transit?.inkReady(),
-    printReady: () => !!transit?.printReady(),
-    inkState: detailed => transit?.inkState(detailed),
   };
   // Compile once the page has painted.
   api.compiled = new Promise(r => requestAnimationFrame(() => setTimeout(() => compile().then(r), 0)));

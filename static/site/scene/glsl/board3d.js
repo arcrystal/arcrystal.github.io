@@ -11,12 +11,12 @@
 // highlight on the turned collars and a warm, softly wrapped diffuse term on ivory; the board is lacquered paper and ink wash, reflecting the pieces
 // once; its frame is ink with an indigo inlay. Output is premultiplied sRGB over the page: where there is
 // no board, only the board's shadow.
-//   uMode 1: the picture's ink instead (black and white pigment: R, G), for the fluid that dissolves it.
+//   uMode 1: the picture's ink instead (black and white pigment: R, G), for Chess navigation.
 import { PROF, HEAD, DETAIL, BOARD, TALL } from '../staunton.js';
 
 const f = x => (Number.isInteger(x) ? `${x}.0` : String(+x.toFixed(6)));
 
-export const BOARD_NOISE = /* glsl */ `
+const BOARD_NOISE = /* glsl */ `
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) {
   vec2 i = floor(p), u = fract(p);
@@ -26,8 +26,7 @@ float noise(vec2 p) {
 float fbm(vec2 p) { float s = 0.0, a = .5; for (int i = 0; i < 4; i++) { s += a * noise(p); p *= 2.03; a *= .5; } return s; }
 `;
 
-// Pulled from the same material coordinates in the fresh wash and the final board.
-export const BOARD_PAPER = /* glsl */ `
+const BOARD_PAPER = /* glsl */ `
 float paperTooth(vec2 p){return noise(p*31.);}
 float washBlot(vec2 p,vec2 cell){return fbm(p*1.7+cell*3.1);}
 float washGranules(vec2 p){
@@ -35,7 +34,7 @@ float washGranules(vec2 p){
 }
 `;
 
-export const PIECE_SHAPES = /* glsl */ `#version 300 es
+const PIECE_SHAPES = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2DArray;
@@ -111,8 +110,8 @@ float shape(int type, vec3 q) {
     vec2 uv = vec2(q.x - HX0, q.y - PY0) / HEXT, c = clamp(uv, 0.0, 1.0);
     vec2 section = texture(uHead, c).rg;
     float d2 = section.x + length((uv - c) * HEXT);
-    // Broad cheek, neck and muzzle volumes share their thickness with the
-    // incoming material. A generous bevel rolls into the silhouette.
+    // The shared head field holds the depth of the cheek, neck and muzzle.
+    // A generous bevel rolls into the silhouette.
     float bevel = min(.06, section.y * .8);
     float head = extrude(d2, q.z, section.y, bevel);
     return smin(base, head * .86, .03);
@@ -143,7 +142,7 @@ float shape(int type, vec3 q) {
     return smin(d, smin(finger, pearl, .008), .014);
   }
   if (type == 2) {
-    // The slit across the mitre, measured on the study: deeper at its upper end, cut from the front.
+    // The mitre slit runs deeper at its upper end and is cut from the front.
     vec2 A = SLIT.xy, B = SLIT.zw, t = normalize(B - A), n = vec2(-t.y, t.x);
     float along = dot(q.xy - A, t), len = length(B - A);
     float wedge = max(abs(dot(q.xy - A, n)) - SLIT_W * (.35 + .5 * clamp(along / len, 0.0, 1.0)), max(-along, along - len));
@@ -163,8 +162,8 @@ float shape(int type, vec3 q) {
 }
 `;
 
-export const PIECE_ENV = /* glsl */ `
-vec3 roomEnv(vec3 d) {
+const PIECE_ENV = /* glsl */ `
+vec3 env(vec3 d) {
   vec3 sky = mix(vec3(.42, .4, .37), vec3(.95, .92, .87), smoothstep(-.05, .85, d.y));
   vec3 c = mix(vec3(.05, .046, .042), sky, smoothstep(-.3, .06, d.y));
   vec2 s = d.xz / max(d.y, .08) - vec2(-.42, .34);
@@ -174,38 +173,7 @@ vec3 roomEnv(vec3 d) {
 }
 `;
 
-export const PIECE_MATERIAL = PIECE_ENV + /* glsl */ `
-vec3 env(vec3 d) { return roomEnv(d); }
-// The ink each piece was made of, suspended under its lacquer: its own study (living-ink.js), registered
-// to the solid by height and across its face (ink-registration.js). gInk: the study's transmission at the
-// point being shaded and a little toward the light, or < 0 for the plain grain.
-uniform sampler2D uRegistration, uKnightPigment, uFigurePigment;
-uniform float uStudies;
-vec2 gInk = vec2(-1.0);
-// A study's coordinates for model point q of a piece of this type, at y (0 … 1 of its height). variant: the
-// pawns alternate two studies; yaw: the study's facing about the piece's axis.
-vec2 studyUV(int type, float variant, float yaw, vec3 q, float y, out vec2 towardLight) {
-  float rank = float(type);
-  if (type == 5) rank += mod(floor(variant * .5), 2.0);
-  vec2 dims = vec2(textureSize(uRegistration, 0));
-  vec2 uv = (vec2(.5 + clamp(y, 0.0, 1.0) * (dims.x - 1.0), 2.0 * rank + .5)) / dims;
-  vec4 section = textureLod(uRegistration, uv, 0.0);
-  float v = textureLod(uRegistration, uv + vec2(0.0, 1.0 / dims.y), 0.0).r;
-  float across = type == 3 ? q.x : dot(q.xz, vec2(cos(yaw), sin(yaw)));
-  float x = mix(section.z, section.w, clamp((across - section.x) / max(.02, section.y - section.x), 0.0, 1.0));
-  vec2 tissue = clamp(vec2(x, v), .002, .998);
-  towardLight = vec2(-.003, -.004);
-  if (type == 3) return tissue;
-  float cell = rank - (rank > 3.0 ? 1.0 : 0.0);
-  vec2 grid = vec2(3, 2);
-  towardLight /= grid;
-  return (vec2(mod(cell, 3.0), floor(cell / 3.0)) + tissue) / grid;
-}
-vec2 studyInk(int type, float variant, float yaw, vec3 q, float tall) {
-  vec2 off, uv = studyUV(type, variant, yaw, q, q.y / tall, off);
-  return type == 3 ? vec2(textureLod(uKnightPigment, uv, 1.0).r, textureLod(uKnightPigment, uv + off, 1.0).r)
-                   : vec2(textureLod(uFigurePigment, uv, 1.0).r, textureLod(uFigurePigment, uv + off, 1.0).r);
-}
+const PIECE_MATERIAL = PIECE_ENV + /* glsl */ `
 float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
 float vis(float nv, float nl, float a) { float k = a * .5; return .25 / ((nv * (1.0 - k) + k) * (nl * (1.0 - k) + k)); }
 vec3 fres(vec3 f0, float c) { return f0 + (1.0 - f0) * pow(1.0 - c, 5.0); }
@@ -220,7 +188,6 @@ vec3 finishPiece(bool black, vec3 p, vec3 n, vec3 v, float sun, float ao, float 
   vec3 r = reflect(-v, n), amb = mix(vec3(.12, .11, .1), vec3(.62, .6, .57), .5 + .5 * n.y);
   // Longitudinal grain stays quiet enough that the cut of the wood reads first.
   float grain = noise(vec2(p.x + .42*p.z, p.y - .15*p.z)*vec2(13.,2.4));
-  if (gInk.x >= 0.) grain = .87*grain + .13*gInk.x;
   vec3 base = black ? mix(vec3(.024,.020,.018), vec3(.037,.031,.027), grain)
                     : mix(vec3(.72,.615,.45), vec3(.79,.695,.55), grain);
   float wrap = black ? .06 : .19;
@@ -239,8 +206,7 @@ vec3 finishPiece(bool black, vec3 p, vec3 n, vec3 v, float sun, float ao, float 
 }
 `;
 
-// Shared verbatim by the board and each ink figure approaching its square.
-export const PIECE_VISIBILITY = /* glsl */ `
+const PIECE_VISIBILITY = /* glsl */ `
 // A piece in place: its own frame (lifted, turned), and melted: sinking and spreading into a pool of ink,
 // then the pool soaking away.
 float piece(int s, vec3 p) {
@@ -383,23 +349,18 @@ float occlusion(vec3 p, vec3 n) {
 
 `;
 
-export const PIECE_BOARD_LIGHT = /* glsl */ `
+const PIECE_BOARD_LIGHT = /* glsl */ `
 vec3 pieceColour(int s, vec3 p, vec3 rd, bool cheap) {
   vec3 n = normalOf(s, p);
   float sun = cheap ? 1.0 : sunlit(p + n * (.012 - 1.5 * min(piece(s, p), 0.0)));
   vec4 a = uP[s], b = uQ[s];
   vec3 local = p - vec3(a.x, a.w, a.y);
   local.xz = mat2(cos(b.y),sin(b.y),-sin(b.y),cos(b.y)) * local.xz;
-  int type = int(mod(a.z, 8.0));
-  gInk = uStudies > .5 && !cheap ? studyInk(type, float(s), 0.0, local, TALLS[type]) : vec2(-1.0);
   return finishPiece(a.z >= 8.0, local, n, -rd, sun, cheap ? 1.0 : occlusion(p,n), b.x);
 }
 `;
 
 export const BOARD3D_FS = PIECE_SHAPES + PIECE_VISIBILITY + PIECE_MATERIAL + PIECE_BOARD_LIGHT + /* glsl */ `
-// What the pixel sees, for the underwater lighting and wet squares (glsl/unmix.js umSeen): its world y and z.
-// Averaged over the passes like the picture, so the waterline across a piece is smooth at its edge.
-layout(location = 1) out vec4 g;
 // The board's face at p (on y = 0): its squares, the frame and inlay, the last move's indigo wash, a drop
 // of ink where the move landed, the pools pieces melted into.
 ${BOARD_PAPER}
@@ -507,10 +468,9 @@ void main() {
   }
   float tGround = onTop ? tb : ts;
   vec2 hit = pieces(ro, rd, tGround < 1e8 ? tGround : 60.0);
-  g = vec4(0.0);
   if (uMode == 1) {
     // The picture's ink: black pigment (R) and white (G); which piece it is (B: its slot + 1, over 64; the
-    // board 1) and how high (A: y over 1.5), for the cure that turns it solid (glsl/unmix.js).
+    // board 1) and how high (A: y over 1.5), for the Chess link mask.
     if (hit.x < 1e8) { int s = int(hit.y); bool black = uP[s].z >= 8.0; o = vec4(black ? 1.0 : 0.0, black ? 0.0 : 1.0, (float(s) + 1.0) / 64.0, clamp((ro.y + rd.y * hit.x) / 1.5, 0.0, 1.0)); return; }
     if (onTop) {
       vec2 g = pb.xz + HALF;
@@ -523,13 +483,12 @@ void main() {
     return;
   }
   vec3 col;
-  if (hit.x < 1e8) { vec3 ph = ro + rd * hit.x; g = vec4(ph.y, ph.z, 0.0, 1.0); col = pieceColour(int(hit.y), ph, rd, false); }
-  else if (onTop) { g = vec4(0.0, pb.z, 0.0, 1.0); col = boardColour(pb, rd); }
-  else if (ts < 1e8) { vec3 ps = ro + rd * ts; g = vec4(ps.y, ps.z, 0.0, 1.0); col = sideColour(ps, ns, rd); }
+  if (hit.x < 1e8) col = pieceColour(int(hit.y), ro + rd * hit.x, rd, false);
+  else if (onTop) col = boardColour(pb, rd);
+  else if (ts < 1e8) col = sideColour(ro + rd * ts, ns, rd);
   else {
     // The page: only the board's shadow on it.
     float tp = rd.y < 0.0 ? (-SLAB - ro.y) / rd.y : 1e9;
-    g = vec4(-SLAB, tp < 1e8 ? ro.z + rd.z * tp : -60.0, 0.0, 1.0);
     vec2 e = gl_FragCoord.xy / uSize;
     float a = tp < 1e8 ? pageShadow(ro + rd * tp) * smoothstep(0.0, .1, min(min(e.x, 1.0 - e.x), min(e.y, 1.0 - e.y))) : 0.0;
     o = vec4(0.0, 0.0, 0.0, a);

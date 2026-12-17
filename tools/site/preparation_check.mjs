@@ -19,7 +19,7 @@ function observe() {
     constructor(url, options) {
       super(url, options);
       const name = new URL(url).pathname.split('/').pop();
-      if (!['ink-material-worker.js', 'dew-worker.js'].includes(name)) return;
+      if (name !== 'dew-worker.js') return;
       this.addEventListener('message', ({ data }) => {
         if (data.stage === 'progress' || data.preparing != null) probe.baked.add(name);
         if (data.stage) return;
@@ -41,7 +41,7 @@ try {
   let reference;
   for (const phase of ['first visit', 'reload', 'storage disabled']) {
     if (phase === 'storage disabled') {
-      // Simulate blocked storage inside the workers, independently of window.localStorage.
+      // Simulate blocked storage inside the worker, independently of window.localStorage.
       const { readFileSync } = await import('node:fs');
       const source = readFileSync(new URL('../../static/site/scene/worker-cache.js', import.meta.url), 'utf8');
       await page.send('Network.setCacheDisabled', { cacheDisabled: true });
@@ -57,9 +57,8 @@ try {
       for (const [key, promise] of Object.entries(probe.hashes)) hashes[key] = await promise;
       return { ready: Math.round(probe.ready), baked: [...probe.baked].sort(), hashes, draws: probe.draws };
     });
-    assert.equal(Object.keys(sample.hashes).filter(k => k.includes('/records/')).length, 96);
     assert.ok(Object.keys(sample.hashes).some(k => k.startsWith('dew-worker.js/data/')));
-    assert.deepEqual(sample.baked, phase === 'reload' ? [] : ['dew-worker.js', 'ink-material-worker.js']);
+    assert.deepEqual(sample.baked, phase === 'reload' ? [] : ['dew-worker.js']);
     if (reference) assert.deepEqual(sample.hashes, reference);
     reference = sample.hashes;
     await wait(500);

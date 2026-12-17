@@ -7,6 +7,7 @@ import {
   startSlots, scotchAt, scotchBuilt, scotchPeriod, SCOTCH, PLIES, frameCamera, framePoints, project, BOARD,
 } from '../../../static/site/scene/staunton.js';
 import { BOARD3D_FS } from '../../../static/site/scene/glsl/board3d.js';
+import { createBoardPieceState, packBoardPieceState } from '../../../static/site/scene/board-piece-state.js';
 
 test('board3d: a turned piece holds its silhouette (each row its width, the profile its area)', () => {
   for (const t of 'KQBP') {
@@ -87,6 +88,23 @@ test('board3d: the Scotch, as a function of time', () => {
   }
   assert.deepEqual(scotchAt(scotchPeriod() - 1).slots.map(s => [s.x, s.z, s.melt]).map(a => a.map(v => +v.toFixed(3))), start.map(s => [s.x, s.z, 0]));
   assert.equal(PLIES.length, 7);
+});
+
+test('board3d: the live game and the navigation mask reuse one complete set of slots', () => {
+  const state = createBoardPieceState();
+  for (const pos of [scotchAt(0), scotchAt(SCOTCH.lead + 2 * SCOTCH.ply + SCOTCH.move / 2), scotchBuilt()]) {
+    const { occ, loose, nLoose, P } = packBoardPieceState(pos.slots, state);
+    const visible = [...occ].filter(i => i >= 0).concat([...loose.slice(0, nLoose)]);
+    const alive = pos.slots.flatMap((piece, i) => piece.melt < 2 ? [i] : []);
+    assert.deepEqual(visible.sort((a, b) => a - b), alive);
+    for (const [i, s] of pos.slots.entries())
+      assert.equal(P[4 * i + 2], s.melt >= 2 ? -1 : s.type + (s.black ? 8 : 0));
+  }
+  // The click mask always represents the starting position, even after captures.
+  const { occ, nLoose } = packBoardPieceState(startSlots(), state);
+  assert.equal(nLoose, 0);
+  assert.equal(occ.filter(i => i >= 0).length, 32);
+  assert.equal(occ[7 * 8 + 6], 30); // g1
 });
 
 test('board3d: the shader is given the shapes it is told about', () => {

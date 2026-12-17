@@ -270,7 +270,7 @@ ART.darkroom = () => {
     <ellipse rx="385" ry="495" fill="url(#halo)"/>${stars}${frames}</g></g>`;
 };
 
-// Chess: ink, unmixed. The tile's own tilted board (staunton.js: its camera, and the sprite's pieces turned
+// Chess. The tile's own tilted board (staunton.js: its camera, and the sprite's pieces turned
 // on their axes), caught as it forms out of the grey haze: the squares hardened, lacquered wash and paper,
 // all but the far rank, still ink; each piece cured from its foot (white done, black's pawns part way, its
 // back rank barely begun, knights first), a glint at each front; above, threads of black and white ink

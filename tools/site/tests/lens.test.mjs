@@ -1,8 +1,7 @@
 // Outdoors → Photography. Both Sidereal and its Circles of confusion fallback
 // use the window and pacing table. The lens also draws
 // the separate Photography click. Stage 0: Outdoors' plate stays on unit 7 for every
-// draw that reads it. Chess's ink binds its own textures to unit 7 (ink-material.js) from its first bake
-// while the page is idle; the plate read through that unit tore the art-glass window along straight rows.
+// draw that reads it, including after a round trip to the Chess chapter.
 // Stage 1: Photography's one palette (photo-palette.js) and the darkroom the lens lands on.
 // Stage 2: the lens's plan (lens-plan.js) and the hold's new pacing (lerp.js LENS_PACE).
 import test from 'node:test';

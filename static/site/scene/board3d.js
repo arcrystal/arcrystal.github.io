@@ -1,6 +1,5 @@
 // Chess in three dimensions, on the scene's canvas (glsl/board3d.js shades it; staunton.js gives the shapes,
-// the position and the camera). The homepage's Chess tile draws its board with it, and so does the
-// transition that builds that board, so the two are the same picture.
+// the position and the camera). It draws the live game and the mask used by Chess links.
 //   The picture is kept in a target of its own, at about the device's resolution for the box it fills,
 // and averaged over jittered passes while nothing on it moves (each pass one sample a pixel: the average
 // is antialiased and its soft shadows smooth). When a piece moves, only the rectangle it sweeps (with its
@@ -12,13 +11,12 @@
 import { VERTEX } from './glsl/index.js';
 import { BOARD3D_FS, BOARD3D_BLIT } from './glsl/board3d.js';
 import { LAYERS, PROF, HEAD, bodyOf, profileField, sculptedHeadField, frameCamera, project, TALL, TYPES, startSlots, MARGIN } from './staunton.js';
-import { buildInkRegistration } from './ink-registration.js';
-import { createBoardPieceState, packBoardPieceState, landingLightSlots, packLandingReceiver } from './board-piece-state.js';
+import { createBoardPieceState, packBoardPieceState } from './board-piece-state.js';
 
 const SAMPLES = [16, 8];       // passes averaged while still (fine pointer, touch)
 const PIXELS = [4.2e6, 1.6e6];   // the target's most pixels: the device's own up to a 4K screen's box
 
-const UNITS = { prof: 14, head: 15, tex: 13, reg: 9, knight: 10, figure: 12 };
+const UNITS = { prof: 14, head: 15, tex: 13 };
 // Halton points for the passes' places in their pixels.
 const halton = (i, b) => { let f = 1, r = 0; for (i += 1; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
 
@@ -88,64 +86,26 @@ export function createBoard3D(gl, { coarse = false } = {}) {
     } catch { later(buildNext); }
   }
 
-  // ---- the ink under the lacquer ---------------------------------------------------------------------
-  // Each piece's own study (living-ink.js draws the vapor figures with the same files; the browser's cache
-  // serves both), registered to its solid. Until they arrive the lacquer keeps its plain grain.
-  const study = { reg: null, knight: null, figure: null, on: false };
-  if (half) {
-    try {
-      const table = buildInkRegistration();
-      study.reg = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, study.reg);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, table.width, table.height, 0, gl.RGBA, gl.FLOAT, table.data);
-      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-      gl.bindTexture(gl.TEXTURE_2D, null);
-      const load = name => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = new URL(`./data/${name}`, import.meta.url).href; });
-      Promise.all([load('ink-knight-density.webp'), load('ink-figure-density.webp')]).then(images => {
-        if (dead || gl.isContextLost()) return;
-        [study.knight, study.figure] = images.map(img => {
-          const t = gl.createTexture();
-          gl.bindTexture(gl.TEXTURE_2D, t);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, img);
-          gl.generateMipmap(gl.TEXTURE_2D);
-          for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-          return t;
-        });
-        gl.bindTexture(gl.TEXTURE_2D, null);
-        study.on = true;
-        // (The picture is made again with its ink.)
-        T.n = 0; T.refine = [0, 0, T.w, T.h];
-      }).catch(() => {});
-    } catch { study.on = false; }
-  }
-
   // ---- the target -----------------------------------------------------------------------------------
   // tex/fb: the averaged picture; w, h its pixels; cam the camera that frames it; n the passes averaged
   // over the rectangle being refined (refine), or done.
-  // geo: what each pixel sees (world y, z), for the underwater lighting and wet squares (glsl/unmix.js umSeen).
-  const T = { tex: null, geo: null, fb: null, w: 0, h: 0, cam: null, n: 0, refine: null, key: '' };
+  const T = { tex: null, fb: null, w: 0, h: 0, cam: null, n: 0, refine: null };
   const M = { tex: null, fb: null, w: 0, h: 0, cam: null };   // the starting board mask for click navigation
   function size(w, h) {
-    if (T.tex) { gl.deleteTexture(T.tex); gl.deleteTexture(T.geo); gl.deleteFramebuffer(T.fb); }
-    const make = () => {
-      const t = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      return t;
-    };
+    if (T.tex) { gl.deleteTexture(T.tex); gl.deleteFramebuffer(T.fb); }
     gl.activeTexture(gl.TEXTURE0 + UNITS.tex);
-    T.tex = make(); T.geo = make();
+    T.tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, T.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE0);
     T.fb = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, T.tex, 0);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, T.geo, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     // (The camera frames the board in the box; the target sees the margin round it too.)
@@ -155,7 +115,6 @@ export function createBoard3D(gl, { coarse = false } = {}) {
 
   // ---- the pieces -----------------------------------------------------------------------------------
   const pieceState = createBoardPieceState(), { P, Q, occ, loose: looseIdx } = pieceState;
-  const landingState = createBoardPieceState(), landingSlots = Array(32).fill(null);
   let nLoose = 0, prev = null, marks = [-1, -1, -1, -1], markAge = [0, 1], prevMarks = '';
   // The rectangle (target px, from the lower left) a piece covers: itself, its shadow, its reflection.
   function bounds(s) {
@@ -217,12 +176,9 @@ export function createBoard3D(gl, { coarse = false } = {}) {
     gl.useProgram(p);
     gl.activeTexture(gl.TEXTURE0 + UNITS.prof); gl.bindTexture(gl.TEXTURE_2D_ARRAY, profTex);
     gl.activeTexture(gl.TEXTURE0 + UNITS.head); gl.bindTexture(gl.TEXTURE_2D, headTex);
-    for (const k of ['reg', 'knight', 'figure']) { gl.activeTexture(gl.TEXTURE0 + UNITS[k]); gl.bindTexture(gl.TEXTURE_2D, study.on ? study[k] : null); }
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(U.uProf, UNITS.prof);
     gl.uniform1i(U.uHead, UNITS.head);
-    gl.uniform1i(U.uRegistration, UNITS.reg); gl.uniform1i(U.uKnightPigment, UNITS.knight); gl.uniform1i(U.uFigurePigment, UNITS.figure);
-    gl.uniform1f(U.uStudies, study.on ? 1 : 0);
     gl.uniform2f(U.uSize, to.w, to.h);
     gl.uniform2f(U.uJit, n ? halton(n, 2) - 0.5 : 0, n ? halton(n, 3) - 0.5 : 0);
     const c = to.cam;
@@ -250,35 +206,6 @@ export function createBoard3D(gl, { coarse = false } = {}) {
     // Whether a picture has been made (for the tile to give way to it).
     get drawn() { return drawn; },
     get texture() { return T.tex; },
-    // What each pixel of the picture sees (world y, z: glsl/board3d.js g).
-    get geometry() { return T.geo; },
-    bindPieceProfiles(U) {
-      gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D_ARRAY, profTex);
-      gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, headTex);
-      gl.uniform1i(U.uProf,14); gl.uniform1i(U.uHead,15);
-      gl.activeTexture(gl.TEXTURE0);
-    },
-    // Formation and the resting board use the same ink grain and finish.
-    // These textures are shared resources, not a second set for the seam.
-    bindPieceMaterial(U) {
-      for (const [name, uniform] of [['reg','uRegistration'],['knight','uKnightPigment'],['figure','uFigurePigment']]) {
-        gl.activeTexture(gl.TEXTURE0 + UNITS[name]);
-        gl.bindTexture(gl.TEXTURE_2D, study.on ? study[name] : null);
-        gl.uniform1i(U[uniform], UNITS[name]);
-      }
-      gl.uniform1f(U.uStudies, study.on ? 1 : 0);
-      gl.activeTexture(gl.TEXTURE0);
-    },
-    preparePieceLighting(position, poses, sites) {
-      landingLightSlots(position, poses, sites, landingSlots);
-    },
-    bindPieceLighting(U, slot, destination) {
-      const state = packLandingReceiver(landingSlots, slot, destination, landingState);
-      gl.uniform4fv(U.uP, state.P); gl.uniform4fv(U.uQ, state.Q);
-      gl.uniform1iv(U.uOcc, state.occ); gl.uniform1iv(U.uLoose, state.loose);
-      gl.uniform1i(U.uNLoose, state.nLoose);
-    },
-    get camera() { return T.cam; },
     // Before the frame: brings the picture for a box (CSS px [x, y, w, h]) up to date with a position, a
     // pass at most. Leaves the canvas's framebuffer bound and the scissor test on.
     render(box, pos, deviceDpr = devicePixelRatio || 1) {
@@ -313,7 +240,7 @@ export function createBoard3D(gl, { coarse = false } = {}) {
     },
     // The board's ink at the start (black pigment R, white G: glsl/board3d.js uMode 1) over a whole screen
     // (W × H CSS px), the board where its box is (CSS px [x, y, w, h]), seen by the box's own camera: the
-    // mask for the abbreviated click cure. w × h pixels. One pass; the tile's own picture is left as it was.
+    // mask for Chess navigation. w × h pixels. One pass; the tile's own picture is left as it was.
     renderMask(box, W, H, w, h) {
       if (!this.ready()) return null;
       if (!M.tex || M.w !== w || M.h !== h) {
@@ -341,10 +268,10 @@ export function createBoard3D(gl, { coarse = false } = {}) {
     dispose() {
       dead = true;
       if (M.tex) { gl.deleteTexture(M.tex); gl.deleteFramebuffer(M.fb); M.tex = M.fb = null; }
-      for (const t of [profTex, headTex, T.tex, T.geo, study.reg, study.knight, study.figure]) if (t) gl.deleteTexture(t);
+      for (const t of [profTex, headTex, T.tex]) if (t) gl.deleteTexture(t);
       if (T.fb) gl.deleteFramebuffer(T.fb);
       for (const P_ of [march, blitP]) if (P_) gl.deleteProgram(P_.p);
-      march = blitP = profTex = headTex = T.tex = T.geo = T.fb = null;
+      march = blitP = profTex = headTex = T.tex = T.fb = null;
     },
   };
 }

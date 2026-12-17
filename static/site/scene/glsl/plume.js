@@ -1,11 +1,12 @@
-// Photography → Chess's water and ink (glsl/unmix.js draws the transition; it reads these), and the click
-// into Chess as it is drawn before the board's picture is in (pmcCover: ink blooming from the click, finding a
-// board of squares; with the board in, glsl/unmix.js umClickCover cures the board itself instead).
-// uFlow holds the integrated light behind the figures on the homepage.
+// Chess link navigation. The analytic square pattern is available even
+// while the live board textures are loading.
+import { MARGIN } from '../staunton.js';
+
 export const PLUME_GLSL = /* glsl */ `
-uniform sampler2D uFlow;
+uniform sampler2D uB3, uB3Mask;
+uniform vec4 uB3Box;
+uniform float uB3On;
 const vec3 PM_INK = vec3(.11, .102, .09), PM_PEARL = vec3(.984, .973, .945);
-float pmS(vec2 r, float x) { return smoothstep(r.x, r.y, x); }
 
 // The lit water at z: white light from above, falling off into the deep and to its sides; faint shafts;
 // motes hanging in it. lit: how far the white light has come on.
@@ -25,7 +26,7 @@ vec3 pmWater(vec2 z, vec2 h, float lit) {
 // The same story at the click, seen from above: black and white ink let fall there bloom out over the
 // old page as one front, which rolls up into mushroom pairs as it goes (a ring of Lamb–Oseen vortices of
 // alternating sign riding just behind it, each turning the water about it, the more the nearer its
-// core: the material map undone, as PLUME_MAP does). The water is lit grey under it. Then order spreads
+// core: the inverse material map). The water is lit grey under it. Then order spreads
 // out from the board's middle: the ink is gathered onto eight by eight squares, lines first and every
 // other square filling, straightening as the stir dies, while the paper rises through the water. On the
 // new page (pmcReveal) the squares soften and soak into it, from the middle out.
@@ -105,4 +106,46 @@ vec4 pmcLook(vec2 px, vec2 O, float far, float E, float relax) {
 }
 vec4 pmcCover(vec2 px, vec2 O, float far, float E) { vec4 l = pmcLook(px, O, far, E, 0.0); return vec4(l.rgb * l.a, l.a); }
 vec3 pmcReveal(vec2 px, vec2 O, float far, float e) { return pmcLook(px, O, far, 1.04 + .3 * e, e).rgb; }
+
+
+// A click with the board available.
+vec4 chessLook(vec2 px, vec2 O, float far, float E, float relax) {
+  float front = far * (.04 + 1.02 * smoothstep(0.0, .5, E));
+  vec2 X = pmcBack(px, O, front, E);
+  float rX = length(X - O), dye = smoothstep(front + 5.0, front - 5.0, rX);
+  float a = max(dye, smoothstep(.55, .8, E));
+  vec2 wq = (X - O) * .0045;
+  wq += (vec2(fbm3(wq * 1.6 + 2.0), fbm3(wq * 1.6 + 7.3)) - .5) * 1.6;
+  float white = smoothstep(.42, .58, fbm3(wq + 11.0)), billow = smoothstep(.3, .75, fbm3(wq * 1.8 + 4.0));
+  float dens = dye * ((.25 + .9 * billow) * (.45 + .55 * smoothstep(.1, 1.0, rX / max(front, 1.0))) + 1.3 * exp(-pow((rX - front * .94) / (front * .05 + 3.0), 2.0)));
+  // The ink diffuses, then lets go of the board's place.
+  dens *= 1.0 - .75 * smoothstep(.5, .85, E);
+  float m = min(R.x, R.y), clear = smoothstep(.82, 1.04, E);
+  vec3 col = pmWater((px - R * .5) / m, R * .5 / m, 1.0);
+  float B = dens * (1.0 - white) * 2.0, W = dens * white * 1.8;
+  col *= exp(-B * vec3(1.08, 1.0, .82));
+  col = mix(col, PM_INK * .5, (1.0 - exp(-1.4 * B)) * .55);
+  col = mix(col, PM_PEARL, 1.0 - exp(-W));
+  col = mix(col, sceneOf(1, px), clear);
+  if (uB3On > .5) {
+    vec2 uv = vec2(px.x / R.x, 1.0 - px.y / R.y);
+    // The screen-space link mask records piece height. The board's
+    // premultiplied texture includes a margin for its cast shadows.
+    vec4 mask = texture(uB3Mask, uv);
+    vec2 local = (px - uB3Box.xy) / uB3Box.zw;
+    const float margin = ${MARGIN};
+    vec2 sampleAt = (local + margin) / (1.0 + 2.0 * margin);
+    vec4 board = texture(uB3, vec2(sampleAt.x, 1.0 - sampleAt.y));
+    float arrival = .43 + .29 * length(local - .5) + .24 * mask.a;
+    float coat = smoothstep(arrival, arrival + .19, E);
+    col = col * (1.0 - coat * board.a) + coat * board.rgb;
+    // On the new page: the board soaks in, from its middle out, and is gone.
+    vec2 bc = uB3Box.xy + .5 * uB3Box.zw;
+    float r = length((px - bc) / uB3Box.zw), go = smoothstep(r * .6, r * .6 + .4, relax);
+    col = mix(col, sceneOf(1, px), go);
+  }
+  return vec4(col, a);
+}
+vec4 chessCover(vec2 px, vec2 O, float far, float E) { vec4 l = chessLook(px, O, far, E, 0.0); return vec4(l.rgb * l.a, l.a); }
+vec3 chessReveal(vec2 px, vec2 O, float far, float e) { return chessLook(px, O, far, 1.04, e).rgb; }
 `;

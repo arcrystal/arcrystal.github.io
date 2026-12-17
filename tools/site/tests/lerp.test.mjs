@@ -4,13 +4,31 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   parseHex, toOklab, oklabCss, mixOklab, approach, seamAt, smoothstep, easeInOutCubic,
-  transitP, flightAt, HOLD, holdAt, holdFor, holdEase, easeFor,
+  transitP, flightAt, HOLD, HELD, ORDER_SECONDS, SCREENS_PER_SECOND, holdAt, holdFor, holdEase, easeFor,
   layerArrival, filmArrival, filmU, filmNeg, carveMaze, VORTEX, vortexWindOn, vortexPace, coreEase, vortexTurn, vortexAt,
   vortexBand, vortexWide, vortexClearY, vortexSharp, vortexFunnel, vortexHug, vortexSweep, vortexSwarm, vortexSwerve, vortexRise, vortexOrbit,
   vortexPlan, vortexPlanTexels,
 } from '../../../static/site/lerp.js';
 
 const { order, styles } = JSON.parse(readFileSync(new URL('../../../static/site/styles.json', import.meta.url), 'utf8'));
+
+test('the Photography to Chess scroll follows the same clock on desktop and touch', () => {
+  for (const [pin, vh] of [[HOLD.pin, 900], [HOLD.pinTouch, 844]]) {
+    const hold = holdFor('ink', pin), ease = easeFor('ink', pin);
+    const top = 5000, height = vh + Math.round(vh * pin * hold.pin);
+    const start = top - vh, distance = vh * SCREENS_PER_SECOND * ORDER_SECONDS;
+    assert.equal(hold.leadIn, 1);
+    assert.equal(hold.leadOut, 0);
+    assert.ok(Math.abs(height - distance) <= .5);
+    for (const fraction of [0, .15, .5, .9, 1, .4, 0]) {
+      const { p } = holdAt(start + distance * fraction, top, height, vh, hold.leadIn, hold.leadOut);
+      assert.ok(Math.abs(ease(p) - fraction) * distance <= .51, 'seek stays within rounding error');
+    }
+  }
+  const [start, span] = HELD.ink;
+  assert.ok(start > transitP(0) && span > 0);
+  assert.equal(start + span, transitP(1));
+});
 
 test('hex parsing, with and without alpha', () => {
   assert.deepEqual(parseHex('#FF0000'), [1, 0, 0, 1]);

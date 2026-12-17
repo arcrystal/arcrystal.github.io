@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A real-time film of a held seam (default Outdoors → Photography): scrolled at an even pace between
 // moments of its clock P and held at rest, recorded by CDP screencast with the compositor's timestamps
-// kept (as ink_film.mjs), so stalls a visitor would see stay in the film. Needs the site served.
+// kept, so stalls a visitor would see stay in the film. Needs the site served.
 //   node tools/site/lens_film.mjs [--seam darkroom] [--size 1440x900@2] [--name NAME] [--out scene-shots/lens]
 //     [--script "rest -0.2 2; scroll -0.2 1.22 30; rest 1.22 10"] [--pointer 0.62,0.4] [--hide-text]
 //     [--step [--fps 30]]

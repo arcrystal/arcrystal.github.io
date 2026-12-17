@@ -85,7 +85,10 @@ try {
   if (o.pointer) { const [fx, fy] = o.pointer.split(',').map(Number); await page.mouse(fx * size.width, fy * size.height); }
   if (o.roundtrip) {
     for (const [P, ms] of [[-0.1, 1500], [0.3, 1500], [0.6, 2500], [0.9, 1500], [1.3, 1500]]) { await page.eval((P, s) => window.__seek(P, s), P, 'ink'); await sleep(ms); }
-    out.inkState = await page.eval(async () => { const s = (await import('/static/site/scene/scene.js')).getScene(); return { ready: !!s?.inkReady?.() }; });
+    out.passage = await page.eval(() => ({
+      ready: !!document.querySelector('.ink-passage canvas') && !document.documentElement.classList.contains('ink-static'),
+      released: !!document.querySelector('.ink-passage[hidden]'),
+    }));
   }
   if (!o['show-text']) await page.eval(css => { const s = document.createElement('style'); s.id = '__lens-hide'; s.textContent = css; document.head.append(s); }, HIDE_TEXT);
   // Arrive at the first moment with the clock running, then freeze it there.

@@ -8,11 +8,12 @@
 // Per frame this reads scrollY and writes only the header's ink (when the band under it changes)
 // and the reel's state; everything else is measured on resize.
 import { createCover } from './cover.js';
-import { mountainPrint, galleryLayout } from './mountain-print.js';
+import { galleryLayout } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
-import { approach, smoothstep, HOLD, HELD, holdAt, holdFor, easeFor, darkroomScrollFollower, inkScrollFollower, transitP } from './lerp.js';
+import { approach, smoothstep, seamAt, HOLD, HELD, holdAt, holdFor, easeFor, darkroomScrollFollower, ORDER_SECONDS, transitP } from './lerp.js';
 import { getScene, STYLE_ID } from './scene/scene.js';
 import { skyline } from './skyline.js';
+import { passage } from './scene/order/mount.js';
 import { mountPlayer } from './player.js';
 import { mountSims } from './sims.js';
 import { playChess, loadRatings, layoutStart, layoutBuilt } from './previews.js';
@@ -49,8 +50,7 @@ export function mount(main, ctx) {
     const img = frame.querySelector('img');
     return +img.getAttribute('width') / +img.getAttribute('height');
   });
-  const print = mountainPrint(reel);
-  if (print) scope.add(print.release);
+  const journey = passage(archive, frames, scope);
   createLightbox(main, scope);
   let paperWidth, paperHeight;
   function placePrints(width, height) {
@@ -58,6 +58,7 @@ export function mount(main, ctx) {
     paperWidth = width;
     paperHeight = height;
     const layout = galleryLayout(width, height, aspects);
+    journey.measure(layout);
     archive.classList.add('has-prints');
     archive.style.setProperty('--print-height', height + 'px');
     archive.style.setProperty('--print-top', Math.min(...layout.map(s => s.rect[1])) + 'px');
@@ -130,7 +131,10 @@ export function mount(main, ctx) {
   function holdState(hold, dt) {
     if (hold.sy !== frameY || dt !== undefined) {
       const { y, p } = holdAt(frameY, hold.top, hold.h, vh, hold.leadIn, hold.leadOut);
-      const raw = hold.follow ? hold.follow(p, dt) : p;
+      // A chapter jump can round either way by half a CSS pixel. Leave
+      // the first print clickable and release the game at the final pixel.
+      const edge = hold.passage ? .51 / Math.max(1, hold.h) : 0;
+      const raw = hold.follow ? hold.follow(p, dt) : p <= edge ? 0 : p >= 1 - edge ? 1 : p;
       hold.y = y;
       if (hold.raw !== raw) hold.target = hold.ease(raw);
       hold.raw = raw;
@@ -146,6 +150,11 @@ export function mount(main, ctx) {
     // The bands and fixed canvas both fit the page's content box. On systems
     // with a reserved scrollbar gutter this can be narrower than clientWidth
     // on the root element.
+    // A resize changes all preceding spacers. Remember the last camera
+    // sample before the browser can clamp scrollY to the new page height.
+    const passageIndex = sections.findIndex(s => s.hold?.passage);
+    const resized = vw !== main.clientWidth || vh !== innerHeight;
+    const resume = resized ? sections[passageIndex]?.hold?.raw : null;
     vw = main.clientWidth; vh = innerHeight; headH = header?.offsetHeight || 64;
     placePrints(vw, vh);
     if (!holdVh || vw !== holdVw || Math.abs(vh - holdVh) > 140) { holdVh = vh; holdVw = vw; }
@@ -155,7 +164,8 @@ export function mount(main, ctx) {
     holds.forEach(el => {
       // Racing's hold is wrapped with its band (setHolds): the band, held on screen, is its last screen.
       const wrapped = el.parentElement?.classList.contains('seam-wrap');
-      const h = `${Math.round(holdVh * ((wrapped ? 0 : 1) + pin * holdFor(el.dataset.to, pin).pin))}px`;
+      const screens = (wrapped ? 0 : 1) + pin * holdFor(el.dataset.to, pin).pin;
+      const h = `${Math.round(holdVh * screens)}px`;
       if (el.style.height !== h) el.style.height = h;
     });
     const sy = scrollY;
@@ -208,8 +218,7 @@ export function mount(main, ctx) {
     photoHold = sections.find(s => s.el === archive)?.hold;
     if (photoHold) photoHold.follow = darkroomScrollFollower(pin);
     headerY = undefined;
-    // Chess's board during its hold, where its band waits (held higher by its shift): its transition's fluid
-    // uses it as the destination for each independently posed piece.
+    // Keep the Chess link's click mask aligned with the live board during the hold.
     const chessHeld = sections.find(s => s.stick && s.board && s.style === 'ink');
     getScene()?.setInkBoard?.(chessHeld
       ? [chessHeld.board[0], chessHeld.board[1] - chessHeld.stick.shift, chessHeld.board[2], chessHeld.board[3]]
@@ -223,8 +232,7 @@ export function mount(main, ctx) {
       const a = sections[i - 1];
       if (s.hold) {
         const { leadIn, leadOut } = holdFor(s.style, pin);
-        Object.assign(s.hold, { leadIn, leadOut, ease: easeFor(s.style, pin) });
-        if (s.style === 'ink') s.hold.followInk = inkScrollFollower(pin);
+        Object.assign(s.hold, { leadIn, leadOut, ease: easeFor(s.style, pin), passage: s.style === 'ink' });
       }
       s.seam = a && a.style !== s.style && !s.hold ? Math.min(vh * 0.85, 820, 0.9 * Math.min(a.h, s.h)) : 0;
     });
@@ -238,6 +246,10 @@ export function mount(main, ctx) {
       return { name: PROCESS[style], start: hold.top - hold.leadIn * vh,
         end: hold.top + hold.h - vh + hold.leadOut * vh };
     });
+    if (resume > 0 && resume < 1 && sections[passageIndex]?.hold?.passage) {
+      const { start, end } = chapterTimes[passageIndex];
+      scrollTo({ top: start + resume * (end - start), behavior: 'instant' });
+    }
   }
   measure();
   // Sizing the holds can change the observed main element's height. Apply
@@ -252,9 +264,7 @@ export function mount(main, ctx) {
   ro.observe(bands[0].querySelector('.band-inner'));
   if (orbitStage) ro.observe(orbitStage);
   if (orbitFigure) ro.observe(orbitFigure);
-  // (Chess's board is measured for the transition that builds it: its card is watched too, should it change
-  // size without the page doing so. Where the scene draws, its ratings sit under it, so their arriving
-  // does not; a new box means a new bake, scene/transit.js inkFits.)
+  // Font and container changes can resize the landing target independently of the viewport.
   const boardCard = main.querySelector('.band--chess .pv-board-wrap');
   if (boardCard) ro.observe(boardCard);
   scope.add(() => { ro.disconnect(); cancelAnimationFrame(measureFrame); });
@@ -425,6 +435,20 @@ export function mount(main, ctx) {
         style = s.style;
         const next = sections[i + 1];
         if (style === 'cosmos') shade = 100;
+        // On the still layout the paper can reach the navigation before
+        // the band itself. Follow its painted edge through the header.
+        if (next?.style === 'ink' && next.seam) {
+          const top = next.top - sy;
+          const edge = top + (seamAt(top / vh) - .5) * next.seam;
+          const distance = edge - headH / 2;
+          if (distance <= 0) {
+            style = 'ink';
+            studio = smoothstep(1 + distance / (headH + 32));
+          } else if (distance < headH + 32) {
+            filterOverhead = true;
+            dawn = smoothstep(1 - distance / (headH + 32));
+          }
+        }
         // Keep the last lines of About Me off the navigation as the vortex begins.
         if (next?.style === 'cosmos' && next.hold &&
             sy > next.hold.top - next.hold.leadIn * vh) shade = 0;
@@ -432,7 +456,8 @@ export function mount(main, ctx) {
       }
       // In a hold, the world that has more of the screen.
       if (s.hold && y >= s.hold.top && y < s.hold.top + s.hold.h) {
-        const P = transitP(holdState(s.hold).target);
+        const { raw, target } = holdState(s.hold);
+        const P = transitP(target);
         if (s.style === 'cosmos') {
           // Follow the night sky as it overtakes the paper above the wave.
           shade = Math.round(100 * smoothstep((P - .068) / .145));
@@ -454,14 +479,11 @@ export function mount(main, ctx) {
           style='darkroom';
           filterOverhead=true;
           dawn=smoothstep((P-.18)/.16)*(1-smoothstep((P-.993)/.05));
-        }else if(s.style==='ink'){
-          // Let the water shade recede over the sand. Only the lettering
-          // switches at a threshold, keeping it legible in both directions.
-          const [paper,span]=HELD.ink;
-          const underwater=P<paper+.25*span;
-          submerged=smoothstep((P-.478)/.032)*(1-smoothstep((P-paper+.012)/(.6*span)));
-          style=underwater?'darkroom':'ink';
-          filterOverhead=P>0 && underwater;
+        }else if(s.hold.passage){
+          const t = raw * ORDER_SECONDS;
+          submerged = smoothstep((t-1.7)/.5) * (1-smoothstep((t-12.8)/2.6));
+          style = t < 14.2 ? 'darkroom' : 'ink';
+          filterOverhead = t < 14.2;
         }else style=y<s.hold.top+s.hold.h/2?sections[i-1].style:s.style;
         break;
       }
@@ -571,7 +593,12 @@ export function mount(main, ctx) {
             frameY < s.hold.top + s.hold.h - vh * (1 - HOLD.by.cosmos.leadOut)) return null;
         // The seams above and below draw their halves of the band, so the band leaves them out.
         const cutTop = s.seam / 2, cutBot = (sections[i + 1]?.seam ?? 0) / 2;   // 0 beside a hold
-        const y = s.top - frameY + cutTop, h = s.h - cutTop - cutBot;
+        let y = s.top - frameY + cutTop;
+        const h = s.h - cutTop - cutBot;
+        if (s.hold) {
+          if (b === archive && y < 0 && y > -vh * 1.3) y = 0;
+          if (s.board && holdState(s.hold).raw > .89) y = bandTop(s);
+        }
         if (s.style === 'folio' || s.style === 'glass' || s.style === 'house') {
           // Fade the outgoing tile's lettering under the fixed navigation.
           // The map, paper and track keep drawing on the canvas below it.
@@ -615,8 +642,7 @@ export function mount(main, ctx) {
           const a = sections[i - 1], c = sections[i];
           if (!a || !c) return null;
           if (c.hold) {
-            const { y, raw, target } = holdState(c.hold);
-            const p = c.hold.followInk ? c.hold.followInk(target,dt) : target;
+            const { y, raw, target: p } = holdState(c.hold);
             // The track detaches before its tile leaves. Clear the text while
             // the lanes coast to a stop so the short phone layout stays legible.
             const lift = c.style === 'folio' && a.card && raw > 0;
@@ -630,10 +656,8 @@ export function mount(main, ctx) {
               }
             }
             if (c.style === 'cosmos') lightScience(transitP(p), c.top - frameY);
-            const photo = c.style === 'ink'
-              ? print?.update(c.hold.top - frameY, transitP(p), vw, vh, scene.printReady()) : null;
             if (c.stick) {
-              // A band that surfaces in place (Racing, Photography): its content comes as its transition
+              // A band that surfaces in place (Racing, Photography, Chess): its content comes as its transition
               // ends (--surface, site.css), wherever the page is (so it is there after a jump past it).
               const [s0, ds] = HELD[c.style], sf = clamp((transitP(p) - s0) / ds);
               if (c.surface !== sf) {
@@ -660,16 +684,26 @@ export function mount(main, ctx) {
                 }
               }
             }
+            if (c.hold.passage) {
+              // A jump past either end must release the canvases immediately.
+              // Start loading as Photography approaches even before the first drop.
+              if (y < 5 * vh && raw < 1) journey.prepare();
+              if (raw === 0 || raw === 1) {
+                journey.hide();
+                return null;
+              }
+              const [x, top, width, height] = c.board;
+              journey.draw(raw, vw, vh, [x, top + bandTop(c), width, height],
+                main.hasAttribute('data-playing-page') ? 0 : dt);
+            }
             if (y + vh <= 0 || y >= vh) return null;
-            // The live game draws the whole board after the transition.
-            if (c.style === 'ink' && c.stick && raw >= 1) return null;
             // (A held band's pictures are decoded while its transition plays, not as it surfaces.)
             if (c.stick && !c.warm) { c.warm = true; [...c.el.querySelectorAll('img')].slice(0, c.el === archive ? frames.length : 6).forEach(img => img.decode?.().catch(() => {})); }
             const cap = captions.get(i);
             if (cap && Math.abs(cap.p - raw) > 0.002) {
               cap.p = raw;
               cap.el.style.setProperty('--p', raw.toFixed(3));
-              if (c.style === 'ink') cap.el.style.setProperty('--caption-alpha', (1 - smoothstep((transitP(p) - .978) / .054)).toFixed(3));
+              if (c.hold.passage) cap.el.style.setProperty('--caption-alpha', (1 - smoothstep((raw * ORDER_SECONDS - 16.6) / .84)).toFixed(3));
               if (c.style === 'cosmos') {
                 // Leave the first impression of the wave unobstructed,
                 // then clear the caption before the Science heading rises.
@@ -677,10 +711,11 @@ export function mount(main, ctx) {
                 cap.el.style.setProperty('--caption-alpha', visible.toFixed(3));
               }
             }
+            if (c.hold.passage) return null;
             // Science enters the cleared foot while the vortex still fills the screen.
             // Keep drawing the full clearing curve behind it until the transition finishes.
             const science = c.style === 'cosmos' || c.style === 'glass';
-            let card = [0, y, vw, vh], cardR, cardRot = 0, board;
+            let card = [0, y, vw, vh], cardR, cardRot = 0;
             if (lift) {
               // Match both position and scroll speed at the handoff. Measure
               // from the start of the hold, including on a reverse seek.
@@ -691,16 +726,13 @@ export function mount(main, ctx) {
             if (c.stick) {
               // The caption goes as the band begins to surface (Racing's shader crystallizes its card
               // from the ice a little before).
-              if (cap && c.style !== 'ink') hideCaption(cap, transitP(p) > HELD[c.style][0] - 0.06);
+              if (cap) hideCaption(cap, transitP(p) > HELD[c.style][0] - 0.06);
               const bandY = bandTop(c);
               if (c.card) { card = [c.card[0], c.card[1] + bandY, c.card[2], c.card[3]]; cardR = c.card[4]; cardRot = c.card[5]; }
-              // Chess's board, at the start, where the band waits: its transition cures it out of the ink and
-              // draws it itself (glsl/unmix.js), so it is not laid over the seam (alpha 0).
-              if (c.board && chessView) board = { rect: [c.board[0], c.board[1] + bandY, c.board[2], c.board[3]], pos: { slots: startSlots(), marks: null }, alpha: 0 };
             } else if (science && cap) hideCaption(cap, c.top - frameY < vh);
-            const clipY = (photo && raw > 0) || (lift && y > 0) ? 0 : science && raw < 1 ? Math.max(0, y) : y;
+            const clipY = lift && y > 0 ? 0 : science && raw < 1 ? Math.max(0, y) : y;
             // Drawn on the whole screen as if held; the strip's place on screen (clip) reveals it.
-            return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, board, photo, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
+            return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
               archive: c.el === archive ? archive : null,
               p, h: 1 - p, vel: clamp(vel, -3, 3), keep: darkKeep(a, c) };
           }
@@ -731,6 +763,7 @@ export function mount(main, ctx) {
   }
   function setHolds(on) {
     on = on && !racingReduced.matches;
+    if (!on) journey.hide();
     const flight = on && scene.openingReady();
     const same = on === (holds.size > 0);
     if (same && cover.enabled === flight) return;
@@ -762,7 +795,7 @@ export function mount(main, ctx) {
     }
     if (on) {
       bands.forEach((b, i) => {
-        if(b.dataset.style==='ink' && root.classList.contains('ink-static'))return;
+        if (b.dataset.style === 'ink' && root.classList.contains('ink-static')) return;
         if (!i || bands[i - 1].dataset.style === b.dataset.style) return;
         const el = document.createElement('div');
         el.className = 'seam-hold';
@@ -780,13 +813,13 @@ export function mount(main, ctx) {
           captions.set(i, { el: cap, p: -1 });
         }
         if (HELD[b.dataset.style]) {
-          // Racing and Photography surface in place: the band waits on screen under the transition
+          // Racing, Photography and Chess surface in place: the band waits on screen under the transition
           // (sticky, held hidden), then scrolls on with the page.
           const wrap = document.createElement('div');
           wrap.className = 'seam-wrap';
           b.before(wrap);
           wrap.append(b, el);
-          // The mobile heading and caption determine the baked board position.
+          // The mobile heading and caption determine the live board position.
           if (b.dataset.style === 'ink') b.classList.add('faces');
           b.classList.add('is-held');
           b.style.setProperty('--surface', '0');
@@ -794,7 +827,6 @@ export function mount(main, ctx) {
         holds.set(i, el);
       });
     } else {
-      print?.release();
       lightScience(null, 0);
       holds.forEach(el => {
         const wrap = el.parentElement?.classList.contains('seam-wrap') ? el.parentElement : null;
@@ -829,7 +861,7 @@ export function mount(main, ctx) {
   }
   setHolds(wantHolds());
   scope.on(document, 'opening:ready', () => setHolds(wantHolds()));
-  scope.on(document,'ink:static',()=>{setHolds(false);setHolds(wantHolds());});
+  scope.on(document, 'ink:static', () => { setHolds(false); setHolds(wantHolds()); });
   scope.on(racingReduced, 'change', () => { setHolds(false); setHolds(wantHolds()); });
   const mo = new MutationObserver(() => setHolds(wantHolds()));
   mo.observe(root, { attributes: true, attributeFilter: ['class'] });
@@ -840,7 +872,8 @@ export function mount(main, ctx) {
     chapters: () => chapterTimes,
     ready: () => !scene || root.classList.contains('no-gl') ||
       (root.classList.contains('gl') && (scene.openingReady() || scene.openingFailed())),
-    chapterReady: i => !scene || !sections[i]?.hold || scene.chapterReady(sections[i].style),
+    chapterReady: i => !scene || !sections[i]?.hold ||
+      (sections[i].hold.passage ? journey.prepare() : scene.chapterReady(sections[i].style)),
   });
 
   return {

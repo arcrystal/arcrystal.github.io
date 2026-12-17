@@ -8,7 +8,7 @@ import { HIKED, TERRAIN } from '../../../static/site/scene/terrain-plan.js';
 import { REDS } from '../../../static/site/scene/glsl/folio.js';
 import { spanOf } from '../../../static/site/scene/lens-plan.js';
 import { MATERIAL, STRIDE, monitors, screenRects, vaultMesh } from '../../../static/site/scene/afterimage-vault.js';
-import { MOUNTAIN, PHOTO_ROUTES } from '../../../static/site/mountain-print.js';
+import { MOUNTAIN } from '../../../static/site/mountain-print.js';
 import { SUNRISE, SUN, SHUTTER, SENSOR_Z, macroView, MOUTH, EXIT, SCREEN, DOCK, dock, boreY, flightTime, PLATE_END, IRIS, CONTACT, POWER, LIFT, SAMPLES,
   circuit, beacons, lightPaths, framing, filmTime, EXPOSE, releaseAt, printOpacity } from '../../../static/site/scene/afterimage-plan.js';
 
@@ -351,7 +351,7 @@ test('the wide archive carries all twelve photographs once, with the mountain on
       near(Z,z+(u-.5)*w*Math.sin(angle),1e-5);
     }
   }
-  assert.deepEqual(screens,PHOTO_ROUTES.map(()=>2));
+  assert.deepEqual(screens,Array(12).fill(2));
   assert.deepEqual(monitors.find(m=>m[0]===MOUNTAIN).slice(1,4),[0,0,SCREEN]);
 });
 

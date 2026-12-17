@@ -1,6 +1,7 @@
 // Play the page. The chapter boundaries come from the same layout that drives
 // the scene, so a jump, a replay and ordinary scrolling share one timeline.
-const SCREENS_PER_SECOND = .6;
+import { SCREENS_PER_SECOND } from './lerp.js';
+export { SCREENS_PER_SECOND };
 const MAX_WAIT = 8000;
 
 // Never charge a hidden tab, a cold GPU pipeline or a stalled compositor

@@ -23,7 +23,7 @@ fs.mkdirSync(o.out, { recursive: true });
 const output = name => path.join(o.out, name);
 const save = (name, data) => fs.writeFileSync(output(name), JSON.stringify(data, null, 2));
 
-// As in ink-material-check.mjs, start a timer query on the first GL command
+// Start a timer query on the first GL command
 // in each animation callback. Only the page's shared scene canvas counts.
 function installTimers() {
   const timer = window.openingTimer = { enabled: false, pending: [], samples: [], disjoint: 0 };

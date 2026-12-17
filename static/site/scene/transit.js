@@ -1,5 +1,4 @@
-import { PRINT_VERTEX, PRINT_FRAGMENT } from './glsl/mountain-print.js';
-// Transits: the five seams of the homepage, where one world comes apart into small pieces that fly,
+// Transits: four seams of the homepage, where one world comes apart into small pieces that fly,
 // flow and settle into the next. The scene (scene.js) hands over each seam it would draw; for the
 // pairs below, this draws instead:
 //
@@ -20,18 +19,10 @@ import { createVortex, VORTEX_JOBS } from './vortex.js';
 import { createDewResources } from './dew-resources.js';
 import { createTerrainResources } from './terrain-resources.js';
 import { makeLead } from './lead-plan.js';
-import { CAMERA } from './ink-tank.js';
 import { EXPOSE } from './afterimage-plan.js';
 import { createAfterimage, AFTERIMAGE_JOBS } from './afterimage.js';
 import { createLens } from './lens-resources.js';
 import { LENS } from './lens-plan.js';
-import { inkAssemblyBox } from './ink-assembly.js';
-import { createLivingInk } from './living-ink.js';
-import { INK_TILE_VERTEX, INK_TILE_FRAGMENT } from './glsl/ink-tiles.js';
-import { INK_FINISH_FS } from './glsl/ink-pigment-resolve.js';
-import { boxCamera } from './ink-seabed.js';
-import { INK_IMPACT_VERTEX, INK_IMPACT_FRAGMENT, INK_RIPPLE_VERTEX, INK_RIPPLE_FRAGMENT } from './glsl/ink-impact.js';
-import { VERTEX } from './glsl/index.js';
 import { UNIT_PROGRAMS } from './glsl/units.js';
 import { transitP, carveMaze, vortexPlan, vortexPlanTexels } from '../lerp.js';
 import { SPOTS, FREEZE, CLICK } from './dew-config.js';
@@ -45,7 +36,6 @@ const KINDS = {
   '3-2': { id: 'dew', units: ['fieldlines', 'drops', 'shards'], mipsA: true },   // Racing draws its destination live. Only the Science sky is sampled.
   '2-4': { id: 'peaks', units: [], live: true },                     // Racing → Outdoors: paint into the White Mountains into art glass
   '4-5': { id: 'lens', units: ['lensDiscs'], live: true },           // Outdoors → Photography: Sidereal with a thin-lens fallback
-  '5-1': { id: 'unmix', units: [], live: true },                     // Photography → Chess: ink, unmixed
 };
 // Cell sizes in CSS px (fine pointer, touch).
 const CELL = { cubes: [18, 22], streaks: [26, 36], flow: [30, 44], clickCubes: [13, 17], clickStreaks: [20, 24], glitter: [7, 11] };
@@ -144,11 +134,6 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     ...VORTEX_JOBS,
     ...AFTERIMAGE_JOBS,
     ...Object.entries(UNIT_PROGRAMS).map(([name, def]) => ({ name, vs: def.vs, fs: def.fs, def })),
-    { name: 'mountainPrint', vs: PRINT_VERTEX, fs: PRINT_FRAGMENT },
-    { name: 'inkImpact', vs: INK_IMPACT_VERTEX, fs: INK_IMPACT_FRAGMENT },
-    { name: 'inkRipple', vs: INK_RIPPLE_VERTEX, fs: INK_RIPPLE_FRAGMENT },
-    { name: 'inkTile', vs: INK_TILE_VERTEX, fs: INK_TILE_FRAGMENT },
-    { name: 'inkFinish', vs: VERTEX, fs: INK_FINISH_FS },
   ];
   let completed = 0;
   function finish(j, L) {
@@ -197,7 +182,6 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   const tiers = new Map();   // a seam's kind → how it is playing: { whole, seen } (prepare)
   function usable(K) {
     if (K.id === 'lens' && afterimage.ready()) return true;
-    if (K.id === 'unmix' && (liquid.fallback() || !inkFits())) return false;
     for (const u of K.units) if (!programs[u.split(':')[0]]) return false;
     return true;
   }
@@ -495,12 +479,10 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     return drew;
   }
 
-  const liquid = createLivingInk(gl,coarse,programs);
   const inkB = { box: null, W: 0, H: 0, mask: null, key: '' };
   // (Away from the homepage, a click into Chess still builds the board: the tile's size, in the middle.)
   const inkBox = (W, H) => { if (inkB.box) return inkB.box; const w = Math.min(560, W * 0.86), h = w / 1.2; return [(W - w) / 2, (H - h) / 2, w, h]; };
-  const inkFits = () => liquid.fallback() || (liquid.ready() && !!inkB.mask && !!programs.inkImpact && !!programs.inkRipple);
-  function bake(W,H) {
+  function prepareChessMask(W,H) {
     if (gl.isContextLost() || !W || !H) return;
     const b3 = board3d?.();
     if (b3?.ready()) {
@@ -508,14 +490,6 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const key = `${box.map(Math.round).join(' ')} ${bw} ${bh}`;
       if (key !== inkB.key) { inkB.key = key; inkB.at = box; inkB.mask = b3.renderMask(box, bw, bh, 1024, Math.round(1024 * bh / bw)); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
     }
-    // The fluid, for the homepage's seam only.
-    if (!inkB.box || document.body.dataset.page !== 'home') return;
-    liquid.prepare(W,H,inkB.box,b3);
-  }
-  function unmixPass(s,f) {
-    const P=transitP(s.p),[,,w,h]=s.region;
-    s.inkBox=inkAssemblyBox(P,w,h,s.board?.rect || inkB.box);
-    return liquid.draw(P,w,h,s.inkBox,f.now*.001,board3d?.(),s);
   }
 
   let frame = 0;
@@ -568,8 +542,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   }
   return {
     // A fallback lens or an unfinished unit can still warm the default buffer.
-    canHoldFrame: () => completed === jobs.length && afterimage.ready() &&
-      (!inkB.box || liquid.fallback() || (inkFits() && (liquid.printReady() || programs.mountainPrint === null))),
+    canHoldFrame: () => completed === jobs.length && afterimage.ready(),
     // A direct seek can beat a worker to its chapter. Wait only for that
     // chapter's resources, and accept the existing fallbacks on failure.
     chapterReady(style, w, h) {
@@ -582,54 +555,40 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
         case 'folio': return terrain.ready(w, h) || terrain.failed();
         case 'darkroom': return afterimage.ready() || (AFTERIMAGE_JOBS.every(settled) &&
           (programs.lensDiscs === null || terrain.failed() || lens.failed() || lens.ready(w, h)));
-        case 'ink': return inkFits() || liquid.failed();
         default: return true;
       }
     },
     loadingStatus(w, h, home) {
       if (completed < jobs.length) return { stage: 'light', ready: false, percent: 4 + (home ? 10 : 94) * completed / jobs.length };
       if(home) { opening.warm(); vortex.warm(); afterimage.warm(); }
-      const inkWater = ['inkImpact','inkRipple','inkTile'];
-      if(home && !liquid.fallback() && inkWater.some(name=>programs[name]===null))
-        liquid.prepare(w,h,inkB.box,board3d?.());
       const failed = jobs.some(j => !programs[j.name] && !OPENING_JOBS.includes(j) && !VORTEX_JOBS.includes(j) &&
-        !AFTERIMAGE_JOBS.includes(j) && !(j.name === 'lensDiscs' && afterimage.ready()) &&
-        j.name !== 'mountainPrint' && j.name !== 'inkFinish' &&
-        !(home && liquid.fallback() && inkWater.includes(j.name)));
+        !AFTERIMAGE_JOBS.includes(j) && !(j.name === 'lensDiscs' && afterimage.ready()));
       if (!home || failed) return { stage: 'ready', ready: !failed, failed };
-      if (liquid.failed() || terrain.failed() || dew.failed(w, h)) return { stage: 'ready', ready: false, failed: true };
+      if (terrain.failed() || dew.failed(w, h)) return { stage: 'ready', ready: false, failed: true };
       if (!dew.ready(w, h)) return { stage: 'motion', ready: false, percent: 14 + .79 * dew.percent(w, h) };
       terrain.request(w, h);
       // Keep the compact lens plan on standby for allocation failures.
       // Sidereal can start without waiting for this worker.
-      if (terrain.ready(w, h)) lens.ready(w, h);
-      const finished = Number(terrain.ready(w, h)) + Number(inkFits());
-      const ready = finished === 2;
-      return { stage: ready ? 'ready' : 'finish', ready, percent: 93 + 3 * finished + (inkFits() ? 0 : 2 * liquid.progress()) };
+      const ready = terrain.ready(w, h);
+      if (ready) lens.ready(w, h);
+      return { stage: ready ? 'ready' : 'finish', ready, percent: ready ? 99 : 96 };
     },
     // Racing's plan (names kept from the ice transition this replaced; scene.js and the tools use them).
     iceReady: (w, h) => dew.ready(w, h),
     iceClickReady: (w,h) => !!programs.shards && !!programs.drops && !!programs.fieldlines && dew.clickReady(w,h),
     preparePhotography: now => afterimage.approach(now),
-    // Outdoors' plate (its world's heights), read on unit 7 once it has arrived; bound again before each
-    // draw that may read it, as the ink uses that unit too.
+    // Outdoors' height plate shares texture unit 7 with Racing.
     plateReady: () => terrain.plateReady(),
     bindPlate: () => terrain.bindPlate(),
     bindIce: (w, h) => dew.bind(w, h, undefined, true),
     iceStats: (w, h) => dew.stats(w, h),
-    // The ink's fluid, baked a little every frame (bake: dt, the screen, whether a seam is playing and how
-    // near Chess's is), and the box the Chess board waits in during its transition (home.js: CSS px, on a
-    // W × H screen).
-    bake,
-    inkReady: () => inkFits(),
-    printReady: () => inkFits() && liquid.printReady(),
+    prepareChessMask,
     opening,
     cosmosState: vortex.inspect,
-    inkState: detailed => liquid.stats(detailed),
     // The board for a click into Chess: where it stands, and its ink (null until drawn).
     inkClick: (W, H) => (inkB.mask ? { box: inkB.at || inkBox(W, H), mask: inkB.mask } : null),
     inkBoard(box, W, H) { inkB.box = box; inkB.W = W; inkB.H = H; },
-    dispose() { opening.dispose(); vortex.dispose(); afterimage.dispose(); document.removeEventListener('dew:card', updateCard); liquid.dispose(); dew.dispose(); terrain.dispose(); lens.dispose(); snaps.forEach(dropSnap); snaps.clear(); plans.forEach(p=>gl.deleteTexture(p.t)); if (lead) gl.deleteTexture(lead.t); lead = null; },
+    dispose() { opening.dispose(); vortex.dispose(); afterimage.dispose(); document.removeEventListener('dew:card', updateCard); dew.dispose(); terrain.dispose(); lens.dispose(); snaps.forEach(dropSnap); snaps.clear(); plans.forEach(p=>gl.deleteTexture(p.t)); if (lead) gl.deleteTexture(lead.t); lead = null; },
     // What a click's cover reads (opens.js), made once per click from its origin O and far corner:
     // the maze (house), the lead's run (Outdoors); null for processes computed on the fly.
     bakeEffect(style, O, far, w, h) {
@@ -645,28 +604,18 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const K = kindOf(s);
       if (!K) return false;
       const [, , w, h] = s.region;
-      // A seam plays as it began, whole or plain (the lens waits for its plan, Chess for its fluid), until it
+      // A seam plays as it began, whole or plain (the lens waits for its plan), until it
       // is at an end of its hold or has been off the screen: what it needs coming in mid-way must not
       // change it in front of the visitor.
       const was = tiers.get(K.id), fresh = !was || f.now - was.seen > 400 || !(s.p > 0.02 && s.p < 0.98);
       const can = usable(K) && (K.id !== 'lens' || afterimage.ready() || lens.ready(w, h));
-      // A resize or WebGL restoration can finish preparing mid-hold. Ink
-      // already latches its explicit static fallback in the renderer. Once
-      // the live cache is ready, sample this scroll position immediately.
-      const whole = can && (K.id === 'unmix' || fresh || was.whole);
+      const whole = can && (fresh || was.whole);
       // (While this transit, rebuilt after a lost context, re-links its programs and re-uploads what it
       // kept: the restore has already broken the picture, so a seam in view then plays whole once they are
       // in, as it did before the loss. For a few seconds at most; after that it latches as ever.)
       const settling = restored && !whole && f.now - born < SETTLE_MS;
       tiers.set(K.id, { whole, seen: settling ? -Infinity : f.now });
       if (!whole) return false;
-      if (K.id === 'unmix') {
-        const ready = unmixPass(s, f);
-        // Both sides draw the same darkroom during the print exchange.
-        // One opaque pass covers it from the first frame of the spill.
-        f.inkCoversArchive = ready && liquid.printAir;
-        return ready;
-      }
       if (K.live) return true;
       // The dew is seen through drops and frost: its worlds' snapshots can be coarser on big screens.
       const ts = (K.id === 'dew' ? (w > 1800 ? 0.36 : coarse ? 0.45 : 0.5) : coarse || w > 1800 ? 0.5 : 0.6) * Math.max(0.5, f.scale);
@@ -728,7 +677,6 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
         const P = transitP(s.p);
         // Develop against the actual darkroom. Once the paper has
         // settled the real image links are the only foreground layer.
-        if (f.inkCoversArchive) return true;
         if (P >= EXPOSE[1]) return drawGround({ ...s, mode: 0, a: 5, e: 0 });
         if (P <= LENS.open[0]) return drawGround({ ...s, mode: 0, a: 4, e: 0 });
         if (afterimage.ready()) {
@@ -769,48 +717,6 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       // The gas, while it shows: drawn now (it needs the plan, bound above), sampled by the ground.
       const gas = K.id === 'dew' && iceReady && renderPane && gasOn(P);
       if (gas) { gasPass(snap, s, w, h, P); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, snap.gas.t); gl.activeTexture(gl.TEXTURE0); }
-      // (Chess: the flow pass on unit 8, the tile's pictures on 9 and 10, the view.)
-      // (−1: the board is drawn in three dimensions over the seam instead: scene/board3d.js.)
-      if (K.id === 'unmix') {
-        const b3 = board3d?.(), on = !!(b3?.texture && inkB.mask);
-        const [rear,front,figures,ripples,air,room,waterShadow,chart,folds] = liquid.textures;
-        const bind = [[1,waterShadow],[4,chart??null],[7,folds],[5,ripples],[8,rear],[3,front],[0,figures],[9,air],[10,room], [11, on ? b3.texture : null], [12, on ? inkB.mask : null], [13, on ? b3.geometry : null]];
-        bind.forEach(([u, t]) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); });
-        gl.activeTexture(gl.TEXTURE0);
-        const box = s.inkBox ?? s.board?.rect ?? inkB.box;
-        const groundState = { ...s, mode: 8, h: s.p ?? 0, iceReady: true, b3box: box, b3on: on, precipitationP: liquid.precipitationP, printAir: liquid.printAir, pigmentOnly: liquid.pigmentOnly, inkDetail: Boolean(chart),
-          b3eye: box ? boxCamera(box).eye : null };
-        // Once submerged, reuse the airborne layer for the chamber and its
-        // depth-composited ink. Fine pigment relief is applied at display pitch.
-        const t=liquid.waterPlate;
-        // When the chamber and the screen have comparable pixel counts,
-        // composite in one pass. A separate plate pays off on UHD screens,
-        // and it covers the airborne target until the last impact clears.
-        const cacheWater=t && (liquid.precipitationP<.68 || gl.drawingBufferWidth*gl.drawingBufferHeight>1.7*t.w*t.h);
-        if(programs.inkFinish && chart && renderPane && cacheWater && !liquid.printAir && P>=CAMERA.end && P<.94){
-          gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,null);
-          // The bath resolves a soft window shadow, with the 750k-pixel
-          // figures as its finest source. The last pass keeps the moving
-          // dye chart at the display's own sampling pitch.
-          const scale=Math.min(1,Math.sqrt(750000/(t.w*t.h)));
-          const bw=Math.max(1,Math.round(t.w*scale)),bh=Math.max(1,Math.round(t.h*scale));
-          renderPane({...groundState,inkWaterCache:1},t.fb,bw,bh);
-          gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,air);gl.activeTexture(gl.TEXTURE0);
-          groundState.inkFinish=programs.inkFinish;
-          groundState.bathPixels=[bw,bh];
-        }
-        // Crossfade just the paper (uOpacity and --reel-ink). Blending
-        // two copies of the identical room forces a separate pipeline for
-        // the entire scene shader on the first few frames of this seam.
-        const drewU=drawGround(groundState);
-        if (drewU && liquid.printAir) {
-          liquid.drawPrint(s.photo, P, w, h);
-          restore();
-        }
-        bind.forEach(([u]) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); });
-        gl.activeTexture(gl.TEXTURE0);
-        return drewU;
-      }
       const simOn = K.id === 'cubes' && vortex.prepare(s, f, ground, plans.get('cubes').plan, snap.tex, reach);
       const drew = drawGround({ ...s, mode: 8, h: s.p ?? 0, grid: ground, simOn, iceReady,
         storm: simOn ? vortex.inspect() : null });

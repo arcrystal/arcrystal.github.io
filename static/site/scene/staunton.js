@@ -1,8 +1,7 @@
-// One tournament Staunton set for the material worker, the 3D board and the replay sprite.
+// One tournament Staunton set for the passage, the 3D board and the replay sprite.
 // The turned bodies share a meridian. The horse has a separate side profile and a carved cross-section.
 //   World units: a square is 1; the board's top is y = 0; files run along x (a … h, −3.5 … 3.5), ranks
 // along z (rank 1 nearest the camera, at z = 3.5).
-import { distances } from './ink-plan.js';
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
@@ -163,6 +162,36 @@ export const PROF = Object.freeze({ cell: 0.0014, w: 328, h: 1000, y0: -0.02 });
 export const HEAD = Object.freeze({ cell: 0.0014, w: 657, h: 1000, x0: -0.46, y0: -0.02 });
 export const LAYERS = 'KQBNRP';   // the profiles' layers (N: the knight's turned base)
 
+// Profiles use the separable squared Euclidean distance transform of
+// Felzenszwalb and Huttenlocher. In each row or column, v holds the
+// parabolas on the lower envelope and zs their interval boundaries.
+function distances(mask, w, h) {
+  const INF = 1e20, n = Math.max(w, h), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), zs = new Float64Array(n + 1);
+  const g = new Float64Array(w * h);
+  const pass = len => {
+    let k = 0; v[0] = 0; zs[0] = -INF; zs[1] = INF;
+    const cross = (q, p) => ((f[q] + q * q) - (f[p] + p * p)) / (2 * q - 2 * p);
+    for (let q = 1; q < len; q++) {
+      let s = cross(q, v[k]);
+      while (s <= zs[k]) { k--; s = cross(q, v[k]); }
+      k++; v[k] = q; zs[k] = s; zs[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) { while (zs[k + 1] < q) k++; const p = v[k]; d[q] = (q - p) * (q - p) + f[p]; }
+  };
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) f[y] = mask[y * w + x] ? 0 : INF;
+    pass(h);
+    for (let y = 0; y < h; y++) g[y * w + x] = d[y];
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) f[x] = g[y * w + x];
+    pass(w);
+    for (let x = 0; x < w; x++) g[y * w + x] = Math.sqrt(d[x]);
+  }
+  return g;
+}
+
 // A mask's signed distance, world units: negative inside. (Cell centres: half a cell to the edge between.)
 export function signedField(mask, w, h, cell) {
   const inv = new Uint8Array(w * h);
@@ -249,9 +278,8 @@ export function headField(polys = headOf(), H = HEAD) {
   return polishField(signedField(mask, w, h, cell), H, segments);
 }
 
-// Broad anatomical masses replace the old photograph-derived pitting. This
-// exact half-thickness is shared by the sculpted field and parcel destination
-// sampling, so the arriving ink and the board have the same side surfaces.
+// Both the passage mesh and the live board sample this half-thickness along
+// the knight's silhouette.
 export function knightHalfThickness(x,y){
   const g=(cx,cy,sx,sy)=>Math.exp(-.5*(((x-cx)/sx)**2+((y-cy)/sy)**2));
   const neck=.080*g(-.105,.405,.175,.255);
@@ -282,7 +310,7 @@ export function sculptedHeadField() {
 }
 
 // All non-lathed features are expressed once in square units for the GPU,
-// the worker and tools/site/staunton_sprite.mjs.
+// the passage meshes and tools/site/staunton_sprite.mjs.
 export const DETAIL = Object.freeze({
   cross: [.5 * (toY(5.1) + toY(6.5)), toR(26.2), toY(42.8), toY(42.72),
     toY(2.79), toR(23.43), toR(23.38), toY(8.4), .039],

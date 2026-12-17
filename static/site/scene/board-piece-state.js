@@ -1,5 +1,5 @@
-// The board and an arriving ink figure pack the same current slot state.
-// Lighting uses separate, reusable arrays; it never mutates the drawn board.
+// Reusable uniforms for the live board. A moving piece can leave its
+// square and be traced separately until the move finishes.
 export const BOARD_LOOSE_LIMIT = 6;
 
 export function createBoardPieceState() {
@@ -19,21 +19,5 @@ export function packBoardPieceState(slots, state) {
     if (Math.abs(f-Math.round(f)) < 1e-4 && Math.abs(r-Math.round(r)) < 1e-4 && !s.lift) occ[Math.round(f)+8*Math.round(r)] = i;
     else if (state.nLoose < BOARD_LOOSE_LIMIT) loose[state.nLoose++] = i;
   }
-  return state;
-}
-
-export function landingLightSlots(position, poses, sites, out) {
-  const current = position?.slots;
-  for (let i = 0; i < 32; i++) out[i] = current?.[i] ?? null;
-  if (!current) for (const site of sites) out[site.slot] = site.piece;
-  for (const pose of poses) if (pose.flight < 1) out[pose.slot] = null;
-  return out;
-}
-
-export function packLandingReceiver(slots, slot, piece, state) {
-  const previous = slots[slot];
-  slots[slot] = piece;
-  packBoardPieceState(slots, state);
-  slots[slot] = previous;
   return state;
 }

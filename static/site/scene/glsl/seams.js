@@ -78,22 +78,6 @@ vec3 seamLantern(vec2 px, float s, float env) {
   return col;
 }
 
-// Darkroom → Ink. The developer clears into wash: the ink side darkens at its wet edge and
-// granulates; the tray's red lingers in the dark side.
-vec3 seamDeveloper(vec2 px, float s, float env) {
-  float g = s + (fbm(px * 0.006 + vec2(0.0, T * 0.02)) - 0.5) * 110.0 * env;
-  vec3 col;
-  if (g < 0.0) {
-    col = sceneDarkroom(px) + DR_RED * exp(g / 40.0) * 0.18 * env;
-  } else {
-    col = sceneInk(px);
-    float wet = exp(-g / 16.0) * env;
-    float gran = 0.75 + 0.5 * noise(px * 0.35);
-    col = mix(col, INK_BLACK, clamp(wet * 0.85 * gran + exp(-g / 70.0) * 0.25 * env, 0.0, 0.92));
-  }
-  return col;
-}
-
 vec3 seam(int a, int b, vec2 px) {
   gCardMix = 0.0;
   float t = (px.y - uRegion.y) / max(uRegion.w, 1.0);
@@ -103,7 +87,6 @@ vec3 seam(int a, int b, vec2 px) {
   if (a == 3 && b == 2) return seamFreeze(px, s, env);
   if (a == 2 && b == 4) return seamMelt(px, s, env);
   if (a == 4 && b == 5) return seamLantern(px, s, env);
-  if (a == 5 && b == 1) return seamDeveloper(px, s, env);
   float g = s + (fbm3(px * 0.005) - 0.5) * 80.0 * env;
   return mix(sceneOf(a, px), sceneOf(b, px), smoothstep(-10.0, 10.0, g));
 }

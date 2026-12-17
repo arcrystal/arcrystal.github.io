@@ -62,6 +62,10 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 // Mirrors scene/glsl/flight.js: a seam's hold, where its front is and how far a point is through its
 // flight.
 
+// Ink finding order uses the player's clock directly on both screen layouts.
+export const SCREENS_PER_SECOND = .6;
+export const ORDER_SECONDS = 19.5;
+
 // A seam's hold (home.js): PIN screens of scroll with the seam held full screen. Its transit is
 // drawn as if it were already held, on the whole screen; the strip's real place only reveals it. So
 // it begins LEAD_IN screens before the hold, as soon as the strip's top comes on screen under the
@@ -72,23 +76,30 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 // scale on the pin; leadIn, leadOut). A negative leadOut finishes before the next band enters.
 export const HOLD = {
   pin: 1.75, pinTouch: 0.9, leadIn: 0.95, leadOut: 0.2,
-  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 }, darkroom: { pin: 4.98 } },
+  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 },
+    darkroom: { pin: 4.98 }, ink: { leadIn: 1 } },
 };
+// Mirrors scene/glsl/flight.js. A seam's progress p → P, past both ends so p = 0 and p = 1 are at rest.
+export const transitP = p => -0.2 + 1.4 * clamp01(p);
+
 // Racing's, Photography's and Chess's bands surface in place inside their transitions (home.js wraps
 // each with its hold): the hold ends, and the band scrolls on, at the transition's very end. HELD: the P
 // at which a band's content begins to surface, and over how much of P it comes.
 export const GLASS_RELEASE = 1.2;
 export const PRINT_CLEAR = Object.freeze([1.08, 1.17]);
-export const INK_CLEAR = Object.freeze([1.04, 1.196]);
-// Chess lettering resolves as the sand becomes paper, after the last landing.
-export const INK_PAPER = Object.freeze([1.14, INK_CLEAR[1]]);
-export const HELD = Object.freeze({ glass: [1.08, 0.10], darkroom: [PRINT_CLEAR[0], PRINT_CLEAR[1] - PRINT_CLEAR[0]], ink: [INK_PAPER[0], INK_PAPER[1] - INK_PAPER[0]] });
+// Chess lettering sharpens over the last seconds of the sand settling.
+const paper = transitP(18.18 / ORDER_SECONDS);
+export const HELD = Object.freeze({
+  glass: [1.08, 0.10],
+  darkroom: [PRINT_CLEAR[0], PRINT_CLEAR[1] - PRINT_CLEAR[0]],
+  ink: [paper, transitP(1) - paper],
+});
 export const holdFor = (style, pin = HOLD.pin) => {
   const h = { pin: 1, leadIn: HOLD.leadIn, leadOut: HOLD.leadOut, ...HOLD.by[style] };
   if (style === 'darkroom') h.pin = SIDEREAL;
   if (style === 'cosmos' && pin !== HOLD.pin) h.pin = cosmosPacing(pin).pin;
   if (style === 'folio' && pin !== HOLD.pin) h.pin = folioPacing(pin).pin;
-  if (style === 'ink' && pin !== HOLD.pin) h.pin = (inkPacing(pin).total - h.leadIn) / pin;
+  if (style === 'ink') h.pin = (SCREENS_PER_SECOND * ORDER_SECONDS - h.leadIn) / pin;
   if (HELD[style]) h.leadOut = 0;
   return h;
 };
@@ -256,73 +267,10 @@ export function cosmosRaw(P, pin = HOLD.pin) {
 }
 export const cosmosEase = (raw, pin = HOLD.pin) => invertHold(raw, pin, cosmosRaw);
 const cosmosTouchEase = raw => cosmosEase(raw, HOLD.pinTouch);
-// The last sheets still trail the lens as it crosses the surface.
-// Let the dive and the flight exchange speed over the first intake.
-const INK_INTAKE=.690;
-const inkPickup=P=>integratedRamp(P,.655,.722);
-function inkIntro(P){
-  const lift=4.48,gather=1.07,drop=2.23,dive=1.98;
-  return lift*(P+.2)
-    +(gather-lift)*integratedRamp(P,-.17,-.05)
-    +(drop-gather)*integratedRamp(P,-.05,.085)
-    +(dive-drop)*integratedRamp(P,.160,.285)
-    -dive*inkPickup(P);
-}
-function makeInkPacing(pin,roll,knight,land,settle){
-  const pace=.82,touch=pin===HOLD.pinTouch;
-  // The first folds start gathering during the last turn of the jet.
-  // Release their overlap as the camera approaches the knight.
-  const overlap=(touch?.36:.60)/.22;
-  const flight=P=>{
-    const carving=(touch?1.42:1.86)/.129*(integratedRamp(P,.674,.736)-integratedRamp(P,.810,.824));
-    const portrait=(touch?.18:.30)*stretch(P,.715,.769,.848,.900);
-    const swim=(touch?3.10:5.05)*stretch(P,.810,.825,.877,.898);
-    // The far rank and later squares are still taking shape during
-    // the reveal. Give them a final turn before the first landings.
-    const flights=(touch?1.32:1.92)*stretch(P,.874,.901,1.010,1.070);
-    return (roll-overlap)*inkPickup(P)
-      +(pace*knight-roll)*integratedRamp(P,.651,.715)
-      +overlap*integratedRamp(P,INK_INTAKE,.804)
-      +pace*(carving+portrait+swim+flights
-        +(land-knight)*integratedRamp(P,.828,.929)
-        +(settle-land)*integratedRamp(P,INK_CLEAR[0],1.085));
-  };
-  // At .6 screens/s the eye reaches the dispersing plumes at 3s.
-  // Include the overlap with the first sculpture in those three seconds.
-  const scale=(1.8-flight(INK_INTAKE))/inkIntro(INK_INTAKE);
-  const distance=P=>P<=-.2?0:scale*inkIntro(P)+flight(P);
-  return {distance,total:distance(1.2)};
-}
-const inkDesktop=makeInkPacing(HOLD.pin,5.25,11.85,8.5,11.3);
-const inkTouch=makeInkPacing(HOLD.pinTouch,3.6,7.1,5.1,7.0);
-HOLD.by.ink={pin:(inkDesktop.total-HOLD.leadIn)/HOLD.pin};
-function inkPacing(pin){
-  if(pin===HOLD.pin)return inkDesktop;
-  if(pin===HOLD.pinTouch)return inkTouch;
-  // A custom pin scales the entire desktop curve with its opening.
-  const span=pin=>3.75*pin+HOLD.leadIn;
-  const scale=span(pin)/span(HOLD.pin);
-  return {distance:P=>inkDesktop.distance(P)*scale,total:inkDesktop.total*scale};
-}
-export function inkRaw(P,pin=HOLD.pin){
-  const pace=inkPacing(pin);
-  return P>=1.2?1:pace.distance(P)/pace.total;
-}
-export const inkEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,inkRaw);
-// The two layouts spend different amounts of time on the knight. Give
-// the lens and the current the same fraction of travel on either screen.
-export function inkTravelBetween(start,end){
-  function travel(pin){
-    const first=inkRaw(start,pin),span=inkRaw(end,pin)-first;
-    return P=>(inkRaw(P,pin)-first)/span;
-  }
-  const desktop=travel(HOLD.pin),touch=travel(HOLD.pinTouch);
-  return P=>.5*(desktop(P)+touch(P));
-}
 // Exact critically damped response to a scroll step. Discard momentum
 // away from the target, including on a reversal partway through a step.
 function scrollFollower(omega,limit,weight){
-  const jumped=typeof limit==='function'?limit:(a,b)=>Math.abs(a-b)>limit;
+  const jumped=(a,b)=>Math.abs(a-b)>limit;
   let position=0,velocity=0,previous=null;
   return (target,dt)=>{
     const blend=weight(target);
@@ -342,21 +290,6 @@ function scrollFollower(omega,limit,weight){
     return target+(position-target)*blend;
   };
 }
-export function inkScrollFollower(pin=HOLD.pin){
-  // The melt and the descent cover different distances per unit of P.
-  // Distinguish a wheel step from a seek by its actual scroll distance.
-  const screens=inkPacing(pin).total;
-  const jumped=(from,to)=>{
-    if(Math.abs(to-from)<=.025)return false;
-    const a=transitP(from),b=transitP(to);
-    if(Math.min(a,b)<0||Math.max(a,b)>.69)return true;
-    return Math.abs(inkRaw(b,pin)-inkRaw(a,pin))*screens>.25;
-  };
-  return scrollFollower(54,jumped,target=>{
-    const P=transitP(target);
-    return smoothstep((P+.08)/.08)*(1-smoothstep((P-1.145)/.05));
-  });
-}
 // Sidereal preserves the approach and the final handoff to the live prints.
 // At 0.6 screens per second the held part takes 20 s on desktop and 10.286 s on touch.
 const SIDEREAL = 6.857142857;
@@ -375,16 +308,12 @@ export function darkroomScrollFollower(pin=HOLD.pin){
   return scrollFollower(36,.86/screens,raw=>
     smoothstep(1+(raw-start)*screens/.26)*smoothstep((end-raw)*screens/.45));
 }
-const inkTouchEase=raw=>inkEase(raw,HOLD.pinTouch);
 export function easeFor(style,pin=HOLD.pin) {
   if (style === 'cosmos') return pin === HOLD.pin ? cosmosEase : pin === HOLD.pinTouch ? cosmosTouchEase : raw => cosmosEase(raw, pin);
-  if(style==='ink')return pin===HOLD.pinTouch?inkTouchEase:pin===HOLD.pin?inkEase:raw=>inkEase(raw,pin);
+  if (style === 'ink') return clamp01;
   if (style === 'folio') return pin === HOLD.pin ? folioEase : pin === HOLD.pinTouch ? folioTouchEase : raw => folioEase(raw, pin);
   return style==='glass'?raw=>glassEase(raw,pin):style==='darkroom'?(pin===HOLD.pin?darkroomEase:raw=>darkroomEase(raw,pin)):holdEase;
 }
-
-// Mirrors scene/glsl/flight.js. A seam's progress p → P, past both ends so p = 0 and p = 1 are at rest.
-export const transitP = p => -0.2 + 1.4 * clamp01(p);
 
 // A point's flight from its arrival A (0..1, when its part of the transition comes) and its own lean jit (0..1):
 // 0 = at home in the upper world, 1 = landed in the lower one.

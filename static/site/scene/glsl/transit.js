@@ -10,8 +10,8 @@ vec3 texA(vec2 q) { return texture(uTexA, tUV(q)).rgb; }
 vec3 texB(vec2 q) { return texture(uTexB, tUV(q)).rgb; }
 
 // Each seam is told apart by its process (flight.js, reach.js): a vortex for Science, crystal
-// condensation for Racing, the mountains rising for Outdoors, circles of confusion for Photography, ink
-// finding order for Chess. P = transitP(p); uH is p itself.
+// condensation for Racing, the mountains rising for Outdoors and circles of confusion for Photography.
+// P = transitP(p). The Photography → Chess passage owns its own layers in order/mount.js.
 
 // About Me → Science. The printed strokes lift from a shallow pressure
 // wave on the paper. Darken along the same curved horizon, then look
@@ -188,7 +188,6 @@ vec3 groundSheets(vec2 q, vec2 px, float P) {
 
 // Outdoors → Photography: circles of confusion (glsl/lens.js groundLens).
 
-// Photography → Chess: ink, unmixed (glsl/unmix.js groundUnmix).
 
 vec3 transitGround(int a, vec2 q, vec2 px) {
   gCardMix = 0.0;
@@ -196,7 +195,6 @@ vec3 transitGround(int a, vec2 q, vec2 px) {
   if (a == 0) return groundCubes(q, px, P);
   if (a == 3) return groundDew(q, px, P);
   if (a == 2) return groundPeaks(q, px, P);
-  if (a == 4) return groundLens(q, px, P);
-  return groundUnmix(q, px, P);
+  return groundLens(q, px, P);
 }
 `;
