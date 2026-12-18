@@ -235,8 +235,11 @@ html.gl .band-art { opacity: 0; }
 .band-title a { color: inherit; text-decoration: none; }
 .band-title a::after { content: " →"; font-size: 0.4em; vertical-align: 0.6em; color: var(--c-accent); opacity: 0; transition: opacity var(--d-short); }
 .band-title a:hover::after, .band-title a:focus-visible::after { opacity: 1; }
-.band-line { max-width: 34ch; font-size: var(--t-lede); line-height: 1.42; color: var(--c-fg-mute); text-wrap: pretty; }
+.band-line { max-width: 41ch; font-size: clamp(1.07rem, 1.51vw, 1.375rem); line-height: 1.48; color: var(--c-fg-mute); text-wrap: pretty; }
 .band-cta a { display: inline-flex; gap: 10px; margin-top: var(--s-2); color: var(--c-accent); text-decoration: none; font-size: var(--t-small); font-weight: var(--w-medium); letter-spacing: 0.04em; }
+.band-n span { margin-inline: .2em; opacity: .6; }
+.band-head .band-cta a { padding-block: 8px; border-bottom: 1px solid color-mix(in srgb, currentColor 36%, transparent); font-size: clamp(1rem, 1.25vw, 1.2rem); letter-spacing: normal; }
+.band-cta a:is(:hover,:focus-visible) { border-color: currentColor; }
 .band-cta a span { transition: transform var(--d-short) var(--ease-out); }
 .band-cta a:hover span { transform: translateX(6px); }
 .band-body { min-width: 0; }
@@ -351,22 +354,58 @@ html.gl .band-art { opacity: 0; }
 .seam-hold + :is(.band--science, .band--racing) .band-inner { align-items: start; }
 .js:not(.motion-paused) .seam-hold + :is(.band--science, .band--racing) > .band-inner > * { opacity: 1; translate: none; transition: none; }
 
-/* About Me and its printed wave. */
-.ab-band-role { font-size: clamp(1.5rem, 1rem + 1.6vw, 2.5rem); line-height: 1.15; letter-spacing: -0.02em; font-weight: var(--w-medium); }
-.ab-band-interest { max-width: 44ch; margin: var(--s-4) 0 var(--s-6); font-size: var(--t-lede); line-height: 1.45; color: var(--c-fg-mute); }
-.thread-wave {
-  width: 100%; height: clamp(58px, 12svh, 126px); display: block;
-  fill: var(--c-fg); fill-opacity: .55;
+/* About Me. The caption is a second way into the essay on transit. */
+.band--about .band-inner { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: clamp(32px, 4vw, 60px); align-items: center; }
+@media (prefers-reduced-motion: reduce) {
+  .js:not(.motion-paused) .band.band--about > .band-inner > * { transition: none; translate: none; opacity: 1; }
+}
+.band--about .band-head { gap: clamp(14px, 1.6vw, 24px); }
+.band--about .band-n { font: 500 .8rem 'JetBrains Mono', monospace; color: #973125; letter-spacing: .06em; }
+.band--about .band-n span { margin: 0 .2em; opacity: .55; }
+.band--about .band-title { font-size: clamp(3.3rem, 6.2vw, 6.7rem); }
+.ab-band-role, .ab-band-interest { max-width: 38ch; text-wrap: pretty; font-size: clamp(1.05rem, 1.38vw, 1.38rem); line-height: 1.48; }
+.ab-band-interest { color: #48484a; }
+.ab-plate { display: grid; gap: clamp(6px, 1.4vh, 16px); text-align: center; }
+.ab-sketch { width: 100%; height: auto; overflow: hidden; mask-image: linear-gradient(90deg, transparent, black 9%, black 91%, transparent); }
+.ab-plate figcaption { color: #6b423c; font-size: clamp(.88rem, 1.18vw, 1.13rem); }
+.ab-caption, .band--about .band-cta a {
+  display: inline-block; font-weight: 500; letter-spacing: -.01em;
+  padding-block: 5px; text-decoration: none; color: #923329; border-bottom: 1px solid #b056445c;
+}
+.band--about .band-cta a { font-size: clamp(1rem, 1.26vw, 1.24rem); margin-top: 0; }
+.ab-caption span, .band--about .band-cta span { display: inline-block; margin-left: .45em; transition: transform var(--d-short); }
+.ab-caption:is(:hover,:focus-visible) span { transform: translateX(5px); }
+.ab-caption:is(:hover,:focus-visible), .band--about .band-cta a:is(:hover,:focus-visible) { border-bottom-color: currentColor; }
+@media (max-width: 849px) and (min-height: 561px), (max-width: 559px) {
+  .band--about .band-inner { grid-template-columns: 1fr; max-width: 620px; gap: clamp(16px, 3svh, 28px); }
+  .band--about .band-head { gap: 12px; }
+  .band--about .band-title { font-size: clamp(3rem, 12.7vw, 4.8rem); }
+  .band--about .ab-plate { width: min(100%, 49svh); margin-inline: auto; }
+}
+@media (max-height: 735px) {
+  .band--about .band-head { gap: 9px; }
+  .ab-band-role, .ab-band-interest { font-size: 1rem; line-height: 1.35; }
+  .band--about .band-title { font-size: clamp(2.25rem, 7.5svh, 3.5rem); }
+  .band--about .band-n { display: none; }
+  .band--about .ab-plate { gap: 4px; }
+}
+@media (min-width: 560px) and (max-height: 560px) {
+  .band--about .band-inner { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 20px; }
+  .band--about .band-head { gap: 6px; }
+  .ab-band-role, .ab-band-interest { font-size: .91rem; line-height: 1.32; }
+  .band--about .ab-plate { max-width: 78svh; margin-inline: auto; }
 }
 
-/* Science: TRAPPIST-1 and the chapters. */
-.sx-band { display: grid; gap: var(--s-5); }
-.sx-band-sim { position: relative; margin: 0; aspect-ratio: 2 / 1; border-radius: 18px; overflow: hidden; border: 1px solid var(--c-rule); background: rgb(5 6 15 / 0.55); }
-.sx-band-sim figcaption { position: absolute; left: 18px; right: 18px; top: 16px; z-index: 2; max-width: 46ch; font-size: var(--t-small); color: var(--c-fg-mute); }
-.sx-band-sim figcaption b { color: var(--c-fg); font-family: var(--font-label); font-weight: 500; margin-right: 8px; }
-/* Keep the entire figure readable over the moving chrome. The experiment
-   and its still occupy the same inset, beneath a separate caption row. */
+/* Science. Keep the star, transit and light curve on one uninterrupted line. */
+.sx-band { display: grid; gap: 10px; }
+.band--science .art-drop { opacity: .1; }
+.sx-band-sim { position: relative; margin: 0; text-shadow: 0 1px 4px #04080f; }
+.sx-band-sim::before {
+  content: ""; position: absolute; inset: -10% -5%; pointer-events: none;
+  background: radial-gradient(ellipse, #04080fe0 14%, #04080fa3 52%, transparent 74%);
+}
 @media (min-width: 900px) {
+  .band--science .band-inner { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: clamp(32px, 4vw, 60px); }
   .band--science .band-title { font-size: min(5.68vw, 5.15rem); }
 }
 .band--science .band-title a::after { position: absolute; translate: .26em .4em; }
@@ -724,78 +763,55 @@ html.gl .d-hero-art, html.gl .d-next-art { opacity: 0; }
 .hero.departed .hero-inner > *, .hero.departing .hero-play { pointer-events: none; }
 [data-opening] > .seam-cap { position: fixed; left: 50%; translate: -50% 0; top: auto; bottom: 24px; }
 .site-header[data-prism] {
-  color: #fff; text-shadow: 0 1px 4px #0f171e;
-  background: linear-gradient(#0e181fde, #0e181f87 70%, transparent);
+  background: linear-gradient(rgb(14 24 31 / calc(.87 * var(--prism-shade, 0))),
+    rgb(14 24 31 / calc(.55 * var(--prism-shade, 0))) 70%, transparent);
 }
-html:not([data-menu="open"]) .site-header[data-prism="exposing"] {
-  background: none; text-shadow: none; mix-blend-mode: difference;
+.site-header[data-prism="dark"] {
+  color: #fff; text-shadow: 0 1px 4px #0f171e;
 }
 @media (max-width: 1099px) {
   .site-header[data-prism] .site-nav { text-shadow: none; }
 }
-.band--about.from-cover { min-height: 117svh; padding-bottom: 24svh; }
-/* The role and interest below the title already give the same introduction. */
-.band--about .band-line { display: none; }
-.band--about.from-cover .band-info { top: calc(var(--header-h) + 8px); opacity: var(--details,0); }
+/* Reserve room for the departure into Science. The first screen is the
+   resting page. Its contents may grow for large text / short screens. */
+.band--about.from-cover {
+  min-height: 117svh; padding-block: calc(var(--header-h) + clamp(12px, 4svh, 40px)) 22svh;
+  --about-title: 0; --about-body: 0; --about-sketch: 0; --about-train: 0;
+}
+.band--about.from-cover .band-info { top: calc(var(--header-h) + 8px); opacity: var(--about-body); }
 .band--about.from-cover :is(.band-inner,.band-info) { translate: 0 var(--paper-rise, 0); }
 .band--about.in-flight { pointer-events: none; }
-@media (prefers-reduced-motion: reduce) {
-  .js:not(.motion-paused) .band.band--about > .band-inner > * {
-    transition: none; translate: none; opacity: 1;
-  }
-}
 .js:not(.motion-paused) .band.from-cover > .band-inner > * {
   transition: none; translate: none; opacity: 1;
 }
-/* This mark takes over directly from the pen on the signed letter. */
-.signed-hello {
-  display: block; width: min(40%, clamp(104px, 12vw, 178px), 18svh);
-  aspect-ratio: 2; overflow: visible; opacity: var(--signed,0); pointer-events: none;
-}
-.from-cover .band-head .band-n { display: none; }
-.from-cover .band-head :is(.band-title, .band-cta) { opacity: var(--heading,0); }
 @media screen {
-  /* Reserve the grid's exact space while its ink shares the fixed
-     canvas's coordinates. Keep the section and its anchor in flow. */
+  /* Pin the grid only during the exchange of canvas ink and vector ink. */
   .from-cover.pressing::before { content: ""; height: var(--grid-height); }
   .from-cover.pressing > .band-inner { position: fixed; inset: var(--grid-top) 0 auto; }
   .from-cover.pressing > .band-info { position: fixed; }
-  .from-cover .ab-band-role { opacity: var(--details,0); }
-  .from-cover .ab-band-interest { opacity: clamp(0,calc(1.36 * var(--details,0) - .36),1); }
-  /* Diffuse the leading edge of the ink as it spreads through the stock. */
-  .from-cover :is(.band-title, .ab-band-role, .ab-band-interest) {
-    --front: calc(180% * var(--details,0));
-    mask-image: linear-gradient(104deg, #000 calc(var(--front) - 80%), #0006 var(--front));
+  .from-cover .band-head > * { opacity: var(--about-title); }
+  .from-cover .band-head :is(.ab-band-interest, .band-cta) { opacity: clamp(0, 1.32 * var(--about-body) - .32, 1); }
+  .from-cover .ab-plate figcaption { opacity: clamp(0, 3 * var(--about-train) - 2, 1); }
+  /* The bridge draws outward from the newly straightened flourish.
+     Buildings and reflected strokes have a little farther to travel. */
+  .from-cover .ab-sketch {
+    transform-origin: 50% 60%; transform: var(--rail-view, none);
+    mask-image: linear-gradient(90deg, transparent, black 9%, black 91%, transparent),
+      linear-gradient(90deg, black calc(var(--about-sketch)*134% - 34%), transparent calc(var(--about-sketch)*134%));
+    mask-composite: intersect;
   }
-  .from-cover .thread-wave {
-    --front: calc(124% * var(--marks,0));
-    mask-image: linear-gradient(90deg, #000 calc(var(--front) - 24%), transparent var(--front));
+  .from-cover .ab-sky {
+    opacity: clamp(0, var(--about-sketch)*1.7 - .66, 1);
   }
-}
-@media (max-width: 899px) {
-  .band--about.from-cover { padding-top: calc(var(--header-h) + 24px); }
-  .from-cover .band-inner { gap: min(5svh, 36px); }
-}
-@media (max-height: 760px) {
-  .band--about.from-cover { padding-top: calc(var(--header-h) + 12px); }
-  .from-cover .band-inner { gap: 22px; }
-  .from-cover .band-head { gap: 8px; }
-  .from-cover .ab-band-interest { margin: 10px 0 16px; font-size: 1.06rem; }
-}
-@media (min-width: 560px) and (max-height: 560px) {
-  .from-cover .band-inner { grid-template-columns: 4fr 7fr; align-items: center; }
-  .from-cover .ab-band-role { font-size: 1.25rem; }
-  .from-cover .ab-band-interest { font-size: .92rem; }
-}
-@media (max-width: 559px) and (max-height: 630px) {
-  .from-cover .band-head { gap: 4px; }
-  .from-cover .band-inner { gap: 12px; }
-  .from-cover .ab-band-role { font-size: 1.24rem; }
-  .from-cover .ab-band-interest { font-size: 1rem; margin: 6px 0 12px; }
+  .from-cover .ab-water, .from-cover .ab-boat {
+    opacity: clamp(0, var(--about-sketch)*1.38 - .38, 1);
+    clip-path: inset(0 0 calc((1 - var(--about-sketch))*34%));
+  }
+  .from-cover .ab-cars { transform: translateX(calc((var(--about-train) - 1) * 61%)); }
 }
 @media print {
   [data-opening], .hero-play { display: none !important; }
-  .hero-inner, .band.from-cover :is(.band-inner,.band-head,.band-body,.thread-wave) {
+  .hero-inner, .band.from-cover :is(.band-inner,.band-head,.band-body,.ab-sketch) {
     translate: none !important; mask-image: none !important; opacity: 1 !important;
   }
 }

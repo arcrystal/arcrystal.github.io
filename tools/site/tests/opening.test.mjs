@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openingScreens, openingProgress, openingPose, reelView, sealRadius, ribbonCamera } from '../../../static/site/scene/opening-plan.js';
+import { printSketch } from '../../../static/site/cover.js';
 import { signaturePlan } from '../../../static/site/scene/signature-plan.js';
 
 test('the reel starts on the actual cover, turns smoothly and retraces every pose', () => {
@@ -57,7 +58,7 @@ test('the camera retraces its close pass and stays continuous as the cloth separ
   }
 });
 
-test('the camera turns once to look into the loop and settles on the pen without a snap', () => {
+test('the camera skims the folds in one shallow turn and settles on the pen without a snap', () => {
   for (const [w,h] of screens) {
     const dial=[.75*w,.48*h,Math.min(.195*w,.33*h,316)];
     const yaw=[];
@@ -66,19 +67,23 @@ test('the camera turns once to look into the loop and settles on the pen without
       yaw.push(Math.atan2(s,c));
     }
     const peak=Math.max(...yaw), turn=yaw.indexOf(peak);
-    assert.ok(peak>Math.PI/3 && peak<Math.PI/2);
-    assert.ok(yaw.at(-1)<Math.PI/12);
+    assert.ok(peak>Math.PI/10 && peak<Math.PI/6);
+    assert.ok(turn+90>=220 && turn+90<=260);
+    assert.ok(Math.abs(yaw[0])<1e-6 && Math.abs(yaw.at(-1))<1e-6);
     for(let i=1;i<yaw.length;i++){
       const speed=yaw[i]-yaw[i-1];
+      // The material winds in one direction after leaving the reel.
+      const roll=j=>ribbonCamera((j+90)/1000,w,h,dial).aim[3];
+      if(i+90>111) assert.ok(roll(i)<=roll(i-1)+1e-10);
       assert.ok(i<=turn ? speed>=-1e-10 : speed<=1e-10);
       // In radians per .001 of opening phase, including both ends of the turn.
-      assert.ok(Math.abs(speed)<.02);
-      if(i>1) assert.ok(Math.abs(speed-(yaw[i-1]-yaw[i-2]))<.0009);
+      assert.ok(Math.abs(speed)<.007);
+      if(i>1) assert.ok(Math.abs(speed-(yaw[i-1]-yaw[i-2]))<.0004);
     }
   }
 });
 
-test('the lettering fits on the sheet and clears both edges in portrait and landscape', () => {
+test('the completed lettering clears both edges in portrait and landscape', () => {
   const pen=signaturePlan();
   for (const [w,h] of screens) {
     const {frame:[,,size]}=ribbonCamera(.741,w,h,[w/2,h/2,200]);
@@ -95,7 +100,7 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
   const length = openingScreens(touch) * h;
   const poseAt = y => openingPose(openingProgress(y,length,0),y,h,0,touch);
   test(view + ' opening gives a tall cover room before the flight', () => {
-    assert.ok(Math.abs(length/(h*.6)-(touch ? 8.5 : 12)) < 1e-8);
+    assert.ok(Math.abs(length/(h*.6)-(touch ? 7.35 : 10.5)) < 1e-8);
     for (const excess of [0,100,320]) {
       const top = length+excess;
       assert.equal(openingProgress(top,top,excess),0);
@@ -122,9 +127,36 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
     assert.equal(poses[250].caption,1);
     assert.equal(poses[215].title,0);
     assert.equal(poses[0].body,1);
-    assert.equal(poses[0].ink,1);
+    assert.equal(poses[0].train,1);
     assert.equal(poses[0].cover,0);
     assert.equal(poses[0].caption,0);
+  });
+
+  test(view + ' the underline becomes the rail before the copy arrives', () => {
+    const poses = Array.from({length:1001}, (_, i) => poseAt(length*(1-i/1000)));
+    const at = phase => poses.find(pose => pose.phase >= phase);
+    assert.equal(at(.775).sketch,0);
+    assert.equal(at(.84).night,1);
+    assert.equal(at(.84).shade,1);
+    assert.equal(at(.88).night,0);
+    assert.ok(at(.86).sketch > 0 && at(.86).sketch < 1);
+    assert.equal(at(.88).title,0);
+    assert.ok(at(.93).title > .4 && at(.93).title < .8);
+    assert.equal(at(.968).title,1);
+    assert.equal(at(.99).train,1);
+    const width = touch ? 390 : 1440, rect = [width*.2, h*.46, width*.58, width*.348];
+    const style = {setProperty: () => {}, removeProperty: () => {}};
+    const frame = pose => printSketch(style,pose,null,rect,0,width,h);
+    const [x,y,w,ht] = frame(at(.837));
+    assert.ok(Math.abs(x+.5*w-.5*width) < 1e-5);
+    assert.ok(Math.abs(y+.6*ht-.539*h) < 1e-5);
+    assert.deepEqual(frame(at(.95)),rect);
+    for (let i=1; i<poses.length; i++) {
+      const pose=poses[i], before=poses[i-1];
+      assert.equal(pose.title,pose.body);
+      if (pose.phase>.74) assert.ok(pose.night<=before.night);
+      for (const key of ['title','rail','train','sketch']) assert.ok(pose[key]>=before[key]);
+    }
   });
 
   test(view + ' About rises continuously and releases at the natural scrolling speed', () => {
@@ -138,12 +170,12 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
     }
     assert.ok(Math.abs(poseAt(.001).shift) < 1e-7);
   });
-  test(view + ' dates are readable when the header stops a direct link early', () => {
+  test(view + ' the rail has settled when the header stops a direct link early', () => {
     const padding = 80;
     const lead = (padding + 1)/length;
     const linked = openingPose(1 - padding/length,padding,h,lead,touch);
     assert.equal(linked.phase,1);
-    assert.equal(linked.ink,1);
+    assert.equal(linked.train,1);
     assert.equal(linked.body,1);
   });
   test(view + ' keeps the reel, ribbon and pen on their original scroll distances', () => {

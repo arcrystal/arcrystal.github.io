@@ -14,7 +14,7 @@ const { values: o } = parseArgs({ options: {
   size: { type: 'string', default: '1280x800@1' },
   out: { type: 'string', default: '/tmp/opening' },
   film: { type: 'boolean' }, perf: { type: 'boolean' },
-  at: { type: 'string', default: '0,.05,.1,.15,.2,.25,.3,.35,.4,.45,.5,.55,.6,.65,.7,.75,.8,.85,.9,.94,.97,.99,1' },
+  at: { type: 'string', default: '0,.05,.1,.15,.2,.25,.3,.35,.4,.45,.5,.55,.6,.65,.67,.7,.72,.75,.78,.8,.83,.85,.86,.9,.91,.94,.97,.99,1' },
   wait: { type: 'string', default: '150' },
 } });
 const size = parseSize(o.size), points = o.at.split(',').map(Number);
@@ -75,10 +75,10 @@ async function prepare() {
   const { getScene } = await import('/static/site/scene/scene.js');
   const hero = document.querySelector('[data-home-hero]'), about = document.querySelector('#band-about');
   const title = about.querySelector('.band-title a'), role = about.querySelector('.ab-band-role');
-  const signature = about.querySelector('.band-head .signed-hello');
-  const wave = about.querySelector('.thread-wave');
+  const rail = about.querySelector('svg.ab-sketch'), caption = about.querySelector('a.ab-caption');
   if (!title || !role) throw Error('Missing About Me link or role');
-  if (!signature) throw Error('Missing signature in the About Me heading');
+  if (!rail || !caption || caption.pathname !== '/about/' || caption.hash !== '#hills')
+    throw Error('Missing About Me rail sketch or link to the transit idea');
   if (!hero.nextElementSibling?.matches('[data-opening]')) throw Error('No opening after the cover');
   const start = Math.max(0, hero.offsetHeight - innerHeight);
   const travel = about.getBoundingClientRect().top + scrollY - start;
@@ -93,7 +93,7 @@ async function prepare() {
     const r = el.getBoundingClientRect();
     return [r.x, r.y, r.width, r.height];
   };
-  // The title and signature can fade independently inside a shared heading.
+  // The headings, drawing and caption can fade on different ancestors.
   function opacity(el) {
     let alpha = 1;
     for (; el && el !== about.parentElement; el = el.parentElement) {
@@ -103,14 +103,16 @@ async function prepare() {
     }
     return alpha;
   }
+  // Test a real line of text even when the link wraps on a phone.
+  const hit = el => [...el.getClientRects()].some(r =>
+    el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)));
   const read = () => {
-    const r = title.getBoundingClientRect();
-    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return {
       scrollY, p: (scrollY - start) / travel, rendered: getScene()?.openingState?.(),
-      hero: box(hero), about: box(about), title: box(title), signature: box(signature),
-      wave: box(wave), titleAlpha: opacity(title), roleAlpha: opacity(role), signatureAlpha: opacity(signature),
-      titleHit: !!hit && title.contains(hit), titlePath: title.pathname,
+      hero: box(hero), about: box(about), title: box(title), role: box(role), rail: box(rail), caption: box(caption),
+      titleAlpha: opacity(title), roleAlpha: opacity(role), railAlpha: opacity(rail), captionAlpha: opacity(caption),
+      titleHit: hit(title), titlePath: title.pathname, captionHit: hit(caption),
+      oldMarks: !!about.querySelector('.signed-hello, .thread-wave'),
       glError: gl?.getError(), lost: gl?.isContextLost(), scrollWidth: document.documentElement.scrollWidth,
     };
   };
@@ -120,7 +122,7 @@ async function prepare() {
   };
   window.openingCheck = { seek, read };
   return { start, travel, scrollY, touch, width: innerWidth, height: innerHeight,
-    ticks: wave.querySelectorAll('rect').length, screens: travel / innerHeight, seconds: travel / (.6 * innerHeight),
+    screens: travel / innerHeight, seconds: travel / (.6 * innerHeight),
     holds: [...document.querySelectorAll('.seam-hold')].map(el => el.dataset.to) };
 }
 
@@ -231,9 +233,8 @@ try {
     const hold = report.hold = await page.eval(prepare);
     console.log('Opening', o.size, hold.screens.toFixed(3), 'screens', hold.seconds.toFixed(2), 's');
     if (hold.scrollY > 1) errors.push('The opening skipped the front page');
-    if (Math.abs(hold.screens - (hold.touch ? 5.1 : 7.2)) > .005) errors.push('Unexpected travel');
+    if (Math.abs(hold.screens - (hold.touch ? 4.41 : 6.3)) > .005) errors.push('Unexpected travel');
     if (hold.holds.join() !== 'cosmos,glass,folio,darkroom,ink') errors.push('Unexpected later holds');
-    if (hold.ticks !== 224) errors.push('the printed wave tick count changed');
     const rewind = async () => {
       await page.eval(() => window.openingCheck.seek(0));
       await sleep(400);
@@ -261,28 +262,36 @@ try {
       if (p != null && Math.abs(s.p - p) > .002) errors.push(label + ' seek mismatch');
       if (s.p > .002 && s.p < .998 && (!s.rendered?.active || !(Math.abs(s.rendered.p - s.p) < .002)))
         errors.push(label + ' missing or stale opening');
-      if (s.p >= .85 && s.p < .998 && !sameBox(s.signature, s.rendered?.signature))
-        errors.push(label + ' handwriting misses the live signature');
-      if (p === .91) {
-        if (!(s.titleAlpha > .1 && s.roleAlpha > .1))
-          errors.push(label + ' About Me and the role did not arrive together');
-        // Scroll once before the canvas redraws. Both elements must remain pinned.
+      if (s.oldMarks) errors.push(label + ' retired signature or wave still present in About Me');
+      if (s.p >= .88 && s.p < .998 && !sameBox(s.rail, s.rendered?.rail))
+        errors.push(label + ' drawing misses the live rail sketch');
+      if (p >= .94 && !(s.titleAlpha > .1 && s.roleAlpha > .1 &&
+          s.title[1] < hold.height && s.role[1] < hold.height))
+        errors.push(label + ' About Me and the role did not arrive together');
+      if (p === .94) {
+        // Scroll once before the canvas redraws. The entire grid must stay pinned.
         const next = await page.eval(dy => {
           const top = scrollY;
           scrollBy({top:dy, behavior:'instant'});
-          const {title,signature} = window.openingCheck.read();
+          const {title,role,rail,caption} = window.openingCheck.read();
           scrollTo({top, behavior:'instant'});
-          return {title,signature};
+          return {title,role,rail,caption};
         }, label.startsWith('reverse') ? -9 : 9);
-        if (!sameBox(next.title, s.title) || !sameBox(next.signature, s.signature))
-          errors.push(label + ' ink moved ahead of the canvas during scrolling');
+        if (Object.keys(next).some(name => !sameBox(next[name], s[name])))
+          errors.push(label + ' About Me moved ahead of the canvas during scrolling');
       }
-      const [x,y,w,h] = s.signature;
-      if (p >= .89 && !(w > 0 && h > 0 && x >= 0 && y >= 0 && x + w <= hold.width && y + h <= hold.height))
-        errors.push(label + ' the signature lands offscreen');
-      if (p === 1 && s.wave[1] + s.wave[3] > hold.height)
-        errors.push(label + ' the printed wave lands offscreen');
-      if (p === 1 && s.signatureAlpha < .1) errors.push(label + ' signature missing after landing');
+      if (p === 1) {
+        if (!(s.titleAlpha > .9 && s.roleAlpha > .9 && s.railAlpha > .1 && s.captionAlpha > .1))
+          errors.push(label + ' incomplete About Me landing');
+        // On short screens the drawing may continue below the fold.
+        for (const name of ['role', 'rail', 'caption']) {
+          const [x,y,w,h] = s[name];
+          if (!(w > 0 && h > 0 && x >= 0 && x+w <= hold.width && y >= 0 && y+h <= s.about[1]+s.about[3]+1))
+            errors.push(label + ' ' + name + ' lands outside About Me');
+        }
+        if (s.caption[1] + s.caption[3] <= hold.height && !s.captionHit)
+          errors.push(label + ' rail caption link unavailable');
+      }
       if (Math.abs(s.about[1] + s.scrollY - hold.start - hold.travel) > 1) errors.push(label + ' About moved in the document');
       if (p === 1 && (!s.titleHit || s.titlePath !== '/about/' || s.title[1] < 0 || s.title[1] + s.title[3] > hold.height))
         errors.push(label + ' About Me link unavailable');
@@ -290,9 +299,9 @@ try {
       return s;
     }
 
-    // Revisit the peel, the open loop and the gather after the canvas
-    // has been reused by Science. These are fractions of scroll travel.
-    const checks = [.09, .16, .18, .24, .27, .34, .42, .67, .8, .86, .91, .975], forward = new Map();
+    // Revisit the folds, lettering and rail handoff after Science has reused
+    // the canvas. These are fractions of scroll travel on both layouts.
+    const checks = [.09, .16, .18, .24, .27, .34, .42, .67, .72, .75, .8, .86, .88, .91, .94, .975], forward = new Map();
     for (const p of [...new Set([...points, ...checks, 0, 1])].sort((a, b) => a - b))
       forward.set(p, await sample('p' + p, p, points.includes(p)));
     // Jump past the last frame directly into the cube storm, then rewind.
@@ -319,7 +328,7 @@ try {
       // A band's one-time entrance class may change while entirely offscreen.
       const changed = name => (name === 'about' || Math.min(first[name][1], back[name][1]) < hold.height) &&
         first[name].some((v, i) => Math.abs(v - back[name][i]) > 1);
-      if (Math.abs(first.scrollY - back.scrollY) > 1 || changed('about') || changed('title') || changed('signature') ||
+      if (Math.abs(first.scrollY - back.scrollY) > 1 || ['about','title','role','rail','caption'].some(changed) ||
           !(Math.abs(first.rendered?.p - back.rendered?.p) < .002)) errors.push('Geometry changed on reversal at ' + p);
     }
     await sample('return', 0);

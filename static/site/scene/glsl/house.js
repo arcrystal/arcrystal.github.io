@@ -7,17 +7,44 @@ vec3 housePaper(vec2 px) {
   return PAPER * (0.988 + 0.024 * (g - 0.5));
 }
 
-// About Me's world: iridescent strokes between the contours of the printed wave.
+// A thumbnail of the river crossing. The reel maps its square preview
+// texture onto a 4:3 slide, so draw in the proportions of the slide.
 vec3 aboutWorld(vec2 px) {
-  vec3 col = housePaper(px);
-  float x = px.x / 7.0;
-  float id = floor(x);
-  float phase = id*7.0/R.x * 6.2831853;
-  float a = 0.6 + .22*sin(phase*2.1 - .7);
-  float b = 0.6 + .19*cos(phase*1.36 - .24);
-  float tick = step(fract(x), 0.32) * step(min(a,b)*R.y, px.y) * step(px.y, max(a,b)*R.y);
-  float hot = max(step(0.985, hash(vec2(id, 4.0))), step(0.72, hash(vec2(id, 4.0))) * uPtrOn * smoothstep(150.0, 20.0, abs(px.x - PTR.x)));
-  col = mix(col, mix(vec3(0.12), spectrum(px.y * 0.004 + T * 0.05) * 0.8, hot), tick * 0.8);
+  vec2 q=(px-R*vec2(.5,.6))/R.y*vec2(218./163.,1.);
+  q.y+=.0035*(noise(px*.073)-.5);
+  vec3 ink=vec3(.122,.176,.202), paper=housePaper(px);
+  vec3 red=vec3(192.,57.,46.)/255.;
+  // A pale wash for the far bank and broken reflections on the water.
+  float roof=hash(vec2(floor(27.*q.x),4.));
+  float skyline=abs(q.x+.33)<.052?-.335:.033-.284*roof*roof;
+  if (abs(q.x+.33)<.005) skyline=-.415;
+  vec3 col=mix(paper,ink,.17*smoothstep(-.003,.003,q.y-skyline));
+  float wash=noise(q*vec2(7.,112.)+vec2(-.48*T,0.));
+  float shade=1.-smoothstep(0.,.117,abs(abs(q.x+.02)-.44+.1*(wash-.5)));
+  vec3 water=mix(vec3(.31,.511,.578),ink,.57*shade);
+  col=mix(col,water,smoothstep(.164,.174,q.y)*(.12+.78*wash));
+  // A pair of shallow arches with a masonry tower at the pier.
+  float span=mod(q.x+.46,.88)-.44;
+  float arch=length(vec2(span/.433,(q.y-.219)/.147))-1.;
+  float rib=max(abs(arch)-.114,max(.047-q.y,q.y-.216));
+  float tower=abs(q.x-.42);
+  float stone=max(tower-.052-.027*q.y,abs(q.y+.029)-.26);
+  stone=min(stone,max(tower-.077,abs(q.y+.277)-.019));
+  stone=min(stone,max(tower-.06+(-.294-q.y),q.y+.294));
+  float beam=min(abs(q.y-.02)-.017,rib*.147);
+  float post=max(.01-q.y,max(-arch*.147,q.y-.195));
+  beam=min(beam,max(abs(mod(q.x,.044)-.022)-.003,post));
+  col=mix(col,ink,1.-smoothstep(-.003,.003,min(beam,stone)));
+  col=mix(col,paper,.73*(1.-smoothstep(.021,.028,tower))*step(-.24,q.y)*step(q.y,-.038));
+  col=mix(col,paper,.65*(1.-smoothstep(.007,.024,abs(arch+.031)))*step(.068,q.y)*step(q.y,.215));
+  // Slide three cream cars into the picture as the window fills.
+  float x=q.x+.244*(1.-uE);
+  vec2 car=vec2(mod(x+.002,.346)-.173,q.y+.065);
+  float body=max(sdBox(car,vec2(.167,.067),.018),abs(x+.173)-.515);
+  float window=max(abs(mod(car.x+.035,.07)-.035)-.025,abs(car.y+.012)-.02);
+  vec3 enamel=mix(paper,red,smoothstep(.009,.017,car.y));
+  enamel=mix(enamel,ink,1.-smoothstep(-.003,.003,min(window,-body-.009)));
+  col=mix(col,enamel,1.-smoothstep(-.003,.003,body));
   return col;
 }
 

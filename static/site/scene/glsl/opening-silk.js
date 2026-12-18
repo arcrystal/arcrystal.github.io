@@ -6,10 +6,7 @@ out vec3 vPos,vNormal,vTangent;
 out vec2 vST;
 flat out float vBand;
 vec3 surface(float x,float band,float s){
-  // After the last turn seats, the writing pen needs only its own frame.
-  vec3 p=vec3(0.);
-  if(P<.41) p=camera(cloth(x,band,s));
-  return wind(p,x,band,s);
+  return silkSurface(x,band,s,vec2(0.));
 }
 void main(){
   int n=gl_InstanceID;
@@ -39,21 +36,19 @@ out vec4 color;
 void main(){
   float x=vST.x,s=vST.y,k=vBand;
   vec3 printColor=pigment(k);
-  float lift=ramp(.085,.16);
-  float travel=ramp(.184,.322);
+  float lift=ramp(.092,.154);
+  float travel=ramp(.175,.339);
   float y=label(x)+(k-2.5+s)*26./218.;
   float reveal=ramp(.061,.093);
-  // Continue the printed curve out of the stamp. Its free ends travel
-  // along the grain with a separate, tapered leading edge on each band.
-  float left=step(x,0.);
-  float run=releaseLength(x,k);
-  float reach=smoothstep(0.,.32,run);
-  float tip=abs(x)-sqrt(max(.002,1.-y*y))-run;
-  tip+=reach*(.48*s*s-.092*s*cos(k*4.+3.*left));
+  float tip=length(vec2(x,y))-1.-2.7*ramp(.113,.169);
   float border=.5-abs(s);
   float aa=max(.0005,fwidth(s));
   float hem=1.-smoothstep(.0,.025+aa,border);
-  float alpha=reveal*(1.-smoothstep(-.014-.018*reach,0.,tip));
+  float alpha=reveal*(1.-smoothstep(-.011,0.,tip));
+  // Release only the fibres inside the portion of the nib already
+  // made by NIB_FS, so the slot and breather stay open at close range.
+  float shaft=shaftPosition(x);
+  if(shaft<.968) alpha*=1.-smoothstep(.278,.37,ramp(.304,.371)-.63*shaft);
   // The long yarns catch the light in narrow bands. Filter out the
   // individual crossings once they are smaller than a display pixel.
   float warp=s*119.+.33*sin(x*12.+s*24.);
@@ -65,7 +60,7 @@ void main(){
   float grain=hash(floor(vec2(weft*2.,warp*4.)))-.5;
   float stitch=thread*detail.y*cos(weft*PI+warp*PI);
   float yarn=noise(vec2(x*13.,s*138.))-.5;
-  float broken=gather(x,k);
+  float tension=gather(x,k);
   if(alpha<.001) discard;
   vec3 n=normalize(vNormal),v=normalize(vPos),t=normalize(vTangent);
   if(dot(n,v)>0.) n=-n;
@@ -102,38 +97,49 @@ void main(){
   // A second glimmer runs down the gold selvedge into the nib.
   float chase=bell(3.1*(x-glintPosition()))*ramp(.178,.203);
   c+=vec3(1.,.78,.41)*float(k==2.)*chase*(.14+.38*sheen+1.3*hem+.6*sparkle);
-  c+=mix(dye,vec3(1.),.16)*bell(8.*(broken-.29))*(.082+.31*sparkle);
+  c+=mix(dye,vec3(1.),.16)*bell(8.*(tension-.29))*(.082+.39*sparkle);
   c*=1.-.66*smoothstep(.13,1.77,vPos.z-uLens.y);
   // Compress glints before the bright plate so each thread keeps its hue.
   c=max(c,vec3(.0));
   c=c/(1.+.64*max(c-.34,vec3(.0)));
-  float lip=reach*bell(4.8*(tip+.11));
-  c=mix(printColor,c,max(lift,.89*lip));
-  c+=vec3(.98,.74,.43)*lip*(.17+.39*bell(61.*(tip+.052)));
-  if(broken>.04) {
-    // Venetian cane. Each former ribbon is one convex flute, with a
-    // coloured core, a pale meniscus and a second reflected softbox.
-    vec3 glassTint=mix(dye,pigment(k),.37);
-    float h=clamp(dot(n,normalize(vec3(.34,.79,.52))),-1.,1.);
-    float roll=dot(n,normalize(vec3(.63,.42,-.62)));
-    float sky=bell(6.7*(roll-.78))+.69*bell(20.*(roll-.29));
-    float line=bell(26.*(h+.73))+.9*bell(37.*(roll-.95));
-    float air=bell(12.*(abs(s)-.37))+.6*bell(20.*(abs(s)-.197));
-    float lit=.48+.34*cos(2.7*x+1.7*k+14.*P);
-    vec3 glass=glassTint*(.29+.77*lit+.37*air);
-    glass+=vec3(1.,.88,.71)*(.39*sky+.66*line+.32*glancing);
-    glass+=mix(glassTint,vec3(1.,.84,.6),.41)*(.28*air+.34*hem);
-    glass+=vec3(1.,.69,.34)*bell(4.*(x+3.27-28.*(P-.35)))*(.33+.38*sky);
+  // At grazing angles the gold warp splits into fine parallel lights.
+  float spread=ramp(.118,.176)*(1.-ramp(.263,.331));
+  float u=44.*s+.16*sin(1.67*phase+3.*s);
+  float comb=cos(u*TAU)*(.5+.5*cos(17.*s+phase))*(1.-smoothstep(.13,.72,fwidth(u)));
+  c*=1.-.297*spread;
+  c+=spread*(.17+.16*comb)*(.32+.4*sheen)*mix(vec3(1.,.64,.22),dye,.54);
+  float filament=max(.0,comb+.49);
+  vec3 silkLight=mix(dye,vec3(.99,.81,.45),.22);
+  c+=spread*.28*filament*silkLight;
+  c=mix(printColor,c,lift);
+  if(tension>.04) {
+    // A dark translucent grip with the last six twisted threads under
+    // the glass. A window reflection travels across the flutes.
     vec4 pen=penFrame();
     vec2 grip=tipSpace(uLens.x*vPos.xy/vPos.z,pen);
-    float v=grip.y/(.171+.101*bell((grip.x-1.57)*2.1)+.049*bell((grip.x-3.9)*.91));
-    float tunnel=smoothstep(.72,.97,broken);
-    float stripe=bell((v+.38)*5.)+.75*bell((v-.77)*23.);
-    glass*=1.-tunnel*(.37+.24*v+.28*bell((grip.x-1.)*5.));
-    glass+=tunnel*vec3(.81,.87,1.)*(.24*stripe+.33*bell((v+.82)*29.));
-    glass*=1.-.14*ramp(.40,.46);
-    c=mix(c,glass,smoothstep(.04,.98,broken));
-    c+=vec3(1.,.78,.32)*chase*(.185+.63*hem+.42*seam)*(1.-ramp(.33,.355));
+    float y=grip.y/shaftRadius(grip.x);
+    float a=clamp(y,-1.,1.);
+    float roll=dot(n,normalize(vec3(.63,.42,-.62)));
+    float flute=bell(11.*(roll-.71))+.67*bell(18.*(roll-.34));
+    float rim=bell((abs(a)-.91)*29.);
+    float axis=grip.x;
+    float tilt=a+.062*cos(3.8*axis+24.*P);
+    float soft=bell(5.*(tilt+.39))+.36*bell(13.*(tilt-.48));
+    float window=bell(31.*(tilt+.67))+.48*bell(54.*(tilt+.565));
+    float wave=bell(4.*(x+3.33-25.*(P-.323)));
+    vec3 tint=mix(dye,pigment(k),.3);
+    vec3 pearl=vec3(1.,.839,.59), sky=vec3(.664,.842,1.);
+    float filament=bell(17.*(s+.21))+.63*bell(43.*(s-.09))+.52*bell(32.*(s-.253));
+    float spin=bell(8.6*(s+.11))*(.49+.37*sin(axis*2.+k+28.*P));
+    vec3 glass=mix(vec3(.008,.026,.037),vec3(.022,.08,.093),.5-.47*a);
+    glass+=tint*(.061+.25*flute+.33*spin+.241*filament);
+    glass+=pearl*(.493*hem+.37*seam+.42*rim+.113*spin);
+    glass+=sky*(.255*soft+.584*window+.269*glancing);
+    glass*=1.-.67*bell(8.2*(axis-1.035));
+    glass+=wave*pearl*(.171+.35*soft+.36*glancing);
+    float set=smoothstep(.42,.995,tension);
+    c=mix(c,glass,set);
+    c+=vec3(1.,.78,.32)*chase*(.204+.66*hem+.47*seam)*(1.-ramp(.33,.355));
   }
   color=vec4(c*alpha,alpha);
 }
@@ -145,18 +151,19 @@ export const YARN_VS=STUDIO+/* glsl */ `
 out vec4 vFiber;
 out float vAcross;
 vec3 fiber(float x, float band, float edge, float seed) {
-  float a=6.2*x+seed*3.6+band*.52-28.*P;
-  float air=ramp(.112,.233)*(1.-ramp(.253,.342));
-  float pull=air*(.012+.116*seed*seed)*(.61+.39*sin(a));
-  vec3 p=cloth(x,band,edge*.5);
-  p.yz+=rot(a*.61+.6*band)*vec2(pull*edge,.32*pull);
-  return wind(camera(p),x,band,edge*.5);
+  float a=2.7*x+seed*.76+band*.57-25.*P;
+  float air=ramp(.12,.196)*(1.-ramp(.267,.343));
+  float pull=air*smoothstep(-3.,-2.13,x)*seed*(.227+.133*sin(a));
+  float drift=sin(1.64*x+band-20.*P);
+  vec2 airGap=pull*rot(.91*drift+.62*air-.53)*vec2(edge,.68*seed);
+  return silkSurface(x,band,edge*.5,airGap);
 }
 void main(){
   float band=float(gl_InstanceID%6);
   float edge=gl_InstanceID%12<6 ? -1. : 1.;
   float seed=hash(vec2(float(gl_InstanceID),19.8));
   float x=6.*(float(gl_VertexID/2)/float(${COLUMNS})-.5);
+  edge*=.55+.58*seed;
   vec3 p=fiber(x,band,edge,seed);
   vec3 t=fiber(x+.002,band,edge,seed)-p;
   vec2 tangent=t.xy*p.z-p.xy*t.z;
@@ -164,17 +171,17 @@ void main(){
   float across=2.*float(gl_VertexID%2)-1.;
   float px=uView.x/uPixels.x/side();
   gl_Position=project(p);
-  gl_Position.xy+=clip(normal*across*1.35*px)*gl_Position.w;
+  gl_Position.xy+=clip(normal*across*(1.023+.44*seed)*px)*gl_Position.w;
   vAcross=across;
-  float shine=bell(7.*(x+1.58-14.*(P-.138)+.25*seed-.09*band));
-  float flicker=.5+.5*cos(16.*x+TAU*seed+band+39.*P);
-  vec3 gold=vec3(1.,.75,.36);
-  vec3 dye=mix(pigment(band),gold,.4*seed);
-  float chase=bell(4.7*(x-glintPosition()));
-  float lit=.083+.51*flicker*flicker+1.57*shine+1.17*chase*float(band==2.)*ramp(.178,.203);
-  float opacity=ramp(.128,.183)*(1.-ramp(.287,.35));
+  float shine=bell(3.04*(x-1.68+21.*(P-.143)+.714*seed-.12*band));
+  float flicker=.5+.5*cos(7.*x+TAU*seed+band+61.*P);
+  vec3 gold=vec3(1.,.641,.184);
+  vec3 dye=mix(pigment(band),gold,.23*seed);
+  float chase=bell(3.72*(x-glintPosition()-.13*seed));
+  float lit=.194+.41*flicker*flicker+.85*shine+(.24+.37*seed)*chase;
+  float opacity=.686*ramp(.128,.178)*(1.-ramp(.307,.349));
   opacity*=smoothstep(.0,.35,p.z)*(.37+.63*seed);
-  vFiber=vec4(mix(dye,vec3(1.,.92,.8),.37+.39*shine)*lit,opacity);
+  vFiber=vec4(mix(dye,vec3(1.,.92,.8),.068+.34*shine)*lit,opacity);
 }
 `;
 export const YARN_FS=STUDIO+/* glsl */ `
@@ -183,7 +190,42 @@ in float vAcross;
 out vec4 color;
 void main(){
   float cov=bell(2.37*vAcross)*vFiber.a;
-  color=vec4(vFiber.rgb*cov,.23*cov);
+  color=vec4(vFiber.rgb*cov,.76*cov);
+}
+`;
+
+// Small out-of-focus reflections carried in the space between
+// adjacent filaments. They share the same moving surface and depth.
+export const FLECK_VS=STUDIO+/* glsl */ `
+out vec4 vGlint;
+void main(){
+  vec2 id=vec2(float(gl_VertexID),37.);
+  vec2 seed=hash2(id), random=hash2(id.yx+.32);
+  float k=float(gl_VertexID%6);
+  float x=5.77*(seed.x-.5)-.853*ramp(.137,.28);
+  float s=seed.y-.5;
+  float air=ramp(.128,.192)*(1.-ramp(.236,.325));
+  float loosen=random.x*random.x;
+  float a=3.1*x+15.*random.y+14.*P;
+  vec2 airGap=air*smoothstep(-2.9,-1.9,x)*vec2(sin(a),cos(a))*(.041+.448*loosen);
+  vec3 v=silkSurface(x,k,s,airGap);
+  gl_Position=project(v);
+  float defocus=smoothstep(.19,.89,abs(v.z-uLens.y));
+  float glint=bell(3.08*(x-1.41+17.*(P-.159)-.51*random.y));
+  float size=1.38+random.y*1.32+6.*defocus;
+  gl_PointSize=size*uPixels.x/uView.x;
+  float power=.14+1.24*glint+.435*bell(3.61*sin(a+.83));
+  vec3 c=mix(pigment(k),vec3(1.,.894,.613),.46);
+  vGlint=vec4(c,power*air*(1.-.81*defocus)*smoothstep(-3.,-1.8,x));
+}
+`;
+export const FLECK_FS=STUDIO+/* glsl */ `
+in vec4 vGlint;
+out vec4 color;
+void main(){
+  float d=length(gl_PointCoord-.5);
+  float cov=(bell(5.63*d)+.22*bell(3.26*d))*vGlint.a;
+  color=vec4(cov*vGlint.rgb,.216*cov);
 }
 `;
 

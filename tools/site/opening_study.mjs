@@ -24,7 +24,7 @@ if (points.some(p => !(p >= 0 && p <= 1)) || !Number.isFinite(+o.time)) throw Er
 fs.mkdirSync(o.out, { recursive: true });
 
 // Only the generated About markup and its style sheets. This preserves the
-// actual signature coordinates and word wrapping without starting the site shell.
+// sketch coordinates and word wrapping without starting the site shell.
 const reel = fs.readFileSync(path.join(REPO_ROOT, "index.html"), "utf8").match(/<svg class="crystal-still"[\s\S]*?<\/svg>/)[0];
 const about = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8')
   .match(/<section class="band band--about[\s\S]*?<\/section>/)?.[0];
@@ -74,27 +74,24 @@ async function mount(baseTime) {
   const renderer = createOpening(gl, programs);
   await renderer.prepare();
   const band = document.querySelector('#band-about');
-  const { mountSignature } = await import('/static/site/cover.js');
-  const mark = mountSignature(band);
+  const { printSketch } = await import('/static/site/cover.js');
   band.classList.add('from-cover', 'is-in');
   await document.fonts.ready;
-  const box = mark.getBoundingClientRect();
+  const box = band.querySelector('.ab-sketch').getBoundingClientRect();
+  const placed = (rect, rise = 0) => [rect.left, rect.top + rise, rect.width, rect.height];
   const touch = matchMedia('(pointer:coarse)').matches || w < 700;
   const travel = h * openingScreens(touch);
   const lead = Math.min(.067, (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 1) / travel);
   const dial = w < h && w < 900 ? [.5*w, .24*h, Math.min(.31*w, .165*h)] : [.75*w, .48*h, Math.min(.195*w, .33*h, 316)];
   window.seekOpening = p => {
     const y = (1-p)*travel, pose = openingPose(p, y, h, lead, touch);
-    const signature = [box.x, box.y + y + pose.shift, box.width, box.height];
-    band.style.setProperty('--paper-rise', y + pose.shift + 'px');
-    band.style.setProperty('--signed', pose.signed);
-    band.style.setProperty('--heading', pose.title);
-    band.style.setProperty('--details', pose.body);
-    band.style.setProperty('--marks', pose.ink);
+    const rise = y + pose.shift;
+    const rail = printSketch(band.style,pose,null,placed(box),rise,w,h);
+    band.style.setProperty('--paper-rise', rise + 'px');
     band.classList.toggle('in-flight', pose.phase < .955);
     const f = { now: performance.now(), vpW: w, vpH: h, ptr: { x: .62*w, y: .4*h, on: 0 },
       time: baseTime + p * travel / (.6*h), scale: 1 };
-    const drawn = renderer.draw({ opening: { p, phase: pose.phase, dial, signature }, hover: -1, e: 0 }, f);
+    const drawn = renderer.draw({ opening: { p, phase: pose.phase, dial, rail }, hover: -1, e: 0 }, f);
     const error = gl.getError();
     if (!drawn || error || gl.isContextLost()) throw Error('Opening draw failed at ' + p + ' (' + error + ')');
   };
@@ -108,7 +105,7 @@ async function mount(baseTime) {
     if (gl.getError()) throw Error('Opening readback failed');
     return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',pixels))).join(',');
   };
-  return { w, h, dial, signature: [box.x, box.y, box.width, box.height] };
+  return { w, h, dial, rail: placed(box) };
 }
 
 const browser = await launch({ preset: 'gpu' });

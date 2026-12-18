@@ -1,20 +1,24 @@
 {
   "docTitle": "About Me — Alex Crystal",
-  "description": "Alex Crystal, generative AI engineer at MITRE: favourite quotes and inspirations, an interest in research in AI and technology, my path since 2019, and links.",
-  "line": "Generative AI engineer at MITRE, drawn to research in AI and technology.",
-  "lede": "I’m a generative AI engineer at MITRE, drawn to research in AI and technology.",
+  "description": "Alex Crystal on work in AI, running and skiing, photography, and an idea for Boston’s trains.",
+  "line": "AI, running, and a case for putting Boston’s trains on rubber tires.",
+  "lede": "I studied data science at the University of Rochester and artificial intelligence at Northeastern. Now I work on generative AI at MITRE.",
   "index": [
     [
-      "#quotes",
-      "Favorite quotes"
+      "#interests",
+      "AI and writing"
     ],
     [
       "#hills",
-      "Hills I will die on"
+      "Boston’s trains"
     ],
     [
-      "#interests",
-      "What I’m drawn to"
+      "#personal",
+      "The rest of me"
+    ],
+    [
+      "#quotes",
+      "Favorite quotes"
     ],
     [
       "#timeline",
@@ -23,10 +27,6 @@
     [
       "#experience",
       "Experience"
-    ],
-    [
-      "#personal",
-      "The rest of me"
     ]
   ],
   "styles": [
@@ -45,7 +45,7 @@
     "#outside": "#personal"
   },
   "preview": {
-    "role": "Generative AI engineer at MITRE",
-    "interest": "Drawn to research in AI and technology: how models learn and reason, what they can be trusted with, and what becomes possible next."
+    "role": "I’m Alex. I work on generative AI at MITRE. As an intern there, I trained a model to look for clues about who wrote a piece of text.",
+    "interest": "I also race on skis and on foot, hike with a camera, and play chess."
   }
 }

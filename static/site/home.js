@@ -2,7 +2,7 @@
 // per destination in its own style. The scene draws each band's world behind it and a seam where two styles meet. With
 // motion on, each seam has a stretch of page of its own (its hold): the seam fills the screen and
 // stays put while the scroll plays its transit, then lets go of the next band. Each band has one piece that shows
-// something true (the printed wave, TRAPPIST-1, the Birkie at race pace, the 48, the prints, the
+// something true (the transit sketch, TRAPPIST-1, the start line and a week on skis, the 48, the prints, the
 // board), and arrives as it scrolls in.
 //
 // Per frame this reads scrollY and writes only the header's ink (when the band under it changes)
@@ -499,7 +499,7 @@ export function mount(main, ctx) {
         const { raw, target } = holdState(s.hold);
         const P = transitP(target);
         if (s.style === 'cosmos') {
-          // Follow the night sky as it overtakes the paper above the wave.
+          // Follow the night sky as it overtakes the paper above the rail.
           shade = Math.round(100 * smoothstep((P - .068) / .145));
           style = shade >= 55 ? 'cosmos' : 'house';
         } else if(s.style==='glass'){
@@ -746,7 +746,7 @@ export function mount(main, ctx) {
               cap.el.style.setProperty('--p', raw.toFixed(3));
               if (c.hold.passage) cap.el.style.setProperty('--caption-alpha', (1 - smoothstep((raw * ORDER_SCENE.duration - ORDER_SCENE.impact + 1.12) / .84)).toFixed(3));
               if (c.style === 'cosmos') {
-                // Leave the first impression of the wave unobstructed,
+                // Leave the first impression of the rail unobstructed,
                 // then clear the caption before the Science heading rises.
                 const visible = smoothstep((raw - .18) / .09) * smoothstep((c.top - frameY - vh) / (.26 * vh));
                 cap.el.style.setProperty('--caption-alpha', visible.toFixed(3));

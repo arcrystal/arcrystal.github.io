@@ -24,46 +24,39 @@ float label(float x) {
 // The point and the shaft use the very same moving local frame. The tip
 // lands first. At the exit of the o the pen lifts and draws away to the
 // right while the ink runs back from the tail of the flourish.
-uniform vec4 uFrame,uPen,uSignature;
+uniform vec4 uFrame,uPen,uRail;
 vec4 penFrame() {
   float seat=ramp(.351,.435), leave=ramp(.667,.716);
   vec2 grip=mix(uPen.xy,vec2(.5,-.136),ramp(.667,.679));
   float angle=mix(-.47,-.84,seat)-.038*sin(47.*P)-.42*(grip.y-.025)*seat-.16*leave;
-  float drawIn=1.-ramp(.262,.373);
-  angle+=.19*drawIn;
-  vec2 tip=mix(vec2(-.29,.18),grip,seat)+vec2(-.061,.078)*drawIn;
+  float drawIn=1.-ramp(.249,.378);
+  angle+=.37*drawIn;
+  vec2 tip=mix(vec2(-.29,.18),grip,seat)+vec2(-.159,.03)*drawIn;
   tip.y-=.046*sin(seat*PI);
   tip+=leave*vec2(.6,-.52);
-  float size=mix(.56,.115,seat)*(1.+.033*uPen.w+.22*leave+.36*grip.y*seat);
+  float size=mix(.49,.109,seat)*(1.+.033*uPen.w+.22*leave+.36*grip.y*seat);
   return vec4(tip*uFrame.z,size*uFrame.z,angle);
 }
 vec2 tipSpace(vec2 q,vec4 pen) { return rot(-pen.w)*(q-pen.xy)/pen.z; }
 
-// Layout in units of the short side. A letter sits inside the pocket,
-// first filling the lens and then lifting out onto the real About page.
-float pullBack() { return ramp(.764,.847); }
-float liftNote() { return ramp(.85,.931); }
-float openNote() { return ramp(.873,.936); }
-float postSize() { return min(.89*uView.x,1.025*uView.y)/side(); }
-float postAngle() { return -.088*pullBack()*(1.-liftNote()); }
+// Travel down the sheet. Nothing scales or repositions the word into the
+// heading. Only the last stroke stays in the shot.
 vec4 inscription() {
-  float pull=pullBack(), open=openNote(), lift=liftNote();
-  // Approach the left edge only as the sheet itself widens. Separate
-  // clocks for these two moves put the h off the page on wide displays.
-  vec2 end=(uSignature.xy+.5*uSignature.zw-.5*uView)/side();
-  vec2 at=rot(postAngle())*vec2(-.107*lift,-.174*pull)*postSize();
-  at.y-=.052*sin(PI*lift)*postSize();
-  float width=mix(uFrame.z,.529*postSize(),pull);
-  return vec4(mix(at,end,open),mix(width,uSignature.z/side(),open),postAngle());
+  return vec4(0.,-.93*ramp(.771,.903)*uView.y/side(),uFrame.z,0.);
 }
-// A capillary front spreads through the paper from the curved underline.
-float wick(vec2 local) {
-  float x=local.x;
-  float u=clamp(x,-.42,.46);
-  float y=local.y-(.116-.159*u-.49*u*u*u);
-  float time=(P-.757)*10.7;
-  float distance=length(vec2(.94*max(0.,abs(x)-.41),.92*y));
-  return time-distance-.19*x;
+// Unit sheet coordinates, centred on the viewport. The height field is
+// shared by the ink and paper, even as the two ends pass outside the frame.
+float crossSheet(float x) {
+  float z=ramp(.77,.857);
+  float bow=.057*sin(PI*z);
+  return mix(.123-.19*x,.039,z)-bow*sin(x*4.+.8-3.*z);
+}
+float settle() { return ramp(.801,.85); }
+vec2 rail(float t) {
+  vec2 wide=vec2((t-.5)*1.39,0.);
+  wide.y=crossSheet(wide.x);
+  vec2 end=(uRail.xy+uRail.zw*vec2(t,.6))/uView-.5;
+  return mix(wide,end,settle())*uView/side();
 }
 `;
 
@@ -87,101 +80,78 @@ vec3 pigment(float band) {
     vec3(255,241,206),vec3(122,208,189),vec3(35,135,140));
   return palette[clamp(int(band),0,5)]/255.;
 }
-// The red and sea-green corners curl up first, at opposite ends.
-float releaseLength(float x,float band) {
-  float delay=.003*mix(5.-band,band,step(x,0.));
-  // Once out of sight, unroll the full length. Both ends of the
-  // mesh will be visible again when the pen lifts off the page.
-  return 2.46*ramp(.085+delay,.183+delay)+ramp(.149,.194);
+// The glint meets the leading end just as it starts the nib. The
+// tightening runs in the opposite direction, from the point to the tail.
+float glintPosition() { return 1.56-4.56*ramp(.18,.308); }
+float gather(float x,float band) {
+  return smoothstep(.256,.318,P-.075*smoothstep(-3.32,.44,x)-.001*(band-2.5));
 }
-// Run a single loop of fabric through the frame. The six centre lines
-// share a spine but bank on different radii. The x component of the
-// tangent stays positive, even when the loop crosses itself on screen.
-vec3 cloth(float x,float band,float s) {
+float shaftPosition(float x) { return 8.5*(x+3.)/6.; }
+float shaftRadius(float shaft) {
+  return .171+.101*bell((shaft-1.57)*2.1)+.049*bell((shaft-3.9)*.91);
+}
+
+// One cross-section through all six bands. Each sector is a shallow
+// arc at first. By the time its edges meet it spans exactly 60 degrees
+// of the grip. The loose yarns and flecks ride this same arc.
+vec3 silkSurface(float x,float band,float s,vec2 air) {
   float lane=band-2.5;
   float printed=label(x)+(lane+s)*26./218.;
-  float lift=smoothstep(.085,.176+.003*lane+.008*x,P);
-  // The lower edge takes the bend first. Spread the crests along
-  // the reel so they never all turn edge on at the same time.
-  float fan=ramp(.106,.162)*(1.-ramp(.162,.236));
-  float loop=smoothstep(.125,.224,P+.0056*lane*fan)*(1.-ramp(.221,.348));
-  float travel=ramp(.111,.37);
-  float ax=mix(1.06,.68,loop);
-  // Concentrate the bend at the moving crest and let the long
-  // tails stream away. rate is the derivative of a with respect to x.
-  float stepX=tanh(.65*x+.289-.88*travel);
-  float a=3.71*stepX+.12*x+.085-.31*travel;
-  float rate=(3.71*.65)*(1.-stepX*stepX)+.12;
-  float r=.181+.558*loop;
-  vec2 yz=r*vec2(-cos(a),sin(a));
-  float sway=2.48*x-16.*P;
-  yz+=vec2(.069*sin(sway),.049*cos(sway))*(1.-loop);
-  float tails=sign(x)*max(0.,abs(x)-1.57);
-  // Keep a diagonal bias as the leading fold turns edge on.
-  float drift=-.265*fan;
-  yz.x+=drift*yz.y;
-  vec3 centre=vec3(ax*x+.89*tails*abs(tails)+.146*lane*fan,yz);
-  centre.y-=.23*(1.-ramp(.148,.232));
-  // Carry a flat width vector around the bend without flipping when
-  // it passes the eye. Rotate the two edges about the local tangent.
-  vec2 slope=vec2(.069*cos(sway),-.049*sin(sway))*2.48*(1.-loop);
-  float bank=.21+.79*ramp(.149,.224);
-  slope+=r*rate*vec2(sin(a),cos(a));
-  slope.x+=drift*slope.y;
-  vec3 t=normalize(vec3(ax+1.78*abs(tails),bank*slope));
-  float twist=-a*.77*loop+(.71+.38*loop)*sin(1.69*x-6.5*travel+.55)+.46*travel;
-  float wave=3.94*x-27.*P+.46*lane;
-  float gap=.167+.016*cos(1.9*x-8.6*travel)-.021*loop;
-  float width=.148+.009*sin(wave+.41)-.027*loop;
-  float curl=.041*sin(wave)+.015*sin(1.83*wave);
-  float pleat=.009*cos(s*TAU+.71*wave)+.002*sin(15.*s-wave);
-  vec2 delta=vec2(lane*gap,.047*sin(1.27*lane+.62*wave));
-  delta+=rot(.37*sin(wave)+.08*lane)*vec2(width*s,curl*s*s+pleat);
-  delta=rot(twist)*delta;
-  vec3 v=vec3(0.,delta)-vec3(1.+t.x,t.yz)*(dot(t.yz,delta)/(1.+t.x));
-  // Draw the six free ends together before they come back into
-  // view. Their common point then pulls the rest of the cloth taut.
-  float taper=ramp(.19,.266)*(1.-smoothstep(-3.,-2.13,x));
-  vec3 silk=centre+v*(1.-.994*taper);
-  vec3 p=mix(vec3(x,printed,0.),silk,lift);
-  if(P<.176) {
-    // A rounded lip travels with each free end. Leave the
-    // centre of the reel in register as the ends turn up to the light.
-    float run=releaseLength(x,band);
-    float d=abs(x)-sqrt(max(.11,1.-printed*printed))-run;
-    float spring=smoothstep(0.,.38,run)*(1.-ramp(.132,.176));
-    float lip=bell(3.3*(d+.04));
-    p.z+=spring*(.21*lip+.045*bell(2.2*(d+.54)));
-    p.y+=spring*lip*(.153*sign(x)-.081*s);
-    p.x-=spring*lip*sign(x)*.087;
+  vec3 flatPrint=vec3(x,printed,0.);
+  if(P<=.099) return camera(flatPrint);
+  float shaft=shaftPosition(x);
+  float radius=shaftRadius(shaft);
+  float u=shaft/8.5;
+  radius*=sqrt(max(0.,1.-u*u*u));
+  radius*=smoothstep(0.,.859,shaft)*(.963+.046*cos(s*TAU));
+
+  // After closure, only the pen's local frame and rotation remain.
+  float winding=shaft;
+  vec2 orbit=vec2(0.);
+  vec2 edge=vec2(0.);
+  float set=1., end=1., pull=1., space=0.;
+  vec2 centre=vec2(0.);
+  vec3 wide=vec3(0.);
+  if(P<.40) {
+    float travel=ramp(.101,.341);
+    float reach=1.-smoothstep(1.27,2.93,abs(x));
+    float a=2.716*x+6.65*travel+4.025;
+    float b=2.36*x+3.8*travel+.24*lane*reach;
+    float swell=ramp(.108,.198);
+    float width=.167-.105*swell+.026*cos(b);
+    space=.205+.051*swell+.034*sin(a);
+    centre=vec2(.226*sin(a)+.069*cos(b),.471*reach*cos(a*.76));
+    centre.x-=.275*(1.-ramp(.112,.203));
+    set=gather(x,band);
+    end=smoothstep(-3.,-1.59,x);
+    pull=smoothstep(.198,.325,P-.006*(x+1.3));
+    vec2 fringe=vec2(.153*cos(a+.916*lane),.186*cos(b-.756*lane)-.032*lane)*reach;
+    edge=(fringe+air)*(1.-set)*end;
+    // Bending by q leaves the length of each sector constant. Keep
+    // a tiny initial curvature so that the straight limit is finite.
+    float q=-mix(.002,1.,smoothstep(.139,.285,P-.013*x));
+    float fill=mix(width/space,1.,smoothstep(.163,.91,set));
+    float theta=(lane+s*fill)*q*TAU/6.;
+    orbit=vec2(sin(theta),1.-q*q-cos(theta))/q;
+    winding=mix(1.5*tanh(shaft/1.5),shaft,ramp(.222,.325));
+  } else {
+    float theta=(lane+s)*TAU/6.;
+    orbit=vec2(sin(theta),cos(theta));
   }
-  return p;
-}
+  float wind=mix(-.202,-3.724-3.35*P+1.738*winding,ramp(.149,.367));
+  orbit=rot(wind)*orbit;
 
-float glintPosition() { return 1.56-4.56*ramp(.19,.33); }
-
-// The binding travels outwards from the nib. The last, loose
-// section still has room to turn while the grip is already glass.
-float gather(float x,float band) {
-  return smoothstep(.23,.382,P-.007*x-.0022*(band-2.5)*smoothstep(-3.,-1.96,x));
-}
-vec3 wind(vec3 original,float x,float band,float s) {
-  if(P<=.209) return original;
-  float t=gather(x,band);
+  if(pull<1.) {
+    vec2 yz=orbit*space*6./TAU*end+edge;
+    float lift=smoothstep(.099,.183+.003*lane+.002*x,P);
+    wide=camera(mix(flatPrint,vec3(x,centre+yz),lift));
+    if(pull<=0.) return wide;
+  }
   vec4 pen=penFrame();
-  float u=(x+3.)/6.;
-  float birth=ramp(.347,.386);
-  float l=mix(.015,1.,birth)+mix(3.45,7.5,ramp(.328,.43))*u;
-  float a=(band+s)*TAU/6.+2.24*l-3.8*t+5.*P-.98*(1.-ramp(.254,.376));
-  float r=.171+.101*bell((l-1.57)*2.1)+.049*bell((l-3.9)*.91);
-  r*=sqrt(max(0.,1.-u*u*u));
-  r*=smoothstep(0.,.859,l);
-  r*=.963+.046*cos(s*TAU);
-  float depth=max(.2,uLens.y-pen.z*r*sin(a));
-  vec2 p=pen.xy+rot(pen.w)*vec2(l,r*cos(a))*pen.z;
+  vec2 narrow=orbit*mix(.313*end,radius,set)+edge;
+  vec2 p=pen.xy+rot(pen.w)*vec2(shaft,narrow.x)*pen.z;
+  float depth=uLens.y-pen.z*narrow.y;
   vec3 glass=vec3(p*depth/uLens.x,depth);
-  float point=1.-smoothstep(.0,.46,u);
-  float bind=ramp(.213,.326)*point;
-  return mix(original,glass,mix(t,1.,bind));
+  return mix(wide,glass,pull);
 }
 `;

@@ -37,20 +37,34 @@ function inject(mode) {
 
 function state() {
   const hero = document.querySelector('[data-home-hero]'), about = document.querySelector('#band-about');
-  const link = about.querySelector('.band-title a');
-  const h = hero.getBoundingClientRect(), a = about.getBoundingClientRect(), r = link.getBoundingClientRect();
-  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  const link = about.querySelector('.band-title a'), role = about.querySelector('.ab-band-role');
+  const rail = about.querySelector('svg.ab-sketch'), caption = about.querySelector('a.ab-caption');
+  const h = hero.getBoundingClientRect(), a = about.getBoundingClientRect();
+  const visible = el => {
+    if (!el?.getClientRects().length) return false;
+    for (; el && el !== about.parentElement; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (style.visibility !== 'visible' || Number(style.opacity) < .1) return false;
+    }
+    return true;
+  };
+  const reachable = el => visible(el) && !el.closest('[inert]') && [...el.getClientRects()].some(r =>
+    el.contains(document.elementFromPoint(r.left + r.width/2, r.top + r.height/2)));
   const gl = document.querySelector('canvas.scene')?.getContext('webgl2');
   return {
-    ink: about.classList.contains('from-cover') ? Number(about.style.getPropertyValue('--marks')) : 1,
-    signed: about.querySelectorAll('.signed-hello').length,
+    oldMarks: !!about.querySelector('.signed-hello, .thread-wave'),
+    sketchCount: about.querySelectorAll('svg.ab-sketch').length,
+    railVisible: visible(rail), roleVisible: visible(role),
+    train: about.classList.contains('from-cover') ? Number(about.style.getPropertyValue('--about-train')) : 1,
+    captionTarget: caption?.pathname === '/about/' && caption.hash === '#hills',
+    captionBelow: caption?.getBoundingClientRect().bottom > innerHeight,
+    captionHit: reachable(caption),
     visible: Number(getComputedStyle(link.closest('.band-title')).opacity),
     scrollY, gap: a.top - h.bottom, bandTop: a.top, height: innerHeight, overflow: document.documentElement.scrollWidth - innerWidth,
     opening: document.querySelectorAll('[data-opening]').length, paused: document.documentElement.classList.contains('motion-paused'),
     gl: document.documentElement.classList.contains('gl'), glError: gl?.getError(), rejected: window.rejectedOpening ?? 0,
     holds: [...document.querySelectorAll('.seam-hold')].map(el => el.dataset.to),
-    reachable: link.pathname === '/about/' && !link.closest('[inert]') && !!hit && link.contains(hit) &&
-      getComputedStyle(link).visibility === 'visible' && Number(getComputedStyle(link.closest('.band-head')).opacity) > .9,
+    reachable: link.pathname === '/about/' && reachable(link),
   };
 }
 
@@ -184,10 +198,18 @@ async function run(browser, mode) {
     await wait(300);
     const initial = await page.eval(state);
     assert.equal(initial.opening, animated ? 1 : 0, 'Unexpected opening spacer count');
+    assert.ok(!initial.oldMarks && initial.sketchCount === 1, 'Expected only the rail sketch in About Me');
     assert.ok(!initial.glError && initial.overflow <= 0, 'WebGL error or horizontal overflow');
     if (mode !== 'anchor') assert.ok(initial.scrollY <= 1, 'The first view jumped ahead');
     if (!animated) assert.ok(Math.abs(initial.gap) <= 1, 'The static fallback has empty scroll space');
     if (mode === 'nowebgl') assert.ok(!initial.gl, 'Unexpected WebGL');
+    if (mode === 'reduced') {
+      const still = await page.eval(() => [...document.querySelectorAll('#band-about > .band-inner > *')].every(el => {
+        const style = getComputedStyle(el);
+        return style.translate === 'none' && style.opacity === '1' && style.transitionDuration === '0s';
+      }));
+      assert.ok(still, 'Reduced motion still animates the About introduction');
+    }
     if (mode === 'shader') assert.ok(initial.rejected > 0, 'Opening shader failure was not injected');
     if (animated || mode === 'shader') {
       assert.ok(initial.gl, 'Global renderer lost');
@@ -202,9 +224,20 @@ async function run(browser, mode) {
     const settled = await page.eval(state);
     console.log(mode, settled);
     assert.ok(settled.reachable && !settled.glError && settled.overflow <= 0, 'About Me unavailable');
-    assert.equal(settled.signed, animated ? 1 : 0, 'Signature duplicated or left in the static layout');
+    assert.ok(!settled.oldMarks && settled.sketchCount === 1, 'Unexpected illustration after landing');
     assert.equal(settled.visible, 1, 'The live About link was not fully visible');
-    assert.equal(settled.ink, 1, 'The direct link stopped before the strokes landed');
+    assert.equal(settled.train, 1, 'The direct link stopped before the train arrived');
+    assert.ok(settled.roleVisible && settled.railVisible, 'The introduction or sketch did not land');
+    assert.ok(settled.captionTarget, 'The rail caption must link to the transit idea');
+    // A taller About Me layout can continue below the fold on short devices.
+    if (settled.captionBelow) {
+      await page.eval(() => document.querySelector('#band-about a.ab-caption').scrollIntoView({ behavior: 'instant', block: 'center' }));
+      await page.waitFor(() => {
+        const r = document.querySelector('#band-about a.ab-caption').getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= innerHeight;
+      });
+    }
+    assert.ok((await page.eval(state)).captionHit, 'Rail caption link unavailable');
     if (mode === 'anchor') assert.ok(Math.abs(initial.bandTop) < .45 * initial.height, 'Direct link skipped About Me');
     const problems = page.problems();
     for (const key of ['exceptions', 'consoleErrors', 'logErrors', 'failedRequests', 'httpErrors'])

@@ -2,7 +2,7 @@
 // six negatives. Only mount the moving version when both are available.
 import { VERTEX } from './glsl/index.js';
 import { PRINT } from './glsl/opening.js';
-import { SILK_VS, SILK_FS, YARN_VS, YARN_FS, SOFT_FS, PROOF_FS, ROWS, COLUMNS } from './glsl/opening-silk.js';
+import { FLECK_VS, FLECK_FS, SILK_VS, SILK_FS, YARN_VS, YARN_FS, SOFT_FS, PROOF_FS, ROWS, COLUMNS } from './glsl/opening-silk.js';
 import { TRACE_VS, TRACE_FS, NIB_FS, STEPS } from './glsl/opening-threads.js';
 import { signaturePlan, penPose } from './signature-plan.js';
 import { ribbonCamera, reelView } from './opening-plan.js';
@@ -11,6 +11,7 @@ export const OPENING_JOBS = [
   { name:'pictureReel', vs:VERTEX, fs:PRINT },
   { name:'silk', vs:SILK_VS, fs:SILK_FS },
   { name:'yarn', vs:YARN_VS, fs:YARN_FS },
+  { name:'flecks', vs:FLECK_VS, fs:FLECK_FS },
   { name:'defocus', vs:VERTEX, fs:SOFT_FS },
   { name:'trace', vs:TRACE_VS, fs:TRACE_FS },
   { name:'nib', vs:VERTEX, fs:NIB_FS },
@@ -137,7 +138,7 @@ export function createOpening(gl, programs, renderPane) {
     if (!ready()) return false;
     lastUse=f.now;
     const {vpW:w,vpH:h}=f;
-    const {dial,signature,phase:p}=s.opening;
+    const {dial,rail,phase:p}=s.opening;
     const fill=p<.095 && s.hover>=0 ? s.e : 0;
     try {
       if (!stock) upload();
@@ -160,7 +161,7 @@ export function createOpening(gl, programs, renderPane) {
         gl.uniform4fv(U.uAim,aim);
         gl.uniform4fv(U.uFrame,frame);
         gl.uniform4fv(U.uPen,pen);
-        gl.uniform4fv(U.uSignature,signature);
+        gl.uniform4fv(U.uRail,rail);
         gl.uniform2f(U.uPixels,gl.drawingBufferWidth,gl.drawingBufferHeight);
         return U;
       };
@@ -175,10 +176,11 @@ export function createOpening(gl, programs, renderPane) {
       gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
       // Ink is on the desk, beneath both nib and glass. On the
       // downstrokes the grip passes across the loops just written.
-      if (warm || (p>.435 && p<.974)) {
+      if (warm || (p>.435 && p<.958)) {
         const A=use('trace');
         gl.uniform1i(A.uPaths,4);
-        for (let halo=p<.838?1:0; halo>=0; halo--) {
+        gl.uniform1f(A.uCount,plan.length/4);
+        for (let halo=p<.854?1:0; halo>=0; halo--) {
           gl.uniform1f(A.uHalo,halo);
           gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,halo ? 4 : 2*(STEPS+1),plan.length/4-1);
         }
@@ -201,7 +203,9 @@ export function createOpening(gl, programs, renderPane) {
           gl.enable(gl.BLEND);
           gl.depthMask(false);
           use('yarn');
-          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(COLUMNS+1),12*(w<700?4:7));
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(COLUMNS+1),12*(w<700?26:45));
+          use('flecks');
+          gl.drawArrays(gl.POINTS,0,w<700?1700:3400);
           gl.depthMask(true);
           gl.disable(gl.BLEND);
         }
@@ -223,7 +227,7 @@ export function createOpening(gl, programs, renderPane) {
         gl.uniform1i(C.uSoft,7);
         gl.drawArrays(gl.TRIANGLES,0,3);
       }
-      if (warm || (p>.313 && p<.754)) {
+      if (warm || (p>.304 && p<.757)) {
         use('nib');
         gl.drawArrays(gl.TRIANGLES,0,3);
       }
@@ -247,7 +251,7 @@ export function createOpening(gl, programs, renderPane) {
   function warm() {
     if (stock || !ready()) return;
     const f={vpW:32,vpH:24,now:performance.now()};
-    draw({opening:{phase:.53,dial:[16,12,5],signature:[1,1,6,3]}},f,true);
+    draw({opening:{phase:.53,dial:[16,12,5],rail:[10,9,10,3]}},f,true);
   }
   return {ready, unavailable, prepare, warm, draw, dispose, sweep(now) { if (stock && now-lastUse>4500) dispose(); }};
 }

@@ -483,21 +483,6 @@ def route_svg(rel, cls):
             f'<circle class="rt-end" cx="{ex}" cy="{ey}" r="4.5"/><circle class="rt-dot" cx="{sx}" cy="{sy}" r="6"/></svg>')
 
 
-def thread_wave():
-    """The 224 lines printed on the letter return at the start of Science."""
-    strokes = []
-    for i in range(224):
-        t = (i + .5) / 224
-        phase = math.tau * t
-        # Two crossing contours, tapered together at both ends.
-        envelope = math.sin(phase / 2) ** .65
-        a = 50 + 46 * envelope * math.sin(phase * 2.1 - .7)
-        b = 50 + 40 * envelope * math.cos(phase * 1.36 - .24)
-        height = abs(a - b) + 2
-        strokes.append(f'<rect x="{1000*t-1:.2f}" y="{min(a,b)-1:.2f}" width="2" height="{height:.2f}"/>')
-    return f'<svg class="thread-wave" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">{"".join(strokes)}</svg>'
-
-
 def skyline_svg():
     """The 48 four-thousand footers as one engraved range: a peak per summit in the order I climbed
     them, each as tall as its elevation. Outdoors (and its band on the homepage) light them in turn."""
@@ -750,30 +735,56 @@ def algorithms_list():
     return f'<div class="sx-algos">{"".join(out)}</div>'
 
 
-def band(pkg, body, cls=''):
+def band(pkg):
     reg = pkg.reg
-    return f'''<section class="band band--{pkg.id}{cls}" id="band-{pkg.id}" data-band="{pkg.id}" data-style="{pkg.style}" data-faces aria-labelledby="band-{pkg.id}-title">
+    if pkg.id == 'about':
+        return band_about(pkg)
+    preview = {'action': 'Open ' + reg['title'], 'target': reg['url'], 'observation': pkg.meta['line'], **pkg.meta.get('preview', {})}
+    action = preview['action']
+    target = preview['target']
+    more = ''
+    if 'secondary' in preview:
+        label, fragment = preview['secondary']
+        more = f'<a href="{reg["url"]}{fragment}">{esc(label)} <span aria-hidden="true">→</span></a>'
+    body = BANDS[pkg.id](pkg)
+    return f'''<section class="band band--{pkg.id}" id="band-{pkg.id}" data-band="{pkg.id}" data-style="{pkg.style}" data-faces aria-labelledby="band-{pkg.id}-title">
   <div class="art art--{pkg.style} band-art" aria-hidden="true">{ART[pkg.style]() if pkg.style in ART else ''}</div>
   {band_algorithms(pkg)}
   <div class="wrap band-inner">
     <header class="band-head">
-      <p class="band-n">{reg['number']}</p>
+      <p class="band-n">{reg['number']} <span aria-hidden="true">/</span> {len(DESTS):02d}</p>
       <h2 class="band-title" id="band-{pkg.id}-title"><a href="{reg['url']}">{esc(reg['title'])}</a></h2>
-      <p class="band-line">{esc(pkg.meta['line'])}</p>
-      <p class="band-cta" aria-hidden="true"><a href="{reg['url']}" tabindex="-1">Open {esc(reg['title'])} <span>→</span></a></p>
+      <p class="band-line">{esc(preview['observation'])}</p>
+      <p class="band-cta"><a href="{esc(target)}">{esc(action)} <span aria-hidden="true">→</span></a>{more}</p>
     </header>
 {body}
   </div>
 </section>'''
 
 
+def transit_sketch(href):
+    return f'''<figure class="ab-plate">
+      {read('about/page/transit.svg').strip()}
+      <figcaption><a class="ab-caption" href="{href}">Why I’d put Boston’s trains on rubber tires <span aria-hidden="true">→</span></a></figcaption>
+    </figure>'''
+
+
 def band_about(pkg):
     p = pkg.meta['preview']
-    return f'''    <div class="band-body ab-band">
-      <p class="ab-band-role">{esc(p['role'])}.</p>
+    url = pkg.reg['url']
+    return f'''<section class="band band--about" id="band-about" data-band="about" data-style="house" data-faces aria-labelledby="band-about-title">
+  {band_algorithms(pkg)}
+  <div class="wrap band-inner">
+    <header class="band-head">
+      <p class="band-n">{pkg.reg['number']} <span aria-hidden="true">/</span> {len(DESTS):02d}</p>
+      <h2 class="band-title" id="band-about-title"><a href="{url}">{esc(pkg.reg['title'])}</a></h2>
+      <p class="ab-band-role">{esc(p['role'])}</p>
       <p class="ab-band-interest">{esc(p['interest'])}</p>
-      {thread_wave()}
-    </div>'''
+      <p class="band-cta"><a href="{url}">More about me <span aria-hidden="true">→</span></a></p>
+    </header>
+    <div class="band-body ab-band">{transit_sketch(url+'#hills')}</div>
+  </div>
+</section>'''
 
 
 def band_science(pkg):
@@ -845,7 +856,7 @@ def band_chess(pkg):
     </div>'''
 
 
-BANDS = {'about': band_about, 'science': band_science, 'racing': band_racing, 'outdoors': band_outdoors,
+BANDS = {'science': band_science, 'racing': band_racing, 'outdoors': band_outdoors,
          'photography': band_photography, 'chess': band_chess}
 
 
@@ -854,7 +865,7 @@ def home_page(packages):
         f'<a class="ph" style="--frame-angle:{reel_angle(i)}deg" href="{d["url"]}" data-world="{d["id"]}" '
         f'data-fact="{esc(REEL_NOTES[d["id"]])}" data-fact-k="{esc(d["title"])}">'
         f'<span class="sr-only">{esc(d["title"])}</span></a>' for i, d in enumerate(DESTS))
-    bands = sims_ready('\n'.join(band(packages[d['id']], BANDS[d['id']](packages[d['id']])) for d in DESTS))
+    bands = sims_ready('\n'.join(band(packages[d['id']]) for d in DESTS))
     main_html = f'''<section class="hero" aria-labelledby="home-title" data-home-hero>
   <div class="wrap hero-inner">
     <h1 class="cover-name" id="home-title">Alex Crystal</h1>
@@ -966,7 +977,7 @@ def art_of(style):
 def hero(pkg):
     reg = pkg.reg
     index = ''.join(f'<li><a href="{esc(h)}">{esc(t)}</a></li>' for h, t in pkg.meta['index'])
-    crystal = f'<div class="d-hero-crystal" aria-hidden="true">{reel_svg()}</div>' if pkg.style == 'house' else ''
+    crystal = film = ''
     if pkg.meta.get('heroPrint'):
         src, srcset, w, h, cap, alt, _ = gallery_item(pkg.meta['heroPrint'])
         crystal = (f'<figure class="d-hero-print"><img src="{src}" srcset="{srcset}" sizes="(min-width: 900px) 46vw, 90vw" width="{w}" height="{h}" '
@@ -977,7 +988,7 @@ def hero(pkg):
     <p class="d-kicker"><span class="d-n">{reg['number']}</span><span class="d-style">of {len(DESTS):02d}</span></p>
     <h1 class="d-title">{letters(reg['title'])}</h1>
     <p class="d-lede">{esc(pkg.meta['lede'])}</p>
-    <nav class="d-index" aria-label="On this page"><ol role="list">{index}</ol></nav>
+    {film}<nav class="d-index" aria-label="On this page"><ol role="list">{index}</ol></nav>{transit_sketch('#hills') if pkg.id == 'about' else ''}
   </div>
 </header>'''
 

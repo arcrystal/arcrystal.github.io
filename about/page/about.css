@@ -1,8 +1,6 @@
-/* About Me, in Liquid Chrome (static/site/styles/chrome.css): the timeline as glossy capsules, then
-   biography, focus, experience, outside work and links. Everything is scoped under
-   [data-destination="about"] and uses the shared tokens. */
+/* Keep the same ink and paper as the opening panel. */
 [data-destination="about"] {
-  --ab-cobalt: var(--c-accent);
+  --ab-cobalt: #923329;
   --ab-warm: transparent;
   --ab-char: var(--c-fg);
   --ab-mute: var(--c-fg-mute);
@@ -18,28 +16,39 @@
   --ab-wrap: var(--wrap);
   --ab-ease: var(--ease-out);
   --ab-short: var(--d-short);
-  --ab-gel: linear-gradient(180deg, #FFFFFF 0%, #F3F2FA 46%, #E2E0F0 52%, #F8F7FD 100%);
-  --ab-iris: linear-gradient(115deg, #FFC6F0, #C8F4FF 30%, #D9CCFF 55%, #C4FFE6 80%, #FFC6F0);
 }
-body[data-style="chrome"] {
-  background: radial-gradient(60vmax 45vmax at 0% 0%, rgb(255 208 242 / 0.7), transparent 60%), radial-gradient(55vmax 45vmax at 100% 30%, rgb(198 243 255 / 0.7), transparent 60%),
-    radial-gradient(60vmax 50vmax at 40% 100%, rgb(220 209 255 / 0.7), transparent 60%), #ECEBF4;
-  background-attachment: fixed;
+
+[data-destination="about"] .d-hero { align-items: center; min-height: 94svh; }
+[data-destination="about"] .d-hero-inner { gap: clamp(16px, 1.65vw, 26px); }
+[data-destination="about"] .d-hero .d-title { font-size: clamp(3.15rem, 7vw, 7.4rem); }
+[data-destination="about"] .d-kicker { color: var(--ab-cobalt); font-family: 'JetBrains Mono', monospace; }
+[data-destination="about"] .d-lede { color: var(--c-fg); max-width: 36ch; }
+[data-destination="about"] .d-index ol { gap: 0 22px; margin-top: 0; }
+[data-destination="about"] .d-index a {
+  border: 0; border-radius: 0; padding: 0; text-decoration: underline;
+  text-decoration-color: #b0564469; text-underline-offset: 5px; color: var(--ab-cobalt);
 }
-[data-destination="about"] .ab-h2 { font-family: var(--font-display); font-weight: 400; }
+[data-destination="about"] .d-index a:hover { text-decoration-color: currentColor; }
+@media (min-width: 900px) {
+  [data-destination="about"] .d-hero-inner { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; column-gap: 4vw; }
+  [data-destination="about"] .d-hero .ab-plate { grid-area: 1 / 2 / 5 / 3; }
+  [data-destination="about"] .d-hero .d-kicker { align-self: end; }
+  [data-destination="about"] .d-hero .d-index { align-self: start; }
+}
+@media (max-width: 899px) {
+  [data-destination="about"] .d-hero { padding-block: calc(var(--header-h) + 42px) 44px; }
+  [data-destination="about"] .d-hero-inner { max-width: 620px; }
+  [data-destination="about"] .d-hero .ab-plate { margin-top: 16px; }
+}
 
-/* ---------------------------------------------------------------- timeline: glossy capsules */
-
+/* A quiet chronological index. */
 [data-destination="about"] .ab-timeline { border-top: 0; }
 [data-destination="about"] .ab-tl { grid-column: 1 / -1; }
 [data-destination="about"] .ab-list { list-style: none; padding: 0; margin: clamp(12px, 3vw, 40px) 0 0; display: grid; gap: 14px; counter-reset: none; }
 [data-destination="about"] .ab-ms {
   display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); gap: 6px clamp(16px, 3vw, 48px); align-items: start;
-  padding: clamp(18px, 2.4vw, 28px) clamp(20px, 3vw, 40px);
-  border-radius: 30px; background: var(--ab-gel); border: 1px solid rgb(255 255 255 / 0.9);
-  box-shadow: inset 0 1px 0 #fff, inset 0 -10px 24px rgb(130 120 200 / 0.1), 0 18px 40px -26px rgb(61 43 255 / 0.45);
+  padding-block: clamp(18px, 2.4vw, 28px); border-top: 1px solid var(--ab-rule);
 }
-[data-destination="about"] .ab-ms:last-child { background: var(--ab-iris); box-shadow: inset 0 1px 0 #fff, 0 22px 50px -24px rgb(255 79 216 / 0.55), 0 0 0 4px rgb(255 255 255 / 0.6); }
 [data-destination="about"] .ab-date { font-family: var(--font-display); font-size: clamp(1.15rem, 0.9rem + 0.8vw, 1.6rem); line-height: 1.2; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 [data-destination="about"] .ab-until { margin-left: 0.15em; }
 [data-destination="about"] .ab-text { display: grid; gap: 4px; }
@@ -47,14 +56,7 @@ body[data-style="chrome"] {
 [data-destination="about"] .ab-org { color: var(--c-fg-mute); font-weight: 500; }
 [data-destination="about"] .ab-note { margin-top: 6px; max-width: 70ch; line-height: 1.55; }
 [data-destination="about"] .ab-points { display: grid; gap: 6px; margin: 0; padding-left: 1.1em; }
-@media (max-width: 640px) { [data-destination="about"] .ab-ms { grid-template-columns: minmax(0, 1fr); border-radius: 24px; } }
-
-/* Cards in chrome for the quotes and the destinations. */
-[data-destination="about"] .ab-quote-list > li, [data-destination="about"] .ab-dest-link {
-  padding: clamp(20px, 2.4vw, 32px); border: 1px solid rgb(255 255 255 / 0.9); border-radius: 28px;
-  background: rgb(255 255 255 / 0.6); box-shadow: inset 0 1px 0 #fff, 0 18px 40px -28px rgb(61 43 255 / 0.4);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-}
+@media (max-width: 640px) { [data-destination="about"] .ab-ms { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------------------------------------------------------------- content page */
 
@@ -96,16 +98,6 @@ body[data-style="chrome"] {
 [data-destination="about"] .ab-quote blockquote p::after { content: "”"; }
 [data-destination="about"] .ab-quote figcaption { font-size: var(--ab-small); font-weight: 600; color: var(--ab-cobalt); }
 [data-destination="about"] .ab-quote figcaption span { display: block; margin-top: 2px; font-weight: 400; color: var(--ab-mute); }
-
-/* Hills I will die on */
-[data-destination="about"] .ab-hill-list { grid-column: 1 / -1; list-style: none; padding: 0; margin-top: clamp(12px, 3vw, 40px); display: grid; gap: var(--ab-gutter); }
-[data-destination="about"] .ab-hill {
-  display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); column-gap: var(--ab-gutter); row-gap: 8px;
-  padding: clamp(20px, 2.4vw, 32px) 0; border-top: 1px solid var(--ab-char);
-}
-[data-destination="about"] .ab-hill-n { grid-row: span 2; font-size: var(--ab-label); font-weight: 600; letter-spacing: 0.08em; color: var(--ab-cobalt); font-variant-numeric: tabular-nums; padding-top: 0.5em; }
-[data-destination="about"] .ab-hill-title { font-size: var(--ab-h3); line-height: 1.2; }
-[data-destination="about"] .ab-hill p:not(.ab-hill-n) { max-width: var(--ab-measure); font-size: var(--ab-body); line-height: 1.6; color: var(--ab-mute); }
 
 /* What I'm drawn to */
 [data-destination="about"] .ab-bio-text {

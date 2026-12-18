@@ -1,35 +1,38 @@
-// The last stroke stays on the page. The pen and the SVG use the same
-// centreline and pressure, even if the card reflows during playback.
+// The last stroke of the greeting lands on a rail in the About illustration.
+// Cache the untransformed drawing on resize so scrolling never needs a layout read.
 import { openingPose, openingProgress, openingScreens } from './scene/opening-plan.js';
-import { signatureOutline } from './scene/signature-plan.js';
 
-export function mountSignature(about) {
-  const mark = document.createElementNS('http://www.w3.org/2000/svg','svg');
-  mark.setAttribute('class','signed-hello');
-  mark.setAttribute('aria-hidden','true');
-  mark.setAttribute('viewBox','0 0 1000 500');
-  mark.innerHTML = `<defs><linearGradient id="signed-ink">
-    <stop stop-color="#ba341e"/><stop offset=".24" stop-color="#cd5721"/>
-    <stop offset=".49" stop-color="#ac2857"/><stop offset=".73" stop-color="#614092"/>
-    <stop offset="1" stop-color="#146788"/>
-    </linearGradient></defs><path fill="url(#signed-ink)" d="${signatureOutline()}"/>`;
-  about.querySelector('.band-head').prepend(mark);
-  return mark;
+// Shared with the isolated art study. All motion is a function of scroll.
+const pinAt = .789;
+export function printSketch(style, pose, previous, target, rise, width, height) {
+  const [x,top,w,h] = target;
+  const y = top + rise;
+  // Look down the returning stroke at the bridge. Its span initially
+  // fills the frame. Keep the train wheels on the stroke at every size.
+  const close = pose.phase < pinAt || !w ? 0 : 1 - pose.rail;
+  const dx = close*(width*.5 - x - .5*w);
+  const dy = close*(height*.539 - y - .6*h);
+  const scale = close ? 1 + close*(width*1.37/w - 1) : 1;
+  if (close) style.setProperty('--rail-view',`translate(${dx}px,${dy}px) scale(${scale})`);
+  else if (!previous || previous.phase >= pinAt && previous.rail < 1) style.removeProperty('--rail-view');
+  for (const name of ['title','body','sketch','train']) {
+    if (previous?.[name] !== pose[name]) style.setProperty('--about-'+name,pose[name]);
+  }
+  return [x+dx-.5*w*(scale-1), y+dy-.6*h*(scale-1), w*scale, h*scale];
 }
 
 export function createCover(hero, about, header, scope) {
-  let signature;
   const inner = about.querySelector('.band-inner');
+  const sketch = about.querySelector('.ab-sketch');
   const dial = hero.querySelector('[data-crystal]');
 
-  let spacer, cap, top, excess, lead, target, shift = 0, last, disc;
+  let spacer, cap, width, top, excess, lead, target, shift = 0, last, disc;
   let previous, entry, lastY, lastH, compact, headerInk, pressing = false;
   function enable(on) {
     if (on === !!spacer) return;
     about.classList.toggle('from-cover', on);
     hero.classList.toggle('has-dial', on);
     if (on) {
-      signature = mountSignature(about);
       spacer = document.createElement('div');
       spacer.dataset.opening = '';
       spacer.setAttribute('aria-hidden','true');
@@ -39,8 +42,6 @@ export function createCover(hero, about, header, scope) {
       spacer.append(cap);
       hero.after(spacer);
     } else {
-      signature.remove();
-      signature = null;
       spacer.remove();
       spacer = cap = null;
       shift = 0;
@@ -50,7 +51,8 @@ export function createCover(hero, about, header, scope) {
       hero.classList.remove('departed');
       hero.classList.remove('departing');
       header?.removeAttribute('data-prism');
-      for (const prop of ['--signed','--paper-rise','--heading','--details','--marks','--grid-top','--grid-height']) about.style.removeProperty(prop);
+      header?.style.removeProperty('--prism-shade');
+      for (const prop of ['--rail-view','--about-title','--about-body','--about-sketch','--about-train','--paper-rise','--grid-top','--grid-height']) about.style.removeProperty(prop);
       about.classList.remove('in-flight','pressing');
     }
     last = previous = entry = null;
@@ -66,12 +68,14 @@ export function createCover(hero, about, header, scope) {
   function measure(band, heroBox, vh, sy) {
     const rect = dial.getBoundingClientRect();
     disc = [rect.left + rect.width / 2, rect.top + sy + rect.height / 2, rect.width / 2];
+    width = innerWidth;
     top = band.top;
     excess = heroBox.top + sy + Math.max(0,heroBox.height - vh);
     const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
     lead = Math.min(.067,(padding + 1)/(top - excess));
     if (spacer) {
-      const box = signature.getBoundingClientRect();
+      about.style.removeProperty('--rail-view');
+      const box = sketch.getBoundingClientRect();
       target = [box.left, box.top + sy - top - shift, box.width, box.height];
       const grid = inner.getBoundingClientRect();
       about.style.setProperty('--grid-top',grid.top + sy - top - shift + 'px');
@@ -92,13 +96,14 @@ export function createCover(hero, about, header, scope) {
     const p = openingProgress(y, top, excess);
     if (p === 1 && last === 1) return null;
     const pose = openingPose(p,y,h,lead,compact);
-    // Pin the paper and the small signature to the same compositor frame.
-    const pin = pose.phase >= .878 && pose.phase < 1;
+    // Pin the illustration and the rail to the same compositor frame.
+    const pin = pose.phase >= pinAt && pose.phase < 1;
     if (pin !== pressing) {
       pressing = pin;
       about.classList.toggle('pressing',pin);
     }
     const rise = pose.shift + (pressing ? y : 0);
+    const rail = printSketch(about.style,pose,previous,target,y+pose.shift,width,h);
     if (last !== p || shift !== rise) {
       const style = about.style;
       if (previous?.cover !== pose.cover) {
@@ -108,16 +113,15 @@ export function createCover(hero, about, header, scope) {
       }
       if (!previous || p < .08 || last < .08) hero.style.setProperty('--cover-drift',Math.min(p,.08)*(top-excess)*.94+'px');
       if (!previous || shift !== rise) style.setProperty('--paper-rise',rise+'px');
-      if (previous?.signed !== pose.signed) style.setProperty('--signed',pose.signed);
-      if (previous?.title !== pose.title) style.setProperty('--heading',pose.title);
-      if (previous?.body !== pose.body) style.setProperty('--details',pose.body);
-      if (previous?.ink !== pose.ink) style.setProperty('--marks',pose.ink);
       if (!previous || (previous.phase < .955) !== (pose.phase < .955)) about.classList.toggle('in-flight',pose.phase < .955);
       if (last !== p) cap.style.setProperty('--p',p);
       if (previous?.caption !== pose.caption) cap.style.setProperty('--caption-alpha',pose.caption);
-      // While the paper crosses the navigation, the left and right ends
-      // need opposite ink. Only blend the header during that short pass.
-      const ink = pose.phase > .775 && pose.phase < .946 ? 'exposing' : pose.night > .36 ? 'dark' : null;
+      // The top edge is the last part of the sky to brighten.
+      if (previous?.shade !== pose.shade) {
+        if (pose.shade) header?.style.setProperty('--prism-shade',pose.shade);
+        else header?.style.removeProperty('--prism-shade');
+      }
+      const ink = pose.night > .5 ? 'dark' : pose.shade ? 'dimming' : null;
       if (!previous || headerInk !== ink) {
         if (ink) header?.setAttribute('data-prism',ink);
         else header?.removeAttribute('data-prism');
@@ -128,7 +132,7 @@ export function createCover(hero, about, header, scope) {
       previous = pose;
     }
     entry = p >= 1 ? null : { p, phase:pose.phase, dial:[disc[0],disc[1]-Math.min(sy,excess),disc[2]],
-      signature:[target[0],target[1]+y+pose.shift,target[2],target[3]] };
+      rail };
     return entry;
   }
   // Move with Tab, but respect the router's preventScroll when it restores

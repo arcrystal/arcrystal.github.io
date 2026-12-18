@@ -1,7 +1,6 @@
-// The ink printed on the About page appears again at its lower edge. Each
-// stroke gets two more impressions. Their tips draw nested, inclined orbits
-// as the hot and cold currents meet. Keep one parameterisation all the way
-// from the impression to the disk so scrubbing never swaps particles.
+// A fine line of ink from the bridge lifts from the foot of About.
+// Its individual marks separate as the currents gather. Keep the same
+// indices all the way to the disk so scrubbing never swaps particles.
 import { VHEAD, FHEAD } from './units.js';
 import { WAVE } from './vortex-release.js';
 import { FORMATION } from './vortex-formation.js';
@@ -16,14 +15,6 @@ flat out vec4 tint;
 flat out float kind;
 const int count=${MARKS};
 const int groups=${SHELLS};
-
-// Same normalised contours as the rects of .thread-wave. Preserve the
-// crossing and turn the *ends* into particles while the ink is stretching.
-vec2 printEnds(float t) {
-  float a=TAU*t;
-  float env=pow(max(0.,sin(.5*a)),.65);
-  return env*vec2(.46*sin(2.1*a-.7),.40*cos(1.36*a-.24));
-}
 
 void main(){
   int id=gl_InstanceID;
@@ -50,15 +41,12 @@ void main(){
   live*=1.-smoothstep(.847,.97,P);
   if(live<.001){gl_Position=GONE;return;}
 
-  // Place the first impression just below the outgoing copy. Stretch
-  // its two contours into the opposite lips of the rotating hourglass.
-  vec2 ink=printEnds(t);
-  float inkScale=mix(.062,.263,closeUp)*S;
+  // The rail starts under the outgoing copy. It spans the screen
+  // before its ink is carried into the rising current.
   float desktop=smoothstep(.88,1.24,uView.x/uView.y);
-  vec2 printAt=uView*vec2(mix(.5+.21*desktop,.50,closeUp)+(t-.5)*mix(.90-.46*desktop,1.04,closeUp),
-                        mix(.936,.743,closeUp));
-  printAt.y+=.5*(ink.x+ink.y)*inkScale;
-  float stroke=.5*(abs(ink.x-ink.y)+.02)*inkScale;
+  float span=uView.x*mix(.90-.46*desktop,1.04,closeUp);
+  vec2 printAt=uView*vec2(mix(.5+.21*desktop,.50,closeUp),mix(.936,.743,closeUp));
+  printAt.x+=(t-.5)*span;
   float drift=mark?0.:(rnd.y-.5)/float(count);
   float phase=(t+drift)*TAU;
   float rad=mix(.096,.433,t)*S;
@@ -73,7 +61,7 @@ void main(){
   vec3 coil=vec3(rad*cos(a),uView.y*(y-.5)+.143*rad*sin(a)+S*.11*fleck,
                  rad*sin(a)*.63);
 
-  // The intercepted waves turn through three planes. Close up as the
+  // The currents turn through three planes. Close up as the
   // main axis rolls and the focus travels toward the point of ignition.
   float speed=.144*uTurn+.27*uTime;
   float micro=.82*speed+.90*k;
@@ -117,7 +105,12 @@ void main(){
     float facing=max(.001,length(mixed));
     dir=mixed/facing;
     float halfWidth=clamp(.0012*S,.58,1.92);
-    float length=mix(stroke,S*(.002+.061*abs(ink.x-ink.y)),curl);
+    // Adjacent samples overlap just enough to form a continuous stroke.
+    // The two frequencies modulate the lengths of the orbiting marks.
+    halfWidth=mix(.82*span/float(count),halfWidth,smoothstep(0.,.36,curl));
+    float taper=pow(max(0.,sin(PI*t)),.65);
+    float beat=taper*abs(.46*sin(2.1*phase-.7)-.40*cos(1.36*phase-.24));
+    float length=mix(.64+.58*taper,S*(.002+.061*beat),curl);
     length*=facing*mix(1.,.48+.65*nearBead,opening)*(1.-.9*collapse);
     point.xy+=uv.y*dir*length+uv.x*vec2(-dir.y,dir.x)*halfWidth;
     float lit=.42+.53*front+.52*nearBead;

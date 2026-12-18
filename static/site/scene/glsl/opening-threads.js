@@ -5,18 +5,11 @@ export const STEPS=6;
 const INK=BASE+/* glsl */ `
 vec3 lacquer(float x) {
   // Hot vermilion at the first loop, cooler colours where the ink pools.
-  vec3 c=mix(vec3(1.,.27,.045),vec3(1.,.69,.14),smoothstep(-.04,.17,x));
-  c=mix(c,vec3(1.,.161,.29),smoothstep(.15,.44,x));
-  c=mix(c,vec3(.77,.27,1.),smoothstep(.39,.62,x));
-  c=mix(c,vec3(.24,.54,1.),smoothstep(.54,.83,x));
-  return mix(c,vec3(.24,1.,.86),smoothstep(.77,1.05,x));
-}
-vec3 dryInk(float x) {
-  // Match the linear gradient on the cover's inline SVG exactly.
-  vec3 c=mix(vec3(186,52,30),vec3(205,87,33),clamp(x/.24,0.,1.));
-  c=mix(c,vec3(172,40,87),clamp((x-.24)/.25,0.,1.));
-  c=mix(c,vec3(97,64,146),clamp((x-.49)/.24,0.,1.));
-  return mix(c,vec3(20,103,136),clamp((x-.73)/.27,0.,1.))/255.;
+  vec3 c=mix(vec3(1.,.392,.112),vec3(1.,.786,.293),smoothstep(-.04,.16,x));
+  c=mix(c,vec3(1.,.269,.208),smoothstep(.13,.4,x));
+  c=mix(c,vec3(.981,.45,.639),smoothstep(.32,.6,x));
+  c=mix(c,vec3(.326,.711,.98),smoothstep(.51,.83,x));
+  return mix(c,vec3(.211,.997,.787),smoothstep(.72,1.,x));
 }
 `;
 
@@ -41,6 +34,22 @@ void main(){
     return;
   }
   vec4 letter=inscription();
+  if (back && P>.77) {
+    // Bend the actual returned stroke, including its pressure and halo.
+    // Keep both Hermite tangents on the new rail as it straightens.
+    float count=float(textureSize(uPaths,0).x-1)-uFrame.w;
+    float t=(float(i)-uFrame.w)/count;
+    float spread=ramp(.77,.854);
+    letter.xy=vec2(0.);
+    vec2 left=rail(t)/letter.z, right=rail(t+1./count)/letter.z;
+    vec2 d=right-left;
+    float width=.5*uRail.z*.003/(.009*letter.z*side());
+    float thin=mix(.48,width,settle());
+    a.xy=mix(a.xy,left,spread);
+    b.xy=mix(b.xy,right,spread);
+    a.zw=mix(a.zw,vec2(atan(d.y,d.x),thin),spread);
+    b.zw=mix(b.zw,vec2(atan(d.y,d.x),thin),spread);
+  }
   if(uHalo>.5) {
     // Integrate the soft shoulder of the ink along each chord. Inflating
     // the tight turns themselves would invert the inside of the strip.
@@ -75,11 +84,11 @@ void main(){
 export const TRACE_FS=INK+/* glsl */ `
 in vec4 vEdge;
 in vec2 vLocal;
-uniform float uHalo;
+uniform float uHalo,uCount;
 out vec4 color;
 void main(){
   float d=vEdge.x, w=vEdge.y;
-  float dry=smoothstep(-.068,.017,wick(vLocal));
+  float dry=ramp(.819,.883);
   float x=vLocal.x+.5;
   vec3 hot=lacquer(x+.036*sin(7.*x-13.*P));
   float fresh=bell(length(vLocal-uPen.xy)*12.)*(1.-ramp(.744,.773))*(1.-uPen.w);
@@ -88,7 +97,7 @@ void main(){
     float r=w*1.57;
     float chord=smoothstep(-r,r,vEdge.z)-smoothstep(-r,r,vEdge.z-vEdge.w);
     float light=bell(d/w)*smoothstep(.009,.024,w)*chord;
-    color=vec4(hot*light*(.237+.36*fresh+.15*shine)*(1.-dry),0.);
+    color=vec4(hot*light*(.079+.26*fresh+.13*shine)*(1.-dry),0.);
     return;
   }
   // Round the live end of the downstroke beneath the nib. It is still
@@ -101,15 +110,13 @@ void main(){
   float cov=max(0.,edge.x+edge.y-1.);
   float grain=hash(floor(vLocal*1480.))-.5;
   float lobe=bell((u+.58)*5.)+.46*bell((u-.79)*8.);
-  float gloss=.34*lobe+.23*bell(u*2.1)+shine*(.63*lobe+.16);
+  float gloss=.25*lobe+.122*bell(u*2.1)+shine*(.63*lobe+.16);
   vec3 c=hot*(1.025-.29*u*u)+vec3(1.,.85,.66)*(gloss+.62*fresh+.046*grain);
-  vec3 print=dryInk(x);
-  print+=vec3(1.,.76,.41)*(.32*lobe+.08*grain+.08*shine)*(1.-ramp(.841,.939));
-  c=mix(c,print,dry);
-  // Keep full strokes opaque under the matching SVG. At the feathered
-  // edges compensate for the coverage contributed by the new layer.
-  float svg=ramp(.952,.974);
-  float alpha=cov*(1.-svg)/max(.016,1.-svg*cov);
+  c=mix(c,vec3(.145,.198,.216),dry);
+  // Exchange the wet stroke for the engraved top edge of the bridge.
+  float xEnd=min(vEdge.w-uFrame.w,uCount-1.-vEdge.w);
+  float feather=mix(1.,smoothstep(0.,3.,xEnd),settle());
+  float alpha=cov*feather*(1.-ramp(.858,.91));
   color=vec4(c*alpha,alpha);
 }
 `;
@@ -125,23 +132,24 @@ float hallmark(vec2 p) {
   return min(abs(box),max(abs(p.y+p.x)*.707,box));
 }
 float breadth(float x) {
-  float taper=.013+.188*x+.362*x*x;
-  return mix(taper,.242-.049*smoothstep(.626,.834,x),smoothstep(.515,.642,x));
+  float taper=.008+.169*x+.289*x*x;
+  return mix(taper,.213-.062*smoothstep(.621,.916,x),smoothstep(.541,.686,x));
 }
 void main() {
   vec2 q=(vec2(gl_FragCoord.x,uPixels.y-gl_FragCoord.y)/uPixels-.5)*uView/side();
   vec4 pen=penFrame();
   vec2 p=tipSpace(q,pen);
-  float start=ramp(.32,.376);
+  float start=ramp(.304,.371);
   float outOfFrame=ramp(.667,.699);
   float wet=ramp(.424,.439)*(1.-uPen.w)*(1.-ramp(.741,.757));
-  vec2 tip=q-uPen.xy*uFrame.z;
-  float spot=length(tip)/uFrame.z;
+  vec4 mark=inscription();
+  vec2 tip=q-mark.xy-uPen.xy*mark.z;
+  float spot=length(tip)/mark.z;
   vec3 ink=lacquer(uPen.x+.5);
-  float glow=bell(spot/.037)*.39+bell(spot/.009)*1.3;
+  float glow=bell(spot/.032)*.211+bell(spot/.007)*.82;
   float lamp=wet*glow;
-  float fire=(.27*bell(length(p)*4.8)+.98*bell(length(p)*25.))*(.54+.64*bell((P-.374)*42.));
-  vec3 light=mix(vec3(1.,.33,.054),ink,ramp(.386,.434))*(1.-outOfFrame)*fire;
+  float fire=(.11*bell(length(p)*5.2)+.84*bell(length(p)*43.))*(.18+.77*bell((P-.352)*73.));
+  vec3 light=mix(vec3(1.,.597,.221),ink,ramp(.386,.434))*(1.-outOfFrame)*fire;
   light+=mix(ink,vec3(1.,.92,.74),.44)*lamp;
   if(p.x<-.1||p.x>1.42||abs(p.y)>.41||P>.7) {
     color=vec4(light*start,0.);
@@ -150,53 +158,56 @@ void main() {
   float aa=max(.0007,uView.x/(side()*pen.z*uPixels.x));
   float x=p.x, y=p.y;
   float w=breadth(x);
-  float bore=length(p-vec2(.459,0.));
-  float slit=max(abs(y)-.005,.0-x);
-  float gap=min(bore-.046,max(slit,x-.46));
+  float bore=length(p-vec2(.455,0.));
+  float slit=max(abs(y)-.0029,.0-x);
+  float gap=min(bore-.029,max(slit,x-.46));
   float d=max(max(-x,x-.975),abs(y)-w);
   d=max(d,-gap);
   float nib=1.-smoothstep(-aa,aa,d);
   // A shallow cylindrical die carries a warm key and a reflected
   // cool strip of sky. Engraved lines catch the opposite light.
-  float v=y/.24;
-  float source=.16*sin(x*4.+P*32.)+.17*cos(23.*P);
-  float a=v+source+.069*sin(x*5.);
-  float reflectance=.86*bell((a+.47)*3.8)+.37*bell((a-.59)*4.6)+.22*bell((a+.32)*1.7);
-  float ivory=bell((a+.62)*15.)+.64*bell((a-.73)*24.);
-  float scuff=(noise(p*vec2(24.,530.))-.5)*.089;
-  vec3 brass=mix(vec3(.22,.054,.029),vec3(.98,.559,.195),reflectance+.18+scuff);
-  brass+=vec3(1.,.95,.71)*(.39*reflectance*reflectance+.41*ivory);
-  brass+=vec3(.39,.47,.61)*bell((a-.26)*9.)*(.85+.15*cos(8.*x));
-  float border=abs(abs(y)-w+.024);
-  float border2=abs(abs(y)-w+.036);
-  float arc=abs(length(vec2((x-.478)*.77,y))-.083);
-  float curls=min(arc,abs(abs(y)-.082-.053*sin(9.7*(x-.43))));
-  float emblem=hallmark(rot(.225)*(p-vec2(.739,0.)));
-  float deco=min(min(border,border2),min(emblem,max(curls,x-.601)));
-  float stamp=line(deco,.0036,aa)*smoothstep(.15,.295,x);
-  brass*=1.-.77*stamp;
-  brass+=vec3(1.,.81,.44)*line(deco-.006,.0024,aa)*smoothstep(.18,.43,x)*.49;
-  brass+=vec3(1.,.87,.55)*line(d+.009,.004,aa)*.59;
-  brass*=1.-.22*smoothstep(.927,1.,abs(y)/max(.01,w));
-  brass+=vec3(1.,.61,.22)*bell(6.*(x-.14))*.41;
-  brass*=1.-.52*smoothstep(.81,.9,x);
-  float band=abs(x-.965);
-  float ferrule=max(band-.117,abs(y)-(.245+.022*cos(band*29.)));
+  float v=y/.217;
+  float source=.094*sin(4.*x+P*23.)+.19*cos(32.*P);
+  float a=v+source+.24*x;
+  float brush=noise(p*vec2(8.,773.))-.5;
+  float satin=bell((a+.32)*2.3)+.43*bell((a-.73)*3.8);
+  float gloss=bell((a+.45)*10.)+.41*bell((a-.568)*23.);
+  float dark=bell((a-.079)*10.);
+  vec3 brass=mix(vec3(.131,.061,.028),vec3(.901,.656,.325),satin);
+  brass*=1.-.79*dark;
+  brass+=vec3(.54,.64,.83)*(.61*bell((a-.34)*6.8)+.23*bell((a+.896)*11.));
+  brass+=vec3(1.,.919,.741)*(.39*gloss+.13*brush+.038);
+  float border=abs(abs(y)-w+.016);
+  float border2=abs(abs(y)-w+.022);
+  float arc=abs(length(p-vec2(.455,0.))-.042);
+  float accent=abs(abs(y)-.124*smoothstep(.151,.655,x)+.03*smoothstep(.63,.86,x));
+  float emblem=hallmark(rot(.05)*(p-vec2(.692,0.))*1.13);
+  float deco=min(min(border,border2),min(emblem,min(arc,max(accent,.252-x))));
+  float stamp=line(deco,.0021,aa)*smoothstep(.181,.297,x);
+  brass*=1.-.69*stamp;
+  brass+=vec3(1.,.868,.539)*line(deco-.0038,.0016,aa)*smoothstep(.19,.4,x)*.443;
+  brass+=vec3(1.,.895,.631)*line(d+.005,.0034,aa)*.58;
+  brass+=vec3(.91,.758,.53)*bell(x*11.)*.472;
+  brass*=1.-.71*smoothstep(.766,.888,x);
+  // A dark enamel collar with narrow turned bands.
+  float band=abs(x-.97);
+  float ferrule=max(band-.119,abs(y)-.209+.018*smoothstep(.087,.124,band));
   float cuff=1.-smoothstep(-aa,aa,ferrule);
-  float rim=min(abs(band-.095),abs(band-.059));
-  float stripes=1.-smoothstep(.022-aa,.022+aa,rim);
-  vec3 obsidian=vec3(.058,.028,.058)+vec3(.4,.37,.51)*(.43*reflectance+.54*ivory);
-  vec3 gold=vec3(.47,.155,.063)+vec3(.72,.53,.23)*reflectance+vec3(1.,.91,.66)*(.59*ivory+.53*bell((rim-.009)*136.));
+  float rim=min(abs(band-.104),abs(band-.072));
+  float stripes=line(rim,.008,aa);
+  float key=bell((v+.42)*4.5)+.71*bell((v-.58)*8.);
+  vec3 obsidian=vec3(.009,.021,.038)+vec3(.72,.79,1.)*(.185*key+.271*bell((v+.64)*25.));
+  vec3 gold=vec3(.26,.131,.048)+vec3(1.,.784,.458)*key+vec3(1.,.91,.66)*(.5*gloss+.43*bell((rim-.006)*206.));
   vec3 alloy=mix(obsidian,gold,stripes);
-  alloy+=vec3(.97,.73,.38)*.34*line(band,.005,aa);
+  alloy+=vec3(.786,.58,.337)*line(band,.0023,aa)*.88;
   // The glint along the silk reaches the tip first. Trace the two
   // chased edges just ahead of the advancing gold surface.
   float trace=line(border2,.005,aa)*smoothstep(.035,.2,x)*(1.-cuff);
   float front=start-.63*x;
-  float made=smoothstep(.0,.30,front+.113*trace*ramp(.32,.336));
+  float made=smoothstep(.0,.30,front+.113*trace*ramp(.304,.327));
   float alpha=max(nib,cuff)*made*(1.-outOfFrame);
   vec3 surface=mix(brass,alloy,cuff);
-  surface+=vec3(1.,.82,.51)*bell(10.*(front-.047))*(.73+.6*trace);
+  surface+=vec3(1.,.82,.51)*bell(10.*(front-.047))*(.45+.69*trace);
   color=vec4(surface*alpha+light*start,alpha);
 }
 `;
