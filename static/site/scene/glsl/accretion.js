@@ -146,17 +146,17 @@ vec3 acForge(vec3 col,vec2 dir,float r,float aa,float P,float clock,float scale)
  col=mix(col,clay,band*(cool+.44*molten));
  col+=vec3(1.0,.50,.15)*gate*impulse*.67;
  col+=vec3(.61,.20,.042)*molten*((.23+.12*arc.y)*band+.57*exp(-d*6.4));
- return trPaintLap(col,phase,radial,1.05/24.,aa/24.,P,written);
+ return trPaintLap(col,phase,radial,1.05/24.,aa/24.,P,written,0.);
 }
 vec3 acSurface(vec3 col,vec2 screen,float P){
  if(P<=.50)return col;
  vec2 size=acData(0).xy;
  vec3 frame=acFrame(size,acData(19),P);
- if(P>=1.14)return trSurface(col,screen,frame,1.0,1.0,0.0,T);
+ if(P>=1.14)return trSurface(col,screen,frame,1.0,1.0,0.0);
  if(P>=1.02){
   float inner=acRadius(0.0,P);
   return trStadium(col,acLocal(screen,frame,P),TR_A*acMorph(P),inner,
-   (acRadius(1.0,P)-inner)/8.0,frame.z,1.0,1.0,0.,T,trEase((P-1.065)/.059),P);
+   (acRadius(1.0,P)-inner)/8.0,frame.z,acSquash(P),1.0,1.0,0.,trEase((P-1.065)/.059),P);
  }
  vec2 d=screen-frame.xy;
  float pixel=24.0/frame.z;

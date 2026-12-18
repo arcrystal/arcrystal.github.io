@@ -1,9 +1,9 @@
 // One stadium geometry for the worker, GPU and generated SVG. CSS pixels, y down.
-export const TRACK = Object.freeze({ lanes: 8, straight: .25, inner: .17, lane: .01, tilt: -Math.PI / 15, squash: .86, settle: [.96, 1.14] });
+export const TRACK = Object.freeze({ lanes: 8, straight: .25, start: .11, inner: .17, lane: .01, tilt: -Math.PI / 15, squash: .86, settle: [.96, 1.14] });
 // One material chart, unrolled along the bend. Phase advances in the
 // prograde direction, from right to left on the upper straight.
 export const RUBBER = Object.freeze({ columns: 512, rowsPerLane: 4, brake: .882, first: .946, spread: .063, scatter: .023 });
-export const PAINT = Object.freeze({ ignition: .927, stagger: .032, lap: .149, origin: .286, delay: .065 });
+export const PAINT = Object.freeze({ ignition: .927, stagger: .032, lap: .149, delay: .065 });
 const clamp = x => Math.max(0, Math.min(1, x));
 export const trackEase = x => { x = clamp(x); return x*x*x*(x*(x*6-15)+10); };
 export function trackFrame(W, H, card, P = 0) {
@@ -45,6 +45,7 @@ export function trackShardAt(sh, P, W, H, card) {
 // Shared functions are constant-time; no particle searches in fragment shaders.
 export const TRACK_GLSL = /* glsl */ `
 const float TR_A = ${TRACK.straight};
+const float TR_START = ${TRACK.start};
 const float TR_IN = ${TRACK.inner};
 const float TR_LANE = ${TRACK.lane};
 const vec2 TR_CELLS = vec2(${RUBBER.columns}.0,${RUBBER.rowsPerLane}.0);
@@ -75,7 +76,7 @@ float trDistance(vec2 q,vec3 frame) { float r=trRadius(trLocal(q,frame));return 
 `;
 export function trackSVG() {
   const paths=Array.from({length:9},(_,i)=>{const r=TRACK.inner+i*TRACK.lane;return `<path d="M .25 ${-r} H -.25 A ${r} ${r} 0 0 0 -.25 ${r} H .25 A ${r} ${r} 0 0 0 .25 ${-r} Z"/>`;}).join('');
-  return `<svg class="r-track-still" viewBox="0 0 400 300" aria-hidden="true"><defs><filter id="track-grain"><feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope=".065"/></feComponentTransfer></filter></defs><g transform="translate(200 150) rotate(-12) scale(352 302.72)"><rect x="-.5" y="-.25" width="1" height=".5" rx=".25" fill="#ac5544"/><rect x="-.42" y="-.17" width=".84" height=".34" rx=".17" fill="#435b4b"/><g fill="none" stroke="#f4eee1" stroke-width=".0017">${paths}</g><path d="M .11 -.25 V -.17" stroke="#f4eee1" stroke-width=".004"/></g><rect width="400" height="300" filter="url(#track-grain)" opacity=".5"/></svg>`;
+  return `<svg class="r-track-still" viewBox="0 0 400 300" aria-hidden="true"><defs><filter id="track-grain"><feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope=".065"/></feComponentTransfer></filter></defs><g transform="translate(200 150) rotate(-12) scale(352 302.72)"><rect x="-.5" y="-.25" width="1" height=".5" rx=".25" fill="#ac5544"/><rect x="-.42" y="-.17" width=".84" height=".34" rx=".17" fill="#435b4b"/><g fill="none" stroke="#f4eee1" stroke-width=".0017">${paths}</g><path d="M ${TRACK.start+.003} -.25 V -.17" stroke="#562520" stroke-opacity=".62" stroke-width=".004"/><path d="M ${TRACK.start} -.25 V -.17" stroke="#f4eee1" stroke-width=".004"/></g><rect width="400" height="300" filter="url(#track-grain)" opacity=".5"/></svg>`;
 }
 
 // The accretion disc and stadium are one nested family; q=0..1 is the material coordinate.

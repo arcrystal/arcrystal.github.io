@@ -57,7 +57,7 @@ vec3 glacierAt(vec2 px, float soft) {
 vec3 sceneGlacier(vec2 px) {
   vec3 col = glacierAt(px, 0.0);
   if (uCard.z > 0.0 && gCardMix > .001) {
-    col = trSurface(col, px, trFrame(R, uCard, 1.2), gCardMix, 1.0, 0.0, T);
+    col = trSurface(col, px, trFrame(R, uCard, 1.2), gCardMix, 1.0, 0.0);
   }
   return col;
 }

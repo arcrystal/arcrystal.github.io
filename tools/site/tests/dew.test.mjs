@@ -42,6 +42,9 @@ test('supernovae: spheres, each with room of its own (only the outer fringes of 
   for (const p of plans) {
     const ev = p.events;
     assert.equal(ev.length, p.phone ? 4 : 7);
+    const first = GIANTS[ev[0].giant];
+    assert.ok(first.T >= 15000 && Math.hypot(first.x-.5,first.y-.5) > .35,
+      'first light is an outlying blue giant, clear of the planet diagram');
     for (const e of ev) {
       assert.equal(e.aspect, 1, 'a sphere');
       near(e.S[0], GIANTS[e.giant].x * p.W, 1e-9); near(e.S[1], GIANTS[e.giant].y * p.H, 1e-9);

@@ -1,8 +1,8 @@
 {
   "docTitle": "Racing — Alex Crystal",
-  "description": "Alex Crystal’s racing: two American Birkebeiners, every race on record from the mile to 84 miles on skis, training highlights, and a pace calculator.",
-  "line": "Two Birkebeiners, a 4:54 mile and 84 miles on skis: every race on record.",
-  "lede": "Nordic ski racing and running, from the 50 km Birkebeiner to the mile, plus a half Ironman and a day around Jamaica Pond. Every race I’ve entered is here.",
+  "description": "Alex Crystal’s race log, from running the mile to skiing in Wisconsin, with course maps, training notes and a pace calculator.",
+  "line": "Tuesday night ski races and a winter that led to the Birkebeiner.",
+  "lede": "A lot of my races happen on skis in the middle of the week. When the snow goes, I run. Here are the courses, my times and how I trained for them.",
   "index": [
     [
       "#featured-race",
@@ -48,27 +48,22 @@
     "#soccer-log-title": "#soccer"
   },
   "preview": {
-    "caption": "American Birkebeiner · Feb 21, 2026",
-    "time": "2:28:49",
-    "timeSuffix": ".04",
-    "timeLabel": "Official result",
+    "observation": "In the winter of 2026, I raced on skis most Tuesday nights. Four days after race seven, I lined up for the American Birkebeiner in Wisconsin.",
+    "action": "Follow that winter",
+    "target": "/athletics/athletics.html#featured-race",
     "route": "static/site/route-birkie.json",
-    "stats": [
+    "week": [
       [
-        "84.05 mi",
-        "Last Nordic Skier Standing, 11:10:39"
+        "2026-02-17",
+        "Tuesday",
+        "TNR #7",
+        "#training"
       ],
       [
-        "4:54",
-        "the mile, Home Meet 2024"
-      ],
-      [
-        "4,736 ft",
-        "up Mt. Washington in 1:37:00"
-      ],
-      [
-        "5:56:14",
-        "half Ironman, 2021"
+        "2026-02-21",
+        "Saturday",
+        "Cable to Hayward",
+        "#featured-race"
       ]
     ]
   },

@@ -78,7 +78,7 @@ export const ORDER_SCENE = Object.freeze({ duration: 17.4, impact: 15.62 });
 // scale on the pin; leadIn, leadOut). A negative leadOut finishes before the next band enters.
 export const HOLD = {
   pin: 1.75, pinTouch: 0.9, leadIn: 0.95, leadOut: 0.2,
-  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 5.4 }, folio: { pin: 3.2, leadOut: 0.06 },
+  by: { cosmos: { pin: 1.6, leadOut: 0.75 }, glass: { pin: 1 }, folio: { pin: 3.2, leadOut: 0.06 },
     darkroom: { pin: 4.98 }, ink: { leadIn: 1 } },
 };
 // Mirrors scene/glsl/flight.js. A seam's progress p → P, past both ends so p = 0 and p = 1 are at rest.
@@ -99,6 +99,7 @@ export const HELD = Object.freeze({
 export const holdFor = (style, pin = HOLD.pin) => {
   const h = { pin: 1, leadIn: HOLD.leadIn, leadOut: HOLD.leadOut, ...HOLD.by[style] };
   if (style === 'darkroom') h.pin = SIDEREAL;
+  if (style === 'glass') h.pin = (travelScreens(style,pin) - h.leadIn) / pin;
   if (style === 'cosmos' && pin !== HOLD.pin) h.pin = cosmosPacing(pin).pin;
   if (style === 'folio' && pin !== HOLD.pin) h.pin = folioPacing(pin).pin;
   if (style === 'ink') h.pin = (SCREENS_PER_SECOND * ORDER_SECONDS - h.leadIn) / pin;
@@ -168,11 +169,17 @@ function lensTable(pin) {
   }
   return t;
 }
-// Add scroll only after condensation. Before .5 the absolute scroll distance is unchanged,
-// on both touch and desktop; the old pace table remains the reference measure.
+// Keep some extra travel for the last painted lap. Take time from the
+// revolving disk without compressing the stroke into an unreadable flash.
+function travelScreens(style,pin){
+  const touch = pin === HOLD.pinTouch;
+  const seconds = style === 'glass' ? (touch ? 9 : 13) : (touch ? 10 : 16);
+  return seconds * SCREENS_PER_SECOND;
+}
 export const glassRaw = (P, pin=HOLD.pin) => {
- const old=4*pin+HOLD.leadIn,extra=1.4*pin,x=clamp01((P-.5)/.7),added=x*x*(3-2*x);
- return (GLASS_TABLE.inverse(P)*old+extra*added)/(old+extra);
+  const lanes = stretch(P,.80,.945,1.108,1.19);
+  const share = pin === HOLD.pinTouch ? .144 : .092;
+  return GLASS_TABLE.inverse(P)*(1-share) + lanes*share;
 };
 function invertHold(raw, pin, distanceAt) {
   if(raw<=0)return 0;

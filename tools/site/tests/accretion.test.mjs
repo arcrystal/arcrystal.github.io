@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {potential,omega,epicyclic2,orbitStep,dissipativeImpulse,seedForces,fitHistory,hermite,ACCRETION} from '../../../static/site/scene/accretion-plan.js';
 import {makeOptics,referenceRay,impactAt,impactIndex,OPTICS} from '../../../static/site/scene/accretion-optics.js';
 import {capsulePoint,trackPoint,TRACK,RUBBER,PAINT} from '../../../static/site/scene/track-plan.js';
-import {glassRaw,glassEase,HOLD,transitP} from '../../../static/site/lerp.js';
+import {glassRaw,glassEase,HOLD,holdFor,transitP} from '../../../static/site/lerp.js';
 const close=(a,b,e=1e-10)=>assert.ok(Math.abs(a-b)<e,`${a} versus ${b}`);
 test('Paczyński–Wiita orbits: frequency, ISCO, ten-orbit conservation',()=>{
  assert.ok(epicyclic2(2.9)<0&&epicyclic2(3.1)>0);close(epicyclic2(3),0);
@@ -66,7 +66,7 @@ test('the last grains seat and all nine wakes cool before the resting track take
   const u=(1.13-start)/PAINT.lap;
   assert.ok(u>1.125&&u*(1.22-.22*u)-PAINT.delay>=1,'the spark is out and the paint wraps');
   for(const pin of [HOLD.pin,HOLD.pinTouch]){
-   const seconds=(glassRaw(start+PAINT.lap,pin)-glassRaw(start,pin))*(HOLD.by.glass.pin*pin+HOLD.leadIn)/.6;
+   const seconds=(glassRaw(start+PAINT.lap,pin)-glassRaw(start,pin))*(holdFor('glass',pin).pin*pin+HOLD.leadIn)/.6;
    assert.ok(seconds>1.2&&seconds<3,'a visible lap within the existing scroll distance');
   }
  }
@@ -77,11 +77,17 @@ test('polar Hermite cache preserves unwrapped revolutions and stationary pre-bir
  for(const [a,b] of f.segments){assert.ok(b[0]>a[0]);const p=hermite(a,b,(a[0]+b[0])/2);assert.ok(Number.isFinite(p[0])&&Number.isFinite(p[1]));}
  assert.ok(h.at(-4)<-80,'angle never wraps');
 });
-test('extended hold preserves early absolute scroll distances on phone and desktop',()=>{
- assert.equal(HOLD.by.glass.pin,5.4);
- for(const pin of [HOLD.pin,HOLD.pinTouch])for(const P of [-.2,-.1,.1,.4,.5,.7,.9,1.2]){
-  const raw=glassRaw(P,pin);close(transitP(glassEase(raw,pin)),P,1e-7);
-  if(P<=.5){const desktop=glassRaw(P,HOLD.pin)*(5.4*HOLD.pin+HOLD.leadIn)/(4*HOLD.pin+HOLD.leadIn),mobile=raw*(5.4*pin+HOLD.leadIn)/(4*pin+HOLD.leadIn);close(desktop,mobile);}
+test('Gravity shortens the revolving disk and keeps the chalk landing reversible',()=>{
+ for (const [pin,seconds] of [[HOLD.pin,13],[HOLD.pinTouch,9]]) {
+  const h=holdFor('glass',pin);
+  close((h.pin*pin+h.leadIn)/.6,seconds);
+  let previous=-1;
+  for(let i=0;i<=1400;i++){
+   const P=(i-200)/1000,raw=glassRaw(P,pin);
+   assert.ok(raw>previous);
+   close(transitP(glassEase(raw,pin)),P,1e-7);
+   previous=raw;
+  }
  }
 });
 // The fragment shader inverts a partly released lens during the handoff.

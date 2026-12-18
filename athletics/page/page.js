@@ -92,14 +92,20 @@ function filters(main, scope) {
     return b;
   };
   bar.append(make('all', 'All', rows.length), ...Object.keys(labels).filter(k => counts[k]).map(k => make(k, labels[k], counts[k])));
+  const tuesday = rows.filter(r => r.dataset.series === 'tnr');
+  if (tuesday.length) {
+    const chip = make('tnr', 'Tuesday nights', tuesday.length);
+    bar.append(chip);
+    scope.on(main.querySelector('[data-tnr]'), 'click', () => chip.click());
+  }
   bar.hidden = false;
   scope.on(bar, 'click', e => {
     const b = e.target.closest('.r-chip');
     if (!b) return;
     const key = b.dataset.sport;
     bar.querySelectorAll('.r-chip').forEach(c => c.setAttribute('aria-pressed', String(c === b)));
-    rows.forEach(r => { r.hidden = key !== 'all' && r.dataset.sport !== key; });
-    ctxAnnounce(main, `${key === 'all' ? rows.length : counts[key]} races`);
+    rows.forEach(r => { r.hidden = key !== 'all' && r.dataset.sport !== key && r.dataset.series !== key; });
+    ctxAnnounce(main, `${key === 'all' ? rows.length : key === 'tnr' ? tuesday.length : counts[key]} races`);
   });
 }
 

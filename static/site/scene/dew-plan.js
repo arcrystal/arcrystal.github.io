@@ -138,12 +138,28 @@ export function makeEvents(W, H, holdP, seed) {
   const perms = a => a.length < 2 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map(q => [x, ...q]));
   const scored = perms(set).map(o => [o, Math.max(Math.abs(rho(o, g => g.y)), Math.abs(rho(o, g => g.x)))]);
   const least = Math.max(0.3, Math.min(...scored.map(x => x[1])) + 1e-9), fit = scored.filter(x => x[1] < least);
-  const order = fit[Math.floor(random() * fit.length)][0];
+  // Find an isolated blue giant beyond the orbit diagram, never its
+  // central red star. Choose only among well-spaced, unswept sequences.
+  const sky = i => {
+    const star = GIANTS[i];
+    return hotOf(star.T) + Math.hypot(star.x - .5, star.y - .5);
+  };
+  const first = fit.reduce((i, [[j]]) => sky(j) > sky(i) ? j : i, fit[0][0][0]);
+  const choices = fit.filter(([[i]]) => i === first);
+  // The gas field has a fixed seed per star. Reorder only the exposure
+  // times so moving the first light cannot rearrange the condensation.
+  const pick = random();
+  const order = fit[Math.floor(pick * fit.length)][0];
+  const flight = choices[Math.floor(pick * choices.length)][0];
   const t0 = holdP + 0.03, span = SN.end - t0;
-  return order.map((g, rank) => {
+  const events = order.map((g, rank) => {
     const G = GIANTS[g], t = t0 + span * (rank + 0.2 + 0.6 * random()) / m;
     return { giant: g, S: pos(g), t, span: SN.cover - t, type: 0, Rmax: 0.6 * nn[set.indexOf(g)], L: G.L, T: G.T, hot: hotOf(G.T), seed: random(),
       angle: random() * Math.PI * 2, aspect: 1, spin: random() < 0.5 ? -1 : 1, phase: [0, 1, 2, 3].map(() => random() * Math.PI * 2) };
+  });
+  return flight.map((g, rank) => {
+    const { t, span } = events[rank];
+    return { ...events[order.indexOf(g)], t, span };
   });
 }
 // A remnant's radius at P, and its inverse: when it reaches distance d from its star.

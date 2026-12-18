@@ -1,4 +1,4 @@
-import { PAINT } from '../track-plan.js';
+import { TRACK, PAINT } from '../track-plan.js';
 
 // The same surface is revealed by the finale and drawn in the resting tile. Display-space colour.
 export const TRACK_SURFACE = /* glsl */ `
@@ -8,17 +8,6 @@ float trShapePhase(vec2 p,float a,float r) {
  else if(p.x<-a){float th=atan(p.y,p.x+a);if(th>0.0)th-=6.28318530718;s=2.0*a+(-1.57079632679-th)*r;}
  else s=p.y<0.0?a-p.x:3.0*a+3.14159265359*r+p.x;
  return fract(s/(4.0*a+6.28318530718*r));
-}
-// Three traveling highlights. Only the nearest lane can contribute at this scale.
-vec3 trFlow(float at,float radial,float spacing,float clock) {
- if(clock<0.0||radial<0.0||radial>8.0)return vec3(0.0);
- float i=step(2.5,radial)+step(5.0,radial);
- float dr=(radial-1.5-floor(i*2.5))*spacing;
- if(abs(dr)>4.6)return vec3(0.0);
- float phase=clock*(.055+i*.006)+i*.317;
- float behind=fract(phase-at),delta=min(behind,1.0-behind)/.0035;
- float head=exp(-delta*delta),wake=exp(-behind/.025);
- return exp(-dr*dr/2.4)*(vec3(.8,.64,.38)*head+vec3(.41,.18,.052)*wake*(1.0-head));
 }
 // Normalized lane coordinates survive both the optical distortion and the camera lift.
 // Pin the granules to the running surface so they travel with it as it settles.
@@ -60,25 +49,34 @@ float trStripe(float dist,float width,float aa) {
  return (1.0-smoothstep(max(width-aa,0.0),width+aa,abs(dist)))*min(1.0,1.38*width/aa);
 }
 const vec3 TR_CHALK=vec3(.978,.953,.882);
-// One lap of light on each of the nine borders. A short stagger fans
-// out from the approaching limb. Use unwrapped progress for the swept
-// interval and periodic distance for the spark, including across phase 0.
-vec3 trPaintLap(vec3 col,float phase,float radial,float laneWidth,float aa,float P,float written){
+// The raised chalk catches light on its left lip and casts a narrow
+// shadow into the rubber. The same cross section leaves with the timber.
+vec3 trMark(vec3 rubber,float x,float aa,float coat){
+ float shadow=trStripe(x-.0031,.0021,aa+.00065);
+ float lip=trStripe(x+.0016,.0008,aa);
+ return rubber*(1.-.52*coat*shadow)+vec3(.17,.12,.056)*lip*coat;
+}
+// Each border starts and finishes its lap on the same transverse line.
+// The straight stretches out of a point on the top of the hot disc.
+vec3 trPaintLap(vec3 col,float phase,float radial,float laneWidth,float aa,float P,float written,float origin){
  float j=clamp(floor(radial+.5),0.,8.);
  float d=abs(radial-j)*laneWidth;
  float k=j/8.;
  float start=${PAINT.ignition}+${PAINT.stagger}*k;
  float u=clamp((P-start)/${PAINT.lap},0.,1.14);
  float travel=u*(1.22-.22*u);
- float origin=${PAINT.origin}-.027*k;
+ // Integrate 1-smoothstep over the last .12 turns. The head stops
+ // exactly at one lap while the paint behind it catches up and cures.
+ float brake=clamp((travel-.94)/.12,0.,1.);
+ float turn=min(travel,1.06)-.12*brake*brake*brake*(1.-.5*brake);
  float arc=fract(phase-origin);
- float lag=fract(travel-arc+.5)-.5;
+ float lag=fract(turn-arc+.5)-.5;
  float lengthPainted=clamp(travel-${PAINT.delay},0.,1.);
  float distanceToArc=abs(fract(arc-.5*lengthPainted+.5)-.5);
  float cool=(1.-smoothstep(-.025,.025,distanceToArc-.5*lengthPainted))
            *smoothstep(0.,.04,lengthPainted);
  cool=mix(cool,1.,smoothstep(.95,1.,lengthPainted));
- float live=smoothstep(.0,.055,u)*(1.-smoothstep(.985,1.125,u));
+ float live=smoothstep(.0,.055,u)*(1.-smoothstep(1.034,1.125,u));
  float head=exp(-lag*lag*1220.)*live;
  float tail=exp(-max(0.,lag)*14.)*smoothstep(-.014,.015,lag)*live;
  float wick=head+.73*tail;
@@ -96,11 +94,15 @@ vec3 trPaintLap(vec3 col,float phase,float radial,float laneWidth,float aa,float
  col+=vec3(1.,.88,.6)*(.89*head+.62*tail)*hotLine;
  return col;
 }
-vec3 trStadium(vec3 col,vec2 p,float a,float inner,float laneWidth,float scale,
-               float appear,float solid,float energy,float clock,float finish,float P){
- float r=length(vec2(max(abs(p.x)-a,0.0),p.y));
- float aa=max(fwidth(r)*.66,.00032),edge=r-inner-8.0*laneWidth;
+vec3 trStadium(vec3 col,vec2 p,float a,float inner,float laneWidth,float scale,float squash,
+               float appear,float solid,float energy,float finish,float P){
+ vec2 delta=p-vec2(clamp(p.x,-a,a),0.);
+ float r=length(delta),edge=r-inner-8.0*laneWidth;
  if(edge>.086)return col;
+ // Project the radial gradient through the changing tilt. Derivatives
+ // inside the scene branches can leave a diagonal seam across the ice.
+ vec2 slope=abs(trRotate(delta/vec2(1.,squash)))/max(.00001,r);
+ float aa=max(.66*(slope.x+slope.y)/(uDpr*scale),.00032);
  float outer=1.0-smoothstep(-aa,aa,edge),inside=1.0-smoothstep(inner-aa,inner+aa,r);
  float band=outer*(1.0-inside),radial=(r-inner)/laneWidth;
  float phase=trShapePhase(p,a,max(r,inner));
@@ -125,24 +127,26 @@ vec3 trStadium(vec3 col,vec2 p,float a,float inner,float laneWidth,float scale,
  col=mix(col,vec3(.73,.74,.67)*(.58+.38*facing),gutter);
  float d=abs(radial-clamp(floor(radial+.5),0.0,8.0))*laneWidth;
  float paint=trStripe(d,.00087,aa);
- float tape=trStripe(p.x-.11,.00185,aa);
+ float seam=TR_START*(a/TR_A);
+ float tape=trStripe(p.x-seam,.00185,aa);
+ col=trMark(col,p.x-seam,aa,step(p.y,0.)*band*finish);
  // Short staggered exchange ticks, all on the straight.
  float stagger=.019+floor(clamp(radial,0.0,7.0))*.014;
  float tick=trStripe(p.x+stagger,.00118,aa)*(1.0-smoothstep(.19,.36,abs(fract(radial)-.5)));
  float marks=max(tape,tick*.78)*step(p.y,0.0)*band*finish;
  if(P<1.13) {
-   col=trPaintLap(col,phase,radial,laneWidth,aa,P,1.);
+   float origin=(a-seam)/(4.*a+6.28318530718*max(inner,r));
+   col=trPaintLap(col,phase,radial,laneWidth,aa,P,1.,origin);
    // A single coat at the crossings, identical to the resting surface.
    col=mix(col,TR_CHALK,.91*max(0.,marks-paint)/(1.-.91*paint));
  } else {
    col=mix(col,TR_CHALK,max(paint,marks)*appear*mix(.28,.91,solid));
  }
  if(energy>0.0)col+=vec3(.22,.075,.045)*exp(-d*scale/1.6)*band*energy*appear;
- if(solid>.99)col+=trFlow(phase,radial,laneWidth*scale,clock)*appear*smoothstep(1.091,1.134,P);
  return col;
 }
-vec3 trSurface(vec3 col,vec2 q,vec3 frame,float appear,float solid,float energy,float clock) {
+vec3 trSurface(vec3 col,vec2 q,vec3 frame,float appear,float solid,float energy) {
  if(appear<=0.0)return col;
- return trStadium(col,trLocal(q,frame),TR_A,TR_IN,TR_LANE,frame.z,appear,solid,energy,clock,solid,1.2);
+ return trStadium(col,trLocal(q,frame),TR_A,TR_IN,TR_LANE,frame.z,${TRACK.squash},appear,solid,energy,solid,1.2);
 }
 `;

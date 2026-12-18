@@ -24,6 +24,7 @@ destination. Without JavaScript every page is complete. Old URLs in the registry
 small page that forwards. Files are written atomically and only when they change.
 """
 import argparse
+from datetime import date
 import hashlib
 import html
 import json
@@ -660,7 +661,8 @@ def races_list():
         legs = ''
         if r.get('legs'):
             legs = '<small>' + ' · '.join(f'{esc(l["leg"])} {esc(l["time"])}' for l in r['legs']) + '</small>'
-        rows.append(f'<li class="r-race" data-sport="{r["sport"]}" data-year="{r["date"][:4]}"><time datetime="{r["date"]}">{fmt_date(r["date"])}</time>'
+        tag = ' data-series="tnr"' if r['series'] == 'TNR ski series' else ''
+        rows.append(f'<li class="r-race"{tag} data-sport="{r["sport"]}" data-year="{r["date"][:4]}"><time datetime="{r["date"]}">{fmt_date(r["date"])}</time>'
                     f'<div class="r-race-what"><p class="r-race-title">{esc(r["title"])}</p><p class="r-race-sub"><span class="r-pill">{esc(r["discipline"])}</span>'
                     f'{esc(r["series"]) if r["series"] != r["title"] else ""}</p></div><p class="r-race-dist">{esc(r["distance"])}{climb}</p>'
                     f'<p class="r-race-time">{time}{legs}</p></li>')
@@ -804,17 +806,30 @@ def band_science(pkg):
     </div>'''
 
 
+def track_art():
+    return subprocess.check_output(['node', '--input-type=module', '-e',
+        "import {trackSVG} from './static/site/scene/track-plan.js'; process.stdout.write(trackSVG());"], cwd=ROOT, text=True)
+
+
 def band_racing(pkg):
     p = pkg.meta['preview']
-    stats = ''.join(f'<li><b>{esc(a)}</b><span>{esc(b)}</span></li>' for a, b in p['stats'])
-    artwork = subprocess.check_output(['node', '--input-type=module', '-e',
-        "import {trackSVG} from './static/site/scene/track-plan.js'; process.stdout.write(trackSVG());"], cwd=ROOT, text=True)
+    dates = []
+    for iso, day, title, fragment in p['week']:
+        stamp = date.fromisoformat(iso)
+        dates.append(f'<a class="r-stop" href="{pkg.reg["url"]}{fragment}">'
+                     f'<time datetime="{iso}">{day} · {stamp.day} {stamp:%b}</time>'
+                     f'<span>{esc(title)}</span></a>')
+    artwork = track_art()
     return f'''    <div class="band-body r-band">
       <figure class="r-band-race" aria-label="An eight-lane running track">
         {artwork}
+        <svg class="r-leader" viewBox="0 0 400 300" aria-hidden="true"><path d="M200 0H205Q209 0 210 5L222.1 68"/><circle cx="222.1" cy="68" r="2.5"/></svg>
         <figcaption class="sr-only">A terracotta running track with eight white-lined lanes and a green infield.</figcaption>
       </figure>
-      <ul class="r-band-stats" role="list">{stats}<li><b>National champion</b><span>club running, from my résumé</span></li></ul>
+      <div class="r-week" role="group" aria-label="Race week in February 2026">{dates[0]}
+        <svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6H100M25 3V9M50 1V11M75 3V9"/></svg>
+        {dates[1]}
+      </div>
     </div>'''
 
 

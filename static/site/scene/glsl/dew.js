@@ -407,11 +407,15 @@ vec3 dewFlashes(vec2 px, float P, out float glare) {
     vec2 d = px - E0.xy / toPlan;
     float r2 = dot(d, d), L = E1.z;
     vec3 tint = mix(vec3(1.0, .78, .58), vec3(.72, .84, 1.0), smoothstep(.4, 2.5, E2.z));
-    if (s < 0.0) {
-      float beat = .5 + .5 * sin(TAU * (s + .022) * (60.0 + 900.0 * (s + .022)));
-      if (r2 < 400.0) c += tint * exp(-r2 / 22.0) * beat * smoothstep(-.022, -.01, s) * (1.0 - smoothstep(-.004, 0.0, s)) * 1.4 * L;
-      continue;
+    // One quiet draw of light on the distant blue star. Keep the core
+    // live through the hand-off to the hot shell instead of strobing.
+    if (k==0 && s<.008 && r2<22500.) {
+      float breath=smoothstep(-.022,-.001,s)*(1.-smoothstep(0.,.008,s));
+      float r=sqrt(r2), axis=min(abs(d.x),abs(d.y));
+      float glow=exp(-r/(5.+12.*breath))+.16*exp(-axis/1.14-r/31.);
+      c+=tint*L*breath*(2.3*exp(-r2/26.)+.52*glow);
     }
+    if (s < 0.0) continue;
     float Lc = dewLight(s) * (1.0 - smoothstep(.12, .19, s));
     glare += Lc * L;
     if (r2 > 250000.0) continue;
@@ -591,7 +595,10 @@ vec3 dewColdFront(vec3 col, vec2 qp, float P, float tf) {
 vec4 dewScroll(vec2 q, vec2 px, vec2 S, float P) {
   if (P < dewData(int(dewData(25).y)).z - .025) return vec4(sceneCosmos(px), 1.0);
   bool orbit=dewData(23).w>.5;
-  if(!orbit||P<.60){dewGiantsGone(P);dewScience(P, S, false);}
+  if(!orbit||P<.60){
+    gChrome=mix(.1,1.,smoothstep(.158,.468,P));
+    dewGiantsGone(P);dewScience(P, S, false);
+  }
   vec2 toPlan = dewData(0).xy / S, qp = q * toPlan;
   // The latest orbital drain ends by .75. Skip the entire freeze grid during
   // the long disc, lane and stadium shots.
@@ -686,7 +693,7 @@ vec4 dewScroll(vec2 q, vec2 px, vec2 S, float P) {
   float material=smoothstep(.76,1.14,P);
   float energy=smoothstep(.65,.84,P)*(1.0-smoothstep(1.05,1.14,P));
   material=max(material,smoothstep(land-.01,land+.018,P));
-  return vec4(trSurface(dewDisplay(col),qp,frame,smoothstep(.48,.56,P),material,energy,P>=1.14?T:-1.0),1.0);
+  return vec4(trSurface(dewDisplay(col),qp,frame,smoothstep(.48,.56,P),material,energy),1.0);
 }
 // A click into Racing (dew-plan.js CLICK): the scroll's story about the click. A star dies at the click:
 // its core beats and collapses, then breaks out (the flash, over the old page); its light races out as a
