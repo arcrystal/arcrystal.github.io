@@ -1151,7 +1151,7 @@ def resume_page():
   <div class="wrap d-hero-inner">
     <p class="d-kicker"><span class="d-n">CV</span><span class="d-style">Generative AI · Engineering · Education</span></p>
     <h1 class="d-title">Résumé</h1>
-    <p class="d-lede">Generative AI engineer at MITRE. Language systems, data tools and applied AI.</p>
+    <p class="d-lede">I’m a generative AI engineer at MITRE. During an earlier internship there, I trained a model to compare writing samples for clues to their authorship.</p>
   </div>
 </header>
 <div class="d-content resume" id="content">
