@@ -1,0 +1,237 @@
+#!/usr/bin/env node
+// node tools/site/chapter_check.mjs [--base http://127.0.0.1:8100/] [--keyboard]
+// Exercise the examples on both sides of a page turn and on Back. These
+// checks use the real router and 2D canvases with WebGL explicitly off.
+// --keyboard instead tests native Tab order through the live WebGL holds.
+import assert from 'node:assert/strict';
+import { parseArgs } from 'node:util';
+import { launch } from './cdp.mjs';
+import { createServer } from './serve.mjs';
+
+const { values: { base, keyboard } } = parseArgs({ options: { base: { type: 'string' }, keyboard: { type: 'boolean' } } });
+
+async function arrived(page, hash, selector) {
+  await page.waitFor((hash, selector) => location.hash === hash &&
+    !document.documentElement.dataset.xp && !!document.querySelector(selector),
+  { args: [hash, selector], timeout: 10000 });
+  assert.ok(await page.eval(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'horizontal overflow at ' + selector);
+}
+
+async function back(page, selector, hash = '') {
+  await page.eval(() => history.back());
+  await arrived(page, hash, selector);
+}
+
+function diagram() {
+  const fig = document.querySelector('[data-sim="trappist"]');
+  const c = fig.querySelector('canvas');
+  // The caption alone cannot detect a blank frame after a resize or swap.
+  const pixel = c.getContext('2d').getImageData(c.width / 2, c.height * .39 + 4, 1, 1).data;
+  if (pixel[0] < 180 || pixel[3] < 180) throw Error('Missing star on ' + location.href);
+  return { day: fig.trappistDays, planet: fig.dataset.crossing, caption: fig.querySelector('[data-reading]').textContent,
+    speed: c.getAttribute('aria-valuenow') };
+}
+
+async function science(page) {
+  await page.eval(() => document.querySelector('.band--science').scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await arrived(page, '', '.sx-band-sim.is-live canvas');
+  // On mobile the header menu is still folding away during the first
+  // opacity transition. A click through that layer would hit a nav link.
+  await page.waitFor(() => getComputedStyle(document.querySelector('.sx-band')).opacity === '1');
+  const start = await page.eval(diagram);
+  assert.equal(start.planet, 'b');
+  assert.match(start.caption, /0\.74%/);
+  await page.click('[data-play-orbits]');
+  await page.waitFor(day => document.querySelector('.sx-band-sim').trappistDays > day, { args: [start.day] });
+  await page.click('[data-show-crossing]');
+  await page.waitFor(() => document.querySelector('.sx-band-sim').dataset.crossing === 'c');
+  const selected = await page.eval(diagram);
+  assert.equal(selected.speed, '0');
+  await page.click('.band--science .band-cta a');
+  await arrived(page, '#deep-space', '#deep-space .is-live canvas');
+  assert.deepEqual(await page.eval(diagram), selected);
+  await page.eval(() => document.querySelector('#deep-space canvas').focus());
+  await page.press('ArrowLeft');
+  await page.waitFor(day => document.querySelector('#deep-space figure').trappistDays < day, { args: [selected.day] });
+  await back(page, '.sx-band-sim.is-live canvas');
+  assert.deepEqual(await page.eval(diagram), selected);
+  await page.setMedia({ reducedMotion: true });
+  await arrived(page, '', '.sx-band-sim[data-frozen] canvas');
+  await page.click('[data-show-crossing]');
+  assert.equal((await page.eval(diagram)).planet, 'b');
+  await page.click('.band--science .sx-next-question');
+  await arrived(page, '#plantae', '#plantae .is-live canvas');
+  await back(page, '.band--science');
+  await page.setMedia({ reducedMotion: false });
+  console.log('  Science – held transit, Play, crossing, reverse, Back and reduced-motion jump');
+}
+
+async function racing(page) {
+  const race = await page.eval(() => [...document.querySelectorAll('.r-week .r-stop')].map(stop =>
+    ({ day: stop.querySelector('time').dateTime, name: stop.querySelector('span').textContent })));
+  assert.equal(race.length, 2);
+  await page.click('.r-week .r-stop:first-child');
+  await arrived(page, '#training', '#training [data-tnr]');
+  const dates = await page.eval(() => [...document.querySelectorAll('#featured-race .r-days time')].map(t => t.dateTime));
+  assert.deepEqual(dates, race.map(r => r.day));
+  await page.click('#training [data-tnr]');
+  await arrived(page, '#races', '[data-race-filters] [data-sport="tnr"][aria-pressed="true"]');
+  const rows = await page.eval(() => [...document.querySelectorAll('[data-races] .r-race:not([hidden])')].map(row =>
+    ({ day: row.querySelector('time').dateTime, name: row.querySelector('.r-race-title').textContent, series: row.dataset.series })));
+  assert.ok(rows.length > 1 && rows.every(r => r.series === 'tnr'), 'Tuesday series filter');
+  assert.deepEqual(rows.find(r => r.day === race[0].day), { ...race[0], series: 'tnr' });
+  await back(page, '#training', '#training');
+  await back(page, '.r-week');
+  await page.click('.band--racing .band-cta a');
+  await arrived(page, '#featured-race', '#featured-race [data-race-pace]');
+  assert.equal(await page.eval(() => document.querySelector('#featured-race .r-days p time').dateTime), race[1].day);
+  await back(page, '.r-week');
+  console.log('  Racing – both dates, Tuesday series, race row and course');
+}
+
+function selection() {
+  const fig = document.querySelector('[data-skyline]');
+  const peak = fig.querySelector('.sk-peak.is-now');
+  return { name: fig.querySelector('[data-sk-peak]').textContent,
+    day: fig.querySelector('[data-sk-date]').dateTime, hike: fig.querySelector('[data-sk-hike]').textContent,
+    lit: peak.dataset.name, outing: peak.dataset.outing };
+}
+
+async function outdoors(page) {
+  const home = '[data-skyline-band].sk-ready';
+  await arrived(page, '', home);
+  const initial = await page.eval(selection);
+  await page.click('[data-sk-step="-1"]');
+  assert.notEqual((await page.eval(selection)).name, initial.name);
+  // Choose the second peak on an outing. Falling back to the first peak
+  // from the same date on either page must fail the test.
+  await page.eval(() => document.querySelector('[data-sk-step="-1"]').focus());
+  await page.press('Home');
+  await page.press('ArrowRight');
+  const chosen = await page.eval(selection);
+  assert.equal(chosen.name, chosen.lit);
+  assert.notEqual(chosen.day, initial.day);
+  await page.click('.band--outdoors .band-cta a');
+  await arrived(page, '#forty-eight', '#forty-eight .sk-ready [data-sk-marker]');
+  assert.deepEqual(await page.eval(selection), chosen);
+  const id = await page.eval(() => document.querySelector('[data-sk-marker]').hash);
+  await page.click('[data-sk-marker]');
+  await arrived(page, id, '.o-hike.is-chosen [aria-current="true"]');
+  const entry = await page.eval(() => {
+    const row = document.querySelector(location.hash);
+    return { name: row.querySelector('[aria-current="true"]').dataset.summit, outing: row.dataset.outing,
+      day: row.querySelector('time').dateTime, hike: row.querySelector('.o-hike-name').textContent };
+  });
+  assert.deepEqual(entry, { name: chosen.name, day: chosen.day, hike: chosen.hike, outing: chosen.outing });
+  await back(page, '#forty-eight .sk-ready', '#forty-eight');
+  assert.deepEqual(await page.eval(selection), chosen);
+  await back(page, home);
+  assert.deepEqual(await page.eval(selection), chosen);
+  console.log('  Outdoors – step, keyboard, summit, matching outing and Back');
+}
+
+async function photography(page) {
+  const frame = '.dr-print[data-frame="t-mount-fuji"] a';
+  await page.eval(s => document.querySelector(s).scrollIntoView({ block: 'center', behavior: 'instant' }), frame);
+  const y = await page.eval(() => scrollY);
+  await page.click(frame);
+  await page.waitFor(() => document.querySelector('.mt-lightbox[open] img')?.src.includes('mount-fuji'));
+  await page.press('Escape');
+  await page.waitFor(sel => document.activeElement.matches(sel), { args: [frame] });
+  assert.ok(Math.abs(await page.eval(() => scrollY) - y) < 2);
+  await page.click('.band--photography .band-cta a');
+  await arrived(page, '#japan', '#japan img[src*="t-mount-fuji"]');
+  const names = await page.eval(() => [...document.querySelectorAll('#japan .mt-pair img')].map(n => n.alt));
+  assert.match(names[0], /fog/);
+  assert.match(names[1], /deer/i);
+  await back(page, '.dr-reel');
+  await page.click('.band--photography .band-cta a:last-child');
+  await arrived(page, '#top-50', '#top-50-title');
+  assert.ok(await page.eval(() => document.getElementById('top-50').compareDocumentPosition(
+    document.getElementById('picture-ranker')) & Node.DOCUMENT_POSITION_FOLLOWING));
+  assert.ok(!page.requests.some(r => r.url.includes('/static/headwaters/')));
+  await back(page, '.dr-reel');
+  console.log('  Photography – print focus, both Japan frames, album before Ranker and no film download');
+}
+
+async function keyboardHolds(page) {
+  await page.eval(async () => {
+    await document.fonts.ready;
+    const link = document.querySelector('.sx-next-question');
+    link.scrollIntoView({ block: 'center', behavior: 'instant' });
+    link.focus({ preventScroll: true });
+  });
+  assert.equal(await page.eval(() => document.querySelectorAll('.seam-wrap > .band[inert]').length), 3);
+  const controls = {
+    racing: ['.r-stop:first-child', '.r-stop:last-child'],
+    outdoors: ['[data-sk-step="-1"]', '[data-skyline] select', '[data-sk-step="1"]'],
+    photography: ['.band-cta a:last-child', ...Array.from({length:12}, (_, i) => '.dr-print:nth-child(' + (i + 1) + ') a')],
+    chess: ['[data-scotch-reply]', '[data-scotch-replay]'],
+  };
+  async function tab(selector, backwards = false) {
+    await page.press(backwards ? 'Shift+Tab' : 'Tab');
+    await page.waitFor(sel => {
+      const el = document.activeElement;
+      if (!el.matches(sel) || el.closest('[inert]')) return false;
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return el.contains(hit);
+    }, { args: [selector], interval: 30, timeout: 3500 })
+      .catch(err => { throw new Error('Tab failed to reach ' + selector, { cause: err }); });
+  }
+  for (const [name, extra] of Object.entries(controls)) {
+    for (const selector of ['[data-band-info]', '.band-title a', '.band-cta a:first-child', ...extra])
+      await tab('.band--' + name + ' ' + selector);
+  }
+  await tab('[data-scotch-reply]', true);
+  await tab('.band--chess .band-cta a', true);
+  await tab('.band--chess .band-title a', true);
+  await tab('.band--chess [data-band-info]', true);
+  await tab('.dr-print:last-child a', true);
+  await page.eval(() => {
+    const hold = document.querySelector('.seam-hold[data-to="darkroom"]');
+    scrollBy({ top: hold.parentElement.getBoundingClientRect().top + .42 * hold.offsetHeight, behavior: 'instant' });
+  });
+  await page.waitFor(() => document.querySelector('.band--photography.has-archive'), {timeout: 7500});
+  console.log('  Keyboard – held chapters, all twelve prints, Chess and reverse');
+}
+
+const server = base ? null : await createServer();
+let browser;
+try {
+  browser = await launch({ preset: keyboard ? 'gpu' : 'nowebgl' });
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    const page = await browser.newPage({ width, height, mobile: width < 600 });
+    try {
+      console.log(width + '×' + height);
+      await page.goto(base || server.url);
+      await page.waitFor(() => document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
+      if (keyboard) await keyboardHolds(page);
+      else {
+        // A single pixel of overflow can change the visual viewport on
+        // mobile and silently cancel every shared-element animation.
+        await page.eval(() => {
+          window.turnFailures = [];
+          if (!document.startViewTransition) return;
+          const start = document.startViewTransition.bind(document);
+          document.startViewTransition = fn => {
+            const t = start(fn);
+            t.ready.catch(error => window.turnFailures.push(error.message));
+            return t;
+          };
+        });
+        await science(page);
+        await racing(page);
+        await outdoors(page);
+        await photography(page);
+        assert.deepEqual(await page.eval(() => window.turnFailures), []);
+      }
+      const problems = page.problems();
+      for (const kind of ['exceptions', 'consoleErrors', 'logErrors', 'failedRequests', 'httpErrors'])
+        assert.deepEqual(problems[kind], [], kind);
+    } finally { await page.close(); }
+  }
+} finally {
+  await browser?.close();
+  await server?.close();
+}

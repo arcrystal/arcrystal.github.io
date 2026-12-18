@@ -9,6 +9,9 @@ Google Chrome already on the machine over the DevTools protocol.
 | `check_pages.py` | structural checks of the generated pages (one `h1`, metadata, every local link resolves, no retired media) |
 | `contrast.mjs` | WCAG contrast of every text pair in `static/site/styles.json` |
 | `headwaters.sh` | Rebuild Photography’s on-demand media with FFmpeg. Run `bash tools/site/headwaters.sh /path/to/HeadwatersII` with the master, score and rendered SLR in place. The seven timestamps choose the prints. |
+| `chapter_check.mjs` | Test page turns, the selected planet, race days, summit and photo links on both layouts. Pass `--keyboard` to check Tab order through the live holds and verify that the full Sidereal camera is active. |
+| `scotch_check.mjs` | Check the offline Scotch line, reply, replay and Back. Add `gpu` to rewind through the underwater board handoff. |
+| `contours.mjs` | Generate the Presidential Range contour drawing from the flight’s local elevation data. Pass `--check` to verify it. |
 | `headwaters_check.mjs` | Run `node tools/site/headwaters_check.mjs` for an end-to-end check of the camera, flight controls, reel, history, reduced motion and media failures. Starts its own local server. |
 | `resume_pdf.mjs` | prints the résumé page to `resume/Alex-Crystal-Resume.pdf` (US Letter, the page's print styles); run it after editing `resume/content.html`: `node tools/site/resume_pdf.mjs` |
 | `og_cards.mjs` | the share cards, `static/og/<page>.jpg`, each drawn by `og/card.html` in its page's style; run it after changing a page's name or line: `node tools/site/og_cards.mjs [id ...]` |
@@ -16,7 +19,7 @@ Google Chrome already on the machine over the DevTools protocol.
 | `preparation_check.mjs` | Compare the worker buffers on first load, reload and with storage disabled. Check that the stationary cover stops drawing and wakes up on scroll. |
 | `opening_study.mjs` | Render **In color** with `node tools/site/opening_study.mjs --range 0,1,41 --out /tmp/reel`. Add `--roundtrip` to compare the exact WebGL pixels in reverse after releasing the textures. |
 | `loading_check.mjs` | Check navigation and playback while the renderer and Racing worker are delayed. Test the Chess passage on direct entry, resize, delayed and broken atlases, and WebGL context loss with `--mode direct-ink`, `ink-resize`, `slow-ink`, `failed-ink`, `ink-context` and `lost-ink-context`. |
-| `opening_check.mjs` | Capture the flight into About Me and check the handwritten greeting, reverse scrolling and handoff to Science. Run `node tools/site/opening_check.mjs --size 1440x900@2 --out /tmp/opening --perf --film` or use `--size 390x844@2` for phone emulation. |
+| `opening_check.mjs` | Capture the flight into About Me and check the greeting, alignment with the illustrated bridge, reverse scrolling and handoff to Science. Run `node tools/site/opening_check.mjs --size 1440x900@2 --out /tmp/opening --perf --film` or use `--size 390x844@2` for phone emulation. |
 | `opening_fallback_check.mjs` | Verify the static cover, reduced motion, shader failure, playback controls, all six chapter jumps and direct links to About Me. |
 | `scene_check.mjs` | the WebGL scene headless: screenshots of the hero, the six slide previews, each band, each seam with the meeting line at a quarter, half and three quarters of the screen, and each destination's hero: `node tools/site/scene_check.mjs --out DIR [--only NAME] [--preset nowebgl] [--reduced-motion] [--size 390x844]` |
 | `staunton_sprite.mjs` | Builds both colors of all six replay and static diagram symbols from the same Staunton side profiles and crown dimensions as the 3D set. Run `node tools/site/staunton_sprite.mjs --check` to check the generated sprite. |
@@ -50,4 +53,4 @@ The registry, `static/site/destinations.json`, gives the order, URLs and the sty
 
 Racing’s gravitational finale: `node tools/site/accretion_check.mjs /tmp/accretion-numerics.json` runs production-size timestep refinement and accounting checks. `node tools/site/accretion_movie.mjs --size 1440x900 --out /tmp/accretion-movies` records slow forward/reverse sequences and a contact sheet. See [the physical and artistic model](../../design/accretion.md).
 
-`node tools/site/accretion_click_check.mjs` verifies the abbreviated Racing click can draw its shards before the full homepage orbit bake completes.
+`node tools/site/accretion_click_check.mjs` checks that a header visit bypasses the glass effect and the next-page card from Science still plays it.

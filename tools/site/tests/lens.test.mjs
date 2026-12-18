@@ -1148,8 +1148,8 @@ test('Sidereal leads the Photography notes and card, with lens optics for the cl
   assert.match(art, /film\.map/);
   assert.match(art, /url\(#sidereal\)/);
   const readme = repo('design/README.md');
-  assert.ok(readme.includes('| Photography | **Sidereal**'));
-  assert.ok(readme.includes('| Outdoors → Photography | Sidereal |'));
-  assert.ok(readme.includes('**Circles of confusion** WebGL fallback'));
+  assert.ok(readme.includes('### Sidereal'));
+  assert.ok(readme.includes('| Sidereal | Photography | 9.6 | 16 s | 6 | 10 s |'));
+  assert.match(readme, /Circles\s+of confusion.*fallback/);
   assert.doesNotMatch(readme, /Fire becoming memory/);
 });
