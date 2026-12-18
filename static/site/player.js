@@ -3,6 +3,18 @@
 import { SCREENS_PER_SECOND } from './lerp.js';
 export { SCREENS_PER_SECOND };
 const MAX_WAIT = 8000;
+const READING_MS = 2000;
+
+// Exactly one stop on the first complete frame of a chapter. In particular
+// the last print and the first frame of the dive share a scroll position.
+export function landingBetween(list, from, to) {
+  for (const chapter of list) {
+    if (!chapter.name) continue;
+    const y = Math.ceil(chapter.rest ?? chapter.end);
+    if (from < y && to >= y) return y;
+  }
+  return null;
+}
 
 // Never charge a hidden tab, a cold GPU pipeline or a stalled compositor
 // against the choreography. Keep fractional movement on high-refresh screens.
@@ -77,9 +89,10 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
     if (player.hidden) play.removeAttribute('title');
     else play.title = text;
   }
+  let reading = 0;
   function pause() {
     cancelAnimationFrame(raf);
-    raf = last = waiting = 0;
+    raf = last = waiting = reading = 0;
     player.removeAttribute('data-waiting');
     setLabel();
   }
@@ -97,7 +110,10 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
   function sync() {
     if (player.hidden) return;
     const list = chapters();
-    const { index: current, progress } = chapterAt(list, scrollY);
+    // The end of the contact sheet is also the first frame of the dive.
+    // Leave the label on Photography while the viewer is reading it.
+    const landing = reading ? list.findIndex(c => Math.ceil(c.rest ?? c.end) === scrollY) : -1;
+    const { index: current, progress } = landing < 0 ? chapterAt(list, scrollY) : { index: landing, progress: 1 };
     const bottom = scrollY + innerHeight >= root.scrollHeight - 2;
     if (ended !== bottom) {
       ended = bottom;
@@ -130,17 +146,30 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
       player.removeAttribute('data-waiting');
       sync();
     }
+    if (reading) {
+      reading = Math.max(0, reading - Math.max(0, t - last));
+      last = t;
+      raf = requestAnimationFrame(step);
+      return;
+    }
     if (last) carry += playbackDistance(t - last, innerHeight);
     last = t;
     const px = Math.floor(carry);
     carry -= px;
-    if (px) scrollBy({ top: px, behavior: 'instant' });
+    const stop = px ? landingBetween(chapters(), scrollY, scrollY + px) : null;
+    if (stop != null) {
+      scrollTo({ top: stop, behavior: 'instant' });
+      // Count the scrollable gallery area toward its reading time.
+      const chapter = chapters().find(c => Math.ceil(c.rest ?? c.end) === stop);
+      const travel = (chapter?.room || 0) / (SCREENS_PER_SECOND * innerHeight);
+      reading = chapter === chapters().at(-1) ? 3300 : Math.max(0, READING_MS - 1000 * travel);
+    } else if (px) scrollBy({ top: px, behavior: 'instant' });
     if (scrollY + innerHeight >= root.scrollHeight - 2) { sync(); return; }
     raf = requestAnimationFrame(step);
   }
   function start(i) {
     cancelAnimationFrame(raf);
-    last = carry = 0;
+    last = carry = reading = 0;
     waiting = chapterReady && !chapterReady(i) ? performance.now() + MAX_WAIT : 0;
     player.toggleAttribute('data-waiting', !!waiting);
     raf = requestAnimationFrame(step);

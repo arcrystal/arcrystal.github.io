@@ -1,13 +1,7 @@
-// Click to expand. Plugs into the router as travel / beforeSwap / afterSwap / status:
-//   The scene (scene/scene.js) draws the effect where WebGL is ready; effects.js stands in otherwise.
-//   1. A click on a frame on the homepage reel, a band,
-//      a next-page card or any link to a destination starts the fetch and, at the same time, the
-//      destination style's effect from the element's rectangle.
-//   2. The router swaps the page in once the effect covers the viewport (beforeSwap).
-//   3. afterSwap: the effect reveals the new page; its hero plays its arrival (hero.js).
-// Back to the homepage folds the page back into its band; other history steps roll fog in, in the
-// destination's colours. With motion paused (or no WebGL for the house pages and fog) a plain fade.
-// The Photography entrance has its own controls. Other effects skip on pointerdown.
+// The router asks for the outgoing view immediately before a DOM swap.
+// Links and history use a quick page turn. The next-page cards at the ends
+// of articles keep their full material transitions when motion is enabled.
+import { pageTurn } from './turn-page.js';
 import { open } from './effects.js';
 import { getScene } from './scene/scene.js';
 
@@ -51,39 +45,6 @@ export function createExpand({ motion }) {
     delete root.dataset.xp;
   }
 
-  // Never hold navigation on an optional download. Settle this latch on
-  // Escape, navigation, timeout or import failure, and ignore late imports.
-  function headwaters(intent, anchor) {
-    let player, stopped = false, ready;
-    const loaded = new Promise(resolve => { ready = resolve; });
-    const timer = setTimeout(stop, 3000);
-    function stop() {
-      stopped = true;
-      clearTimeout(timer);
-      ready();
-    }
-    import('./headwaters.js').then(({ enter }) => {
-      if (stopped || intent.signal.aborted || motion.paused || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      player = enter(anchor, motion);
-      // The router retains the last journey while the album is open.
-      player.finished.then(() => { player = null; });
-    }).catch(err => console.warn('Opening Photography directly.', err)).finally(stop);
-    function cancel() { stop(); player?.cancel(); }
-    return {
-      interactive: true,
-      covered: loaded.then(() => player?.covered),
-      finished: loaded.then(() => player?.finished),
-      skip() { stop(); player?.skip(); },
-      cancel,
-      slow() {},
-      fail: cancel,
-      reveal() {
-        if (player) return player.reveal();
-        if (!intent.signal.aborted) document.dispatchEvent(new CustomEvent('xp:reveal'));
-      },
-    };
-  }
-
   function register(intent, kind, run) {
     current = run;
     runs.set(intent, run);
@@ -100,34 +61,25 @@ export function createExpand({ motion }) {
     pending = null;
     if (intent.source === 'initial') return null;
     const vw = root.clientWidth, vh = innerHeight;
-    const from = document.body.dataset.style || 'house';
     leaving = document.body.dataset.page || null;
-    const to = intent.route?.place?.destination?.style || 'house';
-    let kind;
-    if (motion.paused) kind = 'fade';
-    else if (intent.source === 'pop') kind = intent.route.page === 'home' && from !== 'house' ? 'close' : 'fog';
-    else kind = to;
-    const rect = originRect(link, vw, vh);
-    const origin = to === 'glass' && link ? link.getBoundingClientRect() : rect;
-    const at = point || { x: origin.left + origin.width / 2, y: origin.top + origin.height / 2 };
+    const atClick = point;
     point = null;
     if (current) { current.cancel(); finish(current); }
+    document.dispatchEvent(new CustomEvent('section-leave', { detail: { link } }));
+    // On the homepage the reader has already seen the full chapter.
+    // Take the short route to its example. Retain the six original material
+    // entrances for the next-page cards at the foot of a full article.
+    if (!link?.closest('.d-next-card') || motion.paused || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return register(intent, 'page', pageTurn(intent, link));
+    const from = document.body.dataset.style || 'house';
+    const to = intent.route?.place?.destination?.style || 'house';
+    const rect = originRect(link, vw, vh);
+    const origin = to === 'glass' ? link.getBoundingClientRect() : rect;
+    const at = atClick || { x: origin.left + origin.width / 2, y: origin.top + origin.height / 2 };
     const scene = getScene();
     const el = cardOf(link);
     const cardR = el ? parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0 : 24;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (kind === 'glass' && (reduced || !(scene?.iceClickReady?.() ?? scene?.iceReady?.()))) kind = 'fade';
-    // (Into Photography, the lens's click, a light defocused, stopped down and reopened, fades too.)
-    if (kind === 'darkroom' && reduced) kind = 'fade';
-    // Only a deliberate selection of Photography plays the film. Direct
-    // visits, fragments, alternate links and history keep normal navigation.
-    if (kind === 'darkroom' && intent.source === 'link' && !intent.route.hash &&
-        link?.matches('[data-world="photography"], .site-header [data-nav="photography"], .band--photography a') &&
-        typeof HTMLDialogElement !== 'undefined' && HTMLDialogElement.prototype.showModal) {
-      const box = link.getBoundingClientRect();
-      const anchor = box.width ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : at;
-      return register(intent, 'headwaters', headwaters(intent, anchor));
-    }
+    const kind = to === 'glass' && !(scene?.iceClickReady?.() ?? scene?.iceReady?.()) ? 'fade' : to;
     const run = scene?.ready && kind !== 'fade'
       ? scene.open(kind, { rect, point: at, from, to, cardR })
       : open(kind, { rect, point: at, vw, vh, from, to });
@@ -137,7 +89,8 @@ export function createExpand({ motion }) {
   // The router waits for the cover before it swaps.
   async function beforeSwap(intent) {
     const run = runs.get(intent);
-    if (run) await run.covered;
+    if (run?.capture) await run.capture();
+    else if (run) await run.covered;
   }
 
   async function afterSwap(intent) {

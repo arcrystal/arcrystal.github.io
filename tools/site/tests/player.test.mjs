@@ -26,3 +26,14 @@ test('chapter progress follows scroll until each landing, including reverse seek
   assert.deepEqual(chapterAt(chapters, 1300), { index: 1, progress: 0 });
   assert.deepEqual(chapterAt(chapters, 1299), { index: 0, progress: 1 });
 });
+
+test('the tour stops on the composition once, including the adjacent print and ink frames', async () => {
+  const {landingBetween}=await import('../../../static/site/player.js');
+  const list=[{name:'Intro',end:900},{name:'Science',end:1800,rest:1999.9},{name:'Photos',end:2900},{name:'Ink',start:2900,end:4400}];
+  assert.equal(landingBetween(list,880,910),900);
+  assert.equal(landingBetween(list,900,910),null);
+  assert.equal(landingBetween(list,1792,1810),null);
+  assert.equal(landingBetween(list,1988,2001),2000);
+  assert.equal(landingBetween(list,2898,2900),2900);
+  assert.equal(landingBetween(list,2900,2909),null);
+});

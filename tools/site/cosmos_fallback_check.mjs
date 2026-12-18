@@ -223,12 +223,13 @@ async function run(browser, mode) {
     }
     if (mode === 'pause') {
       assert.ok(final.hit, 'The released orbit canvas must respond to the pointer');
+      const initialCover = await page.eval(() => window.scienceProbe.cover);
       await page.click('.site-nav [data-nav="science"]');
       await page.waitFor(() => location.pathname === '/science/' && document.querySelector('main h1'), { timeout: 15000 });
       await wait(1400);
       const click = await page.eval(() => window.scienceProbe.cover);
       console.log('Science click cover draws', click);
-      assert.ok(click > 0);
+      assert.equal(click, initialCover, 'The direct header route should skip the particle cover');
     }
     const problems = page.problems();
     if (missing) {

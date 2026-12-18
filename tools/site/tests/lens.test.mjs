@@ -1099,15 +1099,15 @@ test('a lost context mid-seam: the lens re-uploads the plan it kept, and the reb
   assert.ok(!/restore\(\) \{/.test(res), 'no unused restore path');
 });
 
-test('reduced motion: Photography\'s band is not held (its seam plays plain) and its click fades', () => {
+test('reduced motion: Photography\'s band is not held (its seam plays plain) and a direct visit skips motion', () => {
   const home = repo('static/site/home.js'), expand = repo('static/site/expand.js');
   // The same motion preference now guards every transition, including Photography.
   assert.match(home, /function setHolds\(on\) \{\s*on = on && !racingReduced\.matches;[\s\S]*?if \(on\) \{\s*bands\.forEach[\s\S]*?el\.className = 'seam-hold';/, 'no hold under reduced motion');
-  assert.ok(expand.includes("const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;"));
-  assert.ok(expand.includes("if (kind === 'glass' && (reduced || !(scene?.iceClickReady?.() ?? scene?.iceReady?.()))) kind = 'fade';"), 'glass as before');
-  assert.ok(expand.includes("if (kind === 'darkroom' && reduced) kind = 'fade';"), 'the lens\'s click fades');
-  // (Before the scene is asked to run it.)
-  assert.ok(expand.indexOf("if (kind === 'darkroom' && reduced)") < expand.indexOf('const run = scene?.ready'));
+  const turn = repo('static/site/turn-page.js');
+  assert.match(expand, /motion\.paused \|\| matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\)\s*return register\(intent, 'page', pageTurn/);
+  assert.match(turn, /matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches/);
+  assert.ok(turn.indexOf('if (stopped || still()) return') < turn.indexOf('transition = document.startViewTransition('));
+  assert.doesNotMatch(expand, /headwaters/, 'film access belongs to the album');
 });
 
 test('Sidereal leads the Photography notes and card, with lens optics for the click and fallback', () => {

@@ -238,13 +238,16 @@ export function mount(main, ctx) {
     });
     // Keep the player on the same scroll coordinates as the renderer, including
     // the lead-in before each sticky region and the final camera lift on Chess.
-    chapterTimes = sections.map(({ style, hold, top }, i) => {
+    chapterTimes = sections.map(({ style, hold, top, stick }, i) => {
       if (!hold) {
         const start = i ? sections[i - 1].top : heroTop + Math.max(0, heroH - vh);
         return { name: !i && cover.enabled ? 'In color' : '', start, end: top };
       }
-      return { name: PROCESS[style], start: hold.top - hold.leadIn * vh,
-        end: hold.top + hold.h - vh + hold.leadOut * vh };
+      const end = hold.top + hold.h - vh + hold.leadOut * vh;
+      // The glass and the sky finish in the lower part of the viewport.
+      // Read the live illustration when the heading reaches the masthead.
+      return { name: PROCESS[style], start: hold.top - hold.leadIn * vh, end,
+        rest: Math.max(end, top - headH - 12), room: stick?.room || 0 };
     });
     if (resume > 0 && resume < 1 && sections[passageIndex]?.hold?.passage) {
       const { start, end } = chapterTimes[passageIndex];
@@ -267,11 +270,48 @@ export function mount(main, ctx) {
   // Font and container changes can resize the landing target independently of the viewport.
   const boardCard = main.querySelector('.band--chess .pv-board-wrap');
   if (boardCard) ro.observe(boardCard);
+  ro.observe(main.querySelector('.r-band-race'));
+  for (const band of bands) ro.observe(band.querySelector('.band-inner'));
   scope.add(() => { ro.disconnect(); cancelAnimationFrame(measureFrame); });
   scope.on(window, 'resize', scheduleMeasure);
   scope.on(coarse, 'change', scheduleMeasure);
   scope.on(document.fonts, 'loadingdone', scheduleMeasure);
   scope.on(document, 'visuals:ready', measure);
+
+  // Native Tab skips an inert subtree. Its wrapper stands in for it until
+  // the same frame that reveals the chapter can focus its first control.
+  function holdFocus(band, hidden) {
+    if (band.inert === hidden) return;
+    const wrap = band.parentElement;
+    band.inert = hidden;
+    if (hidden) {
+      wrap.tabIndex = 0;
+      wrap.setAttribute('role', 'group');
+      wrap.setAttribute('aria-labelledby', band.getAttribute('aria-labelledby'));
+    } else {
+      if (wrap.matches(':focus-visible')) band.querySelector('[data-band-info]')?.focus({ preventScroll: true });
+      wrap.removeAttribute('tabindex');
+      wrap.removeAttribute('role');
+      wrap.removeAttribute('aria-labelledby');
+    }
+  }
+  let tabbing = false;
+  scope.on(document, 'keydown', e => {
+    if (e.key !== 'Tab') return;
+    tabbing = true;
+    setTimeout(() => { tabbing = false; }, 0);
+  });
+  scope.on(main, 'focusin', e => {
+    const wrap = e.target.closest('.seam-wrap');
+    if (!wrap || (!tabbing && !wrap.matches(':focus-visible'))) return;
+    // Shift+Tab can land on a print from beyond the sticky region. The
+    // browser's default centring would put it under the next transition.
+    const i = bands.indexOf(wrap.firstElementChild);
+    if (!sections[i]?.stick) return;
+    const rest = Math.ceil(chapterTimes[i].rest);
+    if (e.target === wrap || !wrap.contains(e.relatedTarget) || scrollY < rest || bands[i] === archive)
+      scrollTo({ top: rest, behavior: 'instant' });
+  });
 
   // ---- the reel and its previews --------------------------------------------------------------
   let world = -1, fill = 0, shown = -1, swapTimer = 0, cycleAt = 0, userTouched = false;
@@ -668,6 +708,7 @@ export function mount(main, ctx) {
                 c.el.style.setProperty('--surface', sf.toFixed(3));
                 c.el.classList.toggle('is-surfacing', sf > 0 && sf < 1);
                 c.el.classList.toggle('is-held', sf <= 0);
+                holdFocus(c.el, sf < 1);
               }
               if (c.el === archive) {
                 const remain = smoothstep(1 + y / (.163 * vh));
@@ -822,6 +863,7 @@ export function mount(main, ctx) {
           // The mobile heading and caption determine the live board position.
           if (b.dataset.style === 'ink') b.classList.add('faces');
           b.classList.add('is-held');
+          holdFocus(b, true);
           b.style.setProperty('--surface', '0');
         } else b.before(el);
         holds.set(i, el);
@@ -833,6 +875,7 @@ export function mount(main, ctx) {
         if (wrap) {
           const b = wrap.querySelector('.band');
           b.classList.remove('is-held', 'is-surfacing');
+          b.inert = false;
           b.style.removeProperty('--surface');
           if (b === archive) reel.inert = false;
           b.classList.remove('has-archive');
