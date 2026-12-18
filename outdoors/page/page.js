@@ -1,7 +1,6 @@
 // Outdoors page module. The page is complete without it (both parts show, one after the other);
-// this makes Hiking and Earth's Extremes two tabs, lights the 48 in the order they were climbed as
-// the skyline scrolls by (static/site/skyline.js), and develops the plates from sepia as each comes
-// into view.
+// this makes Hiking and Earth's Extremes two tabs, connects the skyline to
+// the log and develops the plates from sepia as each comes into view.
 import { skyline } from '/static/site/skyline.js';
 
 // Two tabs over two panels. A link to anything inside a panel (the hero's index, an old fragment,
@@ -59,7 +58,7 @@ function tabs(main, scope, motion) {
 export function mount(main, ctx) {
   const { scope, motion } = ctx;
   tabs(main, scope, motion);
-  const apis = [...main.querySelectorAll('[data-skyline]')].map(fig => skyline(fig, { scope, motion }));
+  main.querySelectorAll('[data-skyline]').forEach(fig => skyline(fig, { scope }));
   const plates = [...main.querySelectorAll('.o-plates li')];
   if ('IntersectionObserver' in window && !motion.paused) {
     const io = new IntersectionObserver(entries => entries.forEach(e => {
@@ -68,5 +67,5 @@ export function mount(main, ctx) {
     plates.forEach(p => io.observe(p));
     scope.add(() => io.disconnect());
   } else plates.forEach(p => p.classList.add('is-in'));
-  return { setMotion(paused) { apis.forEach(a => a?.setMotion?.(paused)); if (paused) plates.forEach(p => p.classList.add('is-in')); } };
+  return { setMotion(paused) { if (paused) plates.forEach(p => p.classList.add('is-in')); } };
 }

@@ -207,18 +207,20 @@ vec3 esWood(int part,vec2 st,vec2 dim,float aa,float radial) {
 }
 
 const vec2 ES_LANES[9]=vec2[9](vec2(0,3),vec2(3,6),vec2(0,6),vec2(0,6),vec2(6,8),vec2(6,8),vec2(5,8),vec2(0,5),vec2(6,8));
-// Transport the lane boundary markings, moving lights and handoff ticks.
+// Transport the lane boundary markings, raised start line and exchange ticks.
 vec3 esLane(int i,vec2 p,float radial,float scale,float aa,out float chalk) {
   float radius=TR_IN+radial*TR_LANE;
   float d=abs(radial-round(radial))*TR_LANE;
   float stripe=trStripe(d,.00087,aa);
+  float phase=trShapePhase(p,TR_A,radius);
+  vec3 rubber=trRubber(p,radial,phase,scale);
   if(i<2||i==8) {
+    rubber=trMark(rubber,p.x-TR_START,aa,1.);
     float tick=trStripe(p.x+.019+floor(clamp(radial,.0,7.))*.014,.00118,aa);
-    stripe=max(stripe,max(trStripe(p.x-.11,.00185,aa),tick*.78*(1.-smoothstep(.19,.36,abs(fract(radial)-.5)))));
+    stripe=max(stripe,max(trStripe(p.x-TR_START,.00185,aa),tick*.78*(1.-smoothstep(.19,.36,abs(fract(radial)-.5)))));
   }
   chalk=stripe;
-  float phase=trShapePhase(p,TR_A,radius);
-  return mix(trRubber(p,radial,phase,scale),TR_CHALK,stripe*.91)+trFlow(phase,radial,TR_LANE*scale,T);
+  return mix(rubber,TR_CHALK,stripe*.91);
 }
 
 // Intersect a view ray with the solid infield as it rolls toward the viewer.
@@ -295,7 +297,7 @@ vec3 esStudio(vec2 q,vec2 px,float P,float mapScale,float pitch) {
   // from the single surface to the rails before any timber separates.
   vec3 stadium=vec3(.0);
   if(t<.046) {
-    stadium=trSurface(glacierAt(px,0.),px,trFrame(R,uCard,1.2),1.,1.,0.,T);
+    stadium=trSurface(glacierAt(px,0.),px,trFrame(R,uCard,1.2),1.,1.,0.);
     if(t<=0.)return stadium;
   }
   // When the camera passes inside the canvas only the linen remains.
@@ -337,6 +339,15 @@ vec3 esStudio(vec2 q,vec2 px,float P,float mapScale,float pitch) {
       float pixel=aa*TR_LANE*(lanes.y-lanes.x)*.5/b.w;
       vec3 lanesRGB=esLane(i,source,radial,S*R.y,pixel,chalk);
       material=mix(lanesRGB,wood,finish)+vec3(.22,.145,.043)*exp(-pow(abs(progress-.26)*9.,2.))*(.36+chalk);
+    }
+    // Follow the last two lanes into the top clamp. Their stripe contracts
+    // to the head of the brass screw as the first warm pigment falls.
+    if(i==8){
+      float seat=smoothstep(.19,.97,cure);
+      vec2 d=st-vec2((1.-seat)*b.z*TR_START/TR_A,-.0035*seat);
+      vec2 r=d/vec2(.0038+.0011*seat,.026-.021*seat);
+      float glint=smoothstep(.08,.49,cure)*(1.-smoothstep(.86,1.,t));
+      material+=vec3(.82,.54,.24)*exp(-dot(r,r))*glint;
     }
     col=mix(col,material,1.-smoothstep(-aa,aa,edge));
   }

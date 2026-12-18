@@ -20,11 +20,14 @@ const NB = GLASS.bands.length;
 // The summits' red glass: each square on the half-module grid, sized by height; summits whose squares
 // would touch are one rectangle (as the Twins, the Bonds, the Tripyramids are), lit when the first of
 // them was climbed. The tarns' jewels, but none on a summit's glass.
+const g = GLASS.module / 2, C = TERRAIN.size / 2, snap = v => C + Math.round((v - C) / g) * g;
+// A shared pane may contain two summits. Keep the individual cell for
+// each name, so a chosen summit sends out the first ripple of dusk.
+export const SUMMIT_CELLS = new Map(PEAKS48.map(p => [p.name, p.p.map(snap)]));
 export const REDS = (() => {
-  const g = GLASS.module / 2, C = TERRAIN.size / 2, snap = v => C + Math.round((v - C) / g) * g;
   const groups = [];
   for (const p of PEAKS48) {
-    const c = [snap(p.p[0]), snap(p.p[1])], hs = GLASS.module * (0.14 + 0.12 * (p.ft - 4000) / 2300);
+    const c = SUMMIT_CELLS.get(p.name), hs = GLASS.module * (0.14 + 0.12 * (p.ft - 4000) / 2300);
     const near = groups.find(q => q.cells.some(([x, z]) => Math.max(Math.abs(x - c[0]), Math.abs(z - c[1])) <= g + 1e-6));
     if (near) { near.cells.push(c); near.hs = Math.max(near.hs, hs); near.order = Math.min(near.order, order(p.name)); }
     else groups.push({ cells: [c], hs, order: order(p.name) });
@@ -267,6 +270,13 @@ vec3 fgShade(vec2 px, vec2 xz, float sd[FG_NB], float solder, float lead, float 
   }
   return col;
 }
+// Softly compress only the high lights beneath the writing. Keep the
+// dark forest and the leading continuous through the last moving frame.
+vec3 fgReadingLight(vec3 col,vec2 uv) {
+  vec2 v=R.x<900.?(uv-vec2(.46,.39))/vec2(.67,.43):(uv-vec2(.24,.52))/vec2(.4,.56);
+  float cover=1.-smoothstep(.18,1.,dot(v,v));
+  return col/(1.+4.5*max(col.r,max(col.g,col.b))*cover);
+}
 // The world, at rest: the window lit, every summit glowing. Linear, and as displayed.
 vec3 sceneFolioLin(vec2 px) {
   vec2 xz = fgMap(px);
@@ -276,7 +286,7 @@ vec3 sceneFolioLin(vec2 px) {
   vec3 col = fgShade(px, xz, sd, solder, 1.0, 8.0, 48.0, vec3(0.0));
   vec2 uv = px / R;
   col *= 1.0 - .5 * pow(length((uv - vec2(.5, .48)) * vec2(1.0, 1.15)), 2.4);
-  return col;
+  return fgReadingLight(col,uv);
 }
 vec3 sceneFolio(vec2 px) { return fgDisp(sceneFolioLin(px)); }
 `;

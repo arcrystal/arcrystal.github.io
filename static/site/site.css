@@ -559,20 +559,70 @@ html:not(.js) .sx-time-controls { display: none; }
 .rt-dot { fill: #fff; stroke: var(--c-accent); stroke-width: 3; opacity: 0; }
 [data-race-pace].is-running .rt-dot { opacity: 1; }
 
-/* Outdoors: the skyline of the 48. */
-.o-band-sky, .o-skyline-fig { position: relative; margin: 0; }
+/* Outdoors. The glass goes quiet behind the text. On departure the red
+   pane loses its light in step with the lantern, leaving a fixed ridge. */
+.band.band--outdoors {
+  --c-fg-mute: #e4ddc4; --c-accent: #fdd997; --c-focus: #ffda95;
+  text-shadow: 0 2px 8px #04120f, 0 1px 3px #04120f;
+}
+.gl .band--outdoors::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 60% 58% at 21% 50%, #071510bd, transparent),
+              radial-gradient(ellipse 50% 42% at 78% 59%, #071510cf, transparent);
+}
+.o-band-sky, .o-skyline-fig { position: relative; margin: 0; container-type: inline-size; }
 .o-skyline { display: block; width: 100%; height: auto; overflow: visible; }
-.sk-hatch-line { stroke: #CDA562; stroke-width: 0.9; stroke-opacity: 0.55; }
-.sk-fill { fill: #12201A; transition: fill 500ms linear; }
-.sk-ridge { fill: none; stroke: rgb(205 165 98 / 0.32); stroke-width: 1.2; stroke-linejoin: round; transition: stroke 500ms linear; }
-.sk-peak.is-lit .sk-fill { fill: url(#sk-hatch); }
-.sk-peak.is-lit .sk-ridge { stroke: #E5C78E; }
-.sk-peak.is-now .sk-ridge { stroke: #FFF1CF; stroke-width: 2.2; }
-.o-skyline-read { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: var(--s-4); font-family: var(--font-label); color: var(--c-fg-mute); }
-.o-sk-n { font-family: var(--font-display); font-size: clamp(2.4rem, 1.4rem + 3vw, 4.4rem); line-height: 1; color: var(--c-accent); font-variant-numeric: tabular-nums; min-width: 1.4em; }
-.o-sk-peak { color: var(--c-fg); font-size: 1.2rem; }
-.o-band-ultra { margin-top: var(--s-5); color: var(--c-fg-mute); font-size: var(--t-body); }
-.o-band-ultra b { color: var(--c-fg); }
+.sk-fill { fill: url(#sk-pine); }
+.sk-face { fill: url(#sk-hatch); }
+.sk-ridge { fill: none; stroke: #d3b780; stroke-width: 1.5; stroke-linejoin: round; }
+.sk-peak.is-now .sk-ridge { stroke: #ffedb8; stroke-width: 2.5; }
+.sk-peak.is-now .sk-face { fill: url(#sk-glass); }
+.sk-peak.is-now .sk-face, [data-sk-glint] { opacity: var(--peak-light, 1); pointer-events: none; }
+.sk-ready .o-skyline { cursor: pointer; }
+@media (hover: hover) {
+  .sk-ready .sk-peak:hover .sk-ridge { stroke: #fff3d8; stroke-width: 3.2; }
+}
+.o-sk-axis {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  border-top: 1px solid var(--c-accent); padding: 8px 0; color: var(--c-fg-mute);
+  font: 500 1rem/1.2 var(--font-label); text-align: center; text-wrap: balance;
+}
+.o-sk-axis > :is(:first-child, :last-child) { font-variant-numeric: lining-nums; color: var(--c-accent); }
+.o-skyline-read {
+  display: flex; align-items: center; gap: 10px; margin: 8px auto 0; max-width: 34rem;
+  font-family: var(--font-label); color: var(--c-fg);
+}
+.o-sk-label { flex: 1; min-width: 0; text-align: center; line-height: 1.22; overflow-wrap: anywhere; }
+.o-sk-choice {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+  max-width: 100%; min-height: 44px; font: italic 500 clamp(1.65rem, 6cqi, 2.5rem)/1.07 var(--font-display);
+}
+.sk-ready .o-sk-choice::after {
+  content: ""; width: 8px; height: 8px; flex: none; margin: 0 0 4px 12px;
+  border: solid var(--c-accent); border-width: 0 1.5px 1.5px 0; rotate: 45deg;
+}
+.o-sk-choice select { position: absolute; inset: 0; width: 100%; height: 100%; font: 1rem var(--font); opacity: 0; cursor: pointer; }
+.o-sk-choice:focus-within { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+.o-sk-elevation { display: inline-block; vertical-align: middle; margin-left: 8px; color: var(--c-accent); font-size: 1.1rem; white-space: nowrap; }
+.o-sk-date time, .o-sk-elevation { font-variant-numeric: lining-nums; }
+.o-sk-date { display: block; font-size: clamp(1.1rem, 3.5cqi, 1.32rem); color: var(--c-fg-mute); text-wrap: balance; }
+.o-sk-date time { white-space: nowrap; }
+[data-sk-step] {
+  flex: none; width: 46px; height: 46px; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 1px solid #cfa86894; background: #10251fc2; color: var(--c-accent); font: 1.35rem/1 var(--font);
+}
+[data-sk-step]:is(:hover, :focus-visible) { border-color: var(--c-accent); background: #244037; }
+@container (width < 30rem) {
+  .o-sk-elevation { display: block; margin: 0 0 2px; font-size: 1rem; }
+  .o-sk-date { min-height: 2.5em; }
+  .o-sk-date .o-sk-divider { display: none; }
+  .o-sk-date time { display: block; white-space: normal; }
+}
+@media (max-width: 899px) {
+  .gl .band--outdoors::before {
+    background: radial-gradient(ellipse 85% 50% at 42% 48%, #071510db, transparent);
+  }
+}
 
 /* Photography. The contact sheets develop under the safelight. JavaScript
    sets their exact positions from the same two or three curves as the ink. */

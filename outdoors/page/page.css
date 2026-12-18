@@ -1,5 +1,5 @@
 /* Outdoors page, in the Naturalist's Folio style, in two tabs (page.js; without JavaScript both show).
-   Hiking: the 48 as an engraved skyline that lights up in the order they were climbed, the hikes
+   Hiking: the 48 as a chronological skyline with one illuminated summit, the hikes
    behind it, the Ultra 8, and plates of mountains further away. Earth's Extremes: engraved specimen
    cards (tools/site/build_pages.py). Everything is scoped under [data-destination="outdoors"]. */
 [data-destination="outdoors"] .o-section { padding-block: var(--section-gap); scroll-margin-top: calc(var(--header-h) + 16px); }
@@ -12,14 +12,73 @@
 [data-destination="outdoors"] .o-note, [data-destination="outdoors"] .o-more { margin-top: var(--s-5); font-size: var(--t-small); color: var(--c-fg-mute); }
 [data-destination="outdoors"] a { color: var(--c-link); }
 
-/* The hikes: newest first. */
-[data-destination="outdoors"] .o-hikes { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--c-accent); }
-[data-destination="outdoors"] .o-hike { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px 24px; padding: 16px 0; border-bottom: 1px solid var(--c-rule); }
-@media (min-width: 800px) { [data-destination="outdoors"] .o-hike { grid-template-columns: 8.5rem minmax(0, 1fr) auto; align-items: baseline; } }
-[data-destination="outdoors"] .o-hike time { font-size: var(--t-small); color: var(--c-fg-mute); font-variant-numeric: tabular-nums; }
-[data-destination="outdoors"] .o-hike-name { font-family: var(--font-display); font-size: 1.35rem; }
-[data-destination="outdoors"] .o-hike-peaks { margin-top: 2px; font-size: var(--t-small); color: var(--c-accent); }
-[data-destination="outdoors"] .o-hike-meta { font-size: var(--t-small); color: var(--c-fg-mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Match the silhouette in the band. Keep the selected outing beside its date. */
+[data-destination="outdoors"] .o-48 { padding-top: 5rem; }
+[data-destination="outdoors"] .o-48 .o-head { margin-bottom: 1.5rem; }
+[data-destination="outdoors"] .o-48 .o-head .lede { max-width: 60ch; margin-top: .75rem; font-size: clamp(1.22rem, 2vw, 1.5rem); }
+[data-destination="outdoors"] .o-skyline-fig { max-width: 54rem; margin-inline: auto; isolation: isolate; }
+/* A quiet engraving behind the glass. Keep the geographic contours on
+   the paper, independent of the chronological axis and its moving light.
+   The page turn opens the paper behind the separately captured skyline. */
+[data-destination="outdoors"] #forty-eight .o-skyline-fig::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  left: 50%; top: 0; translate: -50% -17%;
+  width: min(148%, 96vw); height: clamp(118px, 34cqi, 295px);
+  background: url("./presidential-contours.svg") center 58% / max(100%, 40rem) auto no-repeat;
+  mask-image: radial-gradient(ellipse 53% 44% at 50% 49%, black 30%, #000c 60%, transparent 96%);
+  opacity: .34;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-turn-to="forty-eight"] [data-destination="outdoors"] #forty-eight .o-skyline-fig::before {
+    view-transition-name: o-contours;
+  }
+  html[data-turn-to="forty-eight"]::view-transition-group(o-contours) { z-index: 1; }
+  html[data-turn-to="forty-eight"]::view-transition-group(chapter-art) { z-index: 2; }
+  html[data-turn-to="forty-eight"]::view-transition-new(o-contours) {
+    animation: o-contours-in var(--paper-time, 510ms) cubic-bezier(.25,.66,.22,1) both;
+  }
+}
+@keyframes o-contours-in {
+  from { clip-path: ellipse(5% 8% at 50% 60%); opacity: 0; }
+  to { clip-path: ellipse(72% 72% at 50% 50%); }
+}
+@media print, (forced-colors: active) {
+  [data-destination="outdoors"] #forty-eight .o-skyline-fig::before { content: none; }
+}
+[data-destination="outdoors"] .o-sk-trip {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+  gap: 0 18px; margin-top: 8px; font-size: 1.08rem; text-align: center; color: var(--c-fg-mute);
+}
+[data-destination="outdoors"] .o-sk-trip a { display: inline-flex; gap: 6px; min-height: 44px; align-items: center; }
+[data-destination="outdoors"] :is([data-sk-stats], .o-hike-meta) > span { white-space: nowrap; }
+@media (min-width: 960px) {
+  [data-destination="outdoors"] .o-48 .o-head { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 4vw; }
+  [data-destination="outdoors"] .o-48 .o-head h2 { font-size: clamp(2.8rem, 4.6vw, 4.6rem); }
+}
+
+/* One row per outing, including two separate hikes on the same July dates. */
+[data-destination="outdoors"] .o-48 .o-note { max-width: 66ch; margin-block: 12px 24px; font-size: 1.1rem; }
+[data-destination="outdoors"] .o-hikes { margin: 0; border-top: 1px solid var(--c-accent); }
+[data-destination="outdoors"] .o-hike {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px 24px; padding: 20px 14px;
+  border-bottom: 1px solid var(--c-rule); scroll-margin-top: 5rem;
+}
+[data-destination="outdoors"] .o-hike:is(.is-chosen, :target) {
+  background: linear-gradient(90deg, #c9954121, transparent); box-shadow: inset 2px 0 #e8844d;
+}
+[data-destination="outdoors"] .o-hike time { font-size: 1.1rem; color: var(--c-fg-mute); font-variant-numeric: tabular-nums; }
+[data-destination="outdoors"] .o-hike-name { font-family: var(--font-display); font-size: 1.45rem; line-height: 1.2; font-weight: 600; }
+[data-destination="outdoors"] .o-hike-peaks { margin-top: 4px; font-size: 1.14rem; color: var(--c-accent); }
+[data-destination="outdoors"] .o-hike-peaks [aria-current] { color: #fff1ca; text-decoration: underline #ef8d50 2px; text-underline-offset: 4px; }
+[data-destination="outdoors"] .o-hike-meta { font-size: 1.05rem; color: var(--c-fg-mute); font-variant-numeric: tabular-nums; }
+[data-destination="outdoors"] .o-sunrise { margin-top: var(--s-4); }
+[data-destination="outdoors"] .o-sunrise img { width: 100%; outline: 1px solid var(--brass); outline-offset: 3px; }
+[data-destination="outdoors"] .o-sunrise figcaption { margin-top: 12px; font-size: 1.06rem; color: var(--c-fg-mute); font-style: italic; }
+@media (min-width: 860px) {
+  [data-destination="outdoors"] .o-hike { grid-template-columns: 9rem minmax(0, 1fr) minmax(0, 19rem); align-items: baseline; }
+  [data-destination="outdoors"] .o-hike-meta { text-align: right; }
+  [data-destination="outdoors"] .o-sunrise { grid-column: 2 / -1; max-width: 36rem; }
+}
 
 /* The Ultra 8. */
 [data-destination="outdoors"] .o-ultra-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: var(--s-4); margin: 0; padding: 0; list-style: none; }

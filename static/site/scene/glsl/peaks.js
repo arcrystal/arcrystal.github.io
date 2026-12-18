@@ -8,8 +8,10 @@ import { EXAG, FLIGHT_GLSL } from '../peaks-flight.js';
 import { WEATHER_GLSL } from './peaks-weather.js';
 import { PAINT_GLSL } from './paint.js';
 import { EASEL_GLSL } from './easel.js';
+import { SUMMIT_CELLS } from './folio.js';
 
 const f = x => Number(x).toFixed(4);
+const summit = name => flightPeaks.find(p => p.name === name).p.map(f).join(', ');
 const pemi = [];
 for (const [x, z] of pemiLoop) {
   const prev = pemi.at(-1);
@@ -317,12 +319,22 @@ vec3 pkPaper(vec3 alb, vec3 n, vec4 tt) {
   return mix(lit, vec3(.03, .166, .236), step(PK_WET, tt.g - tt.r));
 }
 
+// One narrow spine of warm light. Follow the high saddle from Lincoln
+// to Lafayette through the painted relief, sunlit granite and gilt came.
+float pkFranconia(vec2 xz,float ft){
+  const vec2 a=vec2(${summit('Lincoln')}), b=vec2(${summit('Lafayette')});
+  vec2 ab=b-a, d=xz-a-ab*clamp(dot(xz-a,ab)/dot(ab,ab),0.,1.);
+  return (1.-smoothstep(.04,2.45,dot(d,d)))*smoothstep(3900.,5000.,ft);
+}
+
 vec3 pkFinale(vec2 px, float P) {
   vec2 xz = fgMap(px);
   float kpx = R.y / fgSpan(), fp = 1.0 / kpx;
   vec4 tt = pkT(xz);
   vec3 n = pkNormal(xz, fp), nl;
   vec3 alb = pkLand(xz, n, tt, fp, true, nl);
+  float crest=pkFranconia(xz,tt.r/PK_KMFT);
+  alb*=1.+vec3(.37,.19,.055)*crest;
   vec3 M = pkTone(pkMarks(pkPaper(alb, n, tt), xz, tt.r / PK_KMFT, P, kpx, 1.0));
   // Dusk falls on the map.
   M *= mix(1.0, .36, smoothstep(1.0, 1.12, P));
@@ -349,9 +361,17 @@ vec3 pkFinale(vec2 px, float P) {
        * (1. - smoothstep(1.153, 1.196, P));
   vec3 col = fgShade(px, xz, sd, solder, lead, fill, reds, M);
   float forge = 4.*lead*(1.-lead);
-  col += vec3(.224,.11,.027)*forge*exp(-gFgNear*.48);
+  col += vec3(.224,.11,.027)*forge*(1.+2.8*crest)*exp(-gFgNear*.48);
+  // The last red pane lights where the hike list ends. Carry a small
+  // highlight over its upper edge, returning to the live glass exactly.
+  vec2 jack=xz-vec2(${SUMMIT_CELLS.get('Jackson').map(f).join(', ')});
+  float last=smoothstep(46.9,47.86,reds)*(1.-smoothstep(1.187,1.2,P));
+  vec2 gleam=(jack-vec2(.17,-.12)*smoothstep(47.,48.,reds))*kpx;
+  col+=last*(vec3(.75,.079,.015)*exp(-length(jack)*2.62)
+          +vec3(1.,.69,.33)*exp(-.087*dot(gleam,gleam)));
   gSun = previousSun;
   col *= 1.0 - .5 * smoothstep(1.03, 1.17, P) * pow(length((uv - vec2(.5, .48)) * vec2(1.0, 1.15)), 2.4);
+  col=mix(col,fgReadingLight(col,uv),smoothstep(1.081,1.178,P));
   float shade = .54 * (1. - smoothstep(.0, 95., px.y)) * (1. - smoothstep(1.08, 1.17, P));
   return mix(dewDisplay(M), fgDisp(col), smoothstep(1., 1.047, P)) * (1. - shade);
 }
@@ -489,6 +509,8 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
         alb = mix(pc * (1.0 - sh_), alb, real);
         pGloss *= 1.0 - real;
       }
+      float crest=pkFranconia(p.xz,tt.r/PK_KMFT)*smoothstep(.18,.31,P);
+      alb*=1.+vec3(.37,.19,.055)*crest;
       // Keep the studio key until the sun reaches the paint. Skip the outdoor shading
       // entirely in the first part of the descent, when the forest is still hidden.
       vec3 studio = vec3(.0);

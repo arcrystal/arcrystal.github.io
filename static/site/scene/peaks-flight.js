@@ -72,7 +72,9 @@ function planFlight(field, W, H, phone) {
     const y = top * (low / top) ** plunge;
     // The gaze leads the turn. The snowy shoulder passes on the right, then the
     // intervening ridges peel away from Washington, just left of centre in summer.
-    const view = cruise((enter - 0.18) / 0.82) * (1 - cruise(leave / 0.86));
+    // Start tipping while the paint still has a wet sheen. Use more of
+    // both climbs for the turn so the shorter shot never whips over.
+    const view = cruise((enter - 0.114) / 0.886) * (1 - cruise(leave / 0.918));
     const yaw = 31 + 29 * ease(-0.12, 0.39, u) + (13 - (1.29 - lens) * 4) * ease(0.32, 0.68, u);
     const pitch = 3.8 + 4 * ease(0.02, 0.38, u) - 3.2 * ease(0.66, 0.98, u) + (1.29 - lens) * 6;
     const bank = -4 * ease(-0.17, 0.17, u) * (1 - ease(0.17, 0.65, u));

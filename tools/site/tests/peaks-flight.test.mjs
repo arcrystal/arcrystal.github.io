@@ -68,6 +68,8 @@ for (const [W, H, phone, N] of [[1440, 900, false, 1536], [1680, 700, false, 153
     // Measure angular speed at even scroll increments, including both changes of pitch.
     const pin = phone ? HOLD.pinTouch : HOLD.pin, hold = holdFor('folio', pin);
     const screens = pin * hold.pin + hold.leadIn + hold.leadOut, step = 0.002;
+    // The same 26.79 km traverse takes fewer screens on the new hold.
+    const cruiseSpeed = 26.79 / ((folioRaw(RISE,pin)-folioRaw(FLY,pin))*screens);
     const forward = [];
     let prev;
     for (let r = folioRaw(DIVE, pin); r <= folioRaw(0.94, pin); r += step / screens) {
@@ -86,7 +88,7 @@ for (const [W, H, phone, N] of [[1440, 900, false, 1536], [1680, 700, false, 153
           const [dx, dy, dz] = minus(c.ro, prev.ro), speed = Math.hypot(dx, dz) / step;
           near(Math.hypot(...c.fw), 1);
           assert.ok(dx > 0 && dz > 0 && Math.abs(c.bank) <= 4.1);
-          assert.ok(Math.abs(speed / (phone ? 10.72 : 6.7) - 1) < 0.05, `steady flight at ${P}`);
+          assert.ok(Math.abs(speed / cruiseSpeed - 1) < 0.05, `steady flight at ${P}`);
           assert.ok(Math.abs(dy) < 0.22 * Math.hypot(dx, dz), `no sudden lift at ${P}`);
         }
       }

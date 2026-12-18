@@ -9,22 +9,22 @@ const near = (actual, expected, tolerance = 1e-7) =>
 
 // Distances from the track to .32, and from .90 to the end of the glass.
 for (const [device, pin, flight, opening, ending] of [
-  ['desktop', HOLD.pin, 4, 3.74768428, 2.19112506],
-  ['touch', HOLD.pinTouch, 2.5, 3.02147418, 1.22695423],
+  ['desktop', HOLD.pin, 3.43218056, 2.82787843, 1.65335040],
+  ['touch', HOLD.pinTouch, 2.18611575, 2.39199140, .97133511],
 ]) {
   const phone = pin === HOLD.pinTouch, hold = holdFor('folio', pin), ease = easeFor('folio', pin);
   const total = hold.leadIn + hold.pin * pin + hold.leadOut;
   const distance = P => folioRaw(P, pin) * total;
 
-  test(`Outdoors on ${device} assembles the easel before painting and gives the flight ${flight} screens`, () => {
+  test(`Outdoors on ${device} overlaps the last joint with the first paint and gives the flight ${flight.toFixed(2)} screens`, () => {
     near(distance(0.32), opening);
     near(distance(0.76) - distance(0.42), flight);
     near(total - distance(0.90), ending);
     const [first, last] = paintClock(phone);
     near(first, -.04);
-    assert.ok(first - PAINT.fall > EASEL.set);
-    assert.ok(distance(first) - distance(EASEL.set) > .2);
-    assert.ok(first < EASEL.push && EASEL.close < PAINT.heave[0]);
+    assert.ok(EASEL.push <= first - PAINT.fall);
+    assert.ok(first < EASEL.set && first + PAINT.pinch <= EASEL.set);
+    assert.ok(EASEL.set < EASEL.close && EASEL.close < PAINT.heave[0]);
     near(last, 0.15);
     near(paintHoldP(phone), transitP(ease(hold.leadIn / total)));
     assert.ok(first > paintHoldP(phone));

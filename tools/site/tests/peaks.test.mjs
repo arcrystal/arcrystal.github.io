@@ -9,7 +9,7 @@ import { PAINT, makeSplashes, makeMold, makePaint, paintClock, paintHoldP, paint
 import { seasonAt } from '../../../static/site/scene/glsl/peaks-weather.js';
 import { DIVE, FLY, RISE, appendFlight, sampleFlight } from '../../../static/site/scene/peaks-flight.js';
 import { PEAKS_GLSL } from '../../../static/site/scene/glsl/peaks.js';
-import { GLASS, REDS, JEWELS, leadCell, FOLIO } from '../../../static/site/scene/glsl/folio.js';
+import { GLASS, REDS, SUMMIT_CELLS, JEWELS, leadCell, FOLIO } from '../../../static/site/scene/glsl/folio.js';
 
 const near = (a, b, e, m = '') => assert.ok(Math.abs(a - b) <= e, `${m} ${a} != ${b}`);
 const T = makeTerrain({ N: 256, droplets: 90000 });
@@ -314,6 +314,9 @@ test('the leading: marching squares on the module, every line square or at 45°;
     const inside = REDS.filter(r => Math.abs(p.p[0] - r.c[0]) <= r.h[0] + GLASS.module * 0.26 && Math.abs(p.p[1] - r.c[1]) <= r.h[1] + GLASS.module * 0.26);
     assert.equal(inside.length, 1, p.name);
     assert.ok(inside[0].order <= HIKED.indexOf(p.name));
+    const cell = SUMMIT_CELLS.get(p.name);
+    assert.ok(cell.every((x,i) => Math.abs(x-inside[0].c[i]) < inside[0].h[i]),
+      'first light leaves the selected summit through its own glass');
   }
   assert.ok(JEWELS.length >= 10, 'the tarns\' jewels');
   for (const t of JEWELS) assert.ok(!REDS.some(r => Math.abs(t.p[0] - r.c[0]) < r.h[0] && Math.abs(t.p[1] - r.c[1]) < r.h[1]));

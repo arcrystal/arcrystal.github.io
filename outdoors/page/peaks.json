@@ -26,6 +26,7 @@
   },
   {
    "hike": "Mt. Tripyramid, Mt. Middle Tripyramid, Mt. North Tripyramid",
+   "label": "The Tripyramids",
    "date": "2024-05-25",
    "distance": "10.70 mi",
    "time": "3:49:45",
@@ -37,6 +38,7 @@
   },
   {
    "hike": "Mt. Whiteface and Mt. Passaconaway Loop",
+   "label": "Whiteface–Passaconaway",
    "date": "2024-06-15",
    "distance": "12.19 mi",
    "time": "5:12:22",
@@ -58,6 +60,7 @@
   },
   {
    "hike": "Mt. Tom, Mt. Field, Mt. Willey",
+   "label": "Tom, Field & Willey",
    "date": "2025-06-29",
    "distance": "9.43 mi",
    "time": "4:05:09",
@@ -70,6 +73,7 @@
   },
   {
    "hike": "Hancock Mountain and South Hancock Mountain",
+   "label": "The Hancocks",
    "date": "2025-07-06",
    "distance": "9.83 mi",
    "time": "3:54:48",
@@ -116,6 +120,7 @@
   },
   {
    "hike": "Mt. Zealand and Mt. Hale",
+   "label": "Zealand & Hale",
    "date": "2025-08-17",
    "distance": "11.70 mi",
    "time": "5:33:57",
@@ -136,6 +141,7 @@
   },
   {
    "hike": "South Kinsman and North Kinsman",
+   "label": "The Kinsmans",
    "date": "2025-10-05",
    "distance": "9.83 mi",
    "time": "4:37:42",

@@ -209,12 +209,17 @@ function makeFolioPacing(pin) {
   // mountains. Lines can follow the last ridges before the glass seals.
   const reclaimed = (touch ? 12 : 15) * .1125 + (touch ? 7.4 : 9.4) * .2025
     - (lift * .1125 + drops * .2025);
-  const stretch = (screens - (base(rise) - base(fly))) / (rise - fly);
+  const flightGain = (screens - (base(rise) - base(fly))) / (rise - fly);
   const distance = P => P <= .15 ? studio(P) : base(P) + extra
-    + stretch * (integratedRamp(P, 0.32, fly) - integratedRamp(P, rise, 0.90))
+    + flightGain * (integratedRamp(P, 0.32, fly) - integratedRamp(P, rise, 0.90))
     + reclaimed * (integratedRamp(P,.78,.88)-integratedRamp(P,1.1,1.18))/.31;
-  const total = distance(1.2);
-  return { distance, total, pin: (total - leads) / pin };
+  // Give the ridges more time than the studio. Scale the velocity through
+  // both joins continuously so there is no gear change at the easel.
+  const total = SCREENS_PER_SECOND * (touch ? 11 : 16);
+  const protect = touch ? .28 : .56;
+  const scale = (total - protect) / distance(1.2);
+  const cut = P => scale*distance(P) + protect*stretch(P,.32,.42,.76,.90);
+  return { distance:cut, total, pin: (total - leads) / pin };
 }
 const folioDesktop = makeFolioPacing(HOLD.pin), folioTouch = makeFolioPacing(HOLD.pinTouch);
 HOLD.by.folio.pin = folioDesktop.pin;

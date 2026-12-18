@@ -484,44 +484,129 @@ def route_svg(rel, cls):
             f'<circle class="rt-end" cx="{ex}" cy="{ey}" r="4.5"/><circle class="rt-dot" cx="{sx}" cy="{sy}" r="6"/></svg>')
 
 
-def skyline_svg():
-    """The 48 four-thousand footers as one engraved range: a peak per summit in the order I climbed
-    them, each as tall as its elevation. Outdoors (and its band on the homepage) light them in turn."""
-    data = load_json('outdoors/page/peaks.json')
-    peaks = data['peaks']
-    W, H, n = 1200, 300, len(peaks)
-    step = W / (n + 1)
-    lo, hi = 3300, max(p['ft'] for p in peaks)
+def climb_date(iso):
+    return date.fromisoformat(iso).strftime('%-d %B %Y')
+
+
+def skyline_svg(peaks, outings):
+    """Cut one two-sided pane per summit. The baseline and elevation scale are shared by both views."""
+    W, H = 1200, 310
+    step = W / (len(peaks) + 1)
+    lo, hi = 3020, max(p['ft'] for p in peaks)
     shapes = []
     for i, p in enumerate(peaks):
         cx = step * (i + 1)
         h = (p['ft'] - lo) / (hi - lo) * (H - 30)
-        hb = step * (1.35 + 0.25 * ((i * 7) % 3))
-        pts = f'{f1(cx - hb)},{H} {f1(cx)},{f1(H - h)} {f1(cx + hb)},{H}'
-        shapes.append((p['ft'], f'<g class="sk-peak" style="--i:{i}" data-i="{i}" data-name="{esc(p["name"])}" data-ft="{p["ft"]:,}" '
-                                f'data-date="{esc(p["date"])}" data-hike="{esc(p["hike"])}"><polygon class="sk-fill" points="{pts}"/>'
-                                f'<polyline class="sk-ridge" points="{pts}"/></g>'))
-    # Taller peaks paint first, so nearer, lower ones overlap them as in a real range.
+        x, y = f1(cx), f1(H - h)
+        # Different shoulders catch the afternoon light. The knife-edge fold
+        # down the face keeps the lit side legible even in a small engraving.
+        w = step * (1.32 + .23 * (i * 7 % 3))
+        bend = .12 * ((i * 5 % 7) - 3)
+        shoulder = f'{f1(cx - w * .45)},{f1(H - h * (.48 + bend * .35))}'
+        foot = f'{f1(cx + bend * w)},{H}'
+        west = f'{f1(max(0, cx - w))},{H} {shoulder} {x},{y}'
+        east = f'{f1(cx + w * .52)},{f1(H - h * (.61 - bend * .4))} {f1(min(W, cx + w))},{H}'
+        key, hike = outings[p['name']]
+        active = ' is-now' if i == len(peaks) - 1 else ''
+        shapes.append((p['ft'], f'<g class="sk-peak{active}" data-i="{i}" data-x="{x}" data-y="{y}" '
+                                f'data-name="{esc(p["name"])}" data-ft="{p["ft"]:,}" data-outing="{key}" '
+                                f'data-date="{p["date"]}" data-hike="{esc(hike.get("label", p["hike"]))}">'
+                                f'<polygon class="sk-fill" points="{west} {east}"/>'
+                                f'<polygon class="sk-face" points="{west} {foot}"/>'
+                                f'<polyline class="sk-ridge" points="{west} {east}"/></g>'))
+    # The lower, nearer slopes overlap the taller ones. The glint sits above
+    # them all, with its centre exactly at the chosen summit on both pages.
     body = ''.join(s for _, s in sorted(shapes, key=lambda t: -t[0]))
-    hatch = ('<pattern id="sk-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">'
-             '<line x1="0" y1="0" x2="0" y2="5" class="sk-hatch-line"/></pattern>')
-    return f'<svg class="o-skyline" viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><defs>{hatch}</defs>{body}</svg>'
+    return f'''<svg class="o-skyline" viewBox="0 0 {W} {H}" aria-hidden="true">
+      <defs>
+        <linearGradient id="sk-pine" x2="0" y2="1"><stop stop-color="#3f7969"/><stop offset="1" stop-color="#10221e"/></linearGradient>
+        <linearGradient id="sk-glass" x2="0" y2="1"><stop stop-color="#fff0a8"/><stop offset=".25" stop-color="#f06a38"/><stop offset="1" stop-color="#731e1f"/></linearGradient>
+        <radialGradient id="sk-sun"><stop stop-color="#ffeb9b"/><stop offset=".28" stop-color="#ff682a" stop-opacity=".68"/><stop offset="1" stop-color="#e91c1a" stop-opacity="0"/></radialGradient>
+        <pattern id="sk-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+          <rect width="6" height="6" fill="#dbb36a" fill-opacity=".24"/><path d="M1 0V6" stroke="#ffe0a7" stroke-opacity=".62" stroke-width="1.4"/>
+        </pattern>
+      </defs>
+      {body}
+      <g transform="translate({x} {y})" data-sk-glint>
+        <circle r="52" fill="url(#sk-sun)"/>
+        <path d="M0 -33L3 -4L29 0L3 4L0 33L-3 4L-29 0L-3 -4Z" fill="#ffe6a5"/>
+        <circle r="10" fill="#c64424" stroke="#fff1c1" stroke-width="3"/>
+        <circle r="4" fill="#fff6cc"/>
+      </g>
+    </svg>'''
+
+
+def skyline_figure(pkg, band=False):
+    data = load_json('outdoors/page/peaks.json')
+    peaks = data['peaks']
+    outings = {name: (i, h) for i, h in enumerate(data['hikes'], 1) for name in h['peaks']}
+    # A date may include several hikes. Preserve the recorded route for each summit.
+    if any((outings[p['name']][1]['hike'], outings[p['name']][1]['date']) != (p['hike'], p['date']) for p in peaks):
+        raise BuildError('A summit in the skyline does not match its outing')
+    first, last = peaks[0], peaks[-1]
+    key, hike = outings[last['name']]
+    options = []
+    for i, h in enumerate(data['hikes'], 1):
+        label = esc(h.get('label', h['hike']))
+        names = ''.join(f'<option{" selected" if name == last["name"] else ""}>{esc(name)}</option>' for name in h['peaks'])
+        options.append(f'<optgroup label="{label} · {climb_date(h["date"])}">{names}</optgroup>')
+    cls = 'o-band-sky' if band else 'o-skyline-fig'
+    log = '' if band else f'''
+        <div class="o-sk-trip">
+        <span data-sk-stats>{hike_stats(hike)}</span>
+        <a href="#hike-{key}" data-sk-marker>Find in the log <span aria-hidden="true">↓</span></a>
+      </div>'''
+    return f'''<figure class="{cls}" data-skyline{" data-skyline-band" if band else ""}>
+      {skyline_svg(peaks, outings)}
+      <figcaption>
+        <div class="o-sk-axis"><span>{first["date"][:4]}</span><span>{esc(pkg.meta["preview"]["caption"])}</span><span>{last["date"][:4]}</span></div>
+        <div class="o-skyline-read">
+          <button type="button" data-sk-step="-1" aria-label="Previous summit" hidden>←</button>
+          <div class="o-sk-label">
+            <label class="o-sk-choice">
+              <span data-sk-peak>{esc(last["name"])}</span>
+              <select aria-label="Choose a summit" hidden>{"".join(options)}</select>
+            </label>
+            <span class="o-sk-elevation" data-sk-ft>{last["ft"]:,} ft</span>
+            <span class="o-sk-date" aria-live="polite" aria-atomic="true">
+              <span class="sr-only" data-sk-name>{esc(last["name"])} · </span>
+              <span data-sk-hike>{esc(hike["hike"])}</span><span class="o-sk-divider"> · </span><time data-sk-date datetime="{last["date"]}">{climb_date(last["date"])}</time>
+            </span>
+          </div>
+          <button type="button" data-sk-step="1" aria-label="Next summit" hidden>→</button>
+        </div>{log}
+      </figcaption>
+    </figure>'''
 
 
 def fmt_date(iso, year=True):
-    from datetime import date
     y, m, d = map(int, iso.split('-'))
     return date(y, m, d).strftime('%b %-d, %Y' if year else '%b %-d')
 
 
+def hike_stats(hike):
+    return (f'<span>{esc(hike["distance"])}</span> · <span>{esc(hike["climb"])} ascent</span> · '
+            f'<span>{esc(hike["time"])}</span>')
+
+
 def hikes_list():
     data = load_json('outdoors/page/peaks.json')
+    src, srcset, w, h, cap, alt, _ = gallery_item('p55')
+    sunrise = f'''<figure class="o-sunrise">
+        <a href="/image%20portfolio/gallery.html#photo-55"><img src="{esc(src)}" srcset="{esc(srcset)}" sizes="(min-width: 800px) 40vw, 90vw"
+          width="{w}" height="{h}" alt="{esc(alt)}" loading="lazy" decoding="async"></a>
+        <figcaption>{esc(cap)}</figcaption>
+      </figure>'''
     rows = []
-    for h in reversed(data['hikes']):
-        peaks = ', '.join(h['peaks'])
-        rows.append(f'<li class="o-hike"><time datetime="{h["date"]}">{fmt_date(h["date"])}</time><div><p class="o-hike-name">{esc(h["hike"])}</p>'
-                    f'<p class="o-hike-peaks">{esc(peaks)}</p></div><p class="o-hike-meta">{esc(h["distance"])} · {esc(h["climb"])} · {esc(h["time"])}</p></li>')
-    return f'<ol class="o-hikes" role="list" reversed>{"".join(rows)}</ol>'
+    for i, hike in enumerate(data['hikes'], 1):
+        names = ', '.join(f'<span data-summit="{esc(name)}">{esc(name)}</span>' for name in hike['peaks'])
+        photo = sunrise if hike['hike'] == 'Presidential Traverse' else ''
+        rows.append(f'''<li class="o-hike" id="hike-{i}" data-outing="{i}">
+        <time datetime="{hike["date"]}">{climb_date(hike["date"])}</time>
+        <div><h4 class="o-hike-name">{esc(hike["hike"])}</h4><p class="o-hike-peaks">{names}</p></div>
+        <p class="o-hike-meta">{hike_stats(hike)}</p>{photo}
+      </li>''')
+    return f'<ol class="o-hikes" role="list">{"".join(rows)}</ol>'
 
 
 def extreme_art(kind, uid):
@@ -834,13 +919,8 @@ def band_racing(pkg):
 
 
 def band_outdoors(pkg):
-    p = pkg.meta['preview']
-    done, total = p['ultra']
     return f'''    <div class="band-body o-band">
-      <figure class="o-band-sky" data-skyline data-skyline-band>{skyline_svg()}
-        <figcaption class="o-skyline-read" aria-hidden="true"><span class="o-sk-n" data-sk-n>48</span><span class="o-sk-of">of 48</span><span class="o-sk-peak" data-sk-peak>Jackson · 4,052 ft</span><span class="o-sk-date" data-sk-date>Aug 1, 2026 · Presidential Traverse</span></figcaption>
-      </figure>
-      <p class="o-band-ultra"><b>{done} of {total}</b> Northeast Ultra 8 traverses. Next: {esc(p['next'][0])}.</p>
+      {skyline_figure(pkg, band=True)}
     </div>'''
 
 
@@ -976,7 +1056,7 @@ def generated(content, pkg):
     fills = {
         '<!--gen:route-->': lambda: route_svg(pkg.meta['preview']['route'], 'r-route-svg'),
         '<!--gen:races-->': races_list,
-        '<!--gen:skyline-->': skyline_svg,
+        '<!--gen:skyline-->': lambda: skyline_figure(pkg),
         '<!--gen:hikes-->': hikes_list,
         '<!--gen:extremes-->': extremes_list,
         '<!--gen:algorithms-->': algorithms_list,

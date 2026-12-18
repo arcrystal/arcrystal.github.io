@@ -70,3 +70,22 @@ test('the canvas turns over, fills the viewport and matches the aerial projectio
     assert.ok(width*zoom*h > w*.53 && height*zoom > .53);
   }
 });
+
+test('the raised stripe stays continuous through the pull and the linen turns once', () => {
+  for (const [w,h,card] of screens) {
+    let last = 0;
+    for (let i=0;i<=100;i++) {
+      const t=i/100;
+      const pose=easelPose(w,h,card,EASEL.start+t*(EASEL.set-EASEL.start));
+      assert.ok(pose[12]>=last && pose[12]<=Math.fround(Math.PI));
+      last=pose[12];
+      if(t>.17) continue;
+      const [inner,middle,outer]=[0,1,8].map(j=>piece(pose,j));
+      near(inner[1]-inner[3],middle[1]+middle[3]);
+      near(middle[1]-middle[3],outer[1]+outer[3]);
+      const x=b=>b[0]+b[2]*TRACK.start/TRACK.straight;
+      near(x(inner),x(middle)); near(x(middle),x(outer));
+      if(i===17) assert.ok(outer[3] > 1.20 * TRACK.lane*pose[15]);
+    }
+  }
+});

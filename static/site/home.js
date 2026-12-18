@@ -688,6 +688,15 @@ export function mount(main, ctx) {
                 a.el.style.pointerEvents = opacity === 0 ? 'none' : '';
               }
             }
+            if (c.style === 'folio') {
+              const away = sections[i+1]?.hold;
+              const leave = away ? holdState(away).raw : 0;
+              const glint = smoothstep((transitP(p)-1.075)/.125) * (1-smoothstep(leave/.12));
+              if (glint !== c.glint) {
+                c.glint = glint;
+                c.el.style.setProperty('--peak-light', glint.toFixed(3));
+              }
+            }
             if (c.style === 'cosmos') lightScience(transitP(p), c.top - frameY);
             if (c.stick) {
               // A band that surfaces in place (Racing, Photography, Chess): its content comes as its transition
@@ -882,6 +891,7 @@ export function mount(main, ctx) {
       const racing = main.querySelector('.band--racing');
       racing.style.removeProperty('opacity');
       racing.style.removeProperty('pointer-events');
+      main.querySelector('.band--outdoors').style.removeProperty('--peak-light');
       holds.clear();
       captions.clear();
     }
