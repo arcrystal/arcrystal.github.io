@@ -23,47 +23,60 @@ async function back(page, selector, hash = '') {
 }
 
 function diagram() {
-  const fig = document.querySelector('[data-sim="trappist"]');
-  const c = fig.querySelector('canvas');
-  // The caption alone cannot detect a blank frame after a resize or swap.
-  const pixel = c.getContext('2d').getImageData(c.width / 2, c.height * .39 + 4, 1, 1).data;
-  if (pixel[0] < 180 || pixel[3] < 180) throw Error('Missing star on ' + location.href);
-  return { day: fig.trappistDays, planet: fig.dataset.crossing, caption: fig.querySelector('[data-reading]').textContent,
-    speed: c.getAttribute('aria-valuenow') };
+  const fig=document.querySelector('[data-sim="pulsar"]');
+  const c=fig.querySelector('.sx-pulsar-stage canvas:last-child');
+  const pixel=c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data;
+  if(pixel[0]<180||pixel[3]<180)throw Error('Missing star on '+location.href);
+  return {angle:fig.pulsar.angle, tilt:fig.pulsar.tilt, caption:fig.querySelector('[data-reading]').textContent};
 }
 
 async function science(page) {
-  await page.eval(() => document.querySelector('.band--science').scrollIntoView({ block: 'center', behavior: 'instant' }));
-  await arrived(page, '', '.sx-band-sim.is-live canvas');
-  // On mobile the header menu is still folding away during the first
-  // opacity transition. A click through that layer would hit a nav link.
+  await page.eval(() => document.querySelector('.band--science').scrollIntoView({block:'center',behavior:'instant'}));
+  await arrived(page,'','.sx-band-sim.is-live canvas');
   await page.waitFor(() => getComputedStyle(document.querySelector('.sx-band')).opacity === '1');
-  const start = await page.eval(diagram);
-  assert.equal(start.planet, 'b');
-  assert.match(start.caption, /0\.74%/);
-  await page.click('[data-play-orbits]');
-  await page.waitFor(day => document.querySelector('.sx-band-sim').trappistDays > day, { args: [start.day] });
-  await page.click('[data-show-crossing]');
-  await page.waitFor(() => document.querySelector('.sx-band-sim').dataset.crossing === 'c');
-  const selected = await page.eval(diagram);
-  assert.equal(selected.speed, '0');
-  await page.click('.band--science .band-cta a');
-  await arrived(page, '#deep-space', '#deep-space .is-live canvas');
-  assert.deepEqual(await page.eval(diagram), selected);
-  await page.eval(() => document.querySelector('#deep-space canvas').focus());
-  await page.press('ArrowLeft');
-  await page.waitFor(day => document.querySelector('#deep-space figure').trappistDays < day, { args: [selected.day] });
-  await back(page, '.sx-band-sim.is-live canvas');
-  assert.deepEqual(await page.eval(diagram), selected);
-  await page.setMedia({ reducedMotion: true });
-  await arrived(page, '', '.sx-band-sim[data-frozen] canvas');
-  await page.click('[data-show-crossing]');
-  assert.equal((await page.eval(diagram)).planet, 'b');
-  await page.click('.band--science .sx-next-question');
-  await arrived(page, '#plantae', '#plantae .is-live canvas');
-  await back(page, '.band--science');
-  await page.setMedia({ reducedMotion: false });
-  console.log('  Science – held transit, Play, crossing, reverse, Back and reduced-motion jump');
+  assert.equal((await page.eval(diagram)).angle,54);
+  await page.eval(()=>document.querySelector('[data-view]').focus());
+  await page.press('Home');
+  const selected=await page.eval(diagram);
+  assert.equal(selected.angle,0);
+  assert.match(selected.caption,/No pulse/);
+  await page.eval(()=>{
+    document.addEventListener('xp:reveal',()=>{
+      const figure=document.querySelector('#pulsar [data-sim]');
+      window.enteringTelescope={
+        angle:figure?.pulsar?.angle, mounted:figure?.classList.contains('is-live'),
+        canvases:figure?.querySelectorAll('canvas').length,
+      };
+    },{once:true});
+  });
+  await page.click('.sx-choices a:first-child');
+  await arrived(page,'#pulsar','#pulsar .is-live canvas');
+  assert.deepEqual(await page.eval(()=>window.enteringTelescope),
+    {angle:0,mounted:true,canvases:3},'the live instrument is present in the incoming snapshot');
+  await page.waitFor(()=>document.querySelector('#pulsar .sx-pulsar-stage').clientHeight>0);
+  await page.eval(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true)))));
+  assert.deepEqual(await page.eval(diagram),selected);
+  await page.eval(()=>document.querySelector('#pulsar [data-view]').focus());
+  await page.press('ArrowRight');
+  assert.equal((await page.eval(diagram)).angle,1);
+  await page.click('[data-mode="fold"]');
+  await page.click('[data-fold]');
+  assert.equal(await page.eval(()=>document.querySelector('[data-fold]').getAttribute('aria-pressed')),'true');
+  await page.click('[data-mode="fix"]');
+  await page.click('[data-add]');
+  assert.match(await page.eval(()=>document.querySelector("#pulsar [data-reading]").textContent),/2 of 4/);
+  await back(page,'.sx-band-sim.is-live canvas');
+  await page.waitFor(()=>document.querySelector('[data-view]').value==='0');
+  assert.deepEqual(await page.eval(diagram),selected);
+  await page.setMedia({reducedMotion:true});
+  await page.click('.sx-choices a:nth-child(2)');
+  await arrived(page,'#interference','#interference .is-live canvas');
+  await back(page,'.band--science');
+  await page.click('.sx-choices a:last-child');
+  await arrived(page,'#imaging','#imaging .is-live canvas');
+  await back(page,'.band--science');
+  await page.setMedia({reducedMotion:false});
+  console.log('  Science – beam, measuring, stellar fix, Back and both optics links');
 }
 
 async function racing(page) {
@@ -157,7 +170,7 @@ async function photography(page) {
 async function keyboardHolds(page) {
   await page.eval(async () => {
     await document.fonts.ready;
-    const link = document.querySelector('.sx-next-question');
+    const link = document.querySelector('.sx-choices a:last-child');
     link.scrollIntoView({ block: 'center', behavior: 'instant' });
     link.focus({ preventScroll: true });
   });

@@ -7,7 +7,7 @@ Scroll on and the illustration becomes the first frame of the next chapter.
 | # | Section | Style | Palette | Type | At rest |
 | --- | --- | --- | --- | --- | --- |
 | 01 | About Me | **House** | paper `#F4F2EE`, ink `#141416` | DM Sans | A red train on a Boston bridge. The caption links to the essay on rubber tires. |
-| 02 | Science | **Liquid Cosmos** | navy `#04080F`, teal `#3FDCD2`, gold `#F5B451` | Unbounded, JetBrains Mono | Seven planets around TRAPPIST-1 and a simulated dip in the star’s light. |
+| 02 | Science | **Liquid Cosmos** | navy `#04080F`, teal `#3FDCD2`, gold `#F5B451` | Unbounded, JetBrains Mono | A rotating pulsar, its signal and three experiments with light. |
 | 03 | Racing | **Glacier** | ice `#E8F0F6`, blue `#1767C2`, mint `#2BD9A8` | DM Sans | An eight-lane track and two dates, Tuesday’s training race and Saturday’s Birkebeiner. |
 | 04 | Outdoors | **Naturalist’s Folio** | forest `#0F1913`, parchment `#EEE4CE`, brass `#CDA562` | Cormorant | A selectable skyline in climbing order over a geographic map in stained glass. |
 | 05 | Photography | **Darkroom** | black `#0B0A09`, paper `#F2EEE6`, safelight `#E5483F` | DM Sans 300, JetBrains Mono | Twelve numbered prints. A photograph of Mount Fuji and one of a deer lead into Japan. |
@@ -69,7 +69,7 @@ turn takes 380 ms, a matched example 510 ms and the About illustration
 | From the homepage | What crosses into the article |
 | --- | --- |
 | About Me | The bridge drawing carries into the introduction. Its caption takes the train to `#hills`. |
-| Science | The orbit diagram keeps the chosen day and speed at `#deep-space`. |
+| Science | The pulsar keeps its viewing angle, inclination, phase and play state at `#pulsar`. Two other links open the interference lab and imaging room directly. |
 | Racing | The dates part to make room for the Cable to Hayward course at `#featured-race`. Tuesday opens `#training`. |
 | Outdoors | The selected summit stays lit in `#forty-eight`. A marker links to the outing in the hike log. |
 | Photography | The Fuji and deer prints lead to `#japan`. Opening an individual print uses the album’s lightbox on the homepage. |
@@ -127,7 +127,7 @@ when frames run long. The Chess passage has its own two transparent canvases.
 
 The header’s Motion button stores the visitor’s choice in `ac-motion`.
 Pausing motion or requesting reduced motion removes the homepage holds.
-The still reel, section links, orbit plot, track, summit list, developed
+The still reel, section links, pulse trace, track, summit list, developed
 photographs and board remain accessible. `scene/glsl/seams.js` also supplies
 plain boundaries while the transition shaders compile.
 
@@ -139,30 +139,67 @@ share `science/page/algorithms.json`.
 
 ### Resonance
 
-A second impression of the bridge rail rises below About Me. The rail
-separates into 224 marks. Two more impressions enter as the currents meet
-at P .25. Sparks leave the join along tangents. The marks turn through three
-inclined orbital planes and flatten into a disk around a blue star. The rim
-of its light catches the Science heading.
+A second impression of the bridge rail separates into 224 marks. Gold
+descends and blue rises. The original seeded paper cells still carry the
+fourteen background stars (eight below 700 pixels) and the chrome drops
+remain behind the action. Gravity starts on the same outlying giant.
 
-`scene/vortex-plan.js` uses the same angular clock for the filaments and
-sparks. `cosmosStorm` adds one turn on both layouts between P .09 and .69.
-The seeded landing map picks the crystals that carry the fourteen background
-stars, eight below 700 pixels. `scene/glsl/resonance.js` draws the marks and
-`vortex-release.js` follows the expanding edge into the sky.
+- **Contact, 3.34 s on desktop.** The tips meet at P .25. The light
+  contracts, then races along the filaments. The path of each mark in
+  `scene/glsl/resonance.js` bends into a field line, keeping its place
+  along the curve. Two additional impressions make the near and far
+  sides easier to see. `cosmosStorm` retains the extra turn from P .09–.69.
+- **Inside the field, about 4–5.8 s.** A close bank carries the camera
+  past a ridge in the current sheet. The two magnetic poles share one
+  axis inclined to the spin. Their beams cross at different depths.
+  `scene/pulsar-field.js` lags the material progressively with distance,
+  sweeps two corrugated streams through the wind and stretches grains along
+  their local tangents. The resolve pass lowers the exposure of the
+  passing plasma around the core on the inside of the turn. Light from
+  the pressure front reaches the sky in `scene/glsl/vortex-release.js`.
+- **Pullback and landing, about 5.8–8 s.** The turn opens up to show the
+  compact core inside the field. The additional bloom recedes as the star
+  meets the measured stage rectangle. On portrait screens it arrives
+  above the heading. The signal draws in from P 1.06, with the slider
+  released at P 1.2. Touch uses the same phases in its six-second hold.
 
-The live model has its own red star. As planet b crosses it, the plot
-settles on a 0.74% dip in simulated light. **Show a crossing** advances to the next
-event. **Play** lets the reader drag to change speed or direction.
-`science/page/sims/trappist.js` saves the chosen instant for the full model.
-The chrome drops stay faint behind the plot.
+`scene/pulsar-model.js` drives both renderers. A single field is visible at
+any instant. At release the illustration takes over the exact lens and
+orientation, then advances the saved phase once per 2.65 seconds. The
+plot samples the dot product of the sightline and the rotating magnetic
+axis over three turns. The observer can miss both beams while watching
+the star spin. The field, rotation rate, colour and ignition are illustrative.
+
+#### Three experiments with light
+
+`science/page/observer.html` supplies the shared stage. `sims/pulsar.js`
+saves the viewing geometry and clock for the matching view transition and
+history navigation. Without WebGL it projects the field onto a 2D canvas.
+`static/site/sims.js` loads the figures independently near the viewport.
+Each still and its explanation are available before the module arrives.
+The retired fragments now land at the experiment index.
+
+1. **Navigate by dead stars** (`#pulsar`). Rhythm wraps a seeded photon
+   sequence onto one period. Position solves up to four noisy line-of-sight
+   constraints in two dimensions with a synchronized clock. The uncertainty
+   ellipse shrinks with the square root of observation time.
+2. **Where did the stripes go?** (`#interference`). Each detection samples
+   a position and analyzer output. Sorting and merging reuse these exact
+   records. A new apparatus setting starts a fresh observation.
+3. **A camera that sees around corners** (`#imaging`). A worker synthesizes
+   wall returns from the Staunton knight and backprojects time bins into
+   a volume. Only the recovery algorithm supplies the reconstructed points.
+   Turning the room exposes the original for comparison.
+
+The model notes, limitations, sources and updated algorithms are on the
+page. See `tools/site/tests/{science,optics}.test.mjs` for numerical checks.
 
 ### Gravity
 
-The first light comes from an outlying blue giant in the background. The
-TRAPPIST-1 system leaves intact. `scene/dew-plan.js` assigns the ignition
-times separately from the seeds that shape each remnant. Gas gathers into
-drops. Frost crosses the mirrors and the ice breaks into an orbiting disk.
+The first light comes from an outlying blue giant behind the pulsar.
+`scene/dew-plan.js` assigns the ignition times separately from the seeds
+that shape each remnant. Gas gathers into drops. Frost crosses the mirrors
+and the ice breaks into an orbiting disk.
 
 The [accretion model](accretion.md) describes the optics and particle motion.
 Its original hold length has since changed. `glassRaw` reserves more of the

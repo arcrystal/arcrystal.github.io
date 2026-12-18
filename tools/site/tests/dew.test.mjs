@@ -400,6 +400,6 @@ test('Science\'s palette: one source for the page, the sky, the nebulae and the 
   }
   // Nothing of the old violet and magenta left in Science's own style.
   const old = /#22E6FF|#FF3DCB|#B9A6FF|#A29FC9|#ECE9FF|91 59 255|185 166 255|185,166,255|34,230,255|34, 230, 255|255, 61, 203/i;
-  for (const rel of ['static/site/styles/cosmos.css', 'science/page/page.css', 'science/page/sims/stage.js', 'science/page/sims/trappist.js', 'science/page/sims/phyllotaxis.js', 'science/page/sims/voyager.js', 'science/page/sims/taalas.js', 'science/page/sims/supermountains.js', 'static/site/scene/glsl/cosmos.js'])
+  for (const rel of ['static/site/styles/cosmos.css', 'science/page/page.css', 'science/page/sims/pulsar.js', 'static/site/scene/pulsar-field.js', 'static/site/scene/glsl/cosmos.js'])
     assert.doesNotMatch(readFileSync(new URL(`../../../${rel}`, import.meta.url), 'utf8'), old, rel);
 });

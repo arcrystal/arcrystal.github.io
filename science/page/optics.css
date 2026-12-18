@@ -1,0 +1,64 @@
+/* The optical bench and the confocal camera share their instrument controls.
+   Keep both drawings edge to edge and the native sliders outside the canvas. */
+[data-destination="science"] .sx-sim:is([data-sim="interference"],[data-sim="imaging"]) {
+  container: optics / inline-size;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: auto;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  --beam: #79ebd7;
+  --silver: #c3d5de;
+  --glint: #ffcb79;
+}
+[data-destination="science"] .sx-sim[data-sim="interference"] {
+  --beam: #c1afff;
+  --silver: #d4d2e7;
+  --glint: #ffe3b2;
+}
+[data-destination="science"] .sx-sim:is([data-sim="interference"],[data-sim="imaging"])::after { display: none; }
+.optics-stage { position: relative; width: 100%; height: clamp(330px,57cqi,610px); isolation: isolate; }
+[data-sim="imaging"] .optics-stage { height: clamp(380px,50cqi,560px); }
+.optics-stage :is(.optics-still,canvas) { position: absolute; inset: 0; width: 100%; height: 100%; }
+[data-sim="imaging"] .optics-stage canvas { touch-action: pan-y; cursor: grab; }
+[data-sim="imaging"] .optics-stage canvas:active { cursor: grabbing; }
+.optics-stage + figcaption { position: relative; display: grid; align-items: center; gap: 12px 24px; padding: 12px 0 0; }
+.sx-sim[data-ready] .optics-still { display: none; }
+.optics-controls { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.optics-readout { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; grid-column: 1/-1; border-bottom: 1px solid var(--c-rule); padding-bottom: 13px; color: var(--silver); font: 450 clamp(.91rem,1.7cqi,1rem)/1.45 var(--font); }
+.optics-readout > :last-child { color: var(--glint); font: 500 .8125rem/1.4 var(--font-label); font-variant-numeric: tabular-nums; }
+.sx-sim:not([data-ready]) .optics-controls { visibility: hidden; }
+.optics-controls button { border: 1px solid color-mix(in srgb, var(--silver) 33%, transparent); border-radius: 30px; background: #060b14; color: var(--silver); padding: 9px clamp(10px,1.8cqi,20px); font: 550 .94rem/1.1 var(--font); min-height: 44px; cursor: pointer; touch-action: manipulation; }
+.optics-controls button:enabled:hover { color: #fff; border-color: var(--beam); }
+.optics-controls button:disabled { cursor: default; opacity: .52; }
+.optics-controls button[aria-pressed="true"] { color: var(--beam); background: color-mix(in srgb, var(--beam) 10%, transparent); border-color: var(--beam); }
+.optics-controls [data-reset] { padding-inline: 7px; text-decoration: underline; text-underline-offset: .25em; background: none; border-color: transparent; }
+.optics-controls :is(button,input):focus-visible { outline: 2px solid var(--beam); outline-offset: 3px; }
+.optics-controls :is([data-scan],[data-exposure]) { background: var(--silver); color: #050b13; border-color: transparent; }
+.optics-controls :is([data-scan],[data-exposure]):hover:enabled { background: var(--beam); color: #04080f; }
+.optics-ranges { gap: 10px clamp(24px,4cqi,48px); }
+.optics-ranges label { display: grid; grid-template-columns: 1fr auto; flex: 1; min-width: 0; align-items: baseline; color: var(--silver); font-size: .94rem; }
+.optics-ranges output { font: 500 .825rem/1.25 var(--font-label); color: var(--beam); }
+.optics-ranges input { width: 100%; min-width: 0; margin: 0; grid-column: 1/-1; height: 32px; cursor: pointer; accent-color: var(--beam); }
+@container optics (min-width: 720px) {
+  .optics-stage + figcaption { grid-template-columns: 1fr auto; }
+  .optics-switches { justify-content: start; }
+}
+@container optics (max-width: 600px) {
+  [data-sim="imaging"] .optics-stage { height: clamp(490px,141cqi,704px); }
+  .optics-readout { display: grid; gap: 5px; }
+  .optics-switches button { flex: 1; }
+  .optics-controls button { font-size: .875rem; padding-inline: 9px; }
+  .optics-controls { gap: 6px; }
+  .optics-ranges { gap: 18px; }
+}
+@container optics (max-width: 440px) {
+  .optics-ranges label { grid-template-columns: 1fr; gap: 4px; font-size: .875rem; }
+  .optics-switches button { padding-inline: 3px; font-size: .825rem; }
+}
+html:not(.js) .optics-controls, [data-optics-static] .optics-controls { display: none; }
+@media print {
+  .optics-controls { display: none; }
+  .optics-stage { break-inside: avoid; }
+}

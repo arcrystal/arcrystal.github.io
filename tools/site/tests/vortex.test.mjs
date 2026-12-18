@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { vortexPlan, vortexPlanTexels, vortexSharp, VORTEX, transitP, cosmosEase, HOLD, holdFor } from '../../../static/site/lerp.js';
 import { GIANTS } from '../../../static/site/scene/giants.js';
 import {
-  stormPlan, stormTurns, stormCurrents, stormFormation, CONTACT, IGNITION, stormRelease, waveDistance, orbitPulse,
+  stormPlan, stormTurns, stormCurrents, stormFormation, CONTACT, IGNITION, stormRelease, waveDistance,
 } from '../../../static/site/scene/vortex-plan.js';
 
 for (const [w, h, touch, count] of [
@@ -61,14 +61,14 @@ for (const [w, h, touch, count] of [
     }
   });
 
-  test(`The ${w}×${h} pulse starts on a live star and clears every corner in either direction`, () => {
+  test(`The ${w}×${h} pressure front starts at contact and clears every corner in either direction`, () => {
     const [x, y, radius, unit] = stormRelease(IGNITION.start, w, h);
     assert.equal(radius, 0);
     assert.equal(unit, Math.min(w,h));
-    assert.equal(x, GIANTS[IGNITION.star].x * w);
-    assert.equal(y, GIANTS[IGNITION.star].y * h);
+    assert.equal(x, w/2);
+    assert.equal(y, h/2);
     const sample = i => stormRelease(transitP(cosmosEase(i / frames, touch ? HOLD.pinTouch : HOLD.pin)), w, h);
-    const frames = 60 * (touch ? 6 : 9);
+    const frames = 60 * (touch ? 6 : 8);
     const forward = Array.from({ length: frames + 1 }, (_, i) => sample(i));
     const finish = stormRelease(IGNITION.end, w, h);
     assert.deepEqual(forward[0], [x, y, 0, unit]);
@@ -82,19 +82,6 @@ for (const [w, h, touch, count] of [
     }
   });
 }
-
-test('The orbit echo waits for the moving figure and settles on the live plot', () => {
-  for (const h of [390, 568, 844, 900]) {
-    assert.equal(orbitPulse(h * 1.05, h, h * .3), 0);
-    assert.equal(orbitPulse(2 * h, h, h * .3), 0);
-    assert.equal(orbitPulse(h * .5, h, h * .3), 1);
-    assert.equal(orbitPulse(-h, h, h * .3), 1);
-    assert.ok(Math.abs(orbitPulse(h * .805, h, h * .3) - .5) < 1e-8);
-    // A stacked figure that sits lower still finishes as the hold ends.
-    assert.ok(orbitPulse(h * .83, h, h * .58) > .9999);
-    assert.equal(orbitPulse(h * 1.1, h, h * .85), 0);
-  }
-});
 
 test('Turn count includes the original spin and a smooth, reversible boost in the middle',()=>{
   for(const [touch,pin,duration] of [[false,HOLD.pin,8],[true,HOLD.pinTouch,6]]){
@@ -141,11 +128,11 @@ for (const [device, pin] of [['desktop', HOLD.pin], ['phone', HOLD.pinTouch]]) {
   });
 }
 
-test('The crown, cube crest and skirt shed sparks in sequence and clear before the sky', () => {
+test('The crown and cube crest shed sparks in sequence and clear before the sky', () => {
   const current = P => stormCurrents(P, 7);
   assert.deepEqual(current(-.2), []);
   assert.deepEqual(current(1.2), []);
-  for (const [P, kind] of [[.05, 0], [.37, 1], [.76, 2]]) {
+  for (const [P, kind] of [[.05, 0], [.37, 1]]) {
     const arcs = current(P);
     assert.equal(arcs.length, 1);
     assert.equal(arcs[0].kind, kind);

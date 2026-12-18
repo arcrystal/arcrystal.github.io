@@ -36,7 +36,8 @@ vec3 growWind(vec3 p, float s, vec2 band) {
   float forming=1.-uFormation.w;
   float radius=tipRadius(y);
   vec2 orbit=vec2(p.x-.5*uView.x,p.z/(.8*cos(VX_TILT)));
-  orbit=rot(TAU*1.65*(s-.48)*forming)*orbit*radius;
+  float pull=smoothstep(.117,contactP,uFormation.y<.5?contactP-(.5-uFormation.y)*.4:contactP);
+  orbit=rot(TAU*(1.65+.23*pull)*(s-.48)*forming)*orbit*radius*(1.-.12*pull*forming);
   float z=orbit.y*.8*cos(VX_TILT);
   // Limit the apparent lean at the tips. A near turn shouldn't bridge
   // the gap just because it's closer to the camera than the far turn.

@@ -52,7 +52,7 @@ async function prepare() {
     classes: document.documentElement.className, glError: gl?.getError(), lost: gl?.isContextLost(),
     band: box(band), title: box(band.querySelector('.band-title')), figure: box(figure),
     canvas: box(figure.querySelector('canvas')), live: figure.classList.contains('is-live'),
-    days: figure.trappistDays, crossing: figure.dataset.crossing, pulse: figure.vortexPulse,
+    phase: figure.pulsar?.phase, angle: figure.pulsar?.angle, pulse: figure.received ?? 0, flying: figure.inFlight,
     shine: titleLink.style.getPropertyValue('--shine'),
     projected: getScene()?.cosmosState?.(),
   });
@@ -173,11 +173,11 @@ try {
           }
         }
       }
-      if (!(s.pulse >= 0 && s.pulse <= 1)) errors.push(label + ' missing orbit clock');
-      if ((s.p <= .79 || s.p >= .964) && s.shine) errors.push(label + ' lingering reflection');
+      if (!(s.pulse >= 0 && s.pulse <= 1)) errors.push(label + ' missing signal clock');
+      if ((s.p <= .79 || s.p >= .999) && s.shine) errors.push(label + ' lingering reflection');
       // The title scrolls into view during the clearing, immediately below the hold.
       if (p === 1 && !(s.title && s.title[1] > 0 && s.title[1] + s.title[3] < hold.height)) errors.push(label + ' missing Science heading');
-      console.log(label, 'p', s.p.toFixed(4), 'turns', storm?.turns?.toFixed(3), 'days', s.days?.toFixed(4));
+      console.log(label, 'p', s.p.toFixed(4), 'turns', storm?.turns?.toFixed(3), 'phase', s.phase?.toFixed(4));
       return s;
     }
 
@@ -199,8 +199,8 @@ try {
     const live = await sample('live1');
     await sleep(250);
     const later = await sample('live2');
-    if (!live.canvas || !live.live || later.crossing !== 'b' || later.days !== live.days)
-      errors.push('TRAPPIST-1 did not hold the first transit for inspection');
+    if (!live.canvas || !live.live || later.angle !== 54 || later.phase === live.phase || later.flying)
+      errors.push('The pulsar did not transfer to the live stage');
     // Cross both ends rapidly, without waiting for each target to settle.
     await page.eval(async () => {
       for (const p of [.3, .94, .02, .66, 1, .46]) {
@@ -216,6 +216,8 @@ try {
           JSON.stringify(first.projected?.stars) !== JSON.stringify(back.projected?.stars) ||
           JSON.stringify(first.projected?.formation) !== JSON.stringify(back.projected?.formation) ||
           JSON.stringify(first.projected?.wave) !== JSON.stringify(back.projected?.wave) ||
+          Math.abs(first.projected.pose.centre[0]-back.projected.pose.centre[0]) > .1 ||
+          Math.abs(first.projected.pose.centre[1]-back.projected.pose.centre[1]) > .1 ||
           Math.abs(first.pulse - back.pulse) > .004 || first.shine !== back.shine) {
         errors.push('Storm or Science lighting changed on reversal at ' + p);
       }
@@ -224,11 +226,16 @@ try {
     await page.eval(() => {
       const fig = document.querySelector('.sx-band-sim');
       fig.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-      fig.querySelector('[data-play-orbits]').click();
+      const angle=fig.querySelector('[data-view]');
+      angle.value=15;
+      angle.dispatchEvent(new Event('input'));
     });
-    const playing = await sample('play');
+    const away=await sample('away');
     await sleep(250);
-    if (!((await sample('playing')).days > playing.days)) errors.push('Play did not advance TRAPPIST-1');
+    const missed=await sample('missed');
+    if(missed.angle!==15||missed.phase===away.phase||
+        !(await page.eval(()=>document.querySelector('.sx-band-sim [data-reading]').textContent.includes('No pulse'))))
+      errors.push('Missing the beam must not stop rotation');
   } finally {
     report.problems = page.problems();
     for (const kind of ['exceptions', 'consoleErrors', 'logErrors', 'failedRequests', 'httpErrors']) {

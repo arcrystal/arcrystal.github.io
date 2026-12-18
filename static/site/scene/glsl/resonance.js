@@ -1,14 +1,16 @@
 // A fine line of ink from the bridge lifts from the foot of About.
 // Its individual marks separate as the currents gather. Keep the same
-// indices all the way to the disk so scrubbing never swaps particles.
+// indices all the way to the magnetic poles so scrubbing never swaps particles.
 import { VHEAD, FHEAD } from './units.js';
 import { WAVE } from './vortex-release.js';
 import { FORMATION } from './vortex-formation.js';
 
+import { FIELD } from '../pulsar-field.js';
+
 export const MARKS = 224;
 export const SHELLS = 3;
 
-export const RESONANCE_VS = VHEAD + WAVE + FORMATION + /* glsl */ `
+export const RESONANCE_VS = VHEAD + WAVE + FORMATION + FIELD + /* glsl */ `
 uniform float uTurn;
 out vec2 uv;
 flat out vec4 tint;
@@ -21,8 +23,6 @@ void main(){
   int band=(id/count)%groups;
   float k=float(band);
   bool mark=id<groups*count;
-  bool bead=id>=groups*count && id<groups*(count+1);
-  if(bead){band=id-groups*count;k=float(band);}
   vec2 rnd=hash2(vec2(float(id),7.03)), pair=hash2(vec2(float(id),1.37));
   float P=transitP(uH);
   float S=uStorm.w;
@@ -32,13 +32,11 @@ void main(){
   float light=smoothstep(-.20,-.119,P);
   float curl=smoother((P+.125)/.242);
   float heat=smoothstep(-.138,-.018,P);
-  float opening=smoother((P-.223)/.239);
-  float fold=diskFold(P);
-  float collapse=smoothstep(.783,.945,P);
+  float opening=smoother((P-.242)/.177);
   float upper=band==1?1.:0.;
   float live=band==1?uFormation.z:band==2?smoothstep(.128,.305,P):light;
-  if(!mark) live*=bead?smoothstep(.254,.443,P):smoothstep(-.082,.113,P);
-  live*=1.-smoothstep(.847,.97,P);
+  if(!mark) live*=smoothstep(-.082,.113,P);
+  live*=1.-smoothstep(mark?.45:.51,.81,P);
   if(live<.001){gl_Position=GONE;return;}
 
   // The rail starts under the outgoing copy. It spans the screen
@@ -61,38 +59,26 @@ void main(){
   vec3 coil=vec3(rad*cos(a),uView.y*(y-.5)+.143*rad*sin(a)+S*.11*fleck,
                  rad*sin(a)*.63);
 
-  // The currents turn through three planes. Close up as the
-  // main axis rolls and the focus travels toward the point of ignition.
-  float speed=.144*uTurn+.27*uTime;
-  float micro=.82*speed+.90*k;
-  float sweep=bead?micro*2.:phase+speed*.36;
-  float fl=bead?0.:fleck;
-  float plane=PI*(k-1.)/3.;
-  float roll=-1.02+1.61*smoothstep(.222,.717,P);
-  float twist=mix(roll+plane,-atan(waveSlope),fold);
-  float tilt=.315+.143*sin(1.45+speed*.86+k)+.68*fl;
-  float radius=S*(.171+.226*smoother((P-.229)/.329));
-  radius*=1.+.043*sin(2.*sweep+2.2*k+.28*speed)+fl*.68;
-  float rho=radius*mix(1.,.75+.17*k,fold)*(1.-.93*collapse);
-  float disk=fold*(1.16*k+.31*speed+.69*fl);
-  float angle=sweep+disk;
-  vec2 axis=vec2(cos(angle),sin(angle)*mix(tilt,.355,fold));
-  vec2 normal=rot(twist)*normalize(vec2(axis.x*tilt,sin(angle))+.0001);
-  vec3 orbit=vec3(rho*rot(twist)*axis,rho*.67*sin(angle));
-  vec3 point=mix(coil,orbit,opening);
-  vec2 centre=atomicCentre(uView,P);
-  point.xy+=mix(centre,.5*uView,point.z/FOCAL);
+  // The old phase index becomes latitude on a closed field line.
+  // Bend the leading end against the surface first. Keep the same seed
+  // on each grain as it descends, contracts and leaves the pole.
+  float age=opening*(1.-.51*t*(1.-opening));
+  float arclength=mix(t*.50,1.-t*.50,upper);
+  float bearing=2.4*k+.16*(rnd.x-.5)+.51*fleck;
+  float reach=.41+.22*k+.31*fleck;
+  vec3 field=dipole(arclength,bearing,reach,1.);
+  vec3 ahead=dipole(arclength+.003,bearing,reach,1.);
+  vec2 normal=normalize(observe(ahead)-observe(field)+.00001);
+  vec3 target=vec3(lens.xy+observe(field)*lens.z,field.z*min(lens.z,430.));
+  target.xy=mix(target.xy,.5*uView,target.z/FOCAL);
+  vec3 point=mix(vec3(.5*uView,0.)+coil,target,age);
   if(band==0)point=mix(vec3(printAt,0.),point,curl);
-  // The camera's distance scales with the subject on large displays.
-  // Keep the front lobe inside its frame on both 4K and phone screens.
-  point.z*=min(1.,716./S);
   float front=smoothstep(-.18,.19,point.z/min(S,716.));
   vec3 blue=vec3(.048,.64,1.);
   vec3 gold=vec3(1.,.51,.087);
   vec3 ice=vec3(.19,.94,.93);
   vec3 paint=band==1?gold:band==2?ice:blue;
-  float nearBead=exp(-3.9*(1.-cos(sweep-2.*micro)));
-  paint=mix(paint,vec3(1.,.78,.46),fold*.67);
+  float nearBead=exp(-3.9*(1.-cos(phase-2.*spin.x+k)));
   paint=mix(paint,vec3(1.),front*(.084+.39*nearBead));
   uv=QUAD[gl_VertexID%6]*2.-1.;
   if(mark){
@@ -111,19 +97,19 @@ void main(){
     float taper=pow(max(0.,sin(PI*t)),.65);
     float beat=taper*abs(.46*sin(2.1*phase-.7)-.40*cos(1.36*phase-.24));
     float length=mix(.64+.58*taper,S*(.002+.061*beat),curl);
-    length*=facing*mix(1.,.48+.65*nearBead,opening)*(1.-.9*collapse);
+    length*=facing*mix(1.,.48+.65*nearBead,opening)*(1.-.93*opening);
     point.xy+=uv.y*dir*length+uv.x*vec2(-dir.y,dir.x)*halfWidth;
     float lit=.42+.53*front+.52*nearBead;
     tint=vec4(mix(vec3(.08,.101,.134),paint,heat),live*mix(.95,lit,heat));
     kind=0.;
   }else{
     float twinkle=.5+.5*cos(float(id)+uTime*2.44);
-    float size=bead?S*.105:clamp(S*.00157,.84,1.9)*(1.+pair.y*pair.y+twinkle*.7);
+    float size=clamp(S*.00157,.84,1.9)*(1.+pair.y*pair.y+twinkle*.7);
     point.xy+=size*uv;
     float l=(.39+.61*front)*(.16+.58*pair.y+.25*twinkle*twinkle);
     l*=clamp(S/490.,.71,1.53);
-    tint=vec4(paint,live*(bead?1.:l*(.63+nearBead)));
-    kind=bead?2.:1.;
+    tint=vec4(paint,live*l*(.63+nearBead));
+    kind=1.;
   }
   gl_Position=project(point);
 }`;
@@ -140,11 +126,5 @@ void main(){
   }
   float d=dot(uv,uv);
   vec3 col=tint.rgb*(exp(-d*6.)+.14*exp(-d*2.5));
-  if(kind>1.5){
-    float r=sqrt(d);
-    vec2 p=abs(uv);
-    float spike=exp(-p.x*3.8-p.y*122.)+.62*exp(-p.y*5.7-p.x*112.);
-    col=tint.rgb*(.64*exp(-r*4.)+exp(-r*10.))+vec3(1.,.98,.91)*(1.35*exp(-d*288.)+.8*spike);
-  }
   o=vec4(col*tint.a,0.);
 }`;

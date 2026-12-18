@@ -1,15 +1,13 @@
 {
   "docTitle": "Science — Alex Crystal",
-  "description": "Things in science Alex Crystal can’t stop thinking about: exoplanets around TRAPPIST-1, the golden angle in sunflowers, structural colour and starling murmurations, the supermountains that fed early life, Voyager and the Drake equation, a language model cast in silicon, each as a live experiment, and the computer science and physics behind the site.",
-  "line": "How a dip in starlight can give away a planet, and other questions you can try out.",
-  "lede": "How much can you learn from a dip in starlight, a turn of a sunflower seed or a flock changing direction? These are a few of the questions I keep coming back to.",
-  "index": [["#deep-space", "Deep space"], ["#plantae", "Plantae"], ["#animalia", "Animalia"], ["#deep-time", "Deep time"], ["#discovery", "Discovery and mystery"], ["#silicon", "Silicon"], ["#algorithms", "Algorithms"]],
+  "description": "Three experiments with light by Alex Crystal. Navigate by pulsars, find interference in a stream of single photons and photograph a hidden object from around a corner.",
+  "line": "What can a little light give away?",
+  "lede": "What can a little light give away?",
+  "index": [["#pulsar", "Navigate by pulsars"], ["#interference", "Recover interference"], ["#imaging", "See around a corner"]],
   "module": "page.js",
-  "styles": ["page.css"],
-  "fragments": {},
+  "styles": ["page.css", "optics.css"],
+  "fragments": {"deep-space":"experiments", "plantae":"experiments", "animalia":"experiments", "deep-time":"experiments", "discovery":"experiments", "silicon":"experiments"},
   "preview": {
-    "observation": "How do you spot a planet you can’t see? Watch the line below the star. When a planet passes in front, a little of the light goes missing.",
-    "target": "/science/#deep-space",
-    "action": "Explore the seven planets"
+    "observation": "I’m fascinated by how much you can figure out from a few particles of light. Here are three experiments you can play with."
   }
 }

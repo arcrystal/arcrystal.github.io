@@ -1,8 +1,10 @@
+import { PULSAR_JOB, drawField, fieldPose } from './pulsar-field.js';
+import { pulsarPose } from './pulsar-model.js';
 // Private colour and depth for the rotating paper. The default framebuffer
 // has no depth attachment. The original cube passes can draw directly onto
 // it if any optional lighting program or attachment fails.
 import { stormPlan, stormTurns, stormCurrents, stormRelease, stormFormation, IGNITION } from './vortex-plan.js';
-import { SUN_VS, SUN_FS, EJECTA_VS } from './glsl/vortex-release.js';
+import { EJECTA_VS } from './glsl/vortex-release.js';
 import { smoothstep, transitP, vortexPlan, vortexPlanTexels } from '../lerp.js';
 import { RESONANCE_VS, RESONANCE_FS, MARKS, SHELLS } from './glsl/resonance.js';
 import { VERTEX } from './glsl/index.js';
@@ -20,7 +22,7 @@ export const VORTEX_JOBS = [
   { name:'stormWake', vs:STORM_WAKE, fs:STORM_THREAD },
   { name:'stormCrest', vs:STORM_CREST, fs:CREST_FINISH },
   { name:'stormSteel', vs:STORM_STEEL, fs:STEEL_FINISH, optional:true },
-  { name:'stormSun', vs:SUN_VS, fs:SUN_FS },
+  PULSAR_JOB,
   { name:'stormEjecta', vs:EJECTA_VS, fs:STEEL_FINISH, optional:true },
   { name:'stormSparks', vs:STORM_SPARKS, fs:SPARK_FINISH },
   { name:'stormIgnite', vs:IMPACT_VS, fs:IMPACT_FS },
@@ -87,6 +89,7 @@ export function createVortex(gl, programs, coarse) {
     gl.uniform2f(U.uView,f.vpW,f.vpH);
     gl.uniform4f(U.uRegion,0,0,f.vpW,f.vpH);
     gl.uniform1f(U.uH,s.p);
+    if(U.spin)fieldPose(gl,U,state.pose);
     if(U.uTime)gl.uniform1f(U.uTime,f.time);
     if(U.uTurn)gl.uniform1f(U.uTurn,state.angle);
     if(U.uTurnRate)gl.uniform1f(U.uTurnRate,state.turnRate);
@@ -129,7 +132,8 @@ export function createVortex(gl, programs, coarse) {
       // Sample the actual device-dependent spin over the longest wake.
       const turnRate=(turns-stormTurns(P-WAKE_SPAN,phone))*Math.PI*2/WAKE_SPAN;
       const formation=stormFormation(P,(s.clip?.[1] ?? 0)/h,phone);
-      state={active:true,cols,rows,stars:plan.stars,P,turns,angle,turnRate,formation,wave:stormRelease(P,w,h)};
+      const pose=pulsarPose(P,w,h,s.pulsar?.box,s.pulsar?.view,phone);
+      state={active:true,pose,cols,rows,stars:plan.stars,P,turns,angle,turnRate,formation,wave:stormRelease(P,w,h)};
       gl.bindFramebuffer(gl.FRAMEBUFFER,surface.fb);
       gl.viewport(0,0,W,H);
       gl.disable(gl.SCISSOR_TEST);
@@ -139,14 +143,14 @@ export function createVortex(gl, programs, coarse) {
       gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
       const draw=(name,n,verts,pass=0,arc)=>drawUnits(name,n,verts,pass,grid,f,s,arc);
       const ribbon=(name,n,steps,pass=0,arc)=>drawUnits(name,n,2*(steps+1),pass,grid,f,s,arc,gl.TRIANGLE_STRIP);
-      if(P<.97) {
+      if(P<.81) {
         const dust=soft?6000:phone?12400:28600;
-        draw('resonance',SHELLS*(MARKS+1)+dust,6);
+        draw('resonance',SHELLS*MARKS+dust,6);
       }
       if(P>0. && P<1.2)draw('stormIgnite',plan.stars.length,6);
       const aloft=P>-.105&&P<.407;
       if(aloft)draw('stormCubes',cols*rows,36);
-      const wind=P<.411 || (P>.795 && P<1.081);
+      const wind=P<.411;
       if(wind){
         const step=phone?44:38;
         const winds=Math.max(phone?300:540,Math.round(w/step)*Math.round(h/step));
@@ -162,10 +166,7 @@ export function createVortex(gl, programs, coarse) {
       gl.depthMask(false);
       if(wind)ribbon('stormWind',soft?6:12,BRAID_STEPS,1);
       for(const arc of stormCurrents(P,angle)) {
-        // Leave negative space around the nucleus. The trails return
-        // only once all three orbital planes have almost folded flat.
-        const energy=arc.kind===0?formation[2]*.47:arc.kind===1?
-          .42*(1-smoothstep((P-.24)/.18)):.69*smoothstep((P-.785)/.11);
+        const energy=arc.kind===0?formation[2]*.47:.42*(1-smoothstep((P-.24)/.18));
         if(!energy)continue;
         arc.light*=energy;
         arc.heat*=energy;
@@ -178,9 +179,10 @@ export function createVortex(gl, programs, coarse) {
       if(wind)draw('stormSparks',soft?1800:phone?3600:8400,6);
       gl.depthMask(true);
       gl.disable(gl.DEPTH_TEST);
-      if(P>.738&&P<1.15)draw('stormSun',1,6);
+
       if(P>IGNITION.start&&P<IGNITION.end&&programs.stormEjecta)
         draw('stormEjecta',soft?1100:phone?2300:4900,6,3);
+      if(P>.249&&P<1.19999)drawField(gl,programs.magnetosphere,pose,w,h,soft||phone);
       gl.disable(gl.BLEND);
       gl.bindFramebuffer(gl.FRAMEBUFFER,light.fb);
       gl.viewport(0,0,light.w,light.h);
@@ -211,6 +213,10 @@ export function createVortex(gl, programs, coarse) {
     gl.uniform1i(U.layer,0);gl.uniform1i(U.light,1);
     gl.uniform2f(U.pixels,gl.drawingBufferWidth,gl.drawingBufferHeight);
     gl.uniform1f(U.quality,soft?0:1);
+    gl.uniform1f(U.dock,state.pose.dock);
+    const {centre,size,close}=state.pose;
+    gl.uniform4f(U.coreView,centre[0]/lastWidth,1-centre[1]/lastHeight,
+      lastWidth/(size*gl.drawingBufferWidth),smoothstep(close*1.5));
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.disable(gl.BLEND);

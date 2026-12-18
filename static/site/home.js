@@ -2,7 +2,7 @@
 // per destination in its own style. The scene draws each band's world behind it and a seam where two styles meet. With
 // motion on, each seam has a stretch of page of its own (its hold): the seam fills the screen and
 // stays put while the scroll plays its transit, then lets go of the next band. Each band has one piece that shows
-// something true (the transit sketch, TRAPPIST-1, the start line and a week on skis, the 48, the prints, the
+// something true (the transit sketch, a pulsar, the start line and a week on skis, the 48, the prints, the
 // board), and arrives as it scrolls in.
 //
 // Per frame this reads scrollY and writes only the header's ink (when the band under it changes)
@@ -17,8 +17,6 @@ import { passage } from './scene/order/mount.js';
 import { mountPlayer } from './player.js';
 import { mountSims } from './sims.js';
 import { scotchPreview } from './previews.js';
-import { trappistLayout } from './scene/trappist-layout.js';
-import { IGNITION, orbitPulse, stormRelease, waveDistance } from './scene/vortex-plan.js';
 import { createLightbox } from '/image%20portfolio/page/lightbox.js';
 import { printOpacity } from './scene/afterimage-plan.js';
 
@@ -79,24 +77,28 @@ export function mount(main, ctx) {
   let chapterTimes;
   const coarse = matchMedia('(pointer: coarse)');
   const racingReduced = matchMedia('(prefers-reduced-motion: reduce)');
-  // Reserve the orbit plot below its caption before the experiment loads.
-  // Keep the still here too, including if the live module is unavailable.
-  const orbitFigure = main.querySelector('.sx-band-sim[data-sim="trappist"]');
+  const telescope = main.querySelector('.sx-band-sim');
+  const stage = telescope?.querySelector('.sx-pulsar-stage');
   const scienceTitle = main.querySelector('.band--science .band-title a');
-  const orbitStage = orbitFigure?.querySelector('.sx-orbit-stage');
-  let starOffset, titleCentre, shine;
-  function lightScience(P, bandY) {
-    // The compact orbit plot can enter after the WebGL hold ends on a
-    // short phone. Measure its last echo from the moving star itself.
-    if (orbitFigure) orbitFigure.vortexPulse = P == null || starOffset == null ? 0 : orbitPulse(bandY + starOffset, vh, starOffset);
-    if (!scienceTitle) return;
-    let pos = null;
-    if (P > IGNITION.start && P < IGNITION.end && titleCentre) {
-      const [x, y, r] = stormRelease(P, vw, vh);
-      const distance = waveDistance(titleCentre.x - x, bandY + titleCentre.y - y);
-      const t = (r - distance) / (titleCentre.width + vw * .16) + .5;
-      if (t > 0 && t < 1) pos = (142 - 184 * t).toFixed(1) + '%';
+  let starBox, shine;
+  function lightScience(P) {
+    const arriving = P != null && P < 1.19999;
+    if (telescope && telescope.inFlight !== arriving) {
+      telescope.inFlight = arriving;
+      telescope.inert = arriving;
+      telescope.toggleAttribute('data-flying',arriving);
+      telescope.syncPulsar?.();
     }
+    if (arriving && telescope) {
+      const received = smoothstep((P-1.06)/.14);
+      if (received !== telescope.received) {
+        telescope.received=received;
+        telescope.style.setProperty('--received',received.toFixed(3));
+      }
+      if (received) telescope.drawSignal?.(P);
+    }
+    if (!scienceTitle) return;
+    const pos = P > 1.014 && P < 1.196 ? (142-184*(P-1.014)/.182).toFixed(1)+'%' : null;
     if (shine === pos) return;
     shine = pos;
     scienceTitle.classList.toggle('is-lit', pos !== null);
@@ -179,15 +181,9 @@ export function mount(main, ctx) {
     heroTop = hr.top + sy; heroH = hr.height;
     sections = bands.map((b, i) => {
       const r = b.getBoundingClientRect();
-      if (b.dataset.style === 'cosmos') {
-        if (orbitStage) {
-          const box = orbitStage.getBoundingClientRect();
-          starOffset = box.top - r.top + trappistLayout(box.width, box.height).cy;
-        }
-        if (scienceTitle) {
-          const title = scienceTitle.getBoundingClientRect();
-          titleCentre = { x: title.x + title.width / 2, y: title.y - r.top + title.height / 2, width: title.width };
-        }
+      if (stage && b.dataset.style === 'cosmos') {
+        const box = stage.getBoundingClientRect();
+        starBox = [box.x, box.y - r.y, box.width, box.height];
       }
       // Chess's board, drawn by the scene (scene/board3d.js): its box, from the band's top.
       const bw = b.querySelector('.pv-board-wrap'), bwr = bw?.getBoundingClientRect();
@@ -272,8 +268,8 @@ export function mount(main, ctx) {
   const ro = new ResizeObserver(scheduleMeasure);
   ro.observe(main);
   ro.observe(caption);
-  if (orbitStage) ro.observe(orbitStage);
-  if (orbitFigure) ro.observe(orbitFigure);
+  if (stage) ro.observe(stage);
+  if (telescope) ro.observe(telescope);
   // Font and container changes can resize the landing target independently of the viewport.
   const boardCard = main.querySelector('.band--chess .pv-board-wrap');
   if (boardCard) ro.observe(boardCard);
@@ -679,7 +675,7 @@ export function mount(main, ctx) {
                 c.el.style.setProperty('--peak-light', glint.toFixed(3));
               }
             }
-            if (c.style === 'cosmos') lightScience(transitP(p), c.top - frameY);
+            if (c.style === 'cosmos') lightScience(transitP(p));
             if (c.stick) {
               // A band that surfaces in place (Racing, Photography, Chess): its content comes as its transition
               // ends (--surface, site.css), wherever the page is (so it is there after a jump past it).
@@ -764,6 +760,10 @@ export function mount(main, ctx) {
             const clipY = lift && y > 0 ? 0 : science && raw < 1 ? Math.max(0, y) : y;
             // Drawn on the whole screen as if held; the strip's place on screen (clip) reveals it.
             return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
+              pulsar: c.style === 'cosmos' && starBox ? {
+                box: [starBox[0], starBox[1]+c.top-frameY, starBox[2], starBox[3]],
+                view: telescope.pulsar,
+              } : null,
               archive: c.el === archive ? archive : null,
               paperLayout: c.el === archive ? paperLayout : null,
               p, h: 1 - p, vel: clamp(vel, -3, 3), keep: darkKeep(a, c) };
@@ -851,7 +851,7 @@ export function mount(main, ctx) {
         holds.set(i, el);
       });
     } else {
-      lightScience(null, 0);
+      lightScience(null);
       holds.forEach(el => {
         const wrap = el.parentElement?.classList.contains('seam-wrap') ? el.parentElement : null;
         if (wrap) {

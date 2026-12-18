@@ -15,7 +15,7 @@ A first visit should feel like leafing through someone’s notebook. Turn the pa
 | Stop | What the reader takes away | One thing to look at | A useful next step |
 | --- | --- | --- | --- |
 | About Me | A writer’s voice leaves clues | Red train on the bridge | Read a Boston idea |
-| Science | Starlight can give a planet away | A dip under an orbit | Try a transit |
+| Science | Light carries information | A pulse under a spinning star | Move out of the beam |
 | Racing | The big race has a Tuesday before it | A marked start line | Follow that winter |
 | Outdoors | Two hikes bookend a five-year list | One named summit | Find it on a hike |
 | Photography | A small subject can hold a wide frame | Two pictures from Japan | See them in sequence |
@@ -56,23 +56,21 @@ The waveform had no recording, event or story attached. The route now comes from
 
 **Open the page.** The same drawing leads into a short background, then a question about authorship, the music project, the transit essay and life outside work. The quotations and work history are still there, lower down. Keep the sketch illustrative. The proposal in the essay is Alex’s opinion, separate from the train depicted.
 
-**Leave.** A second impression of the rail separates into marks and rises toward the Science orbits. The bridge stays legible while it leaves. For a future click from the drawing, hold the bridge in the same place while the essay comes into focus. A direct essay link deserves a quicker entrance than the general maze.
+**Leave.** A second impression of the rail separates into marks and rises toward the two Science currents. The bridge stays legible while it leaves. For a future click from the drawing, hold the bridge in the same place while the essay comes into focus. A direct essay link deserves a quicker entrance than the general maze.
 
 ## Science
 
-*One missing sliver of light*
+*What can a little light give away?*
 
-The orbit display is already an excellent front door. The general catalogue sentence, seven chapter links, large decorative planets and moving plot all ask for attention at once. Give the graph a reason to be there.
+> I’m fascinated by how much you can figure out from a few particles of light. Here are three experiments you can play with.
 
-> How do you spot a planet you can’t see? Watch the line below the star. When a planet passes in front, a little of the light goes missing.
+**Arrive.** The magnetic field grows from the same gold and blue threads that left the bridge. Follow the leading edge of one fold past the core. As we pull back, its curve shows the tilt of the spinning field. Let the title catch the last sweep and the trace catch the next one.
 
-**Arrive.** Let the final orbit of Resonance settle around the exact centre of the model’s red star. Quiet the two large background planets as the chart sharpens. Time the first clear dip to a crossing in the model. Keep the plot and the planet on one clock so reversing the approach cannot produce a second flash.
+**Stay.** Give the reader one adjustment. Moving the viewing angle can make the pulse disappear while the star keeps spinning. Keep the plot under the star on both layouts. On phones leave enough room for all three experiments above the player.
 
-**Stay.** One unobstructed view of the orbit and a high-contrast plot beneath it. Label it “TRAPPIST-1 · simulated light”. Offer “Show a crossing” as a keyboard and touch alternative to the existing drag-to-change-speed gesture. A small tick on the curve and a ring around the same planet do the explaining. On narrow screens spend width on the graph and move the caption below it.
+**Open the page.** Let the reader follow the pulsar to a navigation experiment, sort detections to recover interference or reconstruct the hidden Chess knight from light bouncing off a wall. Give each its own place in the opening index and an independent explanation. Keep the details about building the site in `#algorithms`.
 
-**Open the page.** “Explore the seven planets” goes to `/science/#deep-space` with that crossing visible. Explain the axes and the model’s simplifications beside the larger experiment. Offer one surprising second path, “Why 137.5°?” at `/science/#plantae`. Keep the full chapter index and sources there. Keep implementation notes behind the information button and in `#algorithms`.
-
-**Leave.** Hold the trace still until the reader scrolls away. Pick up a distant background star just beyond the plot and follow its light into the opening of Gravity. Keep the red star intact as it goes offscreen so the cut does not suggest the modelled system just exploded.
+**Leave.** Keep the pulsar alive as it goes offscreen. The distant giant beyond it supplies the explosion that begins Gravity.
 
 ## Racing
 
@@ -200,7 +198,7 @@ For a header click there may be no matching object in view. Use the chapter colo
 - Author a short homepage observation, a caption and a target per section in the page metadata. Keep the one-line description used by social cards and the next-page links separate. Build the HTML through `tools/site/build_pages.py`. The résumé, About cross-links and reel captions need the same editorial pass so the old rankings do not reappear one click later.
 - Derive physical handoffs from the settled HTML. Check the rail from `cover.js`, star and heading from `home.js`, oval in `.r-band-race`, print rectangles from `placePrints` and the board from `.pv-board-wrap`. Recheck at font load, orientation change and short landscape heights. Measure on layout changes and use cached positions while scrolling.
 - Review the release points in `static/site/lerp.js` only after changing the layouts. Racing text currently arrives over P 1.08–1.18, Photography over P 1.08–1.17 and Chess during the settling sand. Keep concealed controls out of focus order until the corresponding objects are available. A click into a page, an anchored link and a scroll through the sequence each need their own test.
-- Source the examples from `about/page/content.html`, `science/page/sims/trappist.js`, `athletics/page/races.json`, `outdoors/page/peaks.json`, `image portfolio/page/meta.json` and `chess/page/content.html`. Use the original photo captions, explicit event dates and the stable demonstration line. Do not infer memories, favourite moments or achievements from a dataset.
+- Source the examples from `about/page/content.html`, `science/page/sims/pulsar.js`, `athletics/page/races.json`, `outdoors/page/peaks.json`, `image portfolio/page/meta.json` and `chess/page/content.html`. Use the original photo captions, explicit event dates and the stable demonstration line. Do not infer memories, favourite moments or achievements from a dataset.
 
 ### What earns approval
 

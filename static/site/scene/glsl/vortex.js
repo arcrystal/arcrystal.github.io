@@ -52,8 +52,7 @@ vec4 stormProject(vec2 xy, float w) {
 const HELIX = HOT_WIRE + /* glsl */ `
 float windCover(float P, float s){
   float winding=smoothstep(-.126,.022,P)*(1.-smoothstep(.23,.411,P));
-  float disk=smoothstep(.795,.893,P)*(1.-smoothstep(.47,.735,s));
-  return .68*winding+.88*disk;
+  return .68*winding;
 }
 vec3 helixAt(float s, float R, float phase, vec2 band, float P, float turn) {
   float k=min(1.,s/.85);
@@ -410,10 +409,9 @@ void main(){
   float forming=1.-uFormation.w;
   float upper=(1.-smoothstep(.45,.55,y))*forming;
   life*=windCover(P,sc)*tipLight(y);
-  float fold=diskFold(P);
   if(guide){
     float width=(strand==0.?13.:2.3)*mix(.64,1.,smoothstep(340.,1140.,S.x));
-    width*=mix(.55,1.,front)*mix(1.,.62,fold);
+    width*=mix(.55,1.,front);
     // Blend the highlights, so changing direction never races through
     // several turns of the pattern while the throat opens.
     vec2 flow=42.*vec2(sc,1.-sc)-uTime*5.-P*49.+arm*PI;
@@ -433,8 +431,8 @@ void main(){
   }
   float fire=glint ? max(pulse,.32+.52*smoothstep(.09,.25,P)) : pulse;
   // Build up the exposed front of the column without adding glare at
-  // the crown or in the disk as the orbits collapse onto the star.
-  float throat=smoothstep(.10,.36,sc)*(1.-smoothstep(.77,.93,sc))*(1.-fold);
+  // the crown as the two tips meet.
+  float throat=smoothstep(.10,.36,sc)*(1.-smoothstep(.77,.93,sc));
   float sheen=throat*(.25+.75*front);
   // A broad, quiet skirt with an ice-blue core to each filament.
   float width=mix(3.4,1.64,spin)*(braid?1.74:.69+.49*r2);
@@ -451,10 +449,6 @@ void main(){
   base=mix(base,vec3(1.,.57,.095),min(1.,fire*1.3));
   base=mix(base,mix(mix(teal,indigo,.56),vec3(1.,.53,.094),upper),forming*.84);
   float a=life*pow(t,.88)*smoothstep(.0,.035,sc)*(1.-smoothstep(.95,1.,sc));
-  // Open spaces between the arms as the column closes. The brightest
-  // tips heat up just before the star releases the pressure wave.
-  a*=1.-fold*.53;
-  base=mix(base,vec3(1.,.54,.14),fold*smoothstep(.135,.43,sc));
   a*=(.26+.59*front)*(braid?1.05:.76)*(.77+.23*r4);
   // Narrow directional highlights run along the head of a spiral.
   float hot=pow(.5+.5*cos(11.*sc+initial+uTime*2.3),5.)*(.35+.65*front);
@@ -865,7 +859,8 @@ export const STORM_RESOLVE = /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D layer,light;
 uniform vec2 pixels;
-uniform float quality;
+uniform float quality, dock;
+uniform vec4 coreView;
 out vec4 color;
 void main(){
   vec2 uv=gl_FragCoord.xy/pixels;
@@ -885,5 +880,15 @@ void main(){
         texture(light,uv+spread*vec2(1.,-1.)).rgb);
   }
   float shadow=trail.a*.27*(1.-body.a);
-  color=vec4(body.rgb+glow,body.a+shadow);
+  color=body+(1.-dock)*vec4(glow,shadow);
+  // Stop down for the close pass. Give the unsteady foreground light a
+  // blue shoulder and keep the central pearl at its original exposure.
+  if(coreView.w>0.){
+    vec2 fromCore=(uv-coreView.xy)*pixels;
+    float r=length(fromCore)*coreView.z;
+    float exposure=coreView.w*smoothstep(.074,.155,r);
+    vec3 plasma=min(color.rgb,vec3(1.))*vec3(.70,.655,.8);
+    plasma+=vec3(.004,.021,.046)*exp(-r*1.75);
+    color.rgb=mix(color.rgb,plasma,exposure);
+  }
 }`;

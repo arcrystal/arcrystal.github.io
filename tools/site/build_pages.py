@@ -807,7 +807,7 @@ def gallery_item(ident):
 # The six frames are also direct links. A label appears on hover, focus or first tap.
 REEL_NOTES = {
     'about': 'From identifying writers to rethinking Boston’s trains',
-    'science': 'Seven worlds around TRAPPIST-1',
+    'science': 'Three experiments with light',
     'racing': 'From Tuesday’s race to the Birkie',
     'outdoors': 'Five years in the White Mountains',
     'photography': 'A walk into the fog on Mount Fuji',
@@ -853,6 +853,8 @@ def band(pkg):
     if pkg.id == 'about':
         return band_about(pkg)
     preview = pkg.meta['preview']
+    if pkg.id == 'science':
+        return band_science(pkg)
     action = preview['action']
     target = preview['target']
     more = ''
@@ -901,20 +903,30 @@ def band_about(pkg):
 
 
 def band_science(pkg):
-    return f'''    <div class="band-body sx-band">
-      <figure class="sx-band-sim" data-sim="trappist" data-sim-compact>
-        <div class="sx-orbit-stage"><div class="sx-still sx-still--orbits" aria-hidden="true"></div></div>
+    links = ''.join(f'<a href="{pkg.reg["url"]}{fragment}"><span>0{i}</span>{esc(label)}<span aria-hidden="true">↗</span></a>'
+                    for i, (fragment, label) in enumerate(pkg.meta['index'], 1))
+    return f'''<section class="band band--science" id="band-science" data-band="science" data-style="cosmos" data-faces aria-labelledby="band-science-title">
+  <div class="art art--cosmos band-art" aria-hidden="true">{cosmos_art()}</div>
+  {band_algorithms(pkg)}
+  <div class="wrap band-inner">
+    <header class="band-head">
+      <p class="band-n">{pkg.reg['number']} <span aria-hidden="true">/</span> {len(DESTS):02d}</p>
+      <h2 class="band-title" id="band-science-title"><a href="{pkg.reg['url']}">Science</a></h2>
+      <p class="band-line">{esc(pkg.meta['preview']['observation'])}</p>
+    </header>
+    <div class="band-body sx-band">
+      <figure class="sx-band-sim" data-sim="pulsar" data-sim-compact>
+        {read("science/page/observer.html")}
         <figcaption>
-          <b>TRAPPIST-1 · Simulated light</b>
-          <span data-reading>Planet b blocks about 0.74% of the light as it crosses.</span>
-          <span class="sx-time-controls">
-            <button type="button" data-show-crossing>Show a crossing</button>
-            <button type="button" data-play-orbits>Play</button>
-          </span>
+          <span class="sr-only">A pulsar. The signal peaks as its rotating beam sweeps across our line of sight.</span>
+          <label class="sx-angle">Viewing angle <input type="range" min="0" max="180" value="54" data-view><output>54°</output></label>
+          <span class="sx-reading" data-reading>One pulse per turn</span>
         </figcaption>
       </figure>
-      <a class="sx-next-question" href="{pkg.reg['url']}#plantae">Why 137.5°? <span aria-hidden="true">→</span></a>
-    </div>'''
+    </div>
+    <nav class="sx-choices" aria-label="Science experiments">{links}</nav>
+  </div>
+</section>'''
 
 
 def track_art():
@@ -992,7 +1004,7 @@ def band_chess(pkg):
     </div>'''
 
 
-BANDS = {'science': band_science, 'racing': band_racing, 'outdoors': band_outdoors,
+BANDS = {'racing': band_racing, 'outdoors': band_outdoors,
          'photography': band_photography, 'chess': band_chess}
 
 
@@ -1106,6 +1118,8 @@ def generated(content, pkg):
     for mark, fill in fills.items():
         if mark in content:
             content = content.replace(mark, fill())
+    if '<!--gen:observer-->' in content:
+        content = content.replace('<!--gen:observer-->', read('science/page/observer.html'))
     return sims_ready(content)
 
 
@@ -1116,7 +1130,14 @@ def art_of(style):
 def hero(pkg):
     reg = pkg.reg
     index = ''.join(f'<li><a href="{esc(h)}">{esc(t)}</a></li>' for h, t in pkg.meta['index'])
+    if pkg.id == 'science':
+        index = ''.join(f'<li><a href="{esc(h)}"><span class="sx-icon" aria-hidden="true">{read("science/page/"+h[1:]+".svg")}</span>'
+                        f'<span class="sx-no">0{i}</span>{esc(t)} <span aria-hidden="true">↓</span></a></li>'
+                        for i, (h,t) in enumerate(pkg.meta['index'], 1))
     crystal = film = ''
+    if pkg.id == 'science':
+        # Retired bookmarks lead to the three current experiments, also without JS.
+        film = with_aliases('<span id="experiments"></span>', pkg.meta['fragments'])
     if pkg.id == 'photography':
         film = ('<a class="watch-film" href="/static/headwaters/flight.mp4" data-watch>'
                 '<span aria-hidden="true">▶</span> Watch Headwaters <time datetime="PT1M">1 min</time></a>')

@@ -4,7 +4,7 @@
 const PAIRS = {
   about: [['.ab-sketch', '.d-hero .ab-sketch']],
   hills: [['.ab-sketch', '#hills-title']],
-  'deep-space': [['.sx-orbit-stage', '#deep-space .sx-orbit-stage']],
+  pulsar: [['.sx-pulsar-stage', '#pulsar .sx-pulsar-stage']],
   'featured-race': [['.r-stop:first-child time', '.r-days a time'], ['.r-stop:last-child time', '.r-days p time']],
   training: [['.r-stop:first-child', '#training .r-tiles h3']],
   'forty-eight': [['[data-skyline-band] .o-skyline', '#forty-eight .o-skyline']],

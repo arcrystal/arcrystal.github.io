@@ -33,9 +33,9 @@ vec3 stormGround(vec2 q, vec2 px, float P) {
   float bend=.142*sin(5.7*x-.89)*cos(7.*x+P*3.7)+.26*x*x;
   float wave=uv.y-.86+flow*.39+1.46*P-bend+.235*smoothstep(.006,.222,P);
   float night=smoothstep(-.256,.23,wave)*flow;
-  float fold=diskFold(P);
+  float fold=smoothstep(.35,.75,P);
   float spin=smoothstep(.21,.455,P)*(1.-fold);
-  vec2 pivot=atomicCentre(S,P);
+  vec2 pivot=.5*S;
   vec2 rel=(q-pivot)/U;
   float r=length(rel);
   vec2 curved=rot(-.24*spin/(r+.19)-.56*fold)*rel;
@@ -48,7 +48,7 @@ vec3 stormGround(vec2 q, vec2 px, float P) {
   vec3 sky=vec3(.009,.021,.046)+behind*(.14+.22*land+.45*fold);
   if(P>-.022) sky+=cosmosStars(px)*smoothstep(-.022,.38,P)*(.25+.43*land);
   if(P<.94){
-    // Blurred ionised gas behind the orbits, sheared into two faint arms
+    // Blurred ionised gas behind the polar wind, sheared into two faint arms
     // by differential rotation; the dark centre silhouettes the core.
     float gas=fbm3(6.5*curved+vec2(.031*T,-P*.42));
     float wisps=fbm3(17.*curved+gas*2.);
@@ -88,20 +88,6 @@ vec3 stormGround(vec2 q, vec2 px, float P) {
     vec2 delta=abs(pos);
     float flash=exp(-abs(P-contactP)*63.);
     col+=flash*vec3(.92,.95,1.)*(1.35*exp(-delta.x*9.-delta.y*277.)+exp(-length(delta)*38.));
-  }
-  if(P>.226 && P<.882){
-    // The point of contact stays visible as the nucleus. Chromatic shells
-    // contract around it before the hot photosphere lights in the last act.
-    float birth=smoothstep(.226,.297,P)*(1.-smoothstep(.752,.882,P));
-    float rad=.024+.011*sin(PI*bridge)+.012*fold;
-    float turn=atan(rel.y,rel.x+.00001)-P*12.-.53*T;
-    float swirl=noise(vec2(cos(turn),sin(turn))*4.7+r*28.+P);
-    float rim=r-rad*(.82+.29*swirl);
-    float lobe=abs(r-.065-.012*cos(turn*3.));
-    vec3 hot=vec3(1.,.43,.092),cool=vec3(.115,.58,1.);
-    vec3 haze=mix(cool,hot,.5+.5*cos(turn*3.+r*17.));
-    col+=birth*(haze*(.376*exp(-r*9.)+.26*exp(-lobe*77.)+.78*exp(-abs(rim)*58.))
-          +vec3(1.,.976,.89)*(1.42*exp(-r*r/(rad*rad))+.22*exp(-r*24.)));
   }
   col+=vec3(.13,.44,.73)*charge*.32;
   return mix(col,live,smoothstep(.41,1.,focus))+echo;

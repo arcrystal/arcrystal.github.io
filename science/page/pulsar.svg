@@ -1,0 +1,16 @@
+<svg viewBox="0 0 300 150" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <radialGradient id="halo"><stop stop-color="white"/><stop offset=".11" stop-color="#3be9ff"/><stop offset=".35" stop-color="#2588ff" stop-opacity=".6"/><stop offset="1" stop-color="#1347aa" stop-opacity="0"/></radialGradient>
+    <linearGradient id="dip"><stop stop-color="#42bed6"/><stop offset=".45" stop-color="#c4feff"/><stop offset="1" stop-color="#f8a450"/></linearGradient>
+    <g id="flux" stroke="url(#dip)" stroke-width=".9">
+      <path d="M-7 1C-88-38 99-48 8 1M-7 1C-128-51 121-65 7 1M-7 1C-157-67 164-83 7 1M-7 1C-220-117 192-61 7 1"/>
+      <path d="M-6 1C-67-24 68-35 7 1M-7 1C-108-46 134-54 7 1M-7 1C-150-61 161-77 7 1M-7 1C-176-89 178-91 7 1" opacity=".45"/>
+    </g>
+  </defs>
+  <g transform="translate(150 75) rotate(-24)">
+    <use href="#flux"/><use href="#flux" transform="scale(-1)"/>
+    <path fill="url(#halo)" d="M-140-11h280v22h-280z"/>
+    <path stroke="#befaff" d="M-114 0H112"/>
+    <circle r="39" fill="url(#halo)"/><circle r="6" fill="white"/>
+  </g>
+</svg>

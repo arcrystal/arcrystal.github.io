@@ -1,0 +1,12 @@
+<svg viewBox="0 0 300 150" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <linearGradient id="half"><stop stop-color="#c0a0ff" stop-opacity="0"/><stop offset=".42" stop-color="#e2dbff"/><stop offset=".68" stop-color="#b29bf9"/><stop offset="1" stop-color="#ecc882" stop-opacity="0"/></linearGradient>
+    <pattern id="rings" width="180" height="160" patternUnits="userSpaceOnUse" x="-90" y="-80">
+      <g stroke="url(#half)" opacity=".9" transform="translate(90 80)">
+        <circle r="6"/><circle r="12"/><circle r="18"/><circle r="24"/><circle r="30"/><circle r="36"/><circle r="42"/><circle r="48"/><circle r="54"/><circle r="60"/><circle r="66"/><circle r="72"/>
+      </g>
+    </pattern>
+  </defs>
+  <g transform="translate(124 75)"><circle r="73" fill="url(#rings)"/><circle r="3" fill="#ebdeff"/></g>
+  <g transform="translate(176 75)"><circle r="73" fill="url(#rings)"/><circle r="3" fill="#fff1c3"/></g>
+</svg>

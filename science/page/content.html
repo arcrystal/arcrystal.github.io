@@ -1,121 +1,154 @@
-<section id="deep-space" class="sx-chapter" aria-labelledby="deep-space-heading">
-  <div class="wrap sx-grid">
-    <header class="sx-head">
-      <p class="label"><span class="sx-n">01</span> Deep space</p>
-      <h2 id="deep-space-heading">Seven worlds around a small red star</h2>
-    </header>
-    <figure class="sx-sim sx-sim--wide" data-sim="trappist">
-      <div class="sx-orbit-stage"><div class="sx-still sx-still--orbits" aria-hidden="true"></div></div>
-      <figcaption>
-        <b>TRAPPIST-1 · Simulated light</b>
-        <span data-reading>Planet b blocks about 0.74% of the light as it crosses.</span>
-        <span class="sx-time-controls">
-          <button type="button" data-show-crossing>Show a crossing</button>
-          <button type="button" data-play-orbits>Play</button>
-        </span>
-      </figcaption>
-    </figure>
-    <div class="sx-transit-notes">
-      <p class="sx-text">About 40 light-years away, seven Earth-sized planets orbit TRAPPIST-1. Even the outermost takes only 19 days to circle the star. The innermost, planet b, takes a day and a half.</p>
-      <p class="sx-text">The view is from above. Imagine watching from the bottom of the diagram, looking along the dotted line. When a planet crosses that line in front of the star, it blocks some light. That’s a transit.</p>
-      <p class="sx-text">Read time from left to right, with the current day at the center. The curve shows how much starlight reaches you. The deeper the dip, the more of the star the planet covers.</p>
-      <p class="sx-hint sx-drag-hint">Drag sideways or use the left and right arrow keys on the diagram to change speed. Go below zero to run time backward.</p>
-      <p class="sx-model-note">The model uses measured periods and relative orbital distances. The orbits are circular and the starting positions illustrative. The bodies are enlarged so you can see the crossings. The dips are wider than in real observations, with depths based on the ratio of the planet’s area to the star’s.</p>
+<div class="wrap sx-experiments">
+  <a href="#algorithms">How the site works ↓</a><a href="#sources">Sources ↓</a>
+</div>
+<section id="pulsar" class="sx-chapter" aria-labelledby="pulsar-heading">
+ <div class="wrap">
+  <header class="sx-head">
+    <p class="label"><span class="sx-n">01</span> Astronomy</p>
+    <h2 id="pulsar-heading">Navigate by dead stars</h2>
+    <p class="sx-text">Could a spacecraft find its way home without hearing from Earth? I like that the first thing you need is a clock, and that some of the best ones in the sky are the remains of massive stars.</p>
+  </header>
+  <figure class="sx-sim" data-sim="pulsar">
+    <div class="sx-modes" role="group" aria-label="Pulsar experiment">
+      <button data-mode="signal" aria-pressed="true">Signal</button>
+      <button data-mode="fold" aria-pressed="false">Rhythm</button>
+      <button data-mode="fix" aria-pressed="false">Position</button>
     </div>
-  </div>
+    <!--gen:observer-->
+    <figcaption>
+      <p class="sx-instruction">A rotating beam gives us a pulse every time it points our way. Move the viewing angle until the pulse disappears.</p>
+      <div class="sx-panel" data-panel="signal">
+        <label class="sx-angle">Viewing angle <input type="range" min="0" max="180" value="54" data-view><output>54°</output></label>
+        <label class="sx-angle">Magnetic tilt <input type="range" min="0" max="90" value="54" data-tilt><output>54°</output></label>
+      </div>
+      <div class="sx-panel" data-panel="fold" hidden>
+        <label class="sx-angle">Rotations <input type="range" min="1" max="100" value="64" data-turns><output>64</output></label>
+        <button data-fold aria-pressed="false">Fold arrivals</button>
+      </div>
+      <div class="sx-panel" data-panel="fix" hidden>
+        <label class="sx-angle">Observe for <input type="range" min="1" max="60" value="5" data-duration><output>5 min</output></label>
+        <button data-add>Add pulsar</button>
+      </div>
+      <div class="sx-transport">
+        <span class="sx-reading" data-reading>One pulse per turn</span>
+        <button data-toggle>Pause</button><button data-reset>Reset</button>
+      </div>
+    </figcaption>
+  </figure>
+  <details><summary>How a beam becomes a position</summary>
+    <p>A neutron star spins around one axis, while its magnetic poles can point along another. Here each pole casts a narrow beam. This is a slowed, false-colour illustration of that geometry. The opening collision is an artistic invention. The sizes, field lines and light are simplified.</p>
+    <p>In Rhythm, each simulated photon has an arrival time. Keep the fraction of a turn at which it arrived and stack many turns together. A peak appears at the same phase on successive turns, while random background light spreads out. If the beam misses us, try returning both angles to 54°.</p>
+    <p>In Position, four independent pulsars have known directions and timing predictions. A pulse arriving early by a time Δt places the craft closer to its source by c × Δt along that direction. The width of each band represents timing uncertainty. A least-squares fit finds the point that best satisfies the measurements.</p>
+    <p>This local model assumes a synchronized clock, known pulse numbers and motion confined to a plane. The timing noise is simulated. NASA’s SEXTANT demonstration used real X-ray observations aboard the International Space Station.</p>
+  </details>
+ </div>
 </section>
-
-<section id="plantae" class="sx-chapter" aria-labelledby="plantae-heading">
-  <div class="wrap sx-grid sx-grid--flip">
-    <header class="sx-head">
-      <p class="label"><span class="sx-n">02</span> The geometry of plantae</p>
-      <h2 id="plantae-heading">Why a sunflower turns by 137.5°</h2>
-      <p class="sx-text">Many plants set each new seed or leaf about 137.5° around from the last: the golden angle. Packed that way, seeds never line up into gaps, and the head shows interlocking spirals whose counts are neighbouring Fibonacci numbers, such as 34 and 55. Nudge the angle by a fraction of a degree and the pattern falls apart.</p>
-      <p class="sx-hint">Move the slider away from the golden angle and watch the spirals break.</p>
-    </header>
-    <figure class="sx-sim" data-sim="phyllotaxis"><div class="sx-still sx-still--seeds" aria-hidden="true"></div><figcaption class="sr-only">Seeds placed at an adjustable divergence angle, forming a sunflower head at the golden angle.</figcaption></figure>
+<section id="interference" class="sx-chapter" aria-labelledby="interference-heading">
+ <div class="wrap">
+  <header class="sx-head">
+    <p class="label"><span class="sx-n">02</span> Quantum physics</p>
+    <h2 id="interference-heading">Where did the stripes go?</h2>
+    <p class="sx-text">Each photon leaves a single dot. Wait for a few thousand and a pattern appears. What surprised me was how much of that pattern you can recover just by sorting the dots.</p>
+  </header>
+  <figure class="sx-sim" data-sim="interference">
+  <div class="optics-stage">
+    <svg class="optics-still" viewBox="0 0 640 384" aria-hidden="true">
+      <defs>
+        <linearGradient id="slit-beam" x2="0" y2="1">
+          <stop stop-color="#ece3ff"/><stop offset=".24" stop-color="#aa9aff" stop-opacity=".45"/><stop offset="1" stop-color="#7152ed" stop-opacity=".11"/>
+        </linearGradient>
+        <radialGradient id="slit-spot"><stop stop-color="#fff9e6"/><stop offset=".45" stop-color="#cbb6ff" stop-opacity=".64"/><stop offset="1" stop-color="#7061ff" stop-opacity="0"/></radialGradient>
+        <pattern id="slit-fringe" width="52" height="136" patternUnits="userSpaceOnUse" x="294" y="208"><ellipse cx="26" cy="68" rx="25" ry="68" fill="url(#slit-spot)"/></pattern>
+      </defs>
+      <path fill="url(#slit-beam)" d="M320 20L292 90H348Z M294 90L64 208H548Z M346 90L92 208H576Z"/>
+      <path stroke="#ebe2ff" d="M120 90H290M298 90H342M350 90H520"/>
+      <rect x="44" y="202" width="552" height="148" fill="url(#slit-fringe)" stroke="#8d89ac" stroke-opacity=".7"/>
+    </svg>
   </div>
-</section>
-
-<section id="animalia" class="sx-chapter" aria-labelledby="animalia-heading">
-  <div class="wrap sx-grid">
-    <header class="sx-head">
-      <p class="label"><span class="sx-n">03</span> The extreme beauty of animalia</p>
-      <h2 id="animalia-heading">Colour with no pigment, flocks with no leader</h2>
-      <p class="sx-text">A morpho butterfly’s blue is not a dye. Nanoscale ridges on its wing scales reflect light back in layers that interfere, so the colour shifts as you tilt your view. A starling murmuration has no leader either: each bird keeps track of its six or seven nearest neighbours, and thousands of those small decisions make one shape.</p>
-      <p class="sx-hint">Move across the wing to tilt it. Move into the flock to scatter it.</p>
-    </header>
-    <div class="sx-pair">
-      <figure class="sx-sim" data-sim="structural-colour"><div class="sx-still sx-still--wing" aria-hidden="true"></div><figcaption class="sr-only">Iridescent wing scales whose colour shifts with viewing angle.</figcaption></figure>
-      <figure class="sx-sim" data-sim="murmuration"><div class="sx-still sx-still--flock" aria-hidden="true"></div><figcaption class="sr-only">A simulated starling murmuration at dusk.</figcaption></figure>
+  <figcaption>
+    <span class="sr-only">Single photons pass through two slits. Unmarked paths produce fringes. Marking the paths with perpendicular polarizations removes them. Measuring diagonally and sorting by outcome reveals two patterns whose bright and dark stripes trade places.</span>
+    <div class="optics-readout"><span data-optics-status>Bright and dark bands form on the detector.</span><span data-hits></span></div>
+    <div class="optics-controls optics-switches">
+      <button type="button" data-mark-paths aria-pressed="false">Mark paths</button>
+      <button type="button" data-analyzer aria-pressed="false" disabled>Rotate 45°</button>
+      <button type="button" data-separate aria-pressed="false" disabled>Separate</button>
     </div>
-  </div>
-</section>
-
-<section id="deep-time" class="sx-chapter" aria-labelledby="deep-time-heading">
-  <div class="wrap sx-grid">
-    <header class="sx-head">
-      <p class="label"><span class="sx-n">04</span> Deep time</p>
-      <h2 id="deep-time-heading">The mountains that made life</h2>
-      <p class="sx-text">Twice in Earth’s history, as supercontinents came together, mountain ranges as high as the Himalayas and up to 8,000 km long rose across them. They are known only from their roots: tiny zircon crystals, low in lutetium, that form under the pressure deep beneath high mountains. As those supermountains wore away they washed phosphorus and iron into the oceans. The first, the Nuna Supermountain, 2.0 to 1.8 billion years ago, coincides with the likely appearance of eukaryotes, the complex cells that plants and animals are made of. The second, the Transgondwanan, 650 to 500 million years ago, coincides with the first large animals and, about 45 million years later, the Cambrian explosion. In between, with no supermountains, came the “Boring Billion”, when life barely changed. It is a correlation the researchers propose to test, not a proven cause.</p>
-      <p class="sx-hint">Move across the timeline to stop it at any moment; the gold and blue grains are the nutrients reaching the sea.</p>
-    </header>
-    <figure class="sx-sim sx-sim--wide" data-sim="supermountains"><div class="sx-still sx-still--readout" aria-hidden="true"></div><figcaption class="sr-only">A timeline of the last 2.5 billion years: the Nuna and Transgondwanan supermountains rising and eroding, nutrients reaching the sea, and the appearance of eukaryotes, the first large animals and the Cambrian explosion.</figcaption></figure>
-  </div>
-</section>
-
-<section id="discovery" class="sx-chapter" aria-labelledby="discovery-heading">
-  <div class="wrap sx-grid sx-grid--flip">
-    <header class="sx-head">
-      <p class="label"><span class="sx-n">05</span> Human discovery and mystery</p>
-      <h2 id="discovery-heading">Still listening</h2>
-      <p class="sx-text">Voyager 1 left Earth in 1977, crossed into interstellar space in 2012, and is the farthest thing people have ever made, still sending word home across a gap light takes most of a day to cross. The Drake equation, written in 1961, is how we argue about who else might be out there to hear: seven factors, most of them still guesses.</p>
-    </header>
-    <div class="sx-stack">
-      <figure class="sx-sim sx-sim--short" data-sim="voyager"><div class="sx-still sx-still--readout" aria-hidden="true"></div><figcaption class="sr-only">Voyager 1’s approximate distance from the Sun, counting up live.</figcaption></figure>
-      <figure class="sx-sim" data-sim="drake"><div class="sx-still sx-still--readout" aria-hidden="true"></div><figcaption class="sr-only">The Drake equation with adjustable factors.</figcaption></figure>
+    <div class="optics-controls optics-transport">
+      <button type="button" data-exposure>Pause</button>
+      <button type="button" data-reset>Reset</button>
     </div>
-  </div>
+  </figcaption>
+</figure>
+  <details><summary>Why two patterns cancel</summary>
+    <p>With indistinguishable paths, add the two complex wave amplitudes, then square their magnitude to get a detection probability. The relative phase changes across the screen. At some points the contributions cancel.</p>
+    <p>Marking the paths gives them perpendicular polarizations. The cross term vanishes. Rotate the analyzer by 45° and each output can receive both paths again. One output adds their amplitudes and the other takes their difference. Their bright stripes fall in each other’s gaps.</p>
+    <p>Changing the optics begins a new exposure. Separating the two recorded outputs preserves each hit’s coordinates. Nothing about an earlier photon changes. This ideal two-slit model omits losses and detector noise.</p>
+  </details>
+ </div>
 </section>
-
-<section id="silicon" class="sx-chapter" aria-labelledby="silicon-heading">
-  <div class="wrap sx-grid">
-    <header class="sx-head">
-      <p class="label"><span class="sx-n">06</span> Computer science</p>
-      <h2 id="silicon-heading">A model cast in silicon</h2>
-      <p class="sx-text">A GPU runs a language model as software: its billions of weights stream in from memory for every word it writes, and memory, not arithmetic, sets the pace. Taalas turned that around. Its first chip, the HC1, builds one model, Llama 3.1 8B, into the silicon itself, its weights stored on the die beside the circuits that use them, in a 6 nm chip of 53 billion transistors. The company reports about 17,000 tokens a second for a single user, against about 230 on an Nvidia H200 (independent tests measured 14,000 to 16,000), and says a new model can be cast into a chip in about two months. The cost of all that speed: the HC1 can run that one model and nothing else.</p>
-      <p class="sx-hint">Both lanes start together, in real time. The chip has finished before the GPU has written its first sentence.</p>
-    </header>
-    <figure class="sx-sim sx-sim--wide" data-sim="taalas"><div class="sx-still sx-still--readout" aria-hidden="true"></div><figcaption class="sr-only">The same 1,000-token answer written by a GPU and by a chip with the model built in, at their published speeds.</figcaption></figure>
+<section id="imaging" class="sx-chapter" aria-labelledby="imaging-heading">
+ <div class="wrap">
+  <header class="sx-head">
+    <p class="label"><span class="sx-n">03</span> Computer science</p>
+    <h2 id="imaging-heading">What’s behind the wall?</h2>
+    <p class="sx-text">I love the idea of photographing a blank wall to see what’s around the corner. Try a coarse scan first. How many measurements do you need before you recognize the shape?</p>
+  </header>
+  <figure class="sx-sim" data-sim="imaging">
+  <div class="optics-stage">
+    <svg class="optics-still" viewBox="0 0 640 352" aria-hidden="true">
+      <defs>
+        <linearGradient id="relay-silver" x2="1" y2="1"><stop stop-color="#e8efdf"/><stop offset="1" stop-color="#527681"/></linearGradient>
+        <pattern id="relay-voxels" width=".52" height=".52" patternUnits="userSpaceOnUse"><circle cx=".26" cy=".26" r=".21" fill="#69f5dc"/></pattern>
+      </defs>
+      <path fill="url(#relay-silver)" d="M28 63L285 28V198L28 254Z"/>
+      <path fill="#122531" d="M28 254L285 198L346 254L106 324Z"/>
+      <path fill="#294352" d="M158 85L264 139V283L158 225Z"/>
+      <path fill="none" stroke="#f5b451" stroke-width="2" d="M111 304L79 159L155 165"/>
+      <g fill="none" stroke="#3fdcd2" stroke-opacity=".36">
+        <circle cx="475" cy="171" r="130"/><circle cx="475" cy="171" r="124"/><circle cx="475" cy="171" r="118"/>
+      </g>
+      <path transform="translate(332 0) scale(6.2)" fill="url(#relay-voxels)" d="M14.85 36.1C9 31 14 29 13.52 25.7C14 20 15.55 16.45 19.05 14.15L19.02 11.6L21.63 13.05L23.33 10.4Q25 11 24.75 14.16Q28 15 30.05 17.72L35.28 21.62Q37 23 35.33 25.4Q34 27 32.85 25.93L29.52 24.44Q27 26 24.65 24.95Q22 28 29.58 36.1L31 38L34 42V43H11V41L14 38Z"/>
+    </svg>
   </div>
+  <figcaption>
+    <span class="sr-only">A screen hides a chess knight from the laser. Each spot of light on the pale wall acts as both a source and a detector. Combining return times from many spots produces a rough three-dimensional image of the knight.</span>
+    <div class="optics-readout"><span data-optics-status>A hidden knight reconstructed from echoes of light.</span><span data-spots></span></div>
+    <div class="optics-controls optics-ranges">
+      <label><span>Scan density</span><output></output><input type="range" min="0" max="4" value="3" data-density></label>
+      <label><span>Timing precision</span><output></output><input type="range" min="0" max="4" value="3" data-precision></label>
+    </div>
+    <div class="optics-controls optics-transport">
+      <button type="button" data-scan>Scan wall</button>
+      <button type="button" data-turn-room aria-pressed="false">Rotate room</button>
+      <button type="button" data-reset>Reset</button>
+    </div>
+  </figcaption>
+</figure>
+  <details><summary>How to build a photograph from echoes</summary>
+    <p>The laser and the detector share a spot on the visible wall. After subtracting the known travel time to that spot and back, a return time t gives a distance of ct / 2. The hidden surface could be anywhere on a sphere of that radius.</p>
+    <p>For each little volume of space, the reconstruction looks up the corresponding return time at every scanned spot and adds the evidence. Where many shells agree, a shape emerges. Shorter time bins make thinner shells.</p>
+    <p>The simulated returns come from the same knight used on the Chess page. The reconstruction receives only the time histograms and scan geometry. It assumes diffuse reflections and simplified light loss. Missing edges and stray specks are part of the result.</p>
+  </details>
+ </div>
 </section>
-
 <section id="algorithms" class="sx-chapter sx-algorithms" aria-labelledby="algorithms-heading">
-  <div class="wrap">
-    <header class="sx-head">
-      <p class="label"><span class="sx-n">07</span> Computer science and physics</p>
-      <h2 id="algorithms-heading">The algorithms behind this site</h2>
-      <p class="sx-text measure">Everything that moves on these pages is computed as you watch, with no video and no renders. These are the algorithms that do it, by field, and where you can see each one. Every band on the homepage lists its own under the <span class="sx-i" aria-hidden="true">i</span> in its corner.</p>
-    </header>
+ <div class="wrap">
+  <header class="sx-head">
+    <p class="label">Under the hood</p>
+    <h2 id="algorithms-heading">The algorithms behind this site</h2>
+    <p class="sx-text">A few of the same ideas turn up in unexpected places. The light on a drop of water has something in common with the reflections on a mountain lake. Here’s how the pieces work.</p>
+  </header>
 <!--gen:algorithms-->
-  </div>
+ </div>
 </section>
-
 <section id="sources" class="sx-sources" aria-labelledby="sources-heading">
-  <div class="wrap">
-    <h2 class="label" id="sources-heading">Sources</h2>
-    <ol class="sx-source-list" role="list">
-      <li><a href="https://doi.org/10.3847/PSJ/abd022" target="_blank" rel="noreferrer">Agol et al. (2021), Refining the transit-timing and photometric analysis of TRAPPIST-1, Planetary Science Journal 2, 1 ↗</a></li>
-      <li><a href="https://doi.org/10.1038/nature21360" target="_blank" rel="noreferrer">Gillon et al. (2017), Seven temperate terrestrial planets around the nearby ultracool dwarf star TRAPPIST-1, Nature 542, 456 ↗</a></li>
-      <li><a href="https://doi.org/10.1016/0025-5564(79)90080-4" target="_blank" rel="noreferrer">Vogel (1979), A better way to construct the sunflower head, Mathematical Biosciences 44, 179 ↗</a></li>
-      <li><a href="https://doi.org/10.1038/nature01941" target="_blank" rel="noreferrer">Vukusic and Sambles (2003), Photonic structures in biology, Nature 424, 852 ↗</a></li>
-      <li><a href="https://doi.org/10.1073/pnas.0711437105" target="_blank" rel="noreferrer">Ballerini et al. (2008), Interaction ruling animal collective behavior depends on topological rather than metric distance, PNAS 105, 1232 ↗</a></li>
-      <li><a href="https://science.nasa.gov/mission/voyager/where-are-voyager-1-and-voyager-2-now/" target="_blank" rel="noreferrer">NASA JPL, Voyager mission status ↗</a></li>
-      <li><a href="https://www.seti.org/drake-equation-index" target="_blank" rel="noreferrer">SETI Institute, The Drake equation ↗</a></li>
-      <li><a href="https://doi.org/10.1016/j.epsl.2022.117391" target="_blank" rel="noreferrer">Zhu et al. (2022), The temporal distribution of Earth’s supermountains and their potential link to the rise of atmospheric oxygen and biological evolution, Earth and Planetary Science Letters 580, 117391 ↗</a></li>
-      <li><a href="https://www.anu.edu.au/news/all-news/supermountains-controlled-the-evolution-of-life-on-earth" target="_blank" rel="noreferrer">ANU, Supermountains controlled the evolution of life on Earth ↗</a></li>
-      <li><a href="https://taalas.com/the-path-to-ubiquitous-ai/" target="_blank" rel="noreferrer">Taalas, The path to ubiquitous AI ↗</a></li>
-      <li><a href="https://www.cnx-software.com/2026/02/22/taalas-hc1-hardwired-llama-3-1-8b-ai-accelerator-delivers-up-to-17000-tokens-s/" target="_blank" rel="noreferrer">CNX Software, Taalas HC1 hardwired Llama-3.1 8B AI accelerator delivers up to 17,000 tokens/s ↗</a></li>
-    </ol>
-  </div>
+ <div class="wrap">
+  <h2 class="label" id="sources-heading">Sources</h2>
+  <ul class="sx-source-list">
+    <li><a href="https://svs.gsfc.nasa.gov/4638/">NASA Goddard · Pulsar current sheets and magnetic fields</a></li>
+    <li><a href="https://www.nasa.gov/technology/nasa-team-first-to-demonstrate-x-ray-navigation-in-space/">NASA · Navigating by X-ray pulsars with SEXTANT</a></li>
+    <li><a href="https://sciencedemonstrations.fas.harvard.edu/presentations/single-photon-interference">Harvard · Single photon interference</a></li>
+    <li><a href="https://news.stanford.edu/stories/2018/03/technique-can-see-objects-hidden-around-corners">Stanford · Imaging around corners</a></li>
+  </ul>
+ </div>
 </section>
