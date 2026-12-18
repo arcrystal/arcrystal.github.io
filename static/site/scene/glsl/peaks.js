@@ -5,7 +5,7 @@ import { FT, TERRAIN, COVER, CANOPY } from '../terrain-plan.js';
 import { flightPeaks, pemiLoop } from '../white-mountains.js';
 import { PAINT } from '../paint-plan.js';
 import { EXAG, FLIGHT_GLSL } from '../peaks-flight.js';
-import { WEATHER_GLSL } from './peaks-weather.js';
+import { WEATHER_GLSL, THAW_REACH } from './peaks-weather.js';
 import { PAINT_GLSL } from './paint.js';
 import { EASEL_GLSL } from './easel.js';
 import { SUMMIT_CELLS } from './folio.js';
@@ -126,12 +126,16 @@ vec3 pkLand(vec2 xz, vec3 n, vec4 t, float fp, bool closeView, out vec3 nl) {
   float drift = g.y + .52 * d.x + .46 * b.y + .32 * grain;
   float lee = dot(n.xz, vec2(.82, .32));
   float cold = ft + lee * (540. + 610. * pkThaw) + drift * (720. + 260. * pkThaw);
+  // Melt channels open below the shoulders first. A shaded spruce stand
+  // on the ridge can still be carrying snow above a bare valley floor.
+  float high = smoothstep(2330., 3960., ft + 320.*lee + 220.*b.y);
+  cold += pkMelt * mix(-1650., 940., high);
   float snow = smoothstep(-525., 710., cold - pkSnowline) * smoothstep(.34, .93, n.y + .13 * drift);
   // Exposed upper groves lose their leaves first. Sheltered valleys keep
   // their colour later in autumn and bud first on the return to spring.
   float grove = clamp(.00021 * (ft + 780. * lee) + .21 * b.y + .23 * g.y, 0., 1.);
   float bareBranch = smoothstep(.5, 1., pkFreeze + .5 * grove);
-  float open = smoothstep(.02, .46, pkLeafOut - .52 * grove) * (1. - snow);
+  float open = smoothstep(.02, .46, pkLeafOut + .43*pkMelt*(1.-high) - .52 * grove) * (1. - snow);
   // The valley floor closes over while the last stands higher up are still in flower.
   float mature = pkSummer + (1. - 2. * grove) * pkSummer * (1. - pkSummer);
   float conifer = .08 + .47 * smoothstep(.06, .47, b.y + .54 * g.y) + .18 * t.b;
@@ -162,13 +166,15 @@ vec3 pkLand(vec2 xz, vec3 n, vec4 t, float fp, bool closeView, out vec3 nl) {
   }
   vec3 forest = mix(mix(decid, evergreen, spruce), flowers, bloom);
   forest *= max(.27, .96 + .19 * b.x + .24 * g.y + .14 * d.x + .39 * d.y + .63 * grain);
+  forest*=mix(vec3(1.),vec3(.62,.80,.95),pkInversion*pkSpring*(1.-high));
   float trees = (1. - alpine) * (1. - rock);
   // The paired slopes average back to zero on distant hills. Keep a little
   // relief in winter where the snow has settled over groups of trees.
   float canopy = (.45 + .14 * mature - .19 * snow) * trees;
   nl = normalize(n + vec3(relief.x, .0, relief.y) * canopy);
   // The snow slips off the boughs before it melts on the forest floor.
-  float boughs = snow * (1. - .61 * smoothstep(.04, .55, pkThaw + .12 * d.y));
+  float drip = pkThaw + pkMelt * mix(.17, -.32, high);
+  float boughs = snow * (1. - .61 * smoothstep(.04, .55, drip + .12 * d.y));
   float canopySnow = boughs * (.9 - .36 * spruce + .18 * g.y + .13 * d.y + .21 * grain);
   forest = mix(forest, PK_SNOW * (.65 + .08 * d.x), clamp(canopySnow, 0., 1.));
   // Distinct ground-anchored grids keep trees still as camera height and season change.
@@ -382,6 +388,7 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
   gPkHeave = smoothstep(PK_HEAVE0, PK_HEAVE1, P) * (1.0 - smoothstep(.94, 1., P));
   gPkRelief = max(gPkHeave, smoothstep(.86, .94, P));
   pkWeather(P);
+  pkValleyClock(P);
   // The shape of the track and the unpainted linen are already available
   // during a cold seek. Only pigment and relief need the terrain worker.
   float pitch = 3.2 * fgSpan() / Sz.y;
@@ -466,8 +473,16 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
       if (sh < 0.0) break;
     }
     sh = clamp(sh, .0, 1.);
-    if (pkAir > .0) sh *= 1. - .67 * pkCloud(p.xz) * pkAir;
+    if (pkAir > .0) sh *= 1. - (.67+.26*pkInversion) * pkCloud(p) * pkAir;
     vec3 sunC = pkDay, skyC = pkAmbient;
+    if(pkInversion>0.){
+      // In the lee of the snow ridge the canopy is lit by the blue sky.
+      // The first break in the deck brings grazing gold across the trees.
+      float summit=smoothstep(1.4,1.92,p.y);
+      float valley=smoothstep(.564,.62,P)*(1.-summit);
+      skyC*=mix(vec3(1.),vec3(.48,.64,.81),pkInversion);
+      sunC*=mix(vec3(1.),mix(vec3(.61,.79,.98),vec3(.99,.95,.65),valley),pkInversion);
+    }
     if (water > PK_WET && P > PT_REAL0 + .04) {
       // A lake: level, rippled by the wind; its colour by depth, the bed showing in the shallows; the
       // sky and the mountains in it, and the sun's glints.
@@ -525,24 +540,53 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
       // The shore: wet and dark just above the water (where there is water near).
       alb *= 1.0 - .35 * smoothstep(-.004, -.0005, water) * real;
       float foam, river = pkRiver(tt, 1.0 - n.y, foam) * real;
+      // Across the saddle the sightline grazes one mapped tributary.
+      // Sample only its channel, at the first terrain hit. The snow crest
+      // cuts the reflection off as we cross it, including in portrait.
+      vec2 reach = p.xz - vec2(${THAW_REACH.map(f).join(', ')});
+      float lead = 0.;
+      if (pkMelt > .0 && tt.b > .56 && dot(reach,reach) < 1.44) {
+        float bank = smoothstep(.56,.93,tt.b);
+        lead = smoothstep(.05,.19,pkThaw) * pkMelt * bank *
+               exp(-dot(reach,reach)*1.82);
+        river = max(river, 1.17*lead);
+      }
       float dif = max(dot(nl, PK_SUN), 0.0) * sh;
       vec3 lit = alb * (sunC * dif + skyC * (.55 + .45 * nl.y) * ao + vec3(.07, .045, .03) * clamp(-dot(n, PK_SUN) + .3, 0.0, 1.0) * ao);
       lit = mix(studio, lit, real);
       if (river > 0.0) {
         float F = .02 + .98 * pow(1.0 - max(-rd.y, 0.0), 5.0);
-        vec3 rv = mix(vec3(.01, .03, .04) * (sunC * .3 + skyC), pkSky(reflect(rd, vec3(0.0, 1.0, 0.0)), p) * .8, F);
+        vec3 reflected = reflect(rd, vec3(0.0, 1.0, 0.0));
+        vec3 sky = pkSky(reflected, p);
+        vec3 rv = mix(vec3(.01, .03, .04) * (sunC * .3 + skyC), sky * .8, F);
         rv = mix(rv, vec3(.75, .8, .82) * (sunC * dif + skyC), foam * (.5 + .5 * noise(p.xz / .025 + pkWind())));
         rv += vec3(.57, .66, .77) * pkSpring * sh * (.48 + .52 * pkVapour(p.xz / .97));
+        if (lead > .0) {
+          // Wind leaves long slicks in the current. The far bank reads
+          // as reflected spruce with a broken line of open sky beyond it.
+          vec2 surface = vec2(reach.x-reach.y,reach.x+reach.y);
+          float ripple = pkVapour(surface / vec2(.34,.046) - pkWind()*.71);
+          // A break in the cloud deck slides down the stream and under
+          // the near shoulder as the angle of reflection grows steeper.
+          float slope = dot(reflected.xz,vec2(.28,2.28))/max(.12,reflected.y);
+          float slit = smoothstep(.92,.99,tt.b + .050*ripple);
+          float gleam = (.31 + .69*smoothstep(-.21,.21,ripple)) *
+                        exp(-3.1*(slope-3.03)*(slope-3.03));
+          vec3 pool = vec3(.021,.065,.118) + sky*vec3(2.7,3.48,4.1)*slit*gleam;
+          rv = mix(rv,pool,smoothstep(.04,.34,lead));
+        }
         lit = mix(lit, rv, river * .82);
       }
       col = mix(lit, pkPaper(alb, n, tt), paper);
     }
     col = pkAtmosphere(col, ro, rd, p, t);
+    col = pkSea(col,ro,rd,t);
     float fade = 1. - smoothstep(.1, 8., pkMargin(p.xz));
     col = mix(col, pkHorizon(rd), fade * pkAir);
     col = pkMarks(col, p.xz, tt.r / PK_KMFT, P, 1. / fp, plan);
   } else col = pkSoar(pkSky(rd, ro), rd, focal);
 
+  col = pkSpindrift(col,ro,rd,hitT > .0 ? t : 100.);
   col = pkGust(col, uv, focal, hitT > .0 ? t : 100.);
   // Keep detail at the centre of the lens. Let the sky diffuse behind the dark navigation
   // lettering, returning to a shaded map under the parchment lettering on the climb.

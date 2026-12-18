@@ -1,5 +1,7 @@
 // A year between the Notch and the Twins. All the fronts move with the flight, including the gust
 // and the shadows. Holding, seeking or retracing the route doesn't advance a second weather clock.
+// East and north in the DEM, in km. A bend glimpsed over the snowy spur.
+export const THAW_REACH = Object.freeze([29.41, 35.12]);
 const changes = [
   [.452, .544],   // the first snow works down through the firs
   [.55, .662],    // snowmelt, starting low
@@ -16,7 +18,7 @@ export function seasonAt(P) {
 }
 
 export const WEATHER_GLSL = /* glsl */ `
-float pkP, pkFreeze, pkThaw, pkLeafOut, pkSummer, pkWinter, pkSpring, pkAir, pkSnowline;
+float pkP, pkFreeze, pkThaw, pkLeafOut, pkSummer, pkWinter, pkSpring, pkAir, pkSnowline, pkMelt;
 vec3 PK_SUN, pkDay, pkAmbient, pkMist;
 void pkWeather(float P) {
   pkP = P;
@@ -25,6 +27,9 @@ void pkWeather(float P) {
   pkFreeze = phase.x; pkThaw = phase.y; pkLeafOut = phase.z; pkSummer = phase.w;
   pkWinter = pkFreeze * (1.0 - pkThaw);
   pkSpring = pkThaw * (1.0 - pkSummer);
+  // Zero at both ends of the existing thaw. All the meltwater, local
+  // colour and air below follow the same elevation and weather clock.
+  pkMelt = 4. * pkThaw * (1. - pkThaw);
   pkAir = smoothstep(.265, .393, P) * (1.0 - smoothstep(.79, .922, P));
 
   // Elevation in feet. Spend most of the descent on the shoulder in front of the
@@ -133,6 +138,13 @@ vec3 pkSky(vec3 rd, vec3 origin) {
     if (pkSummer > .0) sky = pkCumulus(sky, rd, origin);
     sky += vec3(1.0, .75, .48) * (pow(s, 21.0) * .65 + pow(s, 870.0) * 4.0) * (1.0 - c * .82);
   }
+  float storm=smoothstep(.48,.544,pkP)*(1.-smoothstep(.58,.70,pkP));
+  float light=smoothstep(.538,.607,pkP)*(1.-smoothstep(.607,.693,pkP));
+  float glow=exp(-abs(rd.y-.033)*8.);
+  sky*=mix(vec3(1.),vec3(.24,.39,.66),storm);
+  float west=smoothstep(.01,.74,rd.z);
+  sky*=mix(vec3(1.),vec3(.76,.85,1.),light*(1.-west));
+  sky+=vec3(1.36,.79,.19)*glow*light*(.16+.84*west);
   return sky;
 }
 
@@ -168,9 +180,95 @@ vec3 pkSoar(vec3 sky, vec3 rd, float focal) {
   return sky;
 }
 
+// The inversion sits below the peaks. A moving break in the bank admits
+// sunlight first on the far side of the basin. Both the illuminated air
+// and the ground see this gap in mountain coordinates, including on seek.
+float pkInversion, pkBreak, pkFloor;
+void pkValleyClock(float P){
+  pkInversion=smoothstep(.467,.533,P)*(1.-smoothstep(.656,.732,P));
+  pkBreak=smoothstep(.555,.693,P);
+  pkFloor=1.347-.57*smoothstep(.562,.675,P);
+}
+float pkOpening(vec2 xz,float fold){
+  vec2 v=xz-vec2(35.,37.);
+  float front=dot(v,vec2(.31,.95))+.021*v.x*v.x;
+  float slit=front+mix(-6.,10.,pkBreak)+5.1*fold;
+  // A lower saddle spills into the mapped tributary below the shoulder.
+  vec2 bend=(xz-vec2(${THAW_REACH.map(c=>c.toFixed(3)).join(', ')}))/vec2(2.58,1.34);
+  float notch=exp(-dot(bend,bend)) * smoothstep(.535,.587,pkP);
+  return max(smoothstep(-2.,2.1,slit),smoothstep(.15,.84,notch));
+}
+float pkBasin(vec2 xz){
+  vec2 p=xz-pkWind()*1.31;
+  float roll=pkVapour(p/vec2(12.,12.));
+  return roll+.42*pkVapour(p/vec2(4.1,4.1)+roll*.18);
+}
+// A shallow slab of cloud, integrated top to bottom. Clip the ray
+// against its *first* terrain intersection to keep the ridgeline sharp.
+vec3 pkSea(vec3 land,vec3 ro,vec3 rd,float distanceToLand){
+  if(pkInversion<=0. || rd.y>=-.014 || ro.y<pkFloor-.4)return land;
+  float inv=1./max(.014,-rd.y);
+  float enter=max(.02,(ro.y-pkFloor-.27)*inv);
+  float leave=min(distanceToLand,(ro.y-pkFloor+.38)*inv);
+  if(leave<=enter)return land;
+  vec3 sky=mix(vec3(.19,.38,.66),vec3(.36,.39,.56),pkBreak);
+  vec3 pearl=mix(vec3(1.04,1.18,1.32),vec3(1.31,.97,.71),smoothstep(.535,.62,pkP));
+  vec3 light=vec3(0.);
+  float stepKm=.146*inv,trans=1.;
+  vec2 sun=normalize(PK_SUN.xz);
+  for(int i=0;i<4;i++){
+    // Stable strata avoid stretching the cloud texture over the rock.
+    float t=enter+(float(i)+.5)*stepKm;
+    float density=smoothstep(-.58,.58,(distanceToLand-t)/stepKm);
+    if(density<=0.)break;
+    vec3 p=ro+rd*t;
+    vec2 v=p.xz-pkWind()*1.31;
+    float n=pkBasin(p.xz);
+    float fine=pkVapour(v/vec2(1.49,1.33)+.31*n);
+    float level=p.y-pkFloor;
+    float mass=.29*n+.113*fine-level;
+    float gap=pkOpening(p.xz,n);
+    float bank=smoothstep(-.154,.14,mass)*(1.-.994*gap);
+    // Crests facing the sun are brighter than the deep folds behind them.
+    float q=pkVapour((v+.47*sun)/vec2(12.,12.));
+    float rim=smoothstep(-.032,.395,n-q+.26*fine);
+    float lit=clamp(.40+.33*rim-.53*mass+.27*gap+.58*level,0.,1.);
+    vec3 cloud=mix(sky*.34,pearl,lit*lit)+pearl*.16*rim*rim;
+    float opacity=1.-exp(-bank*density*stepKm*2.8);
+    light+=trans*opacity*cloud;
+    trans*=1.-opacity;
+  }
+  float weight=pkInversion*(.84-.25*pkBreak)*(1.-.84*smoothstep(6.,22.,enter));
+  return mix(land,light+trans*land,weight);
+}
+
+// A low curl of spindrift downwind of the snow lip. Sample the snow
+// source just upwind of this ray, so it only blows off a real crest.
+vec3 pkSpindrift(vec3 col,vec3 ro,vec3 rd,float depth){
+  float gust=smoothstep(.488,.528,pkP)*(1.-smoothstep(.576,.619,pkP));
+  if(gust<=0.||rd.y>.05)return col;
+  vec2 flow=vec2(.44,-.9);
+  float wind=(pkP-.5)*29.;
+  for(int i=0;i<3;i++){
+    float s=float(i)*.62+.84;
+    if(depth<s)break;
+    vec3 p=ro+s*rd;
+    vec2 q=p.xz-flow*.19;
+    float h=textureLod(uTerrain,q/PK_SIZE,0.).r*PK_EX;
+    float dy=p.y-h;
+    float above=smoothstep(1.43,1.86,h)*(1.-smoothstep(.04,.224,abs(dy-.078)));
+    vec2 streak=vec2(dot(p.xz,flow)-wind,dy+.045*wind);
+    float n=pkVapour(streak/vec2(2.54,.38))+.36*pkVapour(streak/vec2(.57,.107));
+    float mist=above*smoothstep(-.17,.43,n)*smoothstep(s,s+.19,depth);
+    col=mix(col,vec3(.88,1.08,1.33),mist*gust*.35);
+  }
+  return col;
+}
+
 // A moving shadow line crosses the ridge before the snowfall. By summer the sun breaks through
 // the last gap in the clouds, first on the near shoulder, then across the valley.
-float pkCloud(vec2 xz) {
+float pkCloud(vec3 p) {
+  vec2 xz=p.xz;
   float cloud = pkVapour((xz - pkWind()) / vec2(87., 63.));
   float front = dot(xz, vec2(.76, .65)) - 38.0 - (pkP - .502) * 109.;
   float shade = exp(-front * front / 6.) * smoothstep(.46, .51, pkP) * (1. - smoothstep(.535, .595, pkP));
@@ -181,7 +279,16 @@ float pkCloud(vec2 xz) {
   }
   float frontEdge = 36. + (pkP - .667) * 186.;
   float opening = smoothstep(frontEdge - 3., frontEdge + 2., xz.x + cloud * 4.);
-  return clamp(cover + .68 * shade + .57 * opening * pkSummer, 0., 1.);
+  cover=clamp(cover + .68 * shade + .57 * opening * pkSummer, 0., 1.);
+  if(pkInversion>0.){
+    vec2 reach=xz+PK_SUN.xz*(max(pkFloor-p.y,.0)/PK_SUN.y);
+    float roll=pkBasin(reach);
+    float lit=pkOpening(reach,roll);
+    float high=smoothstep(1.38,1.84,p.y);
+    float low=mix(.96,.24+.67*smoothstep(-.055,.37,roll),lit);
+    cover=mix(cover,mix(low,.41+.43*cloud,high),pkInversion);
+  }
+  return cover;
 }
 
 // Integral of density exp(-k*y) along the actual ray, finite even looking down from the map.
@@ -199,6 +306,16 @@ vec3 pkAtmosphere(vec3 col, vec3 ro, vec3 rd, vec3 p, float t) {
   fog += valley * (.16 + .62 * pkSpring - .016 * pkSummer) * smoothstep(-.31, .38, wisps) * smoothstep(.45, 3.8, t);
   // Scattering in slanting curtains of light. Project to a common cloud base from three depths.
   vec3 air = mix(pkMist * vec3(.38, .62, .91), pkHorizon(rd), smoothstep(4., 41., t));
+  if (pkMelt > .0) {
+    // Cold, clear air over the close shoulder. The denser layer catches
+    // peach light in the hollows, then cools again on the back ranges.
+    float near = 1. - smoothstep(2., 7., t);
+    float middle = smoothstep(3., 7., t) * (1.-smoothstep(11., 21., t));
+    float far = smoothstep(13., 26., t);
+    float pearl = middle * valley * smoothstep(-.32, .31, wisps);
+    fog *= 1. - pkMelt * (.52*near + .25*middle + .16*far);
+    air += pkMelt * (vec3(.34,.12,.025)*pearl + vec3(-.106,.008,.146)*far);
+  }
   if (t > 1. && pkP < .83) {
     vec2 s = PK_SUN.xz / PK_SUN.y;
     vec2 a = ro.xz + s * (3.4 - ro.y) - pkWind();
@@ -209,7 +326,30 @@ vec3 pkAtmosphere(vec3 col, vec3 ro, vec3 rd, vec3 p, float t) {
          * (1. - smoothstep(.77, .83, pkP)) * (1. - .7 * pkWinter - .61 * pkSummer);
     air += vec3(.66, .23, .05) * (1. - pkFreeze) * valley;
   }
-  return mix(col, air, pkAir * (1.0 - exp(-fog)));
+  // Clear between the observer and the low bank. Keep the cool far
+  // ranges visible behind the illuminated edge of the cloud.
+  fog*=1.-pkInversion*(.64-.37*smoothstep(9.,25.,t));
+  air=mix(air,vec3(.107,.24,.47),pkInversion*.51);
+  vec3 view=mix(col,air,pkAir*(1.-exp(-fog)));
+  // Wind breaks up the light that streams past the far lip. Three depths
+  // in the same tilted column let the nearer ridge interrupt the shafts.
+  float window=smoothstep(.54,.597,pkP)*(1.-smoothstep(.603,.657,pkP));
+  if(window>0. && t>2.){
+    vec3 path=rd*min(15.,t);
+    vec2 inLight=vec2(.69,.58);
+    vec2 o=ro.xz+inLight*(3.-ro.y)-pkWind();
+    vec2 v=path.xz-path.y*inLight;
+    float shaft=0.;
+    for(int i=0;i<3;i++){
+      vec2 x=o+v*(.47+.21*float(i));
+      float strand=pkVapour(x/vec2(24.,3.7));
+      shaft+=smoothstep(.02,.46,strand);
+    }
+    float gap=smoothstep(.29,.7,rd.z+.27*rd.y);
+    float sunlight=window*gap*exp(-abs(rd.y+.084)*5.)*smoothstep(2.,9.,t);
+    view+=vec3(1.,.65,.245)*sunlight*(.065+.086*shaft);
+  }
+  return view;
 }
 
 // A crosswind carries the last maples up over the ridge. The first snow falls

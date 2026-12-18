@@ -246,6 +246,26 @@ climb goes to changing the camera pitch. The final view looks straight
 down. Gold contours rise, the Pemi Loop appears and the lines straighten
 into the leading of the window.
 
+From P .467 to .732 the low cloud bank rides below the summits.
+`scene/glsl/peaks-weather.js` integrates four layers along the view ray,
+stopping at the first terrain hit. Wind carries spindrift from measured
+crests. A moving opening in the cloud field admits sunlight across
+the valley. The same opening projects shadows onto the ground.
+
+During the thaw at P .55–.662, look for an opening over the stream and
+a green valley behind a snow-covered shoulder. The lower stands bud first,
+while the lee side of the ridge holds its snow. The depth of the cloud bank,
+scattered light and snow in `scene/glsl/peaks.js` follow the same season
+clock. The flight and the underlying terrain stay fixed.
+
+Watch the notch in the snowy shoulder at P .582–.59. A narrow strip of
+sky reflects in the mapped stream at 29.41 km east, 35.12 km north in
+the terrain grid. As the viewing angle steepens, the brightest reflection
+moves downstream to a bend still hidden by the bank. The water stays in
+the taller portrait frame a little longer. `tools/site/tests/peaks-flight.test.mjs`
+checks both bends against the water data and traces sightlines through
+the ridge at three viewport sizes.
+
 The ruby panes light in climbing order, ending with a red glint on Jackson.
 The brightest reflections soften under the writing. The skyline above the
 map reads chronologically from left to right. `skyline.js` keeps the selected

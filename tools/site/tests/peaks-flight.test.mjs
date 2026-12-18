@@ -7,6 +7,7 @@ import { DIVE, FLY, RISE, EXAG, appendFlight, sampleFlight } from '../../../stat
 import { PAINT, paintWindow } from '../../../static/site/scene/paint-plan.js';
 import { TERRAIN, FT, sample } from '../../../static/site/scene/terrain-plan.js';
 import { decodeMountains, flightPeaks } from '../../../static/site/scene/white-mountains.js';
+import { THAW_REACH } from '../../../static/site/scene/glsl/peaks-weather.js';
 
 const dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
 const minus = (a, b) => a.map((v, i) => v - b[i]);
@@ -59,6 +60,29 @@ for (const [W, H, phone, N] of [[1440, 900, false, 1536], [1680, 700, false, 153
     const file = new URL(`../../../static/site/scene/data/whites-v1-${N}.bin`, import.meta.url);
     const field = await decodeMountains(readFileSync(file), N);
     const plan = appendFlight(paint, field, W, H, phone), pose = P => sampleFlight(plan, P);
+    // Use the actual stream channel and ray through the measured shoulder.
+    // At the wider crop the river can be below the bottom of the frame.
+    const [x, z] = THAW_REACH;
+    assert.ok(sample(field,x,z,2) > .92, 'the thaw reflection is centred on mapped water');
+    const water = [x, ground(field,x,z), z];
+    const occluded = ({ro}, target = water) => {
+      const ray = minus(target,ro);
+      for(let j=1; j<245; j++){
+        const u=j/256;
+        if(ro[1]+u*ray[1] < ground(field,ro[0]+u*ray[0],ro[2]+u*ray[2]))return true;
+      }
+      return false;
+    };
+    assert.ok(occluded(pose(.575)) && !occluded(pose(.586)), 'the snowy spur uncovers the channel');
+    const gap = pose(.586), ray = minus(water,gap.ro);
+    if (W/H <= 1.6) assert.ok(Math.abs(dot(ray,gap.up)*gap.focal/dot(ray,gap.fw)) < .43);
+    // As the sightline steepens the peak of the sky reflection moves
+    // downstream. The next bend is still behind the bank at that angle.
+    const bend = [29.17,ground(field,29.17,35.29),35.29], later = pose(.587);
+    const slope = ([u,v,w]) => (.28*u + 2.28*w)/-v;
+    assert.ok(Math.abs(slope(minus(water,pose(.585).ro))-3.03) < .09);
+    assert.ok(sample(field,bend[0],bend[2],2) > .92 && Math.abs(slope(minus(bend,later.ro))-3.03) < .09);
+    assert.ok(occluded(later,bend), 'the next stretch of the reflection is behind the ridge');
     for (const P of [-0.2, DIVE, 0.94, 1.2]) {
       const { ro, fw, rt, up, focal } = pose(P);
       near(ro[0], field.size / 2); near(ro[2], field.size / 2);
