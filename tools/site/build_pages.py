@@ -25,6 +25,7 @@ small page that forwards. Files are written atomically and only when they change
 """
 import argparse
 from datetime import date
+import base64
 import hashlib
 import html
 import json
@@ -43,8 +44,8 @@ GITHUB = 'https://github.com/arcrystal'
 LINKEDIN = 'https://linkedin.com/in/alex-crystal-326b5a175/'
 RESUME = '/resume/resume.html'
 SHELL = f'{SITE_DIR}/shell.js'
-COVER_LINE = 'This is a collection of things I’m into. I use the space between them to play with motion and visual effects.'
-HOME_DESCRIPTION = f'Alex Crystal — {COVER_LINE}'
+COVER_LINE = 'I work on AI, race on foot and on skis, and take a camera into the mountains. Here are a few things I keep coming back to.'
+HOME_DESCRIPTION = 'Alex Crystal — I work on AI, race on foot and on skis, and take a camera into the mountains.'
 
 esc = html.escape
 
@@ -431,15 +432,37 @@ def reel_angle(index):
     return f'{(index + .5) * 360 / len(DESTS):.6f}'
 
 
+def reel_art(view, body):
+    """Self-contained crops work in SVG <image>, share cards and the WebGL texture array."""
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="960" height="720" '
+           f'viewBox="{view}" preserveAspectRatio="xMidYMid slice">{body}</svg>')
+    return 'data:image/svg+xml;base64,' + base64.b64encode(svg.encode()).decode('ascii')
+
+
 def reel_svg():
-    """One set of slides for the static print, the moving reel and the share card."""
-    photos = ['p04', 'p38', 'p30', 'p33', 't-ha-giang', 'p55']
+    """The same train, lanes and carved knight the reader meets on the page."""
+    bridge = read('about/page/transit.svg').replace('<svg ', '<svg width="1000" height="600" ', 1)
+    track = track_art().replace('<svg ', '<svg width="400" height="300" ', 1)
+    chess = read('chess/page/pieces.svg')
+    knight = ''.join(re.search(expr, chess, re.S).group() for expr in (
+        r'<linearGradient id="stauntonEbony".*?</linearGradient>',
+        r'<path id="stauntonN".*?/>', r'<symbol id="bN".*?</symbol>'))
+    photos = [
+        reel_art('145 76 670 502', '<rect width="1000" height="600" fill="#e4e6df"/>' + bridge),
+        versioned('static/site/scene/data/orbit.svg'),
+        reel_art('174 44 202 152', '<rect width="400" height="300" fill="#ecdabb"/>' + track),
+        versioned('image portfolio/page/img/p55-960.webp'),
+        versioned('static/site/scene/data/negative.svg'),
+        reel_art('0 0 48 36', f'<defs>{knight}</defs><rect width="48" height="36" fill="#eadcc0"/>'
+                 '<circle cx="10" cy="12" r="8.4" fill="#b33321"/><path d="M0 24L22 32L48 20V36H0" fill="#b0a18a"/>'
+                 '<use href="#bN" width="54" height="54" x="-1" y="-5"/>'),
+    ]
     if len(photos) != len(DESTS):
         raise BuildError('Choose a slide for each destination')
     stock = versioned('static/site/scene/data/reel.svg')
     slides = ''.join(
         f'<image transform="rotate({reel_angle(i)})" x="-109" y="-455" width="218" height="163" '
-        f'preserveAspectRatio="xMidYMid slice" href="/image%20portfolio/page/img/{key}-960.webp"/>'
+        f'preserveAspectRatio="xMidYMid slice" href="{key}"/>'
         for i, key in enumerate(photos))
     return (f'<svg class="crystal-still" viewBox="-500 -500 1000 1000" aria-hidden="true">'
             f'<image x="-500" y="-500" width="1000" height="1000" href="{stock}"/>{slides}</svg>')
@@ -783,12 +806,12 @@ def gallery_item(ident):
 
 # The six frames are also direct links. A label appears on hover, focus or first tap.
 REEL_NOTES = {
-    'about': 'My path into AI and what inspires me',
+    'about': 'From identifying writers to rethinking Boston’s trains',
     'science': 'Seven worlds around TRAPPIST-1',
-    'racing': 'Skiing the American Birkebeiner',
-    'outdoors': 'All 48 of New Hampshire’s 4,000-footers',
-    'photography': 'Patagonia, Japan, Vietnam and home',
-    'chess': 'The Scotch, the Réti and the O’Kelly Sicilian',
+    'racing': 'From Tuesday’s race to the Birkie',
+    'outdoors': 'Five years in the White Mountains',
+    'photography': 'A walk into the fog on Mount Fuji',
+    'chess': 'The pawn that opens up the Scotch',
 }
 
 
@@ -989,7 +1012,10 @@ def home_page(packages):
     {slides}
     <p class="hero-fact" data-fact><span class="hero-fact-k" data-fact-k></span> <span data-fact-t></span></p>
   </div>
-  <button type="button" class="control hero-play" data-autoscroll aria-pressed="false" hidden><span class="hero-play-icon" aria-hidden="true"></span><span data-autoscroll-label>Play the page</span></button>
+  <div class="hero-actions">
+    <a class="control hero-read" href="#band-about">Start reading <span aria-hidden="true">↓</span></a>
+    <button type="button" class="control hero-play" data-autoscroll aria-pressed="false" hidden><span class="hero-play-icon" aria-hidden="true"></span><span data-autoscroll-label>Play the page</span></button>
+  </div>
   <p class="hero-cue" aria-hidden="true"><span>Scroll</span><i></i></p>
 </section>
 <!-- Old homepage fragments land on the bands. -->

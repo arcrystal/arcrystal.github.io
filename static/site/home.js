@@ -23,7 +23,7 @@ import { createLightbox } from '/image%20portfolio/page/lightbox.js';
 import { printOpacity } from './scene/afterimage-plan.js';
 
 const TAU = Math.PI * 2;
-const CYCLE_MS = 5000;
+
 const PROCESS = { cosmos: 'Resonance', glass: 'Gravity', folio: 'The mountains rise', darkroom: 'Sidereal', ink: 'Ink finding order' };
 
 export function mount(main, ctx) {
@@ -156,6 +156,7 @@ export function mount(main, ctx) {
     const resized = vw !== main.clientWidth || vh !== innerHeight;
     const resume = resized ? sections[passageIndex]?.hold?.raw : null;
     vw = main.clientWidth; vh = innerHeight; headH = header?.offsetHeight || 64;
+    main.classList.toggle('large-type', parseFloat(getComputedStyle(root).fontSize) > 21);
     placePrints(vw, vh);
     if (!holdVh || vw !== holdVw || Math.abs(vh - holdVh) > 140) { holdVh = vh; holdVw = vw; }
     const pin = coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin;
@@ -322,7 +323,20 @@ export function mount(main, ctx) {
   });
 
   // ---- the reel and its previews --------------------------------------------------------------
-  let world = -1, fill = 0, shown = -1, swapTimer = 0, cycleAt = 0, userTouched = false;
+  const stock = hero.querySelector('.crystal-still image');
+  if (stock) {
+    // An SVG image can already have failed before the page was mounted.
+    const probe = new Image();
+    probe.src = stock.href.baseVal;
+    probe.decode().catch(() => { if (!scope.disposed) hero.classList.add('reel-unavailable'); });
+  }
+  for (const frame of frames) {
+    const img = frame.querySelector('img');
+    const missing = () => frame.classList.add('missing-print');
+    if (img.complete && !img.naturalWidth) missing();
+    scope.on(img, 'error', missing);
+  }
+  let world = -1, fill = 0, shown = -1, swapTimer = 0, userTouched = false;
   function setFact(ph) {
     if (!fact) return;
     clearTimeout(swapTimer);
@@ -348,12 +362,16 @@ export function mount(main, ctx) {
     scope.on(p, 'blur', () => { if (!coarse.matches) setWorld(-1); });
     // On touch, the first tap shows the world and the second opens it.
     scope.on(p, 'click', e => {
-      if (coarse.matches && world !== k) { e.preventDefault(); userTouched = true; setWorld(k); }
+      if (coarse.matches && world !== k && !hero.classList.contains('reel-unavailable')) { e.preventDefault(); userTouched = true; setWorld(k); }
     });
   });
 
+  scope.on(document,'keydown',e => { if (e.key === 'Escape') setWorld(-1); });
+  scope.on(document,'pointerdown',e => { if (!hero.contains(e.target)) setWorld(-1); });
+
   // The reel has one sector per destination, clockwise from the top.
   function sectorAt(x, y) {
+    if (hero.classList.contains('reel-unavailable')) return -1;
     const start = heroTop + Math.max(0, heroH - vh);
     const sy = scrollY;
     if (cover.enabled && sy > start + vh * .055) return -1;
@@ -378,7 +396,7 @@ export function mount(main, ctx) {
       if (e.target.closest('a, button')) return;
       const k = sectorAt(e.clientX, e.clientY);
       const ph = windows[k];
-      ph?.click();
+      if (ph) ph.click(); else setWorld(-1);
     });
   }
 
@@ -557,12 +575,6 @@ export function mount(main, ctx) {
     fill = motion.paused ? (world >= 0 ? 1 : 0) : approach(fill, world >= 0 ? 1 : 0, dt, 0.22);
     if (world >= 0) shown = world;
     else if (fill < 0.01) shown = -1;
-    // Touch screens: the reel tours the worlds by itself until someone picks one.
-    if (coarse.matches && !userTouched && !motion.paused && !racingReduced.matches &&
-        frameY < heroTop + vh * .045) {
-      cycleAt += dt * 1000;
-      if (cycleAt > CYCLE_MS) { cycleAt = 0; setWorld((world + 1) % windows.length); }
-    }
   }
   let entry, reelState, paperState;
   if (scene) {

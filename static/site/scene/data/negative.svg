@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="720" viewBox="0 0 240 180">
+ <defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#601710"/><stop offset=".72" stop-color="#e58e42"/><stop offset="1" stop-color="#ffcc80"/></linearGradient>
+  <pattern id="film" patternUnits="userSpaceOnUse" width="28" height="158"><rect x="6" y="3" width="16" height="13" rx="3" fill="#d4b391"/></pattern>
+ </defs>
+ <rect width="240" height="180" fill="#231612"/><rect width="240" height="180" fill="url(#film)"/>
+ <rect x="6" y="23" width="228" height="131" fill="url(#sky)"/><circle cx="172" cy="70" r="24" fill="#ffdfa0"/>
+ <path d="M6 124L52 98 83 62 95 87 112 63 125 107 165 115 196 95 234 111V154H6Z" fill="#532522"/>
+ <path d="M6 133L56 126 100 136 143 123 225 108 234 103V154H6Z" fill="#211621"/>
+ <path d="M6 146L55 138 94 141 150 128 80 150Z" fill="#c86c43"/>
+</svg>

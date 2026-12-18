@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="720" viewBox="0 0 240 180">
+<defs>
+ <radialGradient id="corona"><stop stop-color="#fff1d4"/><stop offset=".24" stop-color="#ffb266"/><stop offset=".3" stop-color="#fe5b27"/><stop offset=".32" stop-color="#ef411c"/><stop offset=".42" stop-color="#982e1c"/><stop offset="1" stop-color="#111a2c"/></radialGradient>
+ <radialGradient id="world" cx=".2" cy=".7"><stop stop-color="#a7fff3"/><stop offset=".6" stop-color="#1a95ae"/><stop offset="1" stop-color="#065168"/></radialGradient>
+ <pattern id="dots" patternUnits="userSpaceOnUse" width="47" height="43"><path d="M4 4h1m19 7h2m-13 20h1m29-10h1" stroke="#cedae0" stroke-width="2"/></pattern>
+</defs>
+<rect width="240" height="180" fill="#111a2c"/><rect width="240" height="180" fill="url(#dots)"/>
+<circle cx="95" cy="101" r="94" fill="url(#corona)"/>
+<g transform="rotate(-26 95 101)" stroke="#9acbde" stroke-width="2.2" fill="none"><ellipse cx="95" cy="101" rx="92" ry="57"/><ellipse cx="95" cy="101" rx="135" ry="83"/><ellipse cx="95" cy="101" rx="185" ry="109"/></g>
+<circle cx="178" cy="60" r="17" fill="url(#world)"/><circle cx="89" cy="89" r="8" fill="#100f1e"/>
+</svg>
