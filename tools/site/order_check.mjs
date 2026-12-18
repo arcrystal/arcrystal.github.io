@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { withBrowser } from './cdp.mjs';
 import { createServer } from './serve.mjs';
 import { ORDER_SECONDS, SCREENS_PER_SECOND } from '../../static/site/lerp.js';
-import { CROSSING, DURATION } from '../../static/site/scene/order/passage.js';
+import { CROSSING, DURATION, IMPACT } from '../../static/site/scene/order/passage.js';
 
 const desktop = { width: 1440, height: 900, deviceScaleFactor: 2 };
 const phone = { width: 390, height: 844, mobile: true, deviceScaleFactor: 3 };
@@ -107,6 +107,21 @@ async function sample(page) {
     width: document.querySelector('main').clientWidth, height: Math.floor(innerHeight * .6), scale: .25,
   }));
   return (await page.screenshot(null, { clip })).buffer;
+}
+
+async function landing(page) {
+  // Sample before the lettering arrives, while the sea is still opaque.
+  // Re-enter from the live game to exercise a complete release and remount.
+  const front = (IMPACT + .42) / DURATION;
+  await seek(page, (IMPACT - .18) / DURATION);
+  const falling = await sample(page);
+  await seek(page, front);
+  const lifted = await sample(page);
+  assert.ok(!falling.equals(lifted), 'impact displaces the bed');
+  await seek(page, 1);
+  await live(page);
+  await seek(page, front);
+  assert.ok(lifted.equals(await sample(page)), 'reverse from the live board restores wave and grains');
 }
 
 async function edgeJets(page) {
@@ -234,6 +249,7 @@ try {
       // First scroll skips the lazy-loaded photographs altogether.
       await reverse(page);
       await edgeJets(page);
+      await landing(page);
       await resize(page, { width: 1390, height: 840 });
       await seek(page, 1);
       await live(page);
@@ -241,6 +257,7 @@ try {
       await seek(page, .46);
       await resize(page, phone);
       await edgeJets(page);
+      await landing(page);
       await seek(page, 1);
       await live(page);
       await photos(page);

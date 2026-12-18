@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { frameCamera, framePoints, project, startSlots, TALL, TYPES } from '../../../static/site/scene/staunton.js';
-import { cast, CROSSING, DURATION, IMPACT, leads, pose, tide, track, view } from '../../../static/site/scene/order/passage.js';
+import { BED, cast, CROSSING, DURATION, IMPACT, leads, pose, tide, track, view, waveArrival } from '../../../static/site/scene/order/passage.js';
 import { currents } from '../../../static/site/scene/order/currents.js';
 import { waterline } from '../../../static/site/scene/order/prints.js';
 import { ORDER_SECONDS } from '../../../static/site/lerp.js';
@@ -274,6 +274,45 @@ test('both pigments remain at multiple depths behind the flight and landing', ()
   }
 });
 
+test('the pressure wave leaves all four rails together and rounds their corners', () => {
+  const r = BED.half;
+  close(waveArrival(0, 0), 0);
+  for (const sign of [-1, 1]) {
+    close(waveArrival(sign*r, r), 0);
+    for (const d of [.05, .23, .51, .89]) {
+      const travelled = BED.speed * d / (1 - BED.spread * d);
+      const corner = r + travelled / Math.SQRT2;
+      close(waveArrival(sign*(r+travelled), 0), d);
+      close(waveArrival(0, sign*(r+travelled)), d);
+      close(waveArrival(sign*corner, corner), d);
+    }
+  }
+});
+
+test('the front gathers both pigments into four hills before the live game', () => {
+  const flow = currents();
+  assert.deepEqual(flow.grains, currents().grains, 'same launch points after remount');
+  for (const layout of layouts) {
+    const banks = new Set(), inks = new Set();
+    for (const dt of [-.01, 0, .24, .4, .58, .77, .94, 1.35]) {
+      const t = IMPACT + dt;
+      flow.prepare(t, view(t, ...layout), layout[0], layout[1]);
+      const { wash } = flow.buffers();
+      if (dt >= 1.35) assert.equal(wash.length, 0, 'no loose mist at the handoff');
+      for (let i = 0; i < wash.length; i += 16) {
+        const pull = wash[i+12];
+        if (dt <= 0) close(pull, 0);
+        if (pull > .1 && pull < .99) {
+          banks.add(wash[i+13]);
+          inks.add(wash[i+8]);
+        }
+      }
+    }
+    assert.deepEqual(inks, new Set([0, 1]));
+    assert.deepEqual(banks, new Set([0, 1, 2, 3]));
+  }
+});
+
 test('direct seeks and reverse reproduce the world including transparent depth order', () => {
   const flow = currents();
   function sample(t) {
@@ -284,7 +323,8 @@ test('direct seeks and reverse reproduce the world including transparent depth o
     bodies.forEach((o, i) => flow.supply(o, states[i], t, lines));
     return { cam, lines, states, ...flow.buffers() };
   }
-  const times = [1.86, 2.25, 2.54, 2.9, 4.42, 5.88, 6.41, 7.33, 7.88, 8.43, 10.2, 11.6, 13.75, IMPACT, DURATION];
+  const times = [1.86, 2.25, 2.54, 2.9, 4.42, 5.88, 6.41, 7.33, 7.88, 8.43, 10.2, 11.6, 13.75,
+    IMPACT, IMPACT + .18, IMPACT + .49, IMPACT + .81, DURATION];
   const samples = times.map(sample);
   samples.reverse().forEach((s, i) => assert.deepEqual(sample(times[times.length - 1 - i]), s));
 });

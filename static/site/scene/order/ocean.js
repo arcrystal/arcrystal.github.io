@@ -1,6 +1,6 @@
 import { TYPES, TALL } from '../staunton.js';
 import { sculpt } from './sculpt.js';
-import { cast, IMPACT, pose, random, tide, view, ease } from './passage.js';
+import { BED, cast, IMPACT, pose, random, tide, view, ease } from './passage.js';
 import { waterline } from './prints.js';
 import { currents } from './currents.js';
 import { skyV, skyF, washV, washF, sprayV, sprayF } from './light.js';
@@ -122,7 +122,8 @@ export function ocean(gl, image) {
     spray.push(16 * rng() - 8, 11 * rng() - 5, 27 * rng() - 11, 0.003 + 0.012 * rng() ** 3, +!!(rng() > 0.27), 0);
   const specks = geometry({ vertices: spray });
   const all = cast(),
-    flow = currents();
+    flow = currents(),
+    grit = geometry({ vertices: flow.grains });
   gl.bindVertexArray(null);
 
   for (const p of [sky, wash, solids, threads, jets, dust]) {
@@ -183,6 +184,7 @@ export function ocean(gl, image) {
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     use(sky);
+    gl.uniform2f(sky.uniform.sheetSize, w, h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const groups = { S: [], flat: [] },
@@ -208,7 +210,7 @@ export function ocean(gl, image) {
     // Lower rail is forged beneath the floating squares.
     if (t > IMPACT - 2.48) {
       const r = ease(IMPACT - 2.48, IMPACT - .88, t);
-      batch(meshes.flat, [0, tide(t) - 0.119 - (1 - r) * 1.6, 0, 8.84 * r, 0, 0, 0, 1, 1, 2, 1, 0, 0, 0, 0, 0]);
+      batch(meshes.flat, [0, tide(t) - 0.119 - (1 - r) * 1.6, 0, 2 * BED.half * r, 0, 0, 0, 1, 1, 2, 1, 0, 0, 0, 0, 0]);
     }
 
     gl.depthMask(false);
@@ -217,11 +219,12 @@ export function ocean(gl, image) {
     use(wash);
     gl.uniform1i(wash.uniform.wash, 1);
     batch(skins, plumes);
-    if (t < IMPACT - 2.72) {
+    if (t < IMPACT - 2.72 || (t >= IMPACT && t < IMPACT + .97)) {
+      const points = t >= IMPACT ? grit : specks;
       use(dust);
       gl.uniform1f(dust.uniform.height, H * ease(1.5, 2.54, t));
-      gl.bindVertexArray(specks.vao);
-      gl.drawArrays(gl.POINTS, 0, specks.count);
+      gl.bindVertexArray(points.vao);
+      gl.drawArrays(gl.POINTS, 0, points.count);
     }
     gl.bindVertexArray(null);
   }

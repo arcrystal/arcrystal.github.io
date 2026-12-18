@@ -4,6 +4,13 @@ import { frameCamera, startSlots, TYPES } from '../staunton.js';
 import { ORDER_SCENE } from '../../lerp.js';
 export const { duration: DURATION, impact: IMPACT } = ORDER_SCENE;
 export const CROSSING = 2.12;
+// The contact plane is the underside of the lacquered rail. The expanding
+// front clears more squares per second out on the foreshortened flats.
+export const BED = Object.freeze({ half: 4.42, depth: .229, speed: 10.6, spread: .54 });
+export function waveArrival(x, z) {
+  const r = Math.hypot(Math.max(0, Math.abs(x)-BED.half), Math.max(0, Math.abs(z)-BED.half));
+  return r / (BED.speed + BED.spread*r);
+}
 export const clamp = x => Math.max(0, Math.min(1, x));
 export const mix = (x, y, t) => x + (y - x) * t;
 export function ease(a, b, x) {

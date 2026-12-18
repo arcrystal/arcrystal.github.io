@@ -1,4 +1,4 @@
-import { clamp, ease, random, mix, leads, IMPACT } from './passage.js';
+import { clamp, ease, random, mix, leads, IMPACT, BED, waveArrival } from './passage.js';
 import { TALL } from '../staunton.js';
 import { waterline } from './prints.js';
 
@@ -51,13 +51,32 @@ export function currents() {
     folds.push([x, y + (below ? -1 : 2.98) * ease(1, 6, z), z, 3.6 + random01() * 4, k, sin(z * .58 + below) > -.08, i % 4]);
   }
   // Sparse shoals settled around the perimeter of the landing site.
-  // Their centres sit below the pieces. The oncoming pressure wave
-  // displaces them outward before the first sand is lofted.
+  // Keep both pigments suspended here until the rail hits the sand.
   const shoals = [];
   for (let i = 0; i < 42; i++) {
     const a = i * 2.4, k = 6.28 * random01();
     const radius = 8.5 + 1.56 * sin(4 * a) + 3.3 * random01();
     shoals.push([cos(a), sin(a), radius, k, 6.7 + 6.2 * random01(), sin(a) > .27 + .44 * cos(5 * a), i % 4]);
+  }
+  // Two carbon folds stay in the portrait crop beyond the last rank.
+  shoals.push([-.36, -.933, 9.1, 3.81, 9.4, true, 2], [.18, -.984, 12.7, 4.75, 10.8, true, 1]);
+
+  // Lay the launch points on the rail, with a fan of normals at each
+  // corner. Their tracks follow the same rounded front as the bed.
+  const silt = [], grains = [];
+  for (let i = 0; i < 112; i++) {
+    const side = Math.floor(i / 28) * Math.PI / 2, j = i % 28;
+    const u = (j + .24 + .52 * random01()) / 16;
+    const x = BED.half, z = x * (2 * min(1, u) - 1);
+    const a = side + Math.PI * 2 / 3 * max(0, u - 1);
+    silt.push([x*cos(side)-z*sin(side), x*sin(side)+z*cos(side),
+      cos(a), sin(a), random01()*6.28, i % 4]);
+  }
+  for (const [x,z,dx,dz] of silt) {
+    for (let i=0; i<64; i++) {
+      const u = random01() - .5, tilt = .38 * (random01() - .5);
+      grains.push(x-u*dz, z+u*dx, random01(), dx-tilt*dz, dz+tilt*dx, random01());
+    }
   }
 
   const clouds = [];
@@ -65,22 +84,24 @@ export function currents() {
     lens,
     cam,
     cap;
-  function cloud(x, y, z, span, black, opacity, angle, aspect, k, brush, soft = 0) {
+  function cloud(x, y, z, span, black, opacity, angle, aspect, k, brush, soft = 0, draw = 0, bank = 0, age = 0) {
     if (opacity < 0.004 || span < 0.001) return;
     const v = [x - cam.eye[0], y - cam.eye[1], z - cam.eye[2]];
     const d = dot(v, cam.fwd);
     if (
       d < 0.16 ||
       d > 39 ||
-      Math.abs(dot(v, cam.right)) > d / lens[0] + span * 0.8 ||
-      Math.abs(dot(v, cam.up)) > d / lens[1] + span * 0.8
+      // A settling fold can reach the page even after its centre has left
+      // the view. Cull only the freely drifting skins, in the off-axis lens.
+      (!draw && (Math.abs(dot(v, cam.right) + d*lens[2]/lens[0]) > d / lens[0] + span * 0.8 ||
+        Math.abs(dot(v, cam.up) + d*lens[3]/lens[1]) > d / lens[1] + span * 0.8))
     )
       return;
     const near = ease(0.07, 0.33, d / span) * (1 - ease(30, 39, d));
     if (near * opacity < .004) return;
     clouds.push({
       d,
-      buf: [x, y, z, span, angle, aspect, sin(k), k, +black, opacity * near, brush, soft, 0, 0, 0, 0],
+      buf: [x, y, z, span, angle, aspect, sin(k), k, +black, opacity * near, brush, soft, draw, bank, age, 0],
     });
   }
 
@@ -236,46 +257,47 @@ export function currents() {
     cloud(-4.26, 1.23, -3.29, 6.9, false, sea * .8, .67 - .17 * t, 1.28, 1.8, 1, .21);
 
     const d = t - IMPACT;
-    const low = ease(9, 12.65, t) * (1 - ease(-.47, .68, d));
-    if (low > 0) {
-      const surge = ease(-.75, .7, d);
-      // A deeper carbon pocket beyond the last rank stays in the narrow
-      // portrait view as the lateral banks pass out of sight.
-      const back = low * (1 - .46 * surge);
-      cloud(-3.2 - surge, -3.7, -8.4 - 2 * surge, 9.4, true, back * .38, .47 + d * .19, .91, 3.81, 2, .41);
-      cloud(2.3 + surge, -5.6, -12.4 - 2 * surge, 10.8, true, back * .31, -.71 - d * .12, 1.22, 4.75, 1, .34);
+    const low = ease(9, 12.65, t);
+    if (low && d < 1.42) {
+      // The front catches the *existing* shoals at different distances.
+      // Lift and push a fold, then pull it down into its own ridge. Keep
+      // the centre's clock fixed as it moves through the pressure wave.
       for (const [x, z, r, k, b, black, j] of shoals) {
-        const radius = r + (2.1 + sin(k)) * surge + .53 * cos(k + .43 * t);
-        const angle = k + .18 * t;
-        const h = -2.6 + .65 * sin(angle);
+        const rest = r + .53 * cos(k + .43 * IMPACT);
+        const age = d - waveArrival(x * rest, z * rest);
+        const draw = ease(-.065, .46, age);
+        const feed = 1 - ease(.25, .58, age);
+        if (!feed) continue;
+        const roll = Math.sin(Math.PI * draw);
+        const radius = r + .53 * cos(k + .43 * t) + (1.75 + .64 * sin(k)) * draw;
+        const angle = k + .18 * t + .87 * roll;
+        const h = -2.6 + .65 * sin(angle) + 1.38 * roll;
         const size = b * (1 + .11 * cos(angle));
-        const a = low * (black ? .285 : .46) * (1 - .32 * ease(-1.63, -.24, d));
-        cloud(x * radius, h, z * radius, size, black, a, angle, .88, k, j, .34);
-        cloud(x * radius + .15 * b, h - 1, z * radius + 1.4, .67 * size, black, a * .9,
-          angle + .83, 1.17, k + 1, (j + 1) % 4, .47);
+        const bank = z*rest > 7.4 ? 3 : z*rest > 4.6 ? 2 : z*rest > .1 ? 1 : 0;
+        const a = low * (black ? .25 : .4) * feed * (1 + .54*roll);
+        const X = x*radius - .74*z*roll, Z = z*radius + .74*x*roll;
+        cloud(X, h, Z, size, black, a, angle, .88, k, j, .26, draw, bank, age);
+        cloud(X + .15*b, h - 1, Z + 1.4, .67*size, black, a*.9,
+          angle + .83, 1.17, k + 1, (j + 1) % 4, .34, draw*draw, min(3, bank+1), age);
       }
     }
 
-    if (d >= 0 && d < 1.8) {
-      for (let i = 0; i < 116; i++) {
-        const a = i * 2.4,
-          dx = cos(a),
-          dz = sin(a);
-        const r = 4.27 / max(Math.abs(dx), Math.abs(dz)) + (3.2 + 0.81 * sin(8 * a)) * (1 - Math.exp(-2.4 * d));
-        const y = (-0.29 + 1.52 * sin(d * 2.28)) * (0.7 + 0.29 * cos(a * 7));
-        cloud(
-          r * dx,
-          y,
-          r * dz,
-          (0.19 + 6.75 * d) * (0.84 + 0.24 * sin(i)),
-          false,
-          0.54 * (1 - ease(0.1, 1.63, d)),
-          a + 1.57,
-          0.86,
-          i * 0.41,
-          i % 4,
-          0.38
-        );
+    // A short, broken lip of lofted grains leads the current. Its shadow
+    // falls into the trough behind it rather than covering the white men.
+    if (d > 0 && d < 1.1) {
+      const radius = BED.speed * d / (1 - BED.spread * d);
+      const lift = ease(0, .14, d), strength = lift * (1 - ease(.24, 1.1, d));
+      for (const [x, z, dx, dz, k, j] of silt) {
+        const a = k + d * 4.1;
+        const lag = .31 + .66 * cos(k) + .38 * sin(3*k);
+        const r = radius - lift * lag;
+        const y = -BED.depth + lift * (.38 + .42*sin(a) + .12*sin(5*k));
+        const size = (.36 + 2.42 * lift + d) * (.88 + .26 * sin(k));
+        const patch = .62 + .38 * cos(2.2*x - 1.5*z + k);
+        cloud(x+dx*r, y, z+dz*r, size, false, strength*.29*patch, a, .77, k, j, .29);
+        const trail = r - lift * (.69 + .57*sin(k));
+        cloud(x+dx*trail, y-.38, z+dz*trail, size*.88, true, strength*.093*patch,
+          a+.8, .8, k+1, (j+1)%4, .43);
       }
     }
   }
@@ -357,5 +379,5 @@ export function currents() {
     clouds.forEach((v, i) => buf.set(v.buf, 16 * i));
     return { wash: buf, jets };
   }
-  return { prepare, supply, buffers };
+  return { prepare, supply, buffers, grains };
 }

@@ -93,7 +93,9 @@ export function passage(archive, frames, scope) {
       prints.visible = t < CROSSING;
     }
     body.style.visibility = 'hidden';
-    const s = Math.max(0, Math.min(1, (t - IMPACT - .22) / 1.48));
+    // Keep the travelling front opaque until it has crossed the near dunes.
+    // The live game underneath carries the very same settled crests.
+    const s = Math.max(0, Math.min(1, (t - IMPACT - .86) / .88));
     layer.style.opacity = String(1 - s * s * (3 - 2 * s));
     if (s < 1) shot.render(t, w, h, box);
   }

@@ -251,7 +251,7 @@ The table and `seam_shots.mjs --seconds` use elapsed playback time.
 | 6.8–8.64 s | We descend diagonally past the f1 bishop and d8 queen. The c7 pawn comes into view below them. |
 | 8.64–10.67 s | The e1 king and c8 bishop rise together. The camera swings right around the king, climbing again as it turns to look back. |
 | 10.67–14.36 s | The pieces converge above the lower layer of squares. Their separate arcs carry them around one another on the way home. Low clouds spread beneath the board as it lands. |
-| 14.36–16 s | Sand rolls out into the paper. The final projection coincides with the live Scotch Game. |
+| 14.36–16 s | The frame strikes the bed. An outward wave lifts grains and gathers the remaining black and white ink into four grey dunes. The ridges stay in place behind the live Scotch Game. |
 
 In `passage.js`, `route` describes the path in board squares. The climb and
 descent each span nearly four squares vertically. At startup `dolly` measures
@@ -285,13 +285,19 @@ the shot.
   ink and sand. `matter.js` shapes the incoming material on the surfaces of
   the tiles and the pieces built by `sculpt.js`. `ocean.js` draws the scene
   with instanced WebGL2 geometry.
+- At impact, measure the front from the nearest point on the frame. The
+  corners send out quarter circles. Each low plume takes its cue from
+  `waveArrival` at its original position, so its own outward drift cannot
+  delay its capture. The moving sand, contracting plumes and live artwork
+  share the crest profiles in `../glsl/ink.js`. The board still occludes
+  the mist as it rolls onto the page.
 - `wash.webp` stores the plume textures. The commands in `tools/site/wash.cpp`
   regenerate it. Rebuild the pages after a change so the import maps include
   the current versions of the atlas and shaders.
 
 `node tools/site/order_check.mjs` runs the actual page in Chrome. With a
 local server running, use `node tools/site/seam_shots.mjs --seam ink
---seconds 1.12,2.20,4.44,5.41,6.58,7.25,7.87,9.03,10.44,14.36 --size 1440x900@2`
+--seconds 1.12,2.20,4.44,5.41,6.58,7.25,7.87,9.03,10.44,14.36,14.65,14.95,15.4,16 --size 1440x900@2`
 to inspect the landmarks. Repeat at `390x844@3` for touch framing. The unit
 tests in `tools/site/tests/order*.test.mjs` also check the camera, the supply
 of ink to each object, the silhouettes, reverse travel and alignment with

@@ -225,7 +225,8 @@ void main() {
   vec2 px = px0 + vec2(0.0, clamp(uVel, -3.0, 3.0) * 14.0 * (noise(px0 * 0.008 + T) - 0.5));
   vec4 o;
   if (uMode == 0) {
-    o = vec4(sceneOf(uA, px), 1.0);
+    // Keep the deposited sand registered to the last underwater frame.
+    o = vec4(sceneOf(uA, uA == 1 ? px0 : px), 1.0);
     // A band's arrival: a prismatic sheen sweeps across its world once (uE 0..1).
     if (uE > 0.0 && uE < 1.0) {
       float s = (px.x + (px.y - uRegion.y) * 0.6) / (R.x + uRegion.w * 0.6);
