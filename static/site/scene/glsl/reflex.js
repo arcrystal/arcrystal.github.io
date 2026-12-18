@@ -1,3 +1,4 @@
+import {GATE} from '../sidereal-motion.js';
 import {PATH} from './reel.js';
 
 // The darkroom picks up the same band of light reflected by the glass.
@@ -23,7 +24,7 @@ void main(){
  // the first grains become visible in the strip itself.
  vec2 field=skyUV(q/(1.+.63*outwards));
  vec3 cloud=textureLod(uGalaxy,field,.81+3.26*outwards).rgb;
- col+=nightPrint(cloud)*trimSky(field)*.58*(1.-at(.438,.586));
+ col+=nightPrint(cloud)*trimSky(field)*.58*(1.-at(.371,.434));
  col+=vec3(.349,.048,.079)*red*exp(-3.*length(p-vec2(.34,.332)));
  col+=vec3(.091,.143,.25)*exp(-length(p+vec2(.4,-.31))*3.6)*(1.-red);
  col*=1.-.35*smoothstep(.23,.826,length(p));
@@ -39,6 +40,9 @@ uniform sampler2D uView,uBody,uEdge;
 out vec4 o;
 const float stepAngle=tau/9.;
 float band(float x,float width){return exp(-abs(x)/width);}
+// Project the returning blades in front of the actual sheet. The iris
+// carries the eye inside the camera while the stock travels past its gate.
+float aperture=1.;
 float lobe(float angle,float sharpness){return pow(.5+.5*cos(angle),sharpness);}
 vec3 optics(vec2 v,float r,float a,float aa,vec3 sky,vec3 mirror){
  float catchLight=at(.275,.337);
@@ -71,7 +75,9 @@ vec3 optics(vec2 v,float r,float a,float aa,vec3 sky,vec3 mirror){
  metal+=pearl*(.097+.47*grazing)*band(rim,aa+.00158);
  metal*=1.-.86*smoothstep(.703,.905,r);
  metal+=vec3(.267,.356,.467)*band(gap,.0028+aa);
- vec3 col=mix(sky,metal,smoothstep(-aa,aa,gap));
+ float mask=smoothstep(-aa,aa,gap);
+ if(clock>${GATE.open} && clock<${GATE.through})aperture=mask;
+ vec3 col=mix(sky,metal,mask);
  // The arcs condense into the edge of the retaining ring. The glints
  // inherit the same rotation, with the galaxy still visible behind them.
  float lead=at(.253,.327)*(1.-at(.327,.38));
@@ -101,11 +107,15 @@ vec3 optics(vec2 v,float r,float a,float aa,vec3 sky,vec3 mirror){
 }
 void main(){
  vec2 q=(gl_FragCoord.xy-.5*uPixels)/uPixels.y;
- vec2 v=(q-uLens.zw)/uLens.x;
+ // Until the iris clears all four corners we see the emulsion through
+ // the aperture. Beyond it we are on the film side of the gate and
+ // pick up the camera's shoulder again at the existing feed position.
+ bool through=clock<${GATE.through};
+ vec2 v=(q-uGate.zw)/uGate.x;
  // Swing past the shoulder as the shutter reopens. The perspective
  // pivot keeps the slot registered to the film throughout the move.
  vec2 p=rot(-uLens.y)*v;
- float yaw=.068*at(.368,.483)*(1.-at(.616,.749));
+ float yaw=through?0.:.068*at(.368,.483)*(1.-at(.616,.749));
  float perspective=1.+yaw*(p.x-2.54);
  if(perspective<=.1)discard;
  p.x/=perspective;
@@ -122,13 +132,13 @@ void main(){
  float light=at(.349,.451)*(.166+.391*shoulder)*(1.-.49*at(.489,.727));
  vec3 col=mix(mid,silver.rgb,light);
  if(r<1.02){
-   float aa=.986/(uLens.x*uPixels.y);
+   float aa=.986/(uGate.x*uPixels.y);
    float a=atan(v.y,v.x);
    float reveal=at(.268,.346);
-   float focus=at(.365,.489);
    vec2 ray=mix(q,v*(.496-.083*sq(r))*span(),at(.332,.392));
    vec3 sky=textureLod(uView,.5+ray/screen(),0.).rgb;
    vec3 reflection=textureLod(uView,.5+rot(.196)*ray*.66/screen(),0.).rgb;
+   float focus=at(.365,.489);
    sky*=mix(vec3(1.),vec3(.373,.49,.618),focus)*(1.-.32*focus*r*r);
    vec3 glass=mix(sky,optics(v,r,a,aa,sky,reflection),reveal);
    col=mix(glass,col,smoothstep(.986,1.005,r));
@@ -136,6 +146,6 @@ void main(){
  float slot=band(p.x-2.536,.111)*band(p.y+.381,.64);
  col+=vec3(.113,.242,.277)*slot*bell(.474,.044);
  col*=1.-(.26+.24*(1.-shoulder))*at(.408,.549)*(1.-.27*at(.61,.726));
- float opacity=silver.a*(1.-at(.782,.869));
+ float opacity=aperture*silver.a*(1.-at(.782,.869));
  o=vec4(col*opacity,opacity);
 }`;

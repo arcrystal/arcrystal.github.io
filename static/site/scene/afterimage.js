@@ -3,7 +3,7 @@ import {HOLD} from '../lerp.js';
 import {VERTEX} from './glsl/index.js';
 import {SUMMIT_CELLS} from './glsl/folio.js';
 import {printSources,galleryLayout} from '../mountain-print.js';
-import {siderealMotion} from './sidereal-motion.js';
+import {GATE,siderealMotion} from './sidereal-motion.js';
 import {siderealTime} from './afterimage-plan.js';
 import {readStars} from './star-field.js';
 import {SKY,GLOW,EARTH_VS,EARTH_FS,NX,NZ,STAR_VS,STAR_FS,STAR_STEPS} from './glsl/sidereal.js';
@@ -266,10 +266,15 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
       if(U.uPixels)gl.uniform2f(U.uPixels,cw,ch);
       if(U.uSky)gl.uniform4fv(U.uSky,motion.sky);
       if(U.uLens)gl.uniform4fv(U.uLens,motion.lens);
+      if(U.uGate)gl.uniform4fv(U.uGate,motion.gate);
       if(U.uShutter)gl.uniform4fv(U.uShutter,motion.shutter);
       if(U.uPeel)gl.uniform1f(U.uPeel,motion.peel);
       if(U.clock)gl.uniform1f(U.clock,phase);
-      if(U.uGalaxy){bind(2,resolve(field));gl.uniform1i(U.uGalaxy,2);}
+      if(U.uGalaxy){
+        // The camera body occupies unit 2 only in the reflex pass.
+        const unit=U.uBody?3:2;
+        bind(unit,resolve(field));gl.uniform1i(U.uGalaxy,unit);
+      }
       if(U.uBody){
         bind(1,resolve(edge));gl.uniform1i(U.uEdge,1);
         bind(2,resolve(body));gl.uniform1i(U.uBody,2);
@@ -302,7 +307,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
       if(warm||phase>.055&&phase<.869){use('nightSky');quad();}
       else{gl.clearColor(.032,.07,.076,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.clearColor(0,0,0,0);}
       gl.enable(gl.BLEND);
-      if(starMesh&&(warm||phase>.075&&phase<.428)){
+      if(starMesh&&(warm||phase>.075&&phase<.36)){
         add();use('sidereal');
         gl.bindVertexArray(starMesh.vao);
         strip(2*(STAR_STEPS+1),starMesh.count);
@@ -326,29 +331,32 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
       if(warm||phase>.61&&phase<.897){
         add();use('echoes');strip((SEGMENTS+1)*2,TRAILS);
       }
-      if(warm||phase>.452){
+      if(warm||phase>GATE.open){
+        // Before the transport starts, just the leader and the exposed
+        // frame lie in view. Avoid drawing twelve full-screen negatives.
+        const single=phase<GATE.flat;
         over();gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
         gl.clear(gl.DEPTH_BUFFER_BIT);
         const U=use('stock'),bounds=printTargets(w,h,s?.paperLayout);
         gl.uniform2f(U.uViewport,w,h);
         gl.uniform4fv(U.uTo,bounds.to);gl.uniform3fv(U.uPose,bounds.pose);
         bind(1,codes);gl.uniform1i(U.uCodes,1);
-        if(phase<.944||warm){gl.uniform1i(U.uLayer,0);strip(2*(X+1),Y*16);}
+        if(phase<.944||warm){gl.uniform1i(U.uLayer,0);strip(2*(X+1),Y*(single?3:16));}
         if(warm||phase>.769&&phase<.943){
           gl.disable(gl.DEPTH_TEST);add();
           gl.uniform1i(U.uLayer,2);strip(2*(X+1),Y*12);
           gl.enable(gl.DEPTH_TEST);over();
         }
-        gl.uniform1i(U.uLayer,1);strip(2*(X+1),Y*12);
+        gl.uniform1i(U.uLayer,1);strip(2*(X+1),Y*(single?1:12));
         gl.disable(gl.DEPTH_TEST);
       }
-      if(warm||phase>.43&&phase<.947){
+      if(warm||phase>.552&&phase<.947){
         add();use('dust');strip(4,SPARKS);
       }
       if(throughLens&&(warm||phase<.869)){
         over();use('reflex');quad();
       }
-      if(warm||phase>.43&&phase<.947){add();use('transportLight');quad();}
+      if(warm||phase>.552&&phase<.947){add();use('transportLight');quad();}
       gl.bindFramebuffer(gl.FRAMEBUFFER,warm?glass.fb:null);
       bind(0,scene.texture);gl.generateMipmap(gl.TEXTURE_2D);
       over();const U=use('diffusion');gl.uniform1i(U.uScene,0);quad();

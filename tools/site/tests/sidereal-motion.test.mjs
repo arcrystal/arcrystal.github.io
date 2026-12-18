@@ -92,3 +92,37 @@ for(const aspect of [390/844,768/1024,1,16/9,21/9]){
     assert.ok(siderealMotion(.78,aspect).peel<0);
   });
 }
+
+test('the long trails have collapsed before the nine blades close',()=>{
+  for(const aspect of [.46,1.6]){
+    let previous=1;
+    const wind=x=>siderealMotion(x,aspect).sky[2];
+    assert.ok(wind(.295)>.99);
+    for(let i=302;i<=356;i++){
+      const angle=wind(i/1000);
+      assert.ok(angle<=previous && angle>=0);
+      previous=angle;
+    }
+    assert.ok(wind(.356)<1e-12);
+  }
+});
+
+test('at the optical crossing the blades and camera are both outside the frame',()=>{
+  for(const aspect of [.375,.46,.75,1,1.6,21/9]){
+    const view=x=>siderealMotion(x,aspect);
+    const [r,,x,y]=view(.442999).gate;
+    assert.ok(Math.hypot(.5*aspect+Math.abs(x),.5+Math.abs(y))<.664*r);
+    const [scale,,left]=view(.443).gate;
+    assert.ok(left+4.4*scale<-.5*aspect);
+    for(const clock of [.31,.37,.553,.615,.799,.93]){
+      const {gate,lens}=view(clock);
+      assert.deepEqual(gate,lens);
+    }
+    for(const clock of [.389,.402,.442,.443,.482,.52,.541]){
+      const a=view(clock).gate;
+      assert.ok(a.every(Number.isFinite));
+      view(.98);
+      assert.deepEqual(a,view(clock).gate);
+    }
+  }
+});

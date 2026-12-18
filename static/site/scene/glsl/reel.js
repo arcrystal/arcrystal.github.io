@@ -1,9 +1,10 @@
-import {EXPOSURE} from '../sidereal-motion.js';
+import {EXPOSURE,GATE} from '../sidereal-motion.js';
 import {BASE} from './sidereal.js';
 // One set of world coordinates shared by the film, glints and paper.
 // The screen tracks the lens until the camera and the strip both fit.
 // All measurements after the feed slot are in 35 mm frame pitches.
 export const PATH=BASE+/* glsl */`
+uniform vec4 uGate;
 bool tall(){return aspect()<1.;}
 float W(){return min(1.95,aspect());}
 float cols(){return tall()?4.:6.;}
@@ -23,7 +24,9 @@ vec2 axis(){return tall()?vec2(-W()*.064,.285):vec2(-.348*W(),.181);}
 float pitch(){return tall()?min(.159,W()*.195):W()*.113;}
 float inlet(){return tall()?1.8:1.;}
 uniform float uPeel;
-float lead(){return uSky.w;}
+// Frame 01 is in the gate at exposure. Keep its full width until the
+// existing transport pulls the following eleven frames through.
+float lead(){return max(firstPitch(),uSky.w);}
 float rowIndex(float s){return clamp(floor((s+1.)/(cols()+1.)),0.,tall()?2.:1.);}
 float hand(float row){return (mod(row,2.)<.5?1.:-1.)*(tall()?-1.:1.);}
 float release(){return at(.786,.891);}
@@ -203,7 +206,7 @@ void main(){
  }
  w=max(w,1.61/uPixels.y);
  gl_Position=project(vec3(p+uv*w,0.),1.);
- vUV=uv;vGlow=tint*alpha*(.067+.783*at(.606,.663));
+ vUV=uv;vGlow=tint*alpha*(.067*at(.552,.594)+.783*at(.606,.663));
 }`;
 export const SPARK_FS=BASE+/* glsl */`
 in vec3 vGlow;
@@ -222,7 +225,7 @@ float glint(vec2 p){
 void main(){
  vec2 q=(gl_FragCoord.xy-.5*uPixels)/uPixels.y;
  vec2 v=(q-tip())/max(.68,span());
- float flash=.14*bell(.489,.028)+.58*at(.613,.663)*(1.-at(.742,.79));
+ float flash=.58*at(.613,.663)*(1.-at(.742,.79));
  vec3 col=vec3(.596,.833,1.)*glint(v)*flash;
  float s=beamPosition();
  vec2 a=stock(s,.386).xy,b=stock(s,-.386).xy;
@@ -241,6 +244,45 @@ uniform vec3 uPose[12];
 uniform int uLayer;
 out vec2 vUV,vIndex;
 out vec3 vPoint;
+out vec2 vBend;
+// The emulsion and both perforated edges follow one cylinder, with
+// tangent flats under tension on either side of it. The length of stock
+// traversed through the curved part is radius times its turning angle.
+vec3 throughGate(float pos,float v,vec3 held){
+ float u=hand(0.)*(pos/firstPitch()-.5)/.939;
+ float y=hand(0.)*v/.634;
+ vec2 plane=vec2(u,.75*y);
+ float exit=at(.506,${GATE.flat});
+ float lift=at(.422,.491)*(1.-at(.526,.588));
+ float crease=mix(-.375,.502,at(.42,.585));
+ float angle=-.485+.647*at(.44,.583);
+ vec2 axis=dir(angle);
+ float d=dot(plane,axis)-crease;
+ float arcLength=clamp(d,-.288,.288),tail=d-arcLength;
+ float rad=.328;
+ float theta=arcLength/rad;
+ float projected=rad*sin(theta)+tail*cos(theta);
+ float h=rad*(cos(theta)-1.)-tail*sin(theta);
+ vec2 warped=plane+axis*(projected-d)*lift;
+ // Under the lens the same star that closed the shutter is on axis.
+ // The negative draws away from the eye as its free end bends back.
+ vec2 centre=(groupUV-.5)*vec2(1.,-.75)*(1.-at(.379,.433));
+ centre.x-=.127*(1.-smoothstep(.46,1.2,aspect()))*at(.379,.423)*(1.-at(.497,.56));
+ float scale=max(1.364,aspect())*(1.359-.593*at(.42,.525));
+ scale=mix(max(.75,.99*span()),scale,at(.371,.424));
+ float depth=h*lift;
+ float distance=1.-.93*depth;
+ vec2 xy=rot(.027-.191*at(.407,.532))*(warped-centre)*scale/distance;
+ vBend=vec2(theta,lift);
+ vec3 photo=mix(vec3(xy,depth*.48),held,exit);
+ // The leader is still caught between rollers at the camera shoulder.
+ // Project its fixed end with the same frame used to draw the housing.
+ if(!tall()&&pos<0.){
+   vec3 slot=held+vec3(uGate.zw-uLens.zw,0.);
+   photo=mix(photo,slot,smoothstep(.0,.87,-pos/inlet())*at(.446,.481));
+ }
+ return photo;
+}
 flat out vec3 vData;
 void main(){
  bool paper=uLayer!=0;
@@ -259,6 +301,8 @@ void main(){
  float pos=paper?material-slip:(uv.x+f)*(lengthFilm()+inlet()+.38)/16.-inlet();
  float v=paper?(.5-uv.y)*.634*(tall()?-1.:1.):(uv.y-.5)*.897;
  vec3 p=stock(pos,v);
+ vBend=vec2(0.);
+ if(clock<${GATE.flat})p=throughGate(pos,v,p);
  float wave=frame/lengthFilm();
  float peel=at(.783+.049*wave,.918+.023*wave);
  int index=0;
@@ -284,38 +328,59 @@ void main(){
  vUV=uv;vIndex=vec2(pos,v);
 }
 `;
-export const RIBBON_FS=PATH+/* glsl */`
-uniform sampler2D uPrints,uCodes,uGalaxy;
+// All three colour layers develop in the sheet's local coordinates.
+// The densest silver grains mark stars. Dye appears first in those
+// grains, then spreads into the luminous clouds and their dark lanes.
+const EMULSION=/* glsl */`
+uniform sampler2D uGalaxy;
+vec3 develop(vec2 uv,vec3 raw){
+ vec3 sky=nightPrint(raw);
+ if(clock>=.626)return sky;
+ vec2 xy=uv*vec2(4.,3.);
+ vec3 dust=textureLod(uGalaxy,uv,4.).rgb;
+ float focus=smoothstep(.023,.19,length((uv-groupUV)*vec2(1.,.75)));
+ raw=mix(raw,dust,.66*focus*(1.-at(.376,.413)));
+ float value=dot(raw,vec3(.239,.635,.126));
+ float cloud=dot(dust,vec3(.239,.635,.126));
+ float silver=smoothstep(.024,.226,value-cloud);
+ float grain=hash(floor(uv*vec2(1300.,975.)))-.5;
+ float wash=.44*noise(xy)+.31*noise(2.63*xy)+.18*noise(7.9*xy)+.07*noise(26.*xy);
+ float density=1.-exp(-2.66*value);
+ vec3 mono=vec3(.009,.016,.039)+vec3(.79,.874,.976)*density;
+ mono+=vec3(.623,.68,.79)*silver+.024*grain;
+ mono+=vec3(.244,.211,.166)*smoothstep(.05,.35,cloud);
+ float group=halation(uv)*(1.-at(.545,.614));
+ float soak=at(.48,.632)-.398+.77*(wash-.5)+.044*grain;
+ soak+=.218*silver+.68*(cloud-.106)-.36*distance(uv,vec2(.47,.538));
+ float dye=smoothstep(-.117,.167,soak)*at(.476,.514);
+ dye=mix(dye,1.,at(.572,.626));
+ vec3 colour=sky+vec3(.019,.116,.18)*exp(-sq((soak-.11)/.21))*(1.-at(.56,.626));
+ return mix(mono,colour,dye)+pearl*group;
+}
+// The moving crease picks up a long overhead strip of light. Feather
+// its two thin edges at a constant projected width as the sheet turns.
+vec3 gateLight(vec2 bend,vec2 stockPoint){
+ float y=stockPoint.y;
+ float x=bend.x-.117-.367*y;
+ float w=max(.018,fwidth(x)*.68);
+ float key=.221*exp(-sq(x/.174))+.263*exp(-sq((x+.049)/w));
+ key*=exp(-sq((y+.137)/.348));
+ float fill=.241*exp(-sq((x-.264)/.183))+.362*exp(-sq((x+.231)/.317));
+ float strip=.094*exp(-sq((x+.135)/.036))*(.61-.57*y);
+ float grain=hash(floor(stockPoint*1024.));
+ return bend.y*(key*vec3(1.,.961,.87)+fill*vec3(.394,.621,.975)+strip*pearl)*(.947+.106*grain);
+}
+`;
+export const RIBBON_FS=PATH+EMULSION+/* glsl */`
+uniform sampler2D uPrints,uCodes;
 uniform float uAspects[12];
 uniform vec4 uTo[12];
 uniform int uLayer;
 in vec2 vUV,vIndex;
 in vec3 vPoint;
+in vec2 vBend;
 flat in vec3 vData;
 out vec4 o;
-// Development is a function of the negative itself, never screen
-// coordinates or elapsed time. Silver nuclei darken at different rates
-// across the wet emulsion. Fine stars resolve first, then the colour.
-vec3 develop(vec2 uv,vec3 raw){
- vec3 sky=nightPrint(raw);
- if(clock>=.612)return sky;
- vec2 xy=uv*vec2(4.,3.);
- float bloom=.52*noise(xy)+.28*noise(2.63*xy)+.14*noise(7.9*xy)+.06*noise(26.*xy);
- float grain=hash(floor(uv*vec2(672.,504.)))-.5;
- float density=dot(raw,vec3(.239,.635,.126));
- vec3 dust=textureLod(uGalaxy,uv,4.).rgb;
- float silver=smoothstep(.023,.245,density-dot(dust,vec3(.239,.635,.126)));
- float soak=1.67*sat((clock-.502)/.099)-.642+.707*(bloom-.5)+.089*grain;
- soak+=.195*(.5-uv.y)+.229*silver-.17*distance(uv,vec2(.53,.62));
- float latent=smoothstep(-.21,.36,soak);
- float dye=smoothstep(-.012,.64,soak);
- vec3 base=vec3(.228,.24,.279)+vec3(.078,.089,.104)*bloom+.069*grain;
- vec3 mono=vec3(.057,.089,.131)+vec3(.797,.894,.946)*density*1.41+.033*grain;
- vec3 emulsion=mix(base,mono,latent);
- emulsion+=vec3(.059,.121,.138)*exp(-sq((soak-.026)/.21));
- emulsion+=pearl*.66*silver*at(.515,.545);
- return mix(emulsion,sky,dye);
-}
 void main(){
  float pos=vIndex.x;
  float p=vData.y;
@@ -342,20 +407,23 @@ void main(){
    float u=mark(pos)+.092*tension*running;
    vec2 h=vec2(abs(fract(u*8.)-.5)*.125-.028,abs(y-.372)-.028);
    float cut=length(max(h,0.))+min(0.,max(h.x,h.y))-.006;
-   float aa=min(.027,max(fwidth(vIndex.y),fwidth(pos))*.59+.001);
+   // The star cores come into focus ahead of the film stock. Bring
+   // holes, edge codes and their narrow reflected rims in together.
+   float defocus=1.-at(.48,.547);
+   float aa=min(.027,max(fwidth(vIndex.y),fwidth(pos))*.59+.001)+.014*defocus;
    bool verso=hand(rowIndex(pos))<0.;
    float key=floor(u)+(verso?1.-fract(u):fract(u));
    vec2 tx=vec2(key/16.,(.448-vIndex.y)/.896);
    if(tall())tx.y=1.-tx.y;
-   float code=texture(uCodes,tx).r;
+   float code=texture(uCodes,tx,2.9*defocus).r;
    if(remain<0.)discard;
    vec3 base=vec3(.013,.019,.038)+silk*(.094*light+.064*glint+.061);
    float fold=turnAt(pos);
    float glaze=pow(abs(dot(N,normalize(vec3(.74,.37,.56)))),7.);
    base+=fold*(.16*silk+(.19*pearl+.21*silk)*glaze);
    base+=silk*(.084+.267*beam)*smoothstep(.303,.443,y);
-   float sharp=mix(246.,118.,running);
-   base+=pearl*(.662*code+.348*exp(-abs(cut)*sharp)+.418*exp(-abs(d)*sharp));
+   float sharp=mix(mix(246.,118.,running),82.,defocus);
+   base+=pearl*(.662*code+(.348*exp(-abs(cut)*sharp)+.418*exp(-abs(d)*sharp))*(1.-.68*defocus));
    base+=silk*(.39*shine+.23*beam)*(.57+1.63*smoothstep(.302,.432,y));
    base+=pearl*(1.-at(.741,.794))*(.105+.469*running)*exp(-abs(remain)*34.);
    float burn=beamPosition()-pos;
@@ -363,7 +431,8 @@ void main(){
    float coverage=(1.-smoothstep(-.19,1.54,burn)*at(.768,.814))*(1.-at(.879,.934));
    // The leading end leaves the flare before the prints spring free.
    base+=silk*.17*beam*exp(-19.*abs(d));
-   float alpha=smoothstep(-aa,aa,cut)*smoothstep(-aa,aa,d)*at(.452,.47)*coverage;
+   base+=gateLight(vBend,vIndex);
+   float alpha=smoothstep(-aa,aa,cut)*smoothstep(-aa,aa,d)*coverage;
    if(alpha<.002)discard;
    o=vec4(base*alpha,alpha);
  }else{
@@ -384,7 +453,10 @@ void main(){
      // The actual first exposure develops on this sheet of paper.
      // Its projection light falls away to the original photo at landing.
      vec3 raw=texture(uGalaxy,loc,-.45).rgb;
-     col=mix(develop(loc,raw)+pearl*(.012*light+.009*glint),raw,p);
+     vec3 image=develop(loc,raw);
+     image*=1.-vBend.y*.68*sq(sin(vBend.x));
+     image+=gateLight(vBend,vIndex)*(1.-.8*image);
+     col=mix(image+pearl*(.012*light+.009*glint),raw,p);
    }else{
      if(i==11)loc.y-=.47*(1.-crop.y)*(1.-p); // Keep the tops of the Torres in frame.
      vec2 tile=(vec2(i%4,i/4)+clamp(loc,.003,.997))/vec2(4.,3.);

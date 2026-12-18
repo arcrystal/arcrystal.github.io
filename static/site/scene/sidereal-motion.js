@@ -12,6 +12,25 @@ export const SKY_TURN=.214;
 // Frame 01 develops in close-up and lifts with the other eleven prints.
 // Its pitch is shared with the stock coordinates in reel.js.
 export const EXPOSURE={wide:1.12,tall:.98};
+export const GATE={open:.37,through:.443,flat:.594};
+
+// Follow the rays through the re-opening pupil to the film plane. Once
+// even the corners see through the blades, the camera is behind us and
+// its shoulder re-enters at the edge of the frame. Keep the exterior
+// dolly independent so the strip has one continuous reference frame.
+export function gateProjection(x,aspect,lens){
+  const [size,bank,cx,cy]=lens;
+  if(x<=GATE.open || x>=.553)return lens;
+  if(x<GATE.through){
+    const enter=travel(x,GATE.open,.404,.406,.44);
+    return [size+(Math.hypot(1,aspect)-size)*enter*enter,bank,cx*(1-enter),cy*(1-enter)];
+  }
+  // The body spans 3200 pixels about a 425 pixel pupil. Account for
+  // the shoulder's perspective and rotation on both aspect ratios.
+  const rejoin=travel(x,.451,.488,.503,.553);
+  const left=-.5*aspect-4.5*size;
+  return [size,bank,left+(cx-left)*rejoin,cy];
+}
 
 // Follow the film slot past the lens, then follow the first exposure.
 // The centre of the lens can pass well outside the viewport. The whole
@@ -81,7 +100,9 @@ export function siderealMotion(x,aspect){
   // The land is level throughout. Only the exposure begins to turn,
   // arriving at the original orientation of the photograph.
   const spin=-SKY_TURN*run(.235,.296,.31,.378);
-  const wind=run(.242,.298,.308,.356)*(1-run(.349,.381,.389,.428));
+  // At full extension leave time to follow the outer arcs, then drain
+  // their light into the star cores before the last blades meet.
+  const wind=run(.212,.248,.269,.302)*(1-run(.291,.319,.325,.356));
   const intro=run(.454,.494,.514,.562);
   const feed=filmPosition(run(.611,.654,.73,.778),aspect,false,intro);
   const peel=filmPosition(run(.776,.814,.872,.916),aspect,true);
@@ -91,5 +112,5 @@ export function siderealMotion(x,aspect){
   const half=.5*.46/(60*20);
   const a=cameraTrack(x-half,aspect),b=cameraTrack(x+half,aspect);
   const shutter=[Math.log(a[0]/b[0]),a[1]-b[1],a[2]-b[2],a[3]-b[3]];
-  return {lens,sky:[0,spin,wind,feed],shutter,peel};
+  return {lens,gate:gateProjection(x,aspect,lens),sky:[0,spin,wind,feed],shutter,peel};
 }

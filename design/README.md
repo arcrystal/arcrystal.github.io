@@ -59,6 +59,13 @@ distance to phase, slowing the advance at .74 to follow the underline into the b
   the sketch takes its place on the page. The still drawing on the destination
   and the one on the cover both come from `about/page/transit.svg`.
 
+With the site served on port 8100, run `node tools/site/reel_check.mjs`
+to check the crossing on desktop and phone. WebGL transform feedback samples
+2,166 pairs of edges along the shaft and checks for gaps or slipping at contact.
+`node tools/site/opening_study.mjs --roundtrip` compares pixels after reversing
+the scroll and reloading the textures. Its `--at` values are fractions of
+the full scroll distance, before the opening phase adjustment.
+
 ## Transitions between destinations
 
 There are three ways into a section. Scrolling follows the full chapter.
@@ -286,10 +293,29 @@ the last warm band of sky.
 The landscape is in New Hampshire. The negative that develops in frame 01
 shows the Atacama Desert in Chile. Both the star field and the developed
 print use Alex’s `scene/data/atacama.jpg`. `scene/star-field.js` measures up
-to 720 bright points. One near the top of the photograph draws the first
-arc. The other trails follow, meeting the camera’s nine-bladed aperture.
-The lens closes and opens. The camera follows the film slot, holds the first
-exposure in view and then draws back as twelve prints lift free.
+to 720 bright points. Look for a close double above two more stars, the
+right one slightly higher. The following times are fractions of the shot
+measured by `siderealTime`.
+
+- **Sky to shutter, .219–.364.** The brighter star in the double draws the
+  first arc. From .274 to .344 the lens centres the group while the outer
+  trails keep turning. `scene/glsl/sidereal.js` projects the four measured
+  centres from the photograph into the sky and maps the sky back to the
+  same image. All four still fit through the opening at .355.
+- **Silver exposure, .364–.594.** All nine blades meet at .364 and open
+  at .371. The camera passes through the aperture to the same four points
+  in silver. Before the edges become legible, a narrow reflection travels
+  across the Milky Way. `throughGate` in `scene/glsl/reel.js` bends the
+  stars, grain and perforations together over a cylinder with tangent
+  flats. The same vertices reach the transport path by .594. Colour
+  develops in local coordinates, starting with the denser silver grains.
+- **Film to paper, .594–.941.** Colour spreads through the held exposure.
+  At .611 the film advances again, curling into its full length by .778.
+  The twelve prints lift free in a single wave from .783 to .941.
+
+`tools/site/reel_check.mjs` also decodes the Atacama photograph and checks
+that the four guides match distinct peaks. It tests their registration and
+clearance inside the closing aperture in portrait, desktop and wide layouts.
 
 `scene/afterimage.js` and `scene/sidereal-motion.js` control the shot.
 `mountain-print.js` shares the gallery layout with the outgoing ink scene.

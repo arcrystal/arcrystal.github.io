@@ -42,26 +42,54 @@ vec3 nightPrint(vec3 raw){
  return radiant+vec3(.003,.007,.019)*(1.-radiant);
 }
 float skyAngle(){return ${SKY_TURN}+orbit();}
+// Centres of light from starField on atacama.jpg, top left origin.
+// A blue-white star low on the left, its companion, and the double below it.
+const vec2 guide[4]=vec2[4](
+ vec2(.290553,.662379),vec2(.304926,.675029),
+ vec2(.269698,.698464),vec2(.271699,.691262));
+const vec2 groupUV=.5*vec2(guide[1].x+guide[2].x,guide[0].y+guide[2].y);
+// Small optical halos in the source plane. The same centres stay
+// registered to the negative as it tilts, curls and recedes.
+float halation(vec2 uv){
+ vec2 size=vec2(1024.,768.);
+ if(any(greaterThan(abs(uv-groupUV)*size,vec2(42.))))return 0.;
+ const vec4 flux=vec4(1.,.29,.34,.27);
+ vec4 d;
+ for(int i=0;i<4;i++){
+   vec2 offset=(uv-guide[i])*size;
+   d[i]=dot(offset,offset);
+ }
+ return dot(flux,1.18*exp(-.247*d)+.37*exp(-.022*d))+.138*exp(-.0016*d.x);
+}
+// Bring the same patch of sky into the pupil, then release it as the
+// blades close. The direct and inverse projections move together.
+float tracking(){return at(.232,.344)*(1.-at(.365,.435));}
 vec2 skyCenter(){return vec2(-.04*span(),.16)*(1.-at(.195,.315));}
 vec2 skySize(){
  float width=max(clamp(aspect()*1.9,.95,1.36),min(aspect(),2.05)*1.034);
+ // On a phone keep the narrow crop clear of the pole above the pupil.
+ width=mix(width,max(width,1.26),at(.239,.314)*(1.-at(.335,.393)));
+ width=mix(width,max(.75,.99*span()),at(.323,.362)*tracking());
  return vec2(width,-.75*width)*(1.067-.067*at(.183,.338));
 }
 // In tall viewports ease the outer rays towards the poles. The brighter
 // stars and dust along the equator stay at their original coordinates.
 vec2 skyUV(vec2 q){
- vec2 p=rot(-skyAngle())*(q-skyCenter())/skySize();
+ vec2 p=rot(-skyAngle())*(q-skyCenter())/skySize()+(groupUV-.5)*tracking();
  vec2 rim=max(abs(p)-.29,0.);
  return .5+p+sign(p)*(.21*tanh(rim/.21)-rim);
 }
 vec2 starPosition(vec2 uv){
  vec2 p=uv-.5,rim=max(abs(p)-.29,0.);
  p+=sign(p)*(.21*atanh(min(rim/.21,vec2(.999)))-rim);
- return rot(skyAngle())*(p*skySize());
+ return rot(skyAngle())*((p-(groupUV-.5)*tracking())*skySize());
 }
 float trimSky(vec2 uv){
  vec2 d=min(uv,1.-uv);
- return smoothstep(.0,.062,min(d.x,d.y));
+ float edge=min(d.x,d.y);
+ // The upper pole passes through the lens as it centres. Suppress
+ // the elongated last few rows before magnification reveals them.
+ return smoothstep(.0,.062,edge)*mix(1.,smoothstep(.009,.072,edge),tracking());
 }
 `;
 
@@ -180,6 +208,8 @@ vec3 starlight(vec2 q){
  float value=dot(raw,vec3(.26,.6,.14));
  vec3 points=pearl*smoothstep(.19,.8,value);
  vec3 field=mix(points,plate,at(.121,.257));
+ if(clock>.219&&clock<.365)
+   field+=pearl*halation(uv)*(.86*at(.219,.311)+.15*at(.31,.35));
  return vec3(.004,.009,.027)+trimSky(uv)*field*at(.075,.171);
 }
 void main(){
@@ -216,19 +246,23 @@ void main(){
  float light=aStar.z;
  // This bright point in the Atacama plate is visible above the ridge
  // in both crops. Its arc anticipates the pupil before the field turns.
- float lead=1.-smoothstep(.001,.004,length(aStar.xy-vec2(.599,.212)));
- float first=at(.219,.297)*(1.-at(.302,.348));
- float exposed=mix(uSky.z*at(.254,.281),max(first,uSky.z),lead);
- float age=at(.123,.26)*(1.-at(.351,.427))*trimSky(aStar.xy);
+ float lead=1.-smoothstep(.001,.004,length(aStar.xy-guide[0]));
+ float first=at(.197,.263)*(1.-at(.282,.341));
+ float exposed=max(first*lead,uSky.z);
+ float age=at(.123,.26)*(1.-at(.342,.36))*trimSky(aStar.xy);
+ // Resolve the four stars into points while the outer arcs still turn.
+ age*=1.-at(.308,.344)*(1.-smoothstep(.022,.071,length(aStar.xy-groupUV)));
  float width=max(.00063+.00162*light,1.12/uPixels.y);
  vec2 anchor=starPosition(aStar.xy);
  float r=max(.001,length(anchor));
  float base=width*(2.08+.59*light);
- float sweep=exposed*(.121+.54*light+.146*lead*first);
- float tail=min(.62,sweep+base/r);
+ float sweep=exposed*(.192+.88*light);
+ float tail=min(1.14,sweep+base/r);
  vec2 p=rot((1.-f)*tail-.5*base/r)*anchor*(1.+v*width/r);
- vec3 color=mix(vec3(.26,.668,1.),pearl,light);
- vLight=color*age*(.137+.654*light)*(.45+.86*exposed)*(1.+.78*first*lead);
+ vec3 color=mix(vec3(.23,.572,1.),pearl,light);
+ vec3 warmth=vec3(1.,.774,.591);
+ color=mix(color,warmth,.64*smoothstep(.71,.95,hash(aStar.xy*45.))*exposed);
+ vLight=color*age*(.137+.654*light)*(.45+2.46*exposed)*(1.+.68*first*lead);
  vTrail=vec4(v,f,exposed,light);
  gl_Position=project(vec3(p+skyCenter(),0.),1.);
 }`;
@@ -238,11 +272,11 @@ in vec3 vLight;
 out vec4 o;
 void main(){
  float v=vTrail.x,f=vTrail.y,k=vTrail.z;
- float trail=(.35+.65*f)*smoothstep(.0,.12,f);
+ float trail=(.23+.77*sqrt(f))*smoothstep(.0,.205,f);
  float point=1.-smoothstep(.02,.52,abs(f-.5));
  float a=mix(point,trail,smoothstep(0.,.044,k));
  float light=.64*exp(-7.*v*v)+.36*exp(-39.*v*v);
- float hot=exp(-sq((1.-f)*106.));
+ float hot=exp(-sq((1.-f)*66.));
  o=vec4(vLight*(light*a*(1.5-.67*k)+k*.82*hot*(1.-v*v)),0.);
 }`;
 // Diffusion is extracted from the image pyramid, after the metal, glass
@@ -260,6 +294,8 @@ void main(){
  // Integrate the motion of the frame about the moving optical axis.
  vec2 offset=p*screen()-uLens.zw;
  vec2 move=(offset*uShutter.x+vec2(-offset.y,offset.x)*uShutter.y+uShutter.zw)/screen();
+ // The light-sensitive sheet sits in focus as the camera travels behind it.
+ move*=1.-at(.368,.404)*(1.-at(.529,.576));
  if(uShutter.x>.00012){
    c=.28*c+.23*(textureLod(uScene,uv+.197*move,0.)+textureLod(uScene,uv-.197*move,0.))
       +.13*(textureLod(uScene,uv+.421*move,0.)+textureLod(uScene,uv-.421*move,0.));
