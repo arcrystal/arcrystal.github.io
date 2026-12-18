@@ -265,11 +265,14 @@ def header(current):
 def contact():
     return f'''<section class="contact" id="contact" aria-labelledby="contact-title">
   <div class="wrap contact-inner">
-    <h2 class="contact-title" id="contact-title">Contact</h2>
+    <div>
+      <h2 class="contact-title" id="contact-title">Contact</h2>
+      <p class="contact-note">If you have a race to recommend, a correction to a simulation or a different take on Boston’s trains, I’d love to hear from you.</p>
+    </div>
     <ul class="contact-links" role="list">
-      <li><a href="mailto:{EMAIL}"><span class="label">Email</span><span class="contact-value">{EMAIL}</span></a></li>
-      <li><a href="{GITHUB}" target="_blank" rel="noreferrer"><span class="label">GitHub</span><span class="contact-value">arcrystal <span aria-hidden="true">↗</span></span></a></li>
-      <li><a href="{LINKEDIN}" target="_blank" rel="noreferrer"><span class="label">LinkedIn</span><span class="contact-value">Alex Crystal <span aria-hidden="true">↗</span></span></a></li>
+      <li><a href="mailto:{EMAIL}"><span class="label">Email</span><span class="contact-value">{EMAIL} <i aria-hidden="true">↗</i></span></a></li>
+      <li><a href="{GITHUB}" target="_blank" rel="noreferrer"><span class="contact-value">GitHub <span aria-hidden="true">↗</span></span></a></li>
+      <li><a href="{LINKEDIN}" target="_blank" rel="noreferrer"><span class="contact-value">LinkedIn <span aria-hidden="true">↗</span></span></a></li>
       <li><a href="{RESUME}"><span class="label">Résumé</span><span class="contact-value">Read the résumé <span aria-hidden="true">→</span></span></a></li>
     </ul>
   </div>

@@ -604,10 +604,10 @@ export function mount(main, ctx) {
           if (b === archive && y < 0 && y > -vh * 1.3) y = 0;
           if (s.board && holdState(s.hold).raw > .89) y = bandTop(s);
         }
-        if (s.style === 'folio' || s.style === 'glass' || s.style === 'house') {
+        if (s.style === 'folio' || s.style === 'glass' || s.style === 'house' || s.style === 'ink') {
           // Fade the outgoing tile's lettering under the fixed navigation.
           // The map, paper and track keep drawing on the canvas below it.
-          const edge = sections[i + 1]?.hold && y < headH + 24 && y > -h ? Math.round(headH - y) : null;
+          const edge = (s.board || sections[i + 1]?.hold) && y < headH + 24 && y > -h ? Math.round(headH - y) : null;
           if (s.edge !== edge) {
             s.edge = edge;
             if (edge === null) b.style.removeProperty('--band-edge');
