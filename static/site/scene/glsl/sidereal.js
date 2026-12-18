@@ -31,7 +31,7 @@ float noise(vec2 x){
 
 float at(float a,float b){return smoothstep(a,b,clock);}
 float bell(float a,float width){return exp(-sq((clock-a)/width));}
-// The mountains roll while the stars hold still. The shutter inherits
+// The horizon holds while the stars turn. The shutter inherits
 // the angular velocity of the sky, using the same reference throughout.
 float roll(){return uSky.x;}
 float orbit(){return uSky.y;}
@@ -79,11 +79,11 @@ float tilt(){return pitchDown()-1.02*at(.207,.324);}
 float focus(){return .943-.184*at(.042,.204);}
 vec4 camera(vec2 xz,float h){
  float a=pitchDown(),aim=tilt();
- float orbitHeight=.49*rise()+3.285*at(.027,.178)+.576*at(.165,.292);
- float approach=at(.0,.211);
+ float orbitHeight=.49*rise()+3.285*at(.027,.178)+.576*at(.132,.202);
+ float approach=at(.0,.199);
  vec2 target=mix(vec2(37.),vec2(30.85,31.218),approach);
  float distance=exp(mix(log(mapSpan()*.943),log(9.43),approach));
- vec2 rel=rot(.179*at(.0,.245))*(xz-target);
+ vec2 rel=rot(.179*at(.0,.199))*(xz-target);
  float forward=rel.y+distance*cos(a);
  float up=h*rise()-orbitHeight-distance*sin(a);
  float depth=forward*cos(aim)-up*sin(aim);
@@ -109,6 +109,7 @@ void main(){
 }`;
 export const EARTH_FS=CAMERA+/* glsl */`
 uniform sampler2D uWindow;
+uniform vec2 uSummit;
 in vec3 vLand;
 in vec2 vPane;
 out vec4 o;
@@ -126,12 +127,17 @@ void main(){
  float grain=noise(land*32.);
  float n=noise(land*2.7)+.53*noise(land*8.)+.24*grain;
  vec3 N=normalize(vec3(-g*2.52+.19*(n-.88),1.));
- // Expose the contours of the plate by elevation and distance.
- float wave=clock*381.-length((land-vec2(31.,31.))*vec2(.82,.85))+(h-.95)*8.;
- float wake=smoothstep(-8.,2.,wave)*at(.0,.037);
- float rim=exp(-abs(wave)*.24)*at(.0,.044);
+ // The selected pane loses its ruby light first. Cool colour runs
+ // out along the high ground ahead of the valleys, then into the sky.
+ vec2 offset=land-uSummit;
+ float distanceToPane=length(offset*vec2(.82,.85));
+ float wave=clock*447.-distanceToPane+(h-1.16)*7.;
+ float wake=smoothstep(-4.,6.,wave)*at(.004,.039);
+ float rim=exp(-abs(wave)*.27)*at(.0,.044);
  vec3 glass=texture(uWindow,vPane).rgb;
- float night=at(.034,.152);
+ float pane=exp(-distanceToPane*1.12);
+ glass*=1.-vec3(.92,.52,.22)*pane*at(.0,.023);
+ float night=at(.052,.167);
  float shadow=dot(N,normalize(vec3(-.44,.98,.125)));
  float slope=max(0.,shadow);
  float up=smoothstep(.6,1.55,h);
@@ -150,12 +156,12 @@ void main(){
  float fog=1.-exp(-max(0.,depth-4.)*.05);
  float vapor=noise(land*.56+vec2(clock*7.,0.))+.42*noise(land*1.12)+.24*noise(land*3.);
  float mist=smoothstep(.32,.98,.94-h+.51*(vapor-.57));
- vec3 haze=mix(vec3(.176,.279,.405),vec3(.123,.166,.321),at(.147,.341));
+ vec3 haze=mix(vec3(.207,.313,.48),vec3(.105,.145,.32),at(.126,.267));
  basalt=mix(basalt,haze,sat(fog*(.76+.24*valley)+.39*mist));
  basalt+=vec3(.162,.237,.327)*mist*.37;
  vec3 col=mix(mix(glass,relief,wake),basalt,night);
- col+=rim*(.053+lines*.52)*mix(mint,pearl,.43)*(1.-night);
- col+=wake*(1.-night)*vec3(.041,.138,.196)*north*up;
+ col+=rim*(.043+lines*.44)*mix(iceBlue,pearl,.37)*(1.-night);
+ col+=wake*(1.-night)*vec3(.026,.109,.183)*north*up;
  col*=.78+.22*exp(-length((gl_FragCoord.xy-.5*uPixels)/uPixels.y)*2.)+.06*night;
  col=mix(glass,col,at(0.,.034));
  float alpha=(1.-smoothstep(30.,45.,depth)*at(.072,.143))*(1.-at(.286,.325));
@@ -187,7 +193,8 @@ void main(){
  float air=1.-at(.215,.31);
  float layer=exp(-max(0.,h-.013)*6.5);
  vec3 glow=mix(vec3(.174,.277,.437),vec3(.08,.16,.34),at(.114,.261));
- glow+=vec3(.093,.215,.23)*exp(-abs(h-.018)*15.);
+ // The last warm band stays low enough for each peak to cut into it.
+ glow+=mix(vec3(.41,.173,.093),vec3(.064,.111,.17),at(.147,.246))*exp(-abs(h-.028)*16.);
  glow+=vec3(.166,.119,.249)*bands;
  glow=mix(glow,vec3(.133,.223,.325)+.059*bands,1.-smoothstep(-.13,.012,h));
  col=mix(col,glow,layer*air);
@@ -207,17 +214,21 @@ void main(){
  float f=float(gl_VertexID/2)/${STAR_STEPS}.;
  float v=2.*float(gl_VertexID%2)-1.;
  float light=aStar.z;
- float exposed=uSky.z;
+ // This bright point in the Atacama plate is visible above the ridge
+ // in both crops. Its arc anticipates the pupil before the field turns.
+ float lead=1.-smoothstep(.001,.004,length(aStar.xy-vec2(.599,.212)));
+ float first=at(.219,.297)*(1.-at(.302,.348));
+ float exposed=mix(uSky.z*at(.254,.281),max(first,uSky.z),lead);
  float age=at(.123,.26)*(1.-at(.351,.427))*trimSky(aStar.xy);
  float width=max(.00063+.00162*light,1.12/uPixels.y);
  vec2 anchor=starPosition(aStar.xy);
  float r=max(.001,length(anchor));
  float base=width*(2.08+.59*light);
- float sweep=exposed*(.121+.54*light);
+ float sweep=exposed*(.121+.54*light+.146*lead*first);
  float tail=min(.62,sweep+base/r);
  vec2 p=rot((1.-f)*tail-.5*base/r)*anchor*(1.+v*width/r);
  vec3 color=mix(vec3(.26,.668,1.),pearl,light);
- vLight=color*age*(.137+.654*light)*(.45+.86*exposed);
+ vLight=color*age*(.137+.654*light)*(.45+.86*exposed)*(1.+.78*first*lead);
  vTrail=vec4(v,f,exposed,light);
  gl_Position=project(vec3(p+skyCenter(),0.),1.);
 }`;

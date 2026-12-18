@@ -98,8 +98,7 @@ export const HELD = Object.freeze({
 });
 export const holdFor = (style, pin = HOLD.pin) => {
   const h = { pin: 1, leadIn: HOLD.leadIn, leadOut: HOLD.leadOut, ...HOLD.by[style] };
-  if (style === 'darkroom') h.pin = SIDEREAL;
-  if (style === 'glass') h.pin = (travelScreens(style,pin) - h.leadIn) / pin;
+  if (style === 'glass' || style === 'darkroom') h.pin = (travelScreens(style,pin) - h.leadIn) / pin;
   if (style === 'cosmos' && pin !== HOLD.pin) h.pin = cosmosPacing(pin).pin;
   if (style === 'folio' && pin !== HOLD.pin) h.pin = folioPacing(pin).pin;
   if (style === 'ink') h.pin = (SCREENS_PER_SECOND * ORDER_SECONDS - h.leadIn) / pin;
@@ -305,19 +304,20 @@ function scrollFollower(omega,limit,weight){
   };
 }
 // Sidereal preserves the approach and the final handoff to the live prints.
-// At 0.6 screens per second the held part takes 20 s on desktop and 10.286 s on touch.
-const SIDEREAL = 6.857142857;
+// Keep the exposure and development legible as the camera crosses the sky.
 export function darkroomRaw(P,pin=HOLD.pin) {
-  const lead=.99/(HOLD.leadIn+SIDEREAL*pin);
+  const lead=.99/travelScreens('darkroom',pin);
   const start=afterimageRaw(-.13,pin);
   const legacy=afterimageRaw(P,pin);
-  return legacy < start ? lead*legacy/start : lead+(1-lead)*(legacy-start)/(1-start);
+  if (legacy <= start) return lead*legacy/start;
+  const u=(legacy-start)/(1-start);
+  return lead+(1-lead)*u;
 }
 export const darkroomEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,darkroomRaw);
 // Filter distance before applying the dolly's nonlinear pacing. One wheel
 // step reaches 95% in 132 ms. Page jumps and the live prints stay exact.
 export function darkroomScrollFollower(pin=HOLD.pin){
-  const screens=SIDEREAL*pin+HOLD.leadIn;
+  const screens=travelScreens('darkroom',pin);
   const start=darkroomRaw(-.13,pin),end=darkroomRaw(PRINT_CLEAR[1],pin);
   return scrollFollower(36,.86/screens,raw=>
     smoothstep(1+(raw-start)*screens/.26)*smoothstep((end-raw)*screens/.45));

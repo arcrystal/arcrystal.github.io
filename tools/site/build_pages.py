@@ -930,7 +930,7 @@ def band_photography(pkg):
         # The two WebGL atlases also use this same smallest print. The gallery
         # and lightbox still select large originals when opened.
         src, _, w, h, cap, alt, full = gallery_item(ident)
-        prints.append('<li class="dr-print">'
+        prints.append(f'<li class="dr-print" data-frame="{ident}">'
                       f'<a href="{esc(full)}" data-lightbox-item data-caption="{esc(cap)}" data-alt="{esc(alt)}" aria-label="View {esc(alt or cap)}">'
                       f'<figure><img src="{src}" '
                       f'width="{w}" height="{h}" alt="{esc(alt)}" loading="lazy" decoding="async"><figcaption><span class="dr-frame">▸ {i + 1:02d}</span> {esc(cap)}</figcaption></figure></a></li>')
@@ -1082,6 +1082,9 @@ def hero(pkg):
     reg = pkg.reg
     index = ''.join(f'<li><a href="{esc(h)}">{esc(t)}</a></li>' for h, t in pkg.meta['index'])
     crystal = film = ''
+    if pkg.id == 'photography':
+        film = ('<a class="watch-film" href="/static/headwaters/flight.mp4" data-watch>'
+                '<span aria-hidden="true">▶</span> Watch Headwaters <time datetime="PT1M">1 min</time></a>')
     if pkg.meta.get('heroPrint'):
         src, srcset, w, h, cap, alt, _ = gallery_item(pkg.meta['heroPrint'])
         crystal = (f'<figure class="d-hero-print"><img src="{src}" srcset="{srcset}" sizes="(min-width: 900px) 46vw, 90vw" width="{w}" height="{h}" '

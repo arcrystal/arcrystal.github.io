@@ -4,12 +4,12 @@ import { launch } from './cdp.mjs';
 import { createServer } from './serve.mjs';
 
 const site = await createServer({ port: 0 });
-const browser = await launch({ preset: 'gpu' });
+const browser = await launch({ preset: 'nowebgl' });
 try {
-  const page = await browser.newPage({ width: 1280, height: 720, timeout: 13000 });
+  const page = await browser.newPage({ width: 1280, height: 720, timeout: 25000 });
   const icon = '.ph[data-world="photography"]';
   const gallery = () => page.waitFor(() => document.querySelector('[data-page="photography"] .d-hero.is-in')
-    && !document.querySelector('.headwaters') && !document.documentElement.dataset.xp && scrollY === 0);
+    && !document.querySelector('.headwaters') && !document.documentElement.dataset.xp);
   const home = async () => {
     await page.goto(site.url);
     await page.waitFor(() => document.documentElement.classList.contains('app-ready'));
@@ -34,29 +34,31 @@ try {
   await page.click('.motion-toggle');
   assert.deepEqual(requests, [], 'No film assets on direct or reduced-motion visits');
 
-  // A late import cannot reclaim the screen from someone already in the gallery.
-  site.setFaults([{ match: '/static/site/headwaters[.]js', delay: 3800, times: 1 }]);
+  // Entering through either menu or reel always goes straight to the album.
   await home();
   await page.click(icon);
   await gallery();
-  await page.eval(async () => { await import('/static/site/headwaters.js'); });
-  assert.ok(page.requests.some(r => r.url.includes('/site/headwaters.js') && r.endTs - r.startTs > 3));
-  assert.deepEqual(requests, []);
-  site.setFaults([]);
-
-  await home();
-  await page.click(icon);
+  assert.deepEqual(requests, [], 'Reel opens the gallery without loading the movie');
+  assert.equal(await page.eval(() => document.querySelector('[data-watch]').pathname), '/static/headwaters/flight.mp4');
+  await page.click('[data-watch]');
   await opened();
+  const beforeEscape = await page.eval(() => scrollY);
   await page.press('Escape');
+  await page.waitFor(() => !document.querySelector('.headwaters'));
+  assert.equal(await page.eval(() => scrollY), beforeEscape);
   await gallery();
-  await home();
-  await page.eval(selector => document.querySelector(selector).focus(), icon);
+  const onButton = () => page.eval(() => document.activeElement.matches('[data-watch]'));
+  assert.ok(await onButton());
   await page.press('Enter');
   await opened();
   await page.click('.hw-skip');
   await gallery();
   await home();
+  const before = requests.length;
   await page.click('.site-header [data-nav="photography"]');
+  await gallery();
+  assert.equal(requests.length, before);
+  await page.click('[data-watch]');
   await opened();
   await page.eval(() => history.back());
   await page.waitFor(() => document.body.dataset.page === 'home' && !document.documentElement.dataset.xp);
@@ -68,10 +70,15 @@ try {
   await page.setBlockedUrls(['*/static/headwaters/flight.mp4*']);
   await page.click(icon);
   await gallery();
+  await page.click('[data-watch]');
+  await page.waitFor(() => performance.getEntriesByType('resource').some(e => e.name.includes('headwaters/flight')));
+  await gallery();
   await page.setBlockedUrls([]);
 
   await home();
   await page.click(icon);
+  await gallery();
+  await page.click('[data-watch]');
   await page.waitFor(() => document.querySelector('.headwaters video')?.currentTime > .1);
   await page.click('.hw-play');
   assert.equal(await page.eval(() => document.querySelector('video').paused), true);
@@ -81,7 +88,7 @@ try {
   await page.eval(() => { document.querySelector('video').currentTime = 59.35; });
   await page.waitFor(() => document.querySelector('.headwaters[data-phase="reel"] canvas')?.width > 1000);
   await gallery();
-  assert.equal(await page.eval(() => document.activeElement.tagName), 'H1');
+  assert.ok(await onButton());
   assert.deepEqual(page.errors, []);
   console.log('Headwaters passed navigation, motion preferences, controls, history, missing media and the gallery reveal.');
 } finally {

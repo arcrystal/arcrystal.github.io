@@ -14,21 +14,21 @@ test('the eye moves toward the film before the camera is fully framed',()=>{
   }
 });
 
-test('The lens and sky share the same angle when the landscape clears',()=>{
+test('the sky turns independently as the ridge clears',()=>{
   const before=siderealMotion(.232,16/9);
-  assert.ok(before.sky[0]<-.12 && before.sky[0]>-.32);
+  assert.equal(before.sky[0],0);
   assert.equal(Math.abs(before.sky[1]),0);
   const rotation=x=>siderealMotion(x,16/9).sky;
   const a=rotation(.324),b=rotation(.356);
   assert.ok(b[1]<a[1]);
-  assert.ok(Math.abs((b[0]-a[0])-(b[1]-a[1]))<1e-10);
+  assert.equal(b[0],a[0]);
 });
 
-test('Atacama settles upright and the ridge never rolls past 35 degrees',()=>{
+test('Atacama settles upright and the foreground ridge remains level',()=>{
   for(let step=0;step<=500;step++){
     const phase=step/1000;
     const [ridge,sky]=siderealMotion(phase,1.6).sky;
-    assert.ok(Math.abs(ridge)<35*Math.PI/180);
+    assert.equal(ridge,0);
     assert.ok(Math.abs(sky)<13*Math.PI/180);
     if(phase>=.38)assert.ok(Math.abs(sky+SKY_TURN)<1e-12);
   }

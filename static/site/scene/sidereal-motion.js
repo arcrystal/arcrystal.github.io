@@ -78,9 +78,8 @@ export function filmPosition(distance,aspect,peel=false,intro=distance){
 }
 export function siderealMotion(x,aspect){
   const run=(...knots)=>travel(x,...knots);
-  // Give the eye a stable sky above the ridge. The last few degrees
-  // settle into the original orientation of the photograph at exposure.
-  const earth=-.368*run(.12,.207,.227,.318);
+  // The land is level throughout. Only the exposure begins to turn,
+  // arriving at the original orientation of the photograph.
   const spin=-SKY_TURN*run(.235,.296,.31,.378);
   const wind=run(.242,.298,.308,.356)*(1-run(.349,.381,.389,.428));
   const intro=run(.454,.494,.514,.562);
@@ -92,5 +91,5 @@ export function siderealMotion(x,aspect){
   const half=.5*.46/(60*20);
   const a=cameraTrack(x-half,aspect),b=cameraTrack(x+half,aspect);
   const shutter=[Math.log(a[0]/b[0]),a[1]-b[1],a[2]-b[2],a[3]-b[3]];
-  return {lens,sky:[earth+spin,spin,wind,feed],shutter,peel};
+  return {lens,sky:[0,spin,wind,feed],shutter,peel};
 }

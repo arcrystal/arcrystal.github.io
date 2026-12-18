@@ -277,11 +277,11 @@ test('the original lens clock keeps each beat and the hold starts on the resting
 });
 
 test('Sidereal retains the approach and hands off to the prints on a reversible clock', () => {
-  for (const [pin, seconds] of [[HOLD.pin, 20], [HOLD.pinTouch, 10.286]]) {
+  for (const [pin, seconds] of [[HOLD.pin, 16], [HOLD.pinTouch, 10]]) {
     const hold = holdFor('darkroom',pin);
     const span = hold.pin * pin + hold.leadIn;
     const ease = easeFor('darkroom', pin);
-    near(hold.pin * pin / .6, seconds, .001);
+    near(span / .6, seconds, .001);
     near(darkroomRaw(-.13,pin)*span, .99, 1e-8);
     let previous = 0;
     for (let i=0; i<=1400; ++i) {

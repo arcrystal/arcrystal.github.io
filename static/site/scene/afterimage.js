@@ -1,6 +1,7 @@
 // Sidereal. The spinning sky becomes a shutter, the shutter a camera.
 import {HOLD} from '../lerp.js';
 import {VERTEX} from './glsl/index.js';
+import {SUMMIT_CELLS} from './glsl/folio.js';
 import {printSources,galleryLayout} from '../mountain-print.js';
 import {siderealMotion} from './sidereal-motion.js';
 import {siderealTime} from './afterimage-plan.js';
@@ -93,7 +94,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
   };
   // The scene persists across page changes. Only the homepage needs
   // these plates, including when reached from a direct gallery visit.
-  let field,body,edge,stars,starMesh;
+  let field,body,edge,stars,starMesh,skyline;
   function requestPlates(){
     if(field||document.body.dataset.page!=='home')return;
     field=plate('./data/atacama.jpg',image=>{stars=readStars(image);});
@@ -126,10 +127,10 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
     return asset.texture;
   }
   let sheet,prints,codes,printed=-1,glass,scene,paper;
-  function printTargets(w,h){
-    if(paper && paper.w===w && paper.h===h)return paper;
-    const targets=galleryLayout(w,h,sheet.aspects);
-    paper={w,h,
+  function printTargets(w,h,layout){
+    if(paper && paper.w===w && paper.h===h && paper.layout===layout)return paper;
+    const targets=layout??galleryLayout(w,h,sheet.aspects);
+    paper={w,h,layout,
       to:Float32Array.from(targets.flatMap(p=>p.rect)),
       pose:Float32Array.from(targets.flatMap(p=>[p.tilt,p.lane,0]))};
     return paper;
@@ -311,6 +312,8 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
         if(warm)bind(4,prints);
         else if(!terrain.bind(w,h))return false;
         const U=use('ridge');
+        if(!skyline?.isConnected)skyline=document.querySelector('[data-skyline-band] select');
+        gl.uniform2fv(U.uSummit,SUMMIT_CELLS.get(skyline?.value)??SUMMIT_CELLS.get('Jackson'));
         bind(0,throughLens?prints:glass.texture);gl.uniform1i(U.uWindow,0);
         over();gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
         strip((NX+1)*2,NZ);
@@ -326,7 +329,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
       if(warm||phase>.452){
         over();gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
         gl.clear(gl.DEPTH_BUFFER_BIT);
-        const U=use('stock'),bounds=printTargets(w,h);
+        const U=use('stock'),bounds=printTargets(w,h,s?.paperLayout);
         gl.uniform2f(U.uViewport,w,h);
         gl.uniform4fv(U.uTo,bounds.to);gl.uniform3fv(U.uPose,bounds.pose);
         bind(1,codes);gl.uniform1i(U.uCodes,1);

@@ -64,7 +64,7 @@ main[data-style="darkroom"] .d-content h2 { font-weight: 300; letter-spacing: -0
 main[data-style="darkroom"] .d-hero-inner { position: relative; z-index: 1; }
 @media (min-width: 900px) { main[data-style="darkroom"] .d-hero-inner > * { max-width: min(46vw, 700px); } }
 
-/* Headwaters plays in the top layer while the router places the album. */
+/* Headwaters plays in the top layer over the album. */
 html:has(.headwaters[open]) { overflow: hidden; }
 .headwaters {
   position: fixed; inset: 0; margin: 0; padding: 0; border: 0; max-width: none; max-height: none;
@@ -109,3 +109,10 @@ html:has(.headwaters[open]) { overflow: hidden; }
 .hw-controls svg { width: 19px; height: 19px; fill: currentColor; }
 .hw-controls [hidden], .hw-still .hw-pause, .headwaters:not(.hw-still) .hw-resume,
 .hw-audible .hw-off, .headwaters:not(.hw-audible) .hw-on { display: none; }
+
+.watch-film {
+  display: inline-flex; align-items: center; gap: .65rem; min-height: 44px; margin-top: .9rem;
+  border-bottom: 1px solid rgb(255 184 149 / .45); color: #fff4e4; text-decoration: none;
+}
+.watch-film span, .watch-film time { color: #ffac90; font: .82rem var(--font-label); }
+.watch-film:hover { border-color: currentColor; }

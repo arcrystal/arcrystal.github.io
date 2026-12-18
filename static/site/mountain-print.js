@@ -40,3 +40,14 @@ export function galleryLayout(width, height, aspects) {
     return { rect:[x, y + (lift + lane * gap) * height, w, h], tilt, lane };
   });
 }
+
+// Enlarged type can take some of the space above the prints. Keep each
+// print centred on its own column, preserving proportions and row order.
+export function fitCaption(layout, height, captionBottom) {
+  const top = Math.min(...layout.map(({ rect }) => rect[1]));
+  const scale = Math.min(1, (height - captionBottom) / (height - top));
+  if (scale >= 1) return layout;
+  return layout.map(({ rect: [x,y,w,h], ...rest }) => ({
+    ...rest, rect: [x + (1-scale)*w/2, captionBottom + (y-top)*scale, w*scale, h*scale],
+  }));
+}

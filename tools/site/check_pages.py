@@ -101,7 +101,9 @@ def check(rel):
         problems.append(f'{p.h1} <h1> elements')
     if [t for t, _ in p.styles] != ['body', 'main'] or any(s not in STYLES for _, s in p.styles):
         problems.append(f'body/main style: {p.styles}')
-    m = FORBIDDEN.search(text)
+    # Headwaters is a voluntary, native playback link in the gallery.
+    # Keep detecting embedded video and retired media everywhere else.
+    m = FORBIDDEN.search(text.replace('href="/static/headwaters/flight.mp4" data-watch', 'data-watch'))
     if m:
         problems.append(f'references removed media: …{text[max(0, m.start() - 40):m.end() + 20]}…')
     targets = [r for _, r in p.refs]

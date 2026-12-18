@@ -8,7 +8,7 @@
 // Per frame this reads scrollY and writes only the header's ink (when the band under it changes)
 // and the reel's state; everything else is measured on resize.
 import { createCover } from './cover.js';
-import { galleryLayout } from './mountain-print.js';
+import { galleryLayout, fitCaption } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
 import { approach, smoothstep, seamAt, HOLD, HELD, holdAt, holdFor, easeFor, darkroomScrollFollower, ORDER_SCENE, transitP } from './lerp.js';
 import { getScene, STYLE_ID } from './scene/scene.js';
@@ -52,16 +52,24 @@ export function mount(main, ctx) {
   });
   const journey = passage(archive, frames, scope);
   createLightbox(main, scope);
-  let paperWidth, paperHeight;
+  const caption = archive.querySelector('.band-head');
+  let paperWidth, paperHeight, paperTop, paperLayout;
   function placePrints(width, height) {
-    if (width === paperWidth && height === paperHeight) return;
-    paperWidth = width;
-    paperHeight = height;
-    const layout = galleryLayout(width, height, aspects);
+    // Allow the copy to take its natural height at larger type settings.
+    // Share those exact targets with the film and the following ink pour.
+    if (paperWidth !== width || paperHeight !== height) {
+      archive.classList.add('has-prints');
+      const top = Math.min(...galleryLayout(width, height, aspects).map(s => s.rect[1]));
+      archive.style.setProperty('--print-top', top + 'px');
+    }
+    const bottom = headH + caption.offsetHeight;
+    if (width === paperWidth && height === paperHeight && bottom === paperTop) return;
+    paperWidth = width; paperHeight = height; paperTop = bottom;
+    const sheetHeight = Math.max(height, bottom + (width < height ? 222 : 150));
+    const layout = fitCaption(galleryLayout(width, height, aspects), sheetHeight, bottom);
+    paperLayout = layout;
     journey.measure(layout);
-    archive.classList.add('has-prints');
-    archive.style.setProperty('--print-height', height + 'px');
-    archive.style.setProperty('--print-top', Math.min(...layout.map(s => s.rect[1])) + 'px');
+    archive.style.setProperty('--print-height', sheetHeight + 'px');
     frames.forEach((frame, i) => {
       const {rect:[x,y,w,h],tilt} = layout[i];
       frame.style.setProperty('--edge', Math.max(2, Math.min(5, Math.min(w,h)*.034)) + 'px');
@@ -153,6 +161,13 @@ export function mount(main, ctx) {
     if (!holdVh || vw !== holdVw || Math.abs(vh - holdVh) > 140) { holdVh = vh; holdVw = vw; }
     const pin = coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin;
     cover.size(holdVh, pin === HOLD.pinTouch);
+    // Allow some ordinary travel while all twelve links are still live.
+    // Size this before reading scrollY so scroll anchoring during a
+    // rotation cannot displace the first frame of the ink pour.
+    const sheetRoom = Math.round(holdVh * (pin === HOLD.pinTouch ? .34 : .23));
+    const sheetWrap = archive.closest('.seam-wrap');
+    if (sheetWrap && sheetWrap.style.getPropertyValue('--sheet-room') !== sheetRoom + 'px')
+      sheetWrap.style.setProperty('--sheet-room', sheetRoom + 'px');
     // Some transitions take longer (lerp.js HOLD.by: the vortex into Science).
     holds.forEach(el => {
       // Racing's hold is wrapped with its band (setHolds): the band, held on screen, is its last screen.
@@ -199,8 +214,9 @@ export function mount(main, ctx) {
         const shift = board ? Math.round(Math.max(0, Math.min(box[1] + box[3] + 28 - vh, box[1] - headH - 12))) : 0;
         if (b.style.getPropertyValue('--held-shift') !== `${shift}px`) b.style.setProperty('--held-shift', `${shift}px`);
         const span = hold.offsetHeight + shift;
+        const room = b === archive ? sheetRoom : 0;
         return { el: b, id: b.dataset.band, style: b.dataset.style, top: wt + span - shift, h: b.offsetHeight, seam: 0,
-          hold: { top: wt, h: span + vh }, stick: { top: wt, span, shift }, card: box, board: boardBox, keep };
+          hold: { top: wt, h: span + vh }, stick: { top: wt, span: span + room, shift, room }, card: box, board: boardBox, keep };
       }
       const race = b.querySelector('.r-band-race')?.getBoundingClientRect();
       const raceBox = race ? [race.left, race.top-r.top, race.width, race.height, 0, 0] : null;
@@ -257,7 +273,7 @@ export function mount(main, ctx) {
   };
   const ro = new ResizeObserver(scheduleMeasure);
   ro.observe(main);
-  ro.observe(bands[0].querySelector('.band-inner'));
+  ro.observe(caption);
   if (orbitStage) ro.observe(orbitStage);
   if (orbitFigure) ro.observe(orbitFigure);
   // Font and container changes can resize the landing target independently of the viewport.
@@ -713,7 +729,8 @@ export function mount(main, ctx) {
                 holdFocus(c.el, sf < 1);
               }
               if (c.el === archive) {
-                const remain = smoothstep(1 + y / (.163 * vh));
+                const paperY = bandTop(c);
+                const remain = smoothstep(1 + paperY / (.163 * vh));
                 const shown = printOpacity(transitP(p));
                 if (c.printed !== shown) {
                   c.printed = shown;
@@ -723,7 +740,7 @@ export function mount(main, ctx) {
                 if (c.remain !== remain) {
                   c.remain = remain;
                   archive.style.setProperty('--print-title', remain.toFixed(3));
-                  archive.style.setProperty('--print-info', smoothstep(1 + y / 28).toFixed(3));
+                  archive.style.setProperty('--print-info', smoothstep(1 + paperY / 28).toFixed(3));
                 }
               }
             }
@@ -777,6 +794,7 @@ export function mount(main, ctx) {
             // Drawn on the whole screen as if held; the strip's place on screen (clip) reveals it.
             return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
               archive: c.el === archive ? archive : null,
+              paperLayout: c.el === archive ? paperLayout : null,
               p, h: 1 - p, vel: clamp(vel, -3, 3), keep: darkKeep(a, c) };
           }
           if (!c.seam) return null;

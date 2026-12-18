@@ -1,6 +1,4 @@
-// The optical path from the homepage reel through the SLR to the darkroom.
-// Loaded by expand.js only on an intentional visit. Navigation can commit as
-// soon as the studio fills the viewport, independently of the film's duration.
+// The gallery’s optional one-minute film, entered through the SLR finder.
 import { scope, clamp, smooth, lerp } from './lib/util.js';
 import { contactPrint } from './contact-print.js';
 
@@ -24,7 +22,7 @@ const markup = `
         <path class="hw-off" d="M14 8l4 4m0-4l-4 4"/><path class="hw-on" d="M14 7q3 3 0 6m2-9q6 6 0 12"/>
       </g></svg>
     </button>
-    <button class="hw-skip" autofocus>Skip to gallery <span aria-hidden="true">→</span></button>
+    <button class="hw-skip" autofocus>Return to gallery <span aria-hidden="true">→</span></button>
   </div>`;
 
 export function enter(origin, motion) {
@@ -38,10 +36,9 @@ export function enter(origin, motion) {
   const room = get('.hw-room'), glass = get('.hw-glass'), controls = get('.hw-controls');
   const play = get('.hw-play'), audio = get('.hw-audio');
   const prints = new Image();
-  let cover, finish;
-  const covered = new Promise(resolve => { cover = resolve; });
+  let finish;
   const finished = new Promise(resolve => { finish = resolve; });
-  let mounted = false, exposed = false, timer, raf, draw, lastTick;
+  let timer, raf, draw, lastTick;
   let w, h, filmWidth;
   const measure = () => {
     w = dialog.clientWidth;
@@ -51,12 +48,7 @@ export function enter(origin, motion) {
     filmWidth = Math.min(Math.max(w, h * 16 / 9), w * 1.33, h * 2.1);
     screen.style.width = filmWidth + 'px';
   };
-  function expose() {
-    if (!mounted || exposed) return;
-    exposed = true;
-    document.dispatchEvent(new CustomEvent('xp:reveal'));
-  }
-  function close(cancelled = false) {
+  function close() {
     if (sc.disposed) return;
     sc.dispose();
     clearTimeout(timer);
@@ -68,20 +60,9 @@ export function enter(origin, motion) {
     video.load();
     dialog.close();
     dialog.remove();
-    cover();
-    if (!cancelled) {
-      expose();
-      if (mounted) document.querySelector('main[data-page="photography"] h1')?.focus({ preventScroll: true });
-    }
     finish();
   }
-  const skip = () => close();
-  const cancel = () => close(true);
-  function reveal() {
-    mounted = true;
-    if (sc.disposed) expose();
-    return finished;
-  }
+  const skip = close;
   // A failed or stalled asset must never block access to the photographs.
   function watchdog() {
     clearTimeout(timer);
@@ -113,7 +94,6 @@ export function enter(origin, motion) {
       const { scale, opacity, feed } = draw(t, w, h, filmWidth);
       screen.style.transform = 'scale(' + scale + ') translate(-50%,-50%)';
       screen.style.opacity = opacity;
-      if (t > 4.6) expose();
       room.style.opacity = 1 - smooth(feed * 1.19);
       room.style.filter = 'brightness(' + lerp(.26, 1, smooth(t / 1.6)) + ')';
       controls.style.opacity = 1 - smooth(feed * 2);
@@ -156,7 +136,6 @@ export function enter(origin, motion) {
     const light = smooth(t / .52);
     room.style.opacity = light;
     room.style.filter = 'brightness(' + (1 - .74 * smooth((push - .45) / .55)) + ')';
-    if (light === 1) cover();
     // Blender's 2400 × 1560 plate has the finder at (1200,495).
     // Both layers share that pivot, including during a viewport rotation.
     const body = Math.min(.97 * w, 1.37 * h);
@@ -218,5 +197,5 @@ export function enter(origin, motion) {
     clearTimeout(timer);
     animate(throughFinder);
   }, skip);
-  return { covered, finished, reveal, skip, cancel };
+  return { finished, cancel: close };
 }

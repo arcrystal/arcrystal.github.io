@@ -1,13 +1,9 @@
 {
   "docTitle": "Photography — Alex Crystal",
   "description": "Photographs by Alex Crystal from Patagonia, Japan, Vietnam and New Hampshire. Explore the album or pick your favorites in the Picture Ranker.",
-  "line": "Patagonia, Japan, Vietnam and home: fifty-six photographs, developed.",
-  "lede": "Granite and ice in Patagonia, volcanic valleys in Japan, karst in Vietnam and ridgelines at home. Fifty-six photographs I’ve kept.",
+  "line": "Steps in the fog on Mount Fuji, a deer at dusk and other photographs from the road.",
+  "lede": "A few walks through Patagonia, Japan and Vietnam, followed by single frames from closer to home.",
   "index": [
-    [
-      "#picture-ranker",
-      "Picture Ranker"
-    ],
     [
       "#patagonia",
       "Patagonia"
@@ -26,7 +22,11 @@
     ],
     [
       "#top-50",
-      "All 56"
+      "Complete album"
+    ],
+    [
+      "#picture-ranker",
+      "Picture Ranker"
     ]
   ],
   "module": "page.js",
@@ -50,6 +50,13 @@
       "t-ha-giang",
       "p38",
       "t-torres-towers"
+    ],
+    "observation": "On Mount Fuji the steps disappear into fog. In another frame, a deer stands alone in the evening light. Both are from Japan.",
+    "action": "See Japan",
+    "target": "/image%20portfolio/gallery.html#japan",
+    "secondary": [
+      "Browse the album",
+      "#top-50"
     ]
   },
   "heroPrint": "glacier"

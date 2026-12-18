@@ -1,5 +1,6 @@
 // The tray is the horizon. Both sides of the surface use the same crossing in seconds.
 import { CROSSING, leads } from './passage.js';
+import { MOUNTAIN } from '../../mountain-print.js';
 
 export const waterline = t => Math.max(0, .92 * (1 - (Math.max(0, t) / CROSSING) ** 2.6358381667684117));
 
@@ -130,10 +131,33 @@ function fall(ink, probe, d, top, line, { x, y, shear, r, length, pale, phase, p
   }
 }
 
+// Rake the snow of print 02 with the amber safelight. Multiplication
+// carries the original fractures of the snow through the light and
+// leaves the deep rock nearly untouched. Follow the central gully down
+// to the existing ivory bead on the edge, before the paper washes out.
+function snowLight(c, width, height, t, feed) {
+  if (t <= 0 || t >= .63) return;
+  const u = smooth(.014, .61, t);
+  c.save();
+  c.beginPath();
+  c.rect(0, 0, width, height);
+  c.clip();
+  c.translate(width * mix(.56, feed, u), height * (.17 + .91 * u));
+  c.rotate(.235 * (1 - u));
+  c.scale(width * (.51 - .31 * u), height * (.147 - .049 * u));
+  c.globalCompositeOperation = 'multiply';
+  c.globalAlpha = smooth(0, .147, t) * (1 - smooth(.51, .63, t));
+  c.fillStyle = ramp(c.createRadialGradient(0, 0, 0, 0, 0, 1),
+    ['#ff9657', '#ff5725c8', '#ff48189e', '#ff5e3433', '#ff724000']);
+  c.fillRect(-1, -1, 2, 2);
+  c.restore();
+}
+
 // An emulsion collecting unevenly along the lower paper edge. The image remains
 // registered to the paper while the edge grows into a pool feeding the falls.
-function print(c, p, x, y, zoom, age, pale, feed) {
+function print(c, p, x, y, zoom, t, pale, feed) {
   const { width, height, tilt, border } = p;
+  const age = t - .1 * (1 + sin(1.7 * p.id));
   const wash = smooth(.28, 1.72, age), pool = smooth(0, .8, age);
   c.save();
   c.translate(x, y);
@@ -144,6 +168,7 @@ function print(c, p, x, y, zoom, age, pale, feed) {
   c.fillRect(-border, -border, width + 2 * border, height + 2 * border);
   if (p.crop) {
     c.drawImage(p.sheet, ...p.crop, 0, 0, width, height);
+    if (p.id === MOUNTAIN) snowLight(c, width, height, t, feed);
     if (wash > 0) {
       // As colour drains the small details go first. The broad tones
       // come from the same crop, softened to the scale of the pools.
@@ -357,16 +382,16 @@ export function createPrints(canvas, frames) {
       const x = anchor + (p.x - lead.x - sin(angle) * p.height * .5) * scale;
       const y = base + (p.y - lead.y + (cos(angle) - 1) * p.height * .5) * scale;
       const u = p.width * scale;
-      const age = t - .1 * (1 + sin(1.7 * p.id));
       if (!ivory && (x < -.64 * u || x > w + .64 * u)) continue;
       const [impact, impactTime] = leads[main ? 0 : 1];
       const aim = mix(x, w * impact, smooth(0, impactTime, t));
       const feed = .5 + (main || ivory ? max(-.3, min(.3, (aim - x) / u)) : .065 * sin(19 * p.id));
-      if (y > -u * .15) print(back, p, x, y, scale, age, pale, feed);
+      if (y > -u * .15) print(back, p, x, y, scale, t, pale, feed);
       for (let j = main || ivory ? 3 : 2 + p.id % 4; j >= 0; j--) {
         const primary = (main || ivory) && j === 0;
         const seed = 19 * p.id + 7.2 * j;
-        const release = primary ? .08 : .095 + .29 * (1 + sin(seed));
+        const snow = p.id === MOUNTAIN && j === 0;
+        const release = primary ? .08 : snow ? .16 : .095 + .29 * (1 + sin(seed));
         if (t < release) continue;
         const f = j ? (main ? [-.4, -.285, .346] : ivory ? [.287, .152, .41] :
           [-.39, -.17, .27, .4, -.31])[j - 1] + .038 * sin(seed) : .065 * sin(seed);
@@ -377,7 +402,7 @@ export function createPrints(canvas, frames) {
         const sy = y + (sx - x) * angle + p.border * scale * (primary ? .47 : 1.12);
         const radius = size * (main ? .031 : .024);
         const r = primary ? radius * (1 + 1.3 * max(0, t - impactTime))
-          : min(u, .31 * h) * (.011 + .018 * sin(seed) ** 2);
+          : min(u, .31 * h) * (snow ? .029 : .011 + .018 * sin(seed) ** 2);
         const k = smooth(release, release + .51, t);
         const reach = (t - release) / (impactTime - release);
         const length = primary ? max(0, line - sy) * reach ** 2.48 + max(0, t - impactTime) * size * .72

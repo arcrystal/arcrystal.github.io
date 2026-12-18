@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import { galleryLayout, printLayout, MOUNTAIN } from '../../../static/site/mountain-print.js';
+import { fitCaption, galleryLayout, printLayout, MOUNTAIN } from '../../../static/site/mountain-print.js';
 const aspects = [4/3,2000/1333,.75,2000/1248,4/3,4/3,.667,2000/1248,4/3,2000/1256,2000/1333,.75];
 const sizes = [[1440,900],[1280,800],[3440,1440],[390,844],[320,568],[844,390],[568,320],
   [768,1024],[1024,1024],[999,1000],[1001,1000]];
@@ -65,5 +65,21 @@ test('all twelve pictures stay legible on the separate drying lines', () => {
       assert.ok(width > 0 && height > 0);
     });
     assert.equal(layout[MOUNTAIN].tilt,0);
+  }
+});
+
+test('enlarged type leaves the caption clear of all twelve prints without stretching them', () => {
+  for (const [width,height] of sizes) {
+    const original = galleryLayout(width,height,aspects);
+    assert.equal(fitCaption(original,height,0),original);
+    const bottom = height * .62;
+    const fitted = fitCaption(original,height,bottom);
+    fitted.forEach(({rect: [x,y,w,h],tilt},i) => {
+      const [x0,,w0,h0] = original[i].rect;
+      assert.ok(y >= bottom && y+h < height && h > 0);
+      assert.ok(Math.abs(w/h-w0/h0) < 1e-8);
+      assert.ok(Math.abs(x+w/2-x0-w0/2) < 1e-8);
+      assert.equal(tilt, original[i].tilt);
+    });
   }
 });
