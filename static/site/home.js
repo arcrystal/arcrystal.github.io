@@ -7,7 +7,7 @@
 //
 // Per frame this reads scrollY and writes only the header's ink (when the band under it changes)
 // and the reel's state; everything else is measured on resize.
-import { createCover } from './cover.js';
+import { createCover, sectionCaption } from './cover.js';
 import { galleryLayout, fitCaption } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
 import { approach, smoothstep, seamAt, HOLD, HELD, holdAt, holdFor, easeFor, darkroomScrollFollower, ORDER_SCENE, transitP } from './lerp.js';
@@ -23,8 +23,6 @@ import { createLightbox } from '/image%20portfolio/page/lightbox.js';
 import { printOpacity } from './scene/afterimage-plan.js';
 
 const TAU = Math.PI * 2;
-
-const PROCESS = { cosmos: 'Resonance', glass: 'Gravity', folio: 'The mountains rise', darkroom: 'Sidereal', ink: 'Ink finding order' };
 
 export function mount(main, ctx) {
   const { scope, motion } = ctx;
@@ -247,15 +245,15 @@ export function mount(main, ctx) {
     });
     // Keep the player on the same scroll coordinates as the renderer, including
     // the lead-in before each sticky region and the final camera lift on Chess.
-    chapterTimes = sections.map(({ style, hold, top, stick }, i) => {
+    chapterTimes = sections.map(({ hold, top, stick }, i) => {
       if (!hold) {
         const start = i ? sections[i - 1].top : heroTop + Math.max(0, heroH - vh);
-        return { name: !i && cover.enabled ? 'In color' : '', start, end: top };
+        return { start, end: top, rest: !i && cover.enabled ? top : undefined };
       }
       const end = hold.top + hold.h - vh + hold.leadOut * vh;
       // The glass and the sky finish in the lower part of the viewport.
       // Read the live illustration when the heading reaches the masthead.
-      return { name: PROCESS[style], start: hold.top - hold.leadIn * vh, end,
+      return { start: hold.top - hold.leadIn * vh, end,
         rest: Math.max(end, top - headH - 12), room: stick?.room || 0 };
     });
     if (resume > 0 && resume < 1 && sections[passageIndex]?.hold?.passage) {
@@ -787,8 +785,7 @@ export function mount(main, ctx) {
   // The holds are there while the scene draws with motion on (html.gl, not .motion-paused), and come
   // and go keeping whatever is on screen where it was.
   const wantHolds = () => !!scene && root.classList.contains('gl') && !root.classList.contains('motion-paused');
-  // Each hold names its transition while it plays, at the foot of the screen, with a thin line
-  // for how far it has come: the process (glsl/flight.js) and where it is going.
+  // Show the destination and scroll progress at the foot of each hold.
   const captions = new Map();   // band index → { el, p, hidden }
   function hideCaption(cap, hidden) {
     if (cap.hidden === hidden) return;
@@ -835,17 +832,9 @@ export function mount(main, ctx) {
         el.className = 'seam-hold';
         el.dataset.to = b.dataset.style;
         el.setAttribute('aria-hidden', 'true');
-        const process = PROCESS[b.dataset.style];
-        if (process) {
-          const cap = document.createElement('p');
-          cap.className = 'seam-cap';
-          const to = b.querySelector('.band-title')?.textContent.trim() || '';
-          cap.innerHTML = '<span class="seam-cap-k"></span> <span aria-hidden="true">→</span> <span class="seam-cap-to"></span><i></i>';
-          cap.querySelector('.seam-cap-k').textContent = process;
-          cap.querySelector('.seam-cap-to').textContent = to;
-          el.append(cap);
-          captions.set(i, { el: cap, p: -1 });
-        }
+        const cap = sectionCaption(b);
+        el.append(cap);
+        captions.set(i, { el: cap, p: -1 });
         if (HELD[b.dataset.style]) {
           // Racing, Photography and Chess surface in place: the band waits on screen under the transition
           // (sticky, held hidden), then scrolls on with the page.

@@ -339,12 +339,10 @@ html.gl .band-art { opacity: 0; }
   position: sticky; top: calc(100svh - 74px); z-index: 2; width: max-content; max-width: calc(100vw - 32px); margin: 0 auto;
   padding: 9px 16px 8px; border-radius: 999px; background: rgb(14 14 18 / 0.58); color: #F4F2EE;
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 10px 30px -14px rgb(0 0 0 / 0.6);
-  font-family: var(--font-label); font-size: 13px; line-height: 1.2; letter-spacing: 0.02em; white-space: nowrap; pointer-events: none;
+  font-family: var(--font-label); font-size: 13px; font-weight: 600; line-height: 1.2; letter-spacing: 0.02em; white-space: nowrap; pointer-events: none;
   opacity: clamp(0, min(var(--caption-alpha, 1), var(--p, 0) * 12 - 0.6, (1 - var(--p, 0)) * 12 - 0.6), 1);
 }
-.seam-cap-k { font-weight: 600; }
-.seam-cap-to { color: rgb(244 242 238 / 0.72); }
-.seam-cap i { display: block; height: 2px; margin-top: 7px; border-radius: 2px;
+.seam-cap::after { content: ""; display: block; height: 2px; margin-top: 7px; border-radius: 2px;
   background: linear-gradient(to right, #F4F2EE calc(var(--p, 0) * 100%), rgb(244 242 238 / 0.18) 0); }
 /* Each band's information button (top right) and its panel: the algorithms behind the band
    (build_pages.py band_algorithms). A native popover, anchored under the button where anchor

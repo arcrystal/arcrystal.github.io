@@ -29,7 +29,8 @@ test('chapter progress follows scroll until each landing, including reverse seek
 
 test('the tour stops on the composition once, including the adjacent print and ink frames', async () => {
   const {landingBetween}=await import('../../../static/site/player.js');
-  const list=[{name:'Intro',end:900},{name:'Science',end:1800,rest:1999.9},{name:'Photos',end:2900},{name:'Ink',start:2900,end:4400}];
+  const list=[{end:900,rest:900},{end:1800,rest:1999.9},{end:2900,rest:2900},{start:2900,end:4400,rest:4400}];
+  assert.equal(landingBetween([{ end: 900 }],880,910),null,'plain sections have no reading stop');
   assert.equal(landingBetween(list,880,910),900);
   assert.equal(landingBetween(list,900,910),null);
   assert.equal(landingBetween(list,1792,1810),null);

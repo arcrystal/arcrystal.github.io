@@ -62,19 +62,12 @@
 .player-toggle.is-playing .hero-play-icon { width: 9px; height: 12px; border: 0; border-inline: 3px solid currentColor; translate: none; }
 .player-track { flex: 1; min-width: 0; }
 .player-status {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 6px;
+  text-align: center;
+  font-weight: 650;
   min-height: 1.3em;
   padding-top: 2px;
   white-space: nowrap;
 }
-.player-status span { color: #d2d4d4; overflow: hidden; text-overflow: ellipsis; }
-.player-status span:empty { display: none; }
-.player-status b { font-weight: 650; }
-.player-status span:not(:empty) + b::before { content: '→'; margin-right: 6px; font-weight: 400; }
-.page-player[data-waiting] .player-status span + b::before { content: none; }
 .player-chapters { display: flex; }
 .player-chapters button {
   position: relative;
@@ -120,7 +113,6 @@
 }
 @media (max-width: 360px) {
   .page-player .player-action { width: 36px; height: 36px; }
-  .page-player:not([data-waiting]) .player-status span, .player-status span + b::before { display: none; }
 }
 /* Keep the bottom of the contact sheet and the chessboard visible on
    short landscape screens. Chapter announcements stay accessible. */

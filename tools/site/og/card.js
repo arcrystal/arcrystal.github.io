@@ -25,7 +25,7 @@ const TYPE = {
   folio: { display: "'Cormorant'", weight: 500, track: '-0.01em', label: "'Cormorant'", size: 156, italic: true },
   darkroom: { display: "'DM Sans'", weight: 300, track: '-0.05em', label: "'JetBrains Mono'", size: 138 },
 };
-// What each style's transition is made of (the homepage's hold captions say the same).
+// Short descriptions for the share cards.
 const PROCESS = {
   house: 'A maze carved depth-first', cosmos: 'A vortex', glass: 'Stardust, then frost',
   folio: 'The mountains rise', darkroom: 'Sidereal', ink: 'Ink finding order',

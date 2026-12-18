@@ -69,6 +69,9 @@ function state() {
 }
 
 async function checkPlayAndPause(page) {
+  const titles = await page.eval(() => [...document.querySelectorAll('[data-band] .band-title a')].map(el => el.textContent.trim()));
+  assert.deepEqual(await page.eval(() => [...document.querySelectorAll('.seam-cap')].map(el => el.textContent.trim())),
+    titles, 'Scroll captions should show only the destination headings');
   // Use the control in its natural position. CDP's click(selector) would
   // centre the opener and change scrollY before the first frame.
   await page.eval(() => document.querySelector('[data-autoscroll]').click());
@@ -99,7 +102,11 @@ async function checkPlayAndPause(page) {
     await page.click('[data-chapter="' + name + '"]');
     await page.waitFor(id => document.querySelector('[data-chapter][aria-current]')?.dataset.chapter === id,
       { args: [name], timeout: 4000 });
-    const at = await page.eval(() => scrollY);
+    const [at, status, preparing] = await page.eval(() => [
+      scrollY, document.querySelector('.player-status').textContent, document.querySelector('[data-player]').hasAttribute('data-waiting'),
+    ]);
+    const title = titles[chapters.findIndex(([id]) => id === name)];
+    assert.equal(status, preparing ? 'Preparing ' + title : title);
     assert.ok(Math.abs(at - top) < 120, name + ' jumped to ' + at + ' instead of ' + top);
   }
   await page.waitFor(() => scrollY > innerHeight * .25, { timeout: 4000 });

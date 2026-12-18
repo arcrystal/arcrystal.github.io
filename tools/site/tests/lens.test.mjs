@@ -1139,9 +1139,9 @@ test('Sidereal leads the Photography notes and card, with lens optics for the cl
   assert.equal(L.CLIMBS.reduce((s, c) => s + c.peaks.length, 0), 48);
   assert.match(entry('climb').what, /48 summits.*nineteen waves/);
   assert.match(entry('iris').what, /seven-bladed.*fourteen/);
-  // The share card and the homepage say the same.
-  const card = repo('tools/site/og/card.js'), home = repo('static/site/home.js');
-  assert.ok(card.includes("darkroom: 'Sidereal'") && home.includes("darkroom: 'Sidereal'"));
+  // The share card still identifies the artwork. The live captions use the section heading.
+  const card = repo('tools/site/og/card.js');
+  assert.ok(card.includes("darkroom: 'Sidereal'"));
   assert.doesNotMatch(card, /Fire becoming memory|fire becoming memory/);
   const art = body(card, 'ART.darkroom = () => {');
   assert.match(art, /id="sidereal"/);

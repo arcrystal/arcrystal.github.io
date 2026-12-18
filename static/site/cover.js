@@ -21,6 +21,13 @@ export function printSketch(style, pose, previous, target, rise, width, height) 
   return [x+dx-.5*w*(scale-1), y+dy-.6*h*(scale-1), w*scale, h*scale];
 }
 
+export function sectionCaption(band) {
+  const cap = document.createElement('p');
+  cap.className = 'seam-cap';
+  cap.textContent = band.querySelector('.band-title a').textContent.trim();
+  return cap;
+}
+
 export function createCover(hero, about, header, scope) {
   const inner = about.querySelector('.band-inner');
   const sketch = about.querySelector('.ab-sketch');
@@ -36,9 +43,7 @@ export function createCover(hero, about, header, scope) {
       spacer = document.createElement('div');
       spacer.dataset.opening = '';
       spacer.setAttribute('aria-hidden','true');
-      cap = document.createElement('p');
-      cap.className = 'seam-cap';
-      cap.innerHTML = '<span class="seam-cap-k">In color</span> <span aria-hidden="true">→</span> <span class="seam-cap-to">About Me</span><i></i>';
+      cap = sectionCaption(about);
       spacer.append(cap);
       hero.after(spacer);
     } else {

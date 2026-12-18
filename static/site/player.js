@@ -9,8 +9,8 @@ const READING_MS = 2000;
 // the last print and the first frame of the dive share a scroll position.
 export function landingBetween(list, from, to) {
   for (const chapter of list) {
-    if (!chapter.name) continue;
-    const y = Math.ceil(chapter.rest ?? chapter.end);
+    if (chapter.rest == null) continue;
+    const y = Math.ceil(chapter.rest);
     if (from < y && to >= y) return y;
   }
   return null;
@@ -52,15 +52,14 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.4 7M3 4v7h7"/></svg>
     </button>
     <div class="player-track">
-      <p class="player-status" role="status" aria-atomic="true"><span></span> <b></b></p>
+      <p class="player-status" role="status" aria-atomic="true"></p>
       <div class="player-chapters" role="group" aria-label="Play a chapter"></div>
     </div>
     <button type="button" class="player-action" data-close-player aria-label="Close player" title="Close player (Esc)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg>
     </button>`;
   const track = player.querySelector('.player-chapters');
-  const process = player.querySelector('.player-status span');
-  const destination = player.querySelector('.player-status b');
+  const status = player.querySelector('.player-status');
   const replay = player.querySelector('[data-replay]');
   const close = player.querySelector('[data-close-player]');
   const frames = bands.map((el, i) => {
@@ -112,7 +111,7 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
     const list = chapters();
     // The end of the contact sheet is also the first frame of the dive.
     // Leave the label on Photography while the viewer is reading it.
-    const landing = reading ? list.findIndex(c => Math.ceil(c.rest ?? c.end) === scrollY) : -1;
+    const landing = reading ? list.findIndex(c => Math.ceil(c.rest) === scrollY) : -1;
     const { index: current, progress } = landing < 0 ? chapterAt(list, scrollY) : { index: landing, progress: 1 };
     const bottom = scrollY + innerHeight >= root.scrollHeight - 2;
     if (ended !== bottom) {
@@ -129,10 +128,8 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
       });
     }
     frames[index].style.setProperty('--progress', progress.toFixed(3));
-    const caption = waiting ? 'Preparing' : progress < 1 ? list[index].name : '';
-    const title = ended ? 'End of reel' : names[index];
-    if (process.textContent !== (caption || '')) process.textContent = caption || '';
-    if (destination.textContent !== title) destination.textContent = title;
+    const title = ended ? 'End of reel' : waiting ? 'Preparing ' + names[index] : names[index];
+    if (status.textContent !== title) status.textContent = title;
   }
   function step(t) {
     // A direct chapter jump can beat the background preparation of a later
@@ -160,7 +157,7 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
     if (stop != null) {
       scrollTo({ top: stop, behavior: 'instant' });
       // Count the scrollable gallery area toward its reading time.
-      const chapter = chapters().find(c => Math.ceil(c.rest ?? c.end) === stop);
+      const chapter = chapters().find(c => Math.ceil(c.rest) === stop);
       const travel = (chapter?.room || 0) / (SCREENS_PER_SECOND * innerHeight);
       reading = chapter === chapters().at(-1) ? 3300 : Math.max(0, READING_MS - 1000 * travel);
     } else if (px) scrollBy({ top: px, behavior: 'instant' });
