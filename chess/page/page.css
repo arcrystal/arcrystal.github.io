@@ -194,9 +194,11 @@
    stacked on phones. */
 [data-destination="chess"] .featured {
   --board: min(78vh, 680px);
+  margin-top: var(--s-7);
   display: grid; gap: var(--s-6, 32px); grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "head" "board" "switch" "side" "foot";
 }
+[data-destination="chess"] .featured[hidden] { display: none; }
 [data-destination="chess"] .featured .demo-featured, [data-destination="chess"] .featured .replay,
 [data-destination="chess"] .featured .replay-layout:not([hidden]) { display: contents; }
 [data-destination="chess"] .featured-head { grid-area: head; display: grid; gap: var(--s-3, 12px); max-width: var(--measure); }
@@ -258,7 +260,7 @@
 
 /* ---- repertoire ---- */
 [data-destination="chess"] .openings { display: grid; gap: var(--s-8, 56px) var(--gap); grid-template-columns: 1fr; }
-@media (min-width: 1180px) { [data-destination="chess"] .openings { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 960px) { [data-destination="chess"] .openings { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 [data-destination="chess"] .chess-opening { display: grid; gap: var(--s-5, 24px); align-content: start; padding-top: var(--s-5, 24px); border-top: 1px solid var(--chess-line); min-width: 0; }
 [data-destination="chess"] .opening-head { display: grid; gap: var(--s-2, 8px); }
 [data-destination="chess"] .opening-head p { margin: 0; }
@@ -270,6 +272,18 @@
 [data-destination="chess"] .opening-record { margin: 0; font-size: var(--t-small); line-height: 1.5; color: var(--c-fg-mute); min-height: 3em; }
 [data-destination="chess"] .opening-links { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: var(--t-small); align-items: center; }
 [data-destination="chess"] .chess-opening .demo-static:not(.replay) { grid-template-columns: minmax(0, 1fr); }
+[data-destination="chess"] #opening-scotch { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+[data-destination="chess"] #opening-scotch .opening-head { align-items: start; }
+[data-destination="chess"] #opening-scotch .scotch-note {
+  font-size: clamp(1.02rem, 1.45vw, 1.35rem); line-height: 1.42;
+  min-height: 4.26em; max-width: 54ch; text-wrap: pretty; color: var(--c-fg-mute);
+}
+[data-destination="chess"] #opening-scotch .opening-record { min-height: 0; }
+@media (min-width: 900px) {
+  [data-destination="chess"] #opening-scotch .opening-head { grid-template-columns: 4fr 6fr; column-gap: var(--s-6); }
+  [data-destination="chess"] #opening-scotch .scotch-note { grid-column: 2; grid-row: 1 / span 2; }
+  [data-destination="chess"] #opening-scotch .demo-static:not(.replay) { grid-template-columns: minmax(0, 520px) 1fr; }
+}
 
 /* ---- selected games ---- */
 [data-destination="chess"] .picks { list-style: none; margin: var(--s-6, 32px) 0 0; padding: 0; display: grid; gap: var(--gap); grid-template-columns: 1fr; }

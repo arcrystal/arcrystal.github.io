@@ -299,7 +299,7 @@ function icon(name) {
 
 // root: an element to fill. scope: the page scope ({ on, add }). motion: the site's motion setting
 // ({ paused }); without it the board follows prefers-reduced-motion. Returns a controller.
-export function createReplay(root, { scope, label = 'Chess board', motion = null }) {
+export function createReplay(root, { scope, label = 'Chess board', motion = null, onPosition = null }) {
   const uid = (boards += 1);
   let model = null;
   let notes = [];
@@ -344,18 +344,19 @@ export function createReplay(root, { scope, label = 'Chess board', motion = null
   const marker = svg('line', { class: 'rb-marker', x1: 0, x2: 0, y1: -12, y2: 12 });
   const timeline = svg('svg', { class: 'rb-ticks', preserveAspectRatio: 'none', viewBox: '0 -12 1 24', 'aria-hidden': 'true', focusable: 'false' });
   timeline.append(defs, baseLine, ticks, past, marker);
-  const range = h('input', { type: 'range', class: 'rb-range', min: '0', max: '0', step: '1', value: '0', 'aria-label': 'Timeline of the game' });
+  const subject = root.hasAttribute('data-line') ? 'line' : 'game';
+  const range = h('input', { type: 'range', class: 'rb-range', min: '0', max: '0', step: '1', value: '0', 'aria-label': `Timeline of the ${subject}` });
   const scrub = h('div', { class: 'rb-scrub' }, timeline, range);
 
   const playBtn = h('button', { type: 'button', class: 'rb-btn rb-play', 'data-act': 'play', 'aria-label': 'Play the moves', title: 'Play the moves' }, icon('play'));
-  const wholeBtn = h('button', { type: 'button', class: 'rb-chip', 'data-act': 'whole', 'aria-pressed': 'false', title: 'Paint every move at once' }, icon('brush'), h('span', {}, 'Whole game'));
+  const wholeBtn = h('button', { type: 'button', class: 'rb-chip', 'data-act': 'whole', 'aria-pressed': 'false', title: 'Paint every move at once' }, icon('brush'), h('span', {}, `Whole ${subject}`));
   const flipBtn = h('button', { type: 'button', class: 'rb-btn', 'data-act': 'flip', 'aria-pressed': 'false', 'aria-label': 'Turn the board around', title: 'Turn the board around' }, icon('flip'));
   const caption = h('p', { class: 'replay-caption', 'aria-live': 'polite' });
   const bar = h('div', { class: 'rb-bar', role: 'group', 'aria-label': 'Replay controls' }, playBtn, caption, h('div', { class: 'rb-tools' }, wholeBtn, flipBtn));
   const stage = h('div', { class: 'replay-stage' }, board, scrub, bar);
 
   const moves = h('ol', { class: 'replay-moves', 'aria-label': 'Moves' });
-  const noteBox = h('ul', { class: 'replay-notes', 'aria-label': 'Notes on this game' });
+  const noteBox = h('ul', { class: 'replay-notes', 'aria-label': `Notes on this ${subject}` });
   const summary = h('p', { class: 'replay-summary' });
   const source = h('p', { class: 'replay-source' });
   const side = h('div', { class: 'replay-side' }, moves, noteBox, summary, source);
@@ -367,8 +368,8 @@ export function createReplay(root, { scope, label = 'Chess board', motion = null
 
   // ---- motion -------------------------------------------------------------------------------------
 
-  const still = () => (motion ? !!motion.paused
-    : document.documentElement.classList.contains('motion-paused') || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const still = () => (motion?.paused ?? document.documentElement.classList.contains('motion-paused'))
+    || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const canAnimate = () => !still() && typeof sheet.animate === 'function';
 
   function track(anim, done = null) {
@@ -671,6 +672,7 @@ export function createReplay(root, { scope, label = 'Chess board', motion = null
   function render() {
     root.dataset.index = String(model.index);
     root.dataset.flipped = String(model.flipped);
+    onPosition?.(model);
     caption.replaceChildren(h('strong', {}, model.index ? model.label : 'Start position'), ' ', h('span', {}, model.index ? model.caption : `${model.toMove} to move.`));
     sheet.setAttribute('aria-label', `${label}: ${model.index ? model.caption : 'start position.'} ${model.toMove} to move.`);
     range.value = String(model.index);

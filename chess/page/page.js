@@ -7,6 +7,7 @@ import { createClient, createStore, resolvePanel, errorText, openingRecord, sele
 import { readGame, moveLabel } from './lib/pgn.js';
 import { OPENINGS } from './lib/openings.js';
 import { createReplay } from './lib/replay.js';
+import { D4, rememberScotch, takeScotch } from './lib/scotch.js';
 
 const PAGE = 12;
 const NUMBER = new Intl.NumberFormat('en-US');
@@ -51,9 +52,9 @@ export async function mount(main, ctx) {
 
   // Turns a static demonstration (kept for no-JavaScript visitors) into a live replay board; the
   // original markup is restored on unmount so a second mount starts from the same page.
-  function enhance(root, label) {
+  function enhance(root, label, onPosition) {
     const original = root.innerHTML;
-    const replay = createReplay(root, { scope, label, motion: ctx.motion });
+    const replay = createReplay(root, { scope, label, motion: ctx.motion, onPosition });
     scope.add(() => {
       replay.destroy();
       root.classList.remove('replay');
@@ -125,7 +126,7 @@ export async function mount(main, ctx) {
   explorerReplay.clear('Choose a game from the list to replay it here.');
 
   let games = [];
-  let gamesState = 'static';
+  const scotchGame = $('[data-scotch-game]');
   const filter = { result: 'all', control: 'all', opening: 'all' };
   let shown = PAGE;
 
@@ -209,12 +210,16 @@ export async function mount(main, ctx) {
   }
 
   function renderRepertoire(state) {
+    const recent = games.find(g => g.readable && g.opening === 'Scotch Game');
+    scotchGame.hidden = !recent;
+    scotchGame.dataset.scotchGame = recent?.id || '';
     for (const o of OPENINGS) {
       const note = $(`[data-opening="${o.key}"] [data-opening-record]`, main);
       const show = $(`[data-opening="${o.key}"] [data-show-games]`, main);
       if (!note) continue;
+      note.hidden = !games.length;
       if (!games.length) {
-        note.textContent = state === 'empty' ? 'No public games to count yet.' : 'Recent play is not available right now.';
+        note.textContent = '';
         if (show) show.hidden = true;
         continue;
       }
@@ -267,6 +272,7 @@ export async function mount(main, ctx) {
     const { game, reason } = entry;
     const { state, at } = featuredSource;
     if (!loadGameInto(featuredReplay, game, { startAt })) return false;
+    $('[data-featured]').hidden = false;
     featuredId = game.id;
     markSwitch();
     const kicker = $('[data-featured-kicker]', main);
@@ -279,12 +285,12 @@ export async function mount(main, ctx) {
     featuredSource = { state, at };
     renderSwitch();
     const first = switchEntries[0];
+    if (!first) $('[data-featured]').hidden = true;
     if (!first || first.title !== 'Featured' || touched.has(featuredRoot)) return;
     showFeatured(first, 'end');
   }
 
   function renderGames(r) {
-    gamesState = r.state;
     games = r.data?.games || [];
     shown = PAGE;
     const total = games.length;
@@ -338,14 +344,34 @@ export async function mount(main, ctx) {
   const featuredRoot = $('[data-featured] [data-replay-root]', main);
   const featuredReplay = enhance(featuredRoot, featuredRoot.dataset.label || 'Game replay');
   scope.add(() => { switchList.replaceChildren(); switchBox.hidden = true; });
-  const scotch = OPENINGS.find((o) => o.key === 'scotch');
-  featuredReplay.load(readGame(scotch.line), { source: { label: 'Scotch Game on Chess.com', url: scotch.page, note: '(the opening page; this line is a demonstration)' }, startAt: 'end' });
+  // Recent games have their own board further down the page. The example
+  // is always drawn from the local line, even when the service replies late.
+  const position = takeScotch() || { index: D4, flipped: false };
+  const note = $('[data-scotch-note]');
+  const question = note.textContent;
+  const path = location.pathname;
+  function describeScotch(model) {
+    if (path !== location.pathname || scope.signal.aborted) return;
+    rememberScotch(model.index, model.flipped);
+    note.textContent = model.index < D4 ? 'Watch the pawn in front of White’s queen. Its first move will challenge the black pawn on e5.'
+      : model.index === D4 ? question
+      : model.index === D4 + 1 ? 'Black takes the pawn. The knight on f3 can take it back on d4.'
+      : 'White’s knight takes back. Both sides have traded a pawn, and White has a knight in the center.';
+  }
 
   for (const o of OPENINGS) {
     const root = $(`[data-opening="${o.key}"] [data-replay-root]`, main);
     if (!root) continue;
-    const replay = enhance(root, `${o.name} demonstration line`);
-    replay.load(readGame(o.line), { source: { label: `${o.name} on Chess.com`, url: o.page, note: '(the opening page; this line is a demonstration)' }, startAt: 'end' });
+    const scotch = o.key === 'scotch';
+    const replay = enhance(root, `${o.name} example`, scotch ? describeScotch : null);
+    const game = readGame(o.line);
+    const load = choice => replay.load(game, { startAt: choice?.index ?? 'end', flipped: !!choice?.flipped });
+    load(scotch ? position : null);
+    if (scotch) scope.on(window, 'popstate', () => {
+      if (path !== location.pathname) return;
+      const choice = takeScotch();
+      if (choice) load(choice);
+    });
   }
 
   // ---- events ---------------------------------------------------------------------------------------------------
@@ -353,6 +379,11 @@ export async function mount(main, ctx) {
   scope.on(main, 'click', (e) => {
     const t = e.target instanceof Element ? e.target : null;
     if (!t) return;
+    if (t.closest('[data-scotch-game]')) {
+      const game = games.find(g => g.id === scotchGame.dataset.scotchGame);
+      if (game && showFeatured({ game, reason: 'A recent Scotch Game.' }, 'start')) touched.add(featuredRoot);
+      return;
+    }
     const retry = t.closest('[data-retry]');
     if (retry) {
       if (formSection.contains(retry)) loadStats(); else loadGames();

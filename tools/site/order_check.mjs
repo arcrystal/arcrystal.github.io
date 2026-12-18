@@ -86,10 +86,17 @@ async function photos(page) {
   await seek(page, 0);
   assert.ok(await page.eval(() => document.querySelector('.ink-passage').hidden));
   await target(page, '#band-photography .band-title a');
+  // The fully developed contact sheet stays live across an ordinary
+  // scroll step. Check inside that interval, away from the exact join.
+  await page.eval(() => scrollBy({ top: -innerHeight * .12, behavior: 'instant' }));
+  await sleep(220);
+  const y = await page.eval(() => scrollY);
   await click(page, '.dr-print:nth-child(6) a');
   await page.waitFor(() => document.querySelector('dialog.mt-lightbox[open]'));
   await page.press('Escape');
   await page.waitFor(() => !document.querySelector('dialog[open]'));
+  await page.waitFor(() => document.activeElement.matches('.dr-print:nth-child(6) a'));
+  assert.equal(await page.eval(() => scrollY), y);
 }
 
 // Include the two edge currents, excluding the header, scrollbar and captions.

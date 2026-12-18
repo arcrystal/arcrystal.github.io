@@ -1,20 +1,24 @@
 {
   "docTitle": "Chess — Alex Crystal",
   "description": "Chess by Alex Crystal: live Chess.com ratings, US Chess over-the-board ratings, the openings I play and recent games on a replay board.",
-  "line": "Live ratings, the openings I play, and recent games on an ink-wash board.",
-  "lede": "Rapid, blitz and bullet ratings live from Chess.com, my US Chess ratings over the board, the three openings I build around, and recent games to replay.",
+  "line": "The Scotch Game and two other openings I play, with examples you can step through.",
+  "lede": "I like openings that give me a decision to make early. Try the Scotch with White, then step through the Réti and the O’Kelly Sicilian.",
   "index": [
     [
       "#playing-style",
       "Playing style"
     ],
     [
-      "#current-form",
-      "Current form"
+      "#opening-scotch",
+      "Scotch example"
     ],
     [
       "#repertoire",
       "Repertoire"
+    ],
+    [
+      "#current-form",
+      "Current form"
     ],
     [
       "#selected-games",
@@ -30,11 +34,14 @@
     "#openings": "#repertoire"
   },
   "preview": {
-    "caption": "The Scotch Game",
+    "observation": "I like the Scotch because the center opens early. On move three I push the pawn in front of my queen two squares. What happens if Black takes it?",
+    "action": "Explore the Scotch",
+    "target": "/chess/chess.html#opening-scotch",
+    "caption": "White has just played d4.",
+    "reply": "Black takes the pawn. White’s knight takes back.",
     "moves": "1. e4 e5 2. Nf3 Nc6 3. d4 exd4 4. Nxd4",
-    "fen": "r1bqkbnr/pppp1ppp/2n5/8/3NP3/8/PPP2PPP/RNBQKB1R",
+    "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R",
     "last": [
-      "f3",
       "d4"
     ],
     "plies": [

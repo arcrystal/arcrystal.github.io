@@ -826,7 +826,7 @@ def band(pkg):
     reg = pkg.reg
     if pkg.id == 'about':
         return band_about(pkg)
-    preview = {'action': 'Open ' + reg['title'], 'target': reg['url'], 'observation': pkg.meta['line'], **pkg.meta.get('preview', {})}
+    preview = pkg.meta['preview']
     action = preview['action']
     target = preview['target']
     more = ''
@@ -949,14 +949,20 @@ def home_lightbox(pkg):
 
 def band_chess(pkg):
     p = pkg.meta['preview']
-    modes = ''.join(f'<div><dt>{m.title()}</dt><dd data-rating="{m}">—</dd></div>' for m in ('rapid', 'blitz', 'bullet'))
     plies = ' '.join(f'{a}{b}' for a, b in p['plies'])
     return f'''    <div class="band-body ch-band">
-      <div class="pv pv--chess" data-pv="chess" data-plies="{plies}">
-        <p class="pv-cap"><span>{esc(p['caption'])}</span><span class="pv-moves" data-moves>{esc(p['moves'])}</span></p>
+      <figure class="pv pv--chess" data-pv="chess" data-plies="{plies}" data-index="5">
         <div class="pv-board-wrap">{board_svg(p['fen'], p.get('last', ()))}</div>
-      </div>
-      <dl class="pv-ratings ch-band-ratings" data-ratings aria-label="My Chess.com ratings, live">{modes}</dl>
+        <figcaption class="ch-example">
+          <p class="pv-cap" aria-live="polite" aria-atomic="true"><span data-scotch-caption>{esc(p["caption"])}</span>
+            <span data-scotch-answer>{esc(p["reply"])}</span></p>
+          <p class="pv-moves" data-moves>{esc(p["moves"])}</p>
+          <div class="ch-controls" hidden>
+            <button type="button" data-scotch-reply>Play the reply <span aria-hidden="true">→</span></button>
+            <button type="button" data-scotch-replay><span aria-hidden="true">↺</span> Replay</button>
+          </div>
+        </figcaption>
+      </figure>
     </div>'''
 
 

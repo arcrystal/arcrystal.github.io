@@ -289,18 +289,22 @@ ART.ink = () => {
   const ball = (x, y, z, rad) => { const [cx, cy] = at([x, y, z]); return `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(Math.abs(at([x + rad, y, z])[0] - cx))}"/>`; };
   // A piece between heights lo and hi (world units): its turned body as rings stacked from the foot (each
   // shaded across, as a turned surface is), then what turning cannot make (the king's cross, the queen's
-  // coronet, the bishop's finial, the knight's head cut flat, facing the middle). grow fattens it.
+  // coronet, the knight's head cut flat, facing the middle). grow fattens it.
   const piece = (s, lo, hi, grow = 0) => {
     const T = TYPES[s.type], polys = bodyOf(T), top = Math.min(...polys.flat().map(v => v[1])), inside = y => y >= lo && y <= hi;
     let g = '';
     for (let sy = FOOT - 0.2; sy >= top; sy -= 0.5) { const hw = halfWidth(polys, sy); if (hw > 0 && inside(toY(sy))) g += ring(s.x, toY(sy), s.z, hw / SQ * SR + grow); }
-    if (T === 'K') for (const [cx, cy, hw, hh] of DETAIL.cross) if (inside(cy)) g += `<polygon points="${poly([[s.x + cx - hw - grow, cy - hh - grow, s.z], [s.x + cx + hw + grow, cy - hh - grow, s.z], [s.x + cx + hw + grow, cy + hh + grow, s.z], [s.x + cx - hw - grow, cy + hh + grow, s.z]])}"/>`;
-    if (T === 'Q') {
-      const [cr, cy, br] = DETAIL.coronet;
-      if (inside(cy)) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.2; g += ball(s.x + cr * Math.cos(a), cy, s.z + cr * Math.sin(a), br + grow); }
-      if (inside(DETAIL.crown[0])) g += ball(s.x, DETAIL.crown[0], s.z, DETAIL.crown[1] + grow);
+    if (T === 'K') {
+      const [cy, w, h, , top, sx, , foot] = DETAIL.cross;
+      for (const [hw, low, high] of [[sx, foot, top], [w, cy - h, cy + h]]) {
+        const base = Math.max(lo, low), end = Math.min(hi, high), width = hw + grow;
+        if (end > base) g += `<polygon points="${poly([[s.x - width, base, s.z], [s.x + width, base, s.z], [s.x + width, end, s.z], [s.x - width, end, s.z]])}"/>`;
+      }
     }
-    if (T === 'B' && inside(DETAIL.finial[0])) g += ball(s.x, DETAIL.finial[0], s.z, DETAIL.finial[1] + grow);
+    if (T === 'Q') {
+      const [cr, cy, br] = DETAIL.tines;
+      if (inside(cy)) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.2; g += ball(s.x + cr * Math.cos(a), cy, s.z + cr * Math.sin(a), br + grow); }
+    }
     if (T === 'N') {
       // The sprite's knight looks left; each turns to face the middle.
       const dir = s.file < 4 ? -1 : 1;

@@ -270,22 +270,21 @@ html.gl .band-art { opacity: 0; }
    own buttons are.) */
 .seam-wrap > .band .band-info { top: calc(var(--header-h) + 8px + var(--held-shift, 0px)); opacity: clamp(0, calc(var(--surface, 1) * 3 - 2), 1); }
 /* Chess's board is built by its transition where the tile shows it, sharp: the card comes last, over
-   the same picture, without the blur; its caption and ratings with the heading. On a short screen the
+   the same picture, without the blur; its caption and move line with the heading. On a short screen the
    band is held higher, so the board is in view (--held-shift, home.js). */
-/* Ratings may resolve to a shorter offline row after entry. Anchor the board
-   above them throughout its bake and playback. */
+/* The caption lives below the measured board and arrives with the question. */
 .seam-wrap > .band--chess { align-items: start; top: calc(-1 * var(--held-shift, 0px)); }
 .seam-wrap > .band--chess .band-body { opacity: 1; filter: none; }
-.seam-wrap > .band--chess :is(.pv-cap, .ch-band-ratings) { opacity: clamp(0, calc(var(--surface, 1) * 1.7 - .1), 1); }
+.seam-wrap > .band--chess .ch-example { opacity: clamp(0, calc(var(--surface, 1) * 1.7 - .1), 1); }
 /* The print settles out of suspended sand. Keep type clear of the
    moving board and let the smaller labels follow the heading. */
-.gl .band--chess.is-surfacing :is(.band-head > *, .pv-cap, .ch-band-ratings) {
+.gl .band--chess.is-surfacing :is(.band-head > *, .ch-example) {
   --settle: clamp(0, calc(1.4 * var(--surface) - .12), 1);
   opacity: var(--settle);
   filter: blur(calc(6px * (1 - var(--settle))));
   translate: 0 calc(1.9vmin * (1 - var(--settle)));
 }
-.gl .band--chess.is-surfacing :is(.band-line, .band-cta, .pv-cap, .ch-band-ratings) {
+.gl .band--chess.is-surfacing :is(.band-line, .band-cta, .ch-example) {
   --settle: clamp(0, calc(1.57 * var(--surface) - .46), 1);
 }
 .seam-wrap > .band--chess .pv-board-wrap { opacity: clamp(0.002, calc(var(--surface, 1) * 5 - 4), 1); will-change: opacity; }
@@ -704,22 +703,54 @@ html:not(.js) .sx-time-controls { display: none; }
   .dr-print a:hover figcaption { opacity: 1; }
 }
 
-/* Chess: the board and the live ratings. */
-.ch-band { display: grid; gap: var(--s-5); justify-items: start; }
-@media (min-width: 1100px) { .ch-band { grid-template-columns: minmax(0, 1fr) auto; align-items: end; } }
-.ch-band .pv--chess { position: relative; width: min(100%, 440px); padding: 0; display: grid; grid-template-rows: auto auto; gap: 14px; justify-items: start; text-align: left; }
-.ch-band .pv-board-wrap { width: 100%; height: auto; aspect-ratio: 1; padding: 6px; background: #FBF8F1; box-shadow: 0 1px 0 rgb(28 26 23 / 0.08), 0 0 0 1px rgb(28 26 23 / 0.06), 0 34px 70px -34px rgb(28 26 23 / 0.45); rotate: -0.6deg; }
-.ch-band .pv-cap { justify-items: start; }
-/* Where the scene draws (html.gl, from the page's first moments), the board's box has the proportions and
-   the room of the board it draws in three dimensions (scene/board3d.js), so nothing moves when it takes
-   over: the card gives way to it then (.is-gl), its drawing kept underneath, hidden, for when the scene is
-   not there (html.gl goes, and with it this). */
+/* Chess. Leave room for both captures in the caption from the outset.
+   Changing the explanation must never move the live board's four corners. */
+.band.band--chess { --c-accent: #322e28; --c-link: #322e28; --c-fg-mute: #504b43; }
+@media (min-width: 900px) and (min-height: 651px) {
+  .band--chess .band-head { position: relative; isolation: isolate; align-self: start; margin-top: 4.5svh; }
+  .band--chess .band-head::before {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    inset: 0 -31% -35% -37%;
+    background: radial-gradient(ellipse 49% 44% at 50% 55%, #f3eee3d9 10%, transparent);
+  }
+}
+.ch-band { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.ch-band .pv--chess {
+  width: min(100%, 440px); padding: 0; grid-template-rows: auto auto;
+  gap: 14px; justify-items: center; text-align: center; min-width: 0;
+}
+.ch-band .pv-board-wrap {
+  width: 100%; height: auto; aspect-ratio: 1; padding: 6px; background: #fbf8f1; rotate: -.6deg;
+  box-shadow: 0 1px #1c1a1714, 0 0 0 1px #1c1a1710, 0 34px 70px -34px #1c1a1773;
+}
+.ch-band .pv-board use { transition: none; }
+.ch-band .ch-example {
+  position: relative; isolation: isolate; display: grid; gap: 8px; width: 100%;
+  text-wrap: balance; overflow-wrap: anywhere;
+}
+.ch-band .ch-example::before {
+  content: ""; position: absolute; z-index: -1; inset: -44px max(-6%, 1px - var(--gutter)) -62px; pointer-events: none;
+  background: radial-gradient(ellipse 49% 49%, #f3eee3e8 18%, #f3eee399 54%, transparent);
+}
+.ch-band .pv-cap { align-content: center; font-size: clamp(1.04rem, 1.37vw, 1.24rem); min-height: 2.4em; line-height: 1.2; }
+.ch-band .pv-moves { color: #39352f; font: 500 clamp(.9rem, 1.1vw, 1rem)/1.35 var(--font); letter-spacing: .045em; word-spacing: .1em; }
+.ch-controls:not([hidden]) { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 12px; }
+.ch-controls button {
+  background: none; border: 0; padding: 8px 12px; min-height: 44px;
+  color: var(--c-link); font-weight: var(--w-medium); cursor: pointer; line-height: 1.25;
+}
+.ch-controls [data-scotch-reply] { position: relative; color: #191612; font-weight: 600; }
+.ch-controls [data-scotch-reply]::after {
+  content: ""; position: absolute; inset: auto 8px 0; height: 5px;
+  background: var(--brush) center / 100% 100% no-repeat; opacity: .76;
+}
+.ch-controls [data-scotch-reply]:hover::after { opacity: 1; }
+.ch-controls [data-scotch-replay]:hover { text-decoration: underline; text-underline-offset: 4px; }
+.ch-controls span { display: inline-block; margin-inline: 4px; }
+
+/* The live scene takes over exactly this rectangle. Keep the SVG ready
+   for a page turn, a context loss or a switch back to the paper view. */
 .gl .ch-band .pv--chess { width: min(100%, 560px); }
-/* (Its ratings go under it: beside it, their width, which changes as they arrive, would take the board's
-   room, and the board is drawn, and its transition baked, for one box.) */
-.gl .ch-band { grid-template-columns: minmax(0, 1fr); }
-/* (There, under the board, they are on the darkest of the band's washes: a card of paper keeps them read.) */
-.gl .ch-band-ratings { padding: 10px 18px 12px; border-radius: 12px; background: color-mix(in srgb, var(--c-bg) 88%, transparent); box-shadow: 0 0 0 1px rgb(28 26 23 / 0.06); }
 .gl .ch-band .pv-board-wrap { aspect-ratio: 1.2; padding: 0; background: none; box-shadow: none; rotate: none; }
 .gl .pv-board-wrap.is-gl > .pv-board { visibility: hidden; }
 /* In a short landscape hold, fit the caption and the whole landing
@@ -736,16 +767,23 @@ html:not(.js) .sx-time-controls { display: none; }
   }
   .gl .band--chess .band-title { font-size: clamp(2.25rem, 12svh, 4rem); }
   .gl .band--chess .band-line { font-size: clamp(1rem, 4.5svh, 1.25rem); }
-  .gl .band--chess .ch-band { justify-items: center; gap: 38px; }
-  .gl .band--chess .pv--chess { width: min(100%, 560px, (100svh - var(--header-h) - 86px) * 1.2); gap: 9px; }
+  .gl .band--chess .pv--chess { width: min(100%, 560px); gap: 8px; }
+  .gl .band--chess .pv-board-wrap { width: min(100%, max(160px, (100svh - var(--header-h) - 160px) * 1.2)); }
   .gl .band--chess .pv-cap { font-size: 1rem; }
-  .gl .band--chess .ch-band-ratings { gap: 12px; }
+  .gl .band--chess .ch-example { gap: 4px; }
 }
-.ch-band-ratings { display: grid; grid-auto-flow: column; gap: var(--s-5); margin: 0; }
-.ch-band-ratings dt { font-size: var(--t-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-fg-mute); }
-.ch-band-ratings dd { margin: 0; font-family: var(--font-display); font-size: clamp(2rem, 1.2rem + 2vw, 3.2rem); font-variant-numeric: tabular-nums; }
-.ch-band-ratings.is-offline > div { display: none; }
-.ch-band-ratings.is-offline::after { content: "Live ratings on Chess.com"; font-size: var(--t-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-fg-mute); }
+
+/* A shallow screen still has room for a complete side-by-side drawing. */
+@media (orientation: landscape) and (min-width: 650px) and (max-height: 590px) {
+  .band:is(.band--outdoors,.band--chess) .band-inner { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); align-items: center; gap: 4vw; }
+  .band--outdoors .band-head, .band--chess .band-head { gap: 6px; }
+  .band--outdoors .band-line, .band--chess .band-line { font-size: 1rem; line-height: 1.35; }
+  .band--outdoors .band-title, .band--chess .band-title { font-size: 2.4rem; }
+  .band--chess .pv-board-wrap { width: min(100%, max(168px, 100svh - 195px)); }
+  .o-band-sky .o-skyline-read { margin-top: 0; }
+  .o-band-sky .o-sk-choice { min-height: 32px; font-size: 1.4rem; }
+  .o-band-sky .o-sk-axis, .o-band-sky .o-sk-date { font-size: 1rem; }
+}
 
 /* ---- Destination pages ----------------------------------------------------------------------- */
 

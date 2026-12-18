@@ -16,8 +16,7 @@ import { skyline } from './skyline.js';
 import { passage } from './scene/order/mount.js';
 import { mountPlayer } from './player.js';
 import { mountSims } from './sims.js';
-import { playChess, loadRatings, layoutStart, layoutBuilt } from './previews.js';
-import { scotchAt, scotchBuilt, startSlots, builtAt } from './scene/staunton.js';
+import { scotchPreview } from './previews.js';
 import { trappistLayout } from './scene/trappist-layout.js';
 import { IGNITION, orbitPulse, stormRelease, waveDistance } from './scene/vortex-plan.js';
 import { createLightbox } from '/image%20portfolio/page/lightbox.js';
@@ -423,54 +422,11 @@ export function mount(main, ctx) {
   main.querySelectorAll('[data-skyline]').forEach(el => apis.push(skyline(el, pieceCtx)));
   mountSims(main, pieceCtx);
 
-  // Chess: the Scotch plays while the band is in view; the ratings are read once. Where the band waits
-  // under the transition that builds its board (the starting position), the board is laid out at the
-  // start, still, and the game begins once the band has surfaced: its first frame is the one built.
-  //   Once the scene draws the board in three dimensions (scene/board3d.js), the game runs on its own
-  // clock there (staunton.js scotchAt) and the tile's drawing, kept underneath for when the scene is not
-  // there, holds the built position. Coming into view, the game picks up where it rests (built), so
-  // nothing jumps; after its transition, it starts from the start the transition built.
+  // One demonstration clock positions the SVG and the live board. The
+  // initial set belongs to the ink flight until the sand has settled.
   const board = main.querySelector('.band--chess [data-pv="chess"]');
-  const boardWrap = board?.querySelector('.pv-board-wrap');
-  let chessView = null;
-  if (board) {
-    const band = board.closest('.band');
-    const plies = (board.dataset.plies || '').split(' ').filter(Boolean);
-    const restsAt = builtAt(plies.length);
-    let run = null, rated = false, seen = false, whole = false, gl = false, glStart = null, fromStart = false;
-    const waiting = () => !!band.parentElement?.classList.contains('seam-wrap') && !whole;
-    const sync = () => {
-      if (gl) {
-        run?.stop(); run = null;
-        layoutBuilt(board);
-        if (waiting() && !motion.paused) { glStart = null; fromStart = true; return; }
-        if (seen && !motion.paused) glStart ??= performance.now() - (fromStart ? 0 : restsAt);
-        else glStart = null;
-        fromStart = false;
-        return;
-      }
-      if (seen && !waiting() && !motion.paused) { run ??= playChess(board); return; }
-      run?.stop(); run = null;
-      if (waiting() && !motion.paused) layoutStart(board); else layoutBuilt(board);
-    };
-    chessView = {
-      setGL(on) { if (on === gl) return; gl = on; boardWrap?.classList.toggle('is-gl', on); sync(); },
-      position() {
-        if (waiting() && !motion.paused) return { slots: startSlots(), marks: null };
-        return glStart == null ? scotchBuilt(plies) : scotchAt(performance.now() - glStart, plies);
-      },
-    };
-    const io = new IntersectionObserver(entries => entries.forEach(e => {
-      seen = e.isIntersecting;
-      if (seen && !rated) { rated = true; loadRatings(band, scope); }
-      sync();
-    }), { threshold: 0.3 });
-    io.observe(board);
-    scope.on(band, 'band:surfaced', () => { whole = true; sync(); });
-    scope.on(band, 'band:unsurfaced', () => { whole = false; sync(); });
-    scope.add(() => { io.disconnect(); run?.stop(); });
-    apis.push({ setMotion() { whole = false; sync(); } });
-  }
+  const chessView = board && scotchPreview(board, { scope, motion });
+  if (chessView) apis.push(chessView);
 
   // ---- header ink: the ink of whatever passes under it ---------------------------------------------
   const inks = Object.fromEntries(Object.entries(ctx.styles?.styles || {}).map(([k, s]) => [k, s.colors.ink]));
@@ -750,12 +706,17 @@ export function mount(main, ctx) {
               if (y < 5 * vh && raw < 1) journey.prepare();
               if (raw === 0 || raw === 1) {
                 journey.hide();
+                const label = captions.get(i);
+                if (label) hideCaption(label, true);
                 return null;
               }
               const [x, top, width, height] = c.board;
               journey.draw(raw, vw, vh, [x, top + bandTop(c), width, height],
                 main.hasAttribute('data-playing-page') ? 0 : dt);
             }
+            // A fast seek can skip the last active frame of a transition.
+            const label = captions.get(i);
+            if (label && c.hold.passage) hideCaption(label, raw <= 0 || raw >= 1);
             if (y + vh <= 0 || y >= vh) return null;
             // (A held band's pictures are decoded while its transition plays, not as it surfaces.)
             if (c.stick && !c.warm) { c.warm = true; [...c.el.querySelectorAll('img')].slice(0, c.el === archive ? frames.length : 6).forEach(img => img.decode?.().catch(() => {})); }
