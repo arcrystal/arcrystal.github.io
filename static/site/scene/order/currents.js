@@ -1,6 +1,6 @@
-import { clamp, ease, random, mix, leads, IMPACT, BED, waveArrival } from './passage.js';
+import { clamp, ease, random, mix, leads, cast, pose, CROSSING, IMPACT, BED, waveArrival } from './passage.js';
 import { TALL } from '../staunton.js';
-import { waterline } from './prints.js';
+import { waterline, entryRadius } from './prints.js';
 
 const { sin, cos, max, min } = Math;
 const dot = (v, p) => v[0] * p[0] + v[1] * p[1] + v[2] * p[2];
@@ -15,7 +15,95 @@ function localPoint([x, y, z], { pos, rot: [a, b, c], size }) {
   ];
 }
 
-export function currents() {
+// The men in the channel siphon an entire lobe of suspended ink. Keep
+// their anchors in local units so the draw rotates with the wet surface.
+// [outer position x,y,z, final point on the profile x,y,z, last pull]
+const inlets = {
+  S: [-1.32, 0.28, -0.41, -0.37, 0.0, 0.02, 0.94],
+  P: [1.26, 0.59, 0.05, 0.0, 0.66, 0.0, 0.95],
+  N: [-1.5, 0.75, -0.96, 0.16, 0.69, 0.03, 0.995],
+  R: [1.17, 1.44, 0.78, 0.16, 0.82, 0.09, 0.98],
+  B: [-1.24, 1.22, -0.97, 0.0, 0.79, 0.0, 0.96],
+  Q: [1.49, 1.39, -0.77, 0.0, 1.01, 0.0, 0.98],
+  K: [1.23, 1.26, -0.61, 0.0, 0.98, 0.0, 0.92],
+};
+
+export function drawdown(o, p, t) {
+  const [x, y, z, ex, ey, ez, end] = inlets[o.kind];
+  const g = p.g;
+  const pool = 1 - ease(end - 0.32, end, g);
+  const lift = ease(0.03, 0.85, g);
+  const amount = o.kind === 'N' ? 0.79 : o.kind === 'R' ? 0.38 : 1.48;
+  const turn = o.hand * (amount * (1 - pool) - 0.28 * sin(o.seed + 0.96 * t));
+  const reach = 1 - 0.13 * lift;
+  const side = o.kind === 'P' ? o.hand : 1;
+  const inlet = [ex, ey * lift, ez];
+  const source = [
+    ex + (side * x * cos(turn) - z * sin(turn)) * pool * reach,
+    mix(ey, y + 0.18 * cos(o.seed + t), pool) * (0.82 + 0.18 * lift),
+    ez + (side * x * sin(turn) + z * cos(turn)) * pool * reach,
+  ];
+  return { source, inlet, pool };
+}
+
+// The suspended part of the sea is shared by all the pieces and squares.
+// Each deposits most of its pigment during the second half of its growth.
+// Count the late arrivals here even when they are out of the camera's view.
+export function suspended(t, bodies) {
+  let mass = 0, loose = 0;
+  for (const o of bodies) {
+    const volume = o.size ** 3 * (o.tile ? .128 : .16 * TALL[o.kind]);
+    mass += volume;
+    loose += volume * (1 - ease(.34, 1, (t - o.start) / o.span));
+  }
+  return loose / mass;
+}
+
+// A finite train of folded mist. The first end seats at the shoulder
+// while the trailing end is still out in the cloud. Each part winds
+// around the body in its own coordinates and contracts into the profile.
+// Use the same clock on a seek, even for a piece behind the viewer.
+export function parcel(o, p, arm, u) {
+  const { seed, hand, tile, star } = o;
+  const high = arm === 0;
+  const h = tile ? 0 : TALL[o.kind];
+  const [x, y, z, ex, ey, ez] = inlets[o.kind];
+  const arc = (high ? .422 : .295) + .048 * sin(seed);
+  const end = (high ? .998 : .956) - (1 - u) * arc;
+  const life = .28 + .067 * u;
+  const phase = clamp(1 - (end - p.g) / life);
+  const move = ease(0, 1, phase) * (.73 + .27 * phase);
+  const k = seed + 5.8 * u + .53 * sin(4.2 * u + seed);
+  const az = star ? Math.atan2(z, (o.kind === 'P' ? hand : 1) * x) : seed;
+  const twist = hand * (high ? 1 : -1);
+  const theta = az + (high ? 0 : 2.56) + twist * (.28 * u + .21 * cos(k) + 2.41 * move);
+  const reserve = 1 - move;
+  const reach = (star ? 2.25 : 1.48) * (high ? 1 : .57) * (.83 + .25 * u + .12 * sin(k));
+  const radius = reach * reserve + .13 * sin(phase * Math.PI);
+  const level = h * (high ? .85 : .34);
+  const dy = high ? y - ey + .18 : -.62;
+  const lift = dy * reserve + (.32 + .26 * cos(k)) * sin(phase * Math.PI);
+  const target = [
+    star && high ? ex : 0,
+    star && high ? ey : level,
+    star && high ? ez : 0,
+  ];
+  const pos = localPoint([
+    target[0] + radius * cos(theta),
+    target[1] * ease(0, .78, p.g) + lift + .27 * reserve * sin(k),
+    target[2] + radius * sin(theta),
+  ], p);
+  return { pos, phase, theta, reserve };
+}
+
+// The position down the jet indexes a short history of what actually
+// passed through the surface. Recompute it from time on each seek.
+export const INLET_SAMPLES = 32;
+export function transitTime(age) {
+  return .74 * age / (1 + .49 * age);
+}
+
+export function currents(bodies = cast()) {
   const random01 = random(936);
   // Meandering walls. Leave enough water between them that the off-axis
   // lights show through where the eyes will move next.
@@ -50,16 +138,28 @@ export function currents() {
     const y = 1 + (below ? -1 : 1) * (3.66 + 1.76 * random01());
     folds.push([x, y + (below ? -1 : 2.98) * ease(1, 6, z), z, 3.6 + random01() * 4, k, sin(z * .58 + below) > -.08, i % 4]);
   }
-  // Sparse shoals settled around the perimeter of the landing site.
-  // Keep both pigments suspended here until the rail hits the sand.
+  // Each large bank has a loose second fold. Assign it once to a
+  // same-colour receiver near its initial position. A fold never changes
+  // destination when two silhouettes cross in projection.
+  const receivers = banks.map(([x, y, z, , , , black]) => {
+    let nearest, best = Infinity;
+    for (const o of bodies) {
+      if (!!o.black !== black) continue;
+      const dist = (o.x0 - x) ** 2 + (o.y0 - y) ** 2 + (o.z0 - z) ** 2;
+      if (dist < best) { best = dist; nearest = o; }
+    }
+    return nearest;
+  });
+
+  // The last suspended pigment travels in the low current beyond the rails.
   const shoals = [];
   for (let i = 0; i < 42; i++) {
     const a = i * 2.4, k = 6.28 * random01();
     const radius = 8.5 + 1.56 * sin(4 * a) + 3.3 * random01();
-    shoals.push([cos(a), sin(a), radius, k, 6.7 + 6.2 * random01(), sin(a) > .27 + .44 * cos(5 * a), i % 4]);
+    shoals.push([cos(a), sin(a), radius, k, 6.7 + 6.2 * random01(), sin(a) > .09 + .52 * cos(5 * a), i % 4]);
   }
-  // Two carbon folds stay in the portrait crop beyond the last rank.
-  shoals.push([-.36, -.933, 9.1, 3.81, 9.4, true, 2], [.18, -.984, 12.7, 4.75, 10.8, true, 1]);
+  // In the narrower crop a pair of carbon eddies flank the ranks.
+  shoals.push([-.36, -.933, 7.8, 3.81, 7.7, true, 2], [.18, .984, 7.1, 4.75, 8.7, true, 1]);
 
   // Lay the launch points on the rail, with a fan of normals at each
   // corner. Their tracks follow the same rounded front as the bed.
@@ -79,12 +179,14 @@ export function currents() {
     }
   }
 
-  const clouds = [];
+  const clouds = [], pulls = [];
+  let history;
+  let ordinary;
   let jets = [],
     lens,
     cam,
     cap;
-  function cloud(x, y, z, span, black, opacity, angle, aspect, k, brush, soft = 0, draw = 0, bank = 0, age = 0) {
+  function cloud(x, y, z, span, black, opacity, angle, aspect, k, brush, soft = 0, draw = 0, bank = 0, age = 0, curl = 0) {
     if (opacity < 0.004 || span < 0.001) return;
     const v = [x - cam.eye[0], y - cam.eye[1], z - cam.eye[2]];
     const d = dot(v, cam.fwd);
@@ -101,7 +203,7 @@ export function currents() {
     if (near * opacity < .004) return;
     clouds.push({
       d,
-      buf: [x, y, z, span, angle, aspect, sin(k), k, +black, opacity * near, brush, soft, draw, bank, age, 0],
+      buf: [x, y, z, span, angle, aspect, sin(k), k, +black, opacity * near, brush, soft, draw, bank, age, curl],
     });
   }
 
@@ -116,6 +218,7 @@ export function currents() {
 
   function plunge(t, w, h) {
     const uw = waterline(t);
+    history = new Float32Array(INLET_SAMPLES * 2);
     for (const [i, [sx, arrival, bank, plane, dark]] of leads.entries()) {
       const age = t - arrival;
       if (age <= 0 || t > 6.8) continue;
@@ -151,13 +254,49 @@ export function currents() {
         footX += 1.56 * outgoing;
         footY += 2.77 * outgoing;
       } else if (i === 1) footX += .93 * free;
-      const r = (dark ? 0.014 : 0.011) * (edge ? 1.18 : 1) * min(1, w / h) * scale * (1 + 1.3 * age);
+      const shortSide = min(1, w / h) * scale;
+      const r = (dark ? .014 : .011) * (edge ? 1.18 : 1) * shortSide * (1 + 1.3 * age);
+      const mouth = edge ? r : shortSide * entryRadius(dark, age);
       const spread = (edge ? age * ease(.22, .85, age) : age) / (1 + .79 * max(0, age - 1.25));
-      const width = edge ? 1.53 * spread : max(2.15 * r, 0.035 + 1.16 * spread);
+      const width = edge ? 1.53 * spread : max(2.15 * r, .035 + 1.16 * spread);
       const seed = bank * 1.37;
       if (!i) cap = [footX, footY, z];
+      // Transit time through the current grows as the cap falls away. A
+      // parcel entering late catches the cap, even while the eye dives.
+      const flight = transitTime(age);
+      if (!edge) {
+        for (let j = 0; j < INLET_SAMPLES; j++) {
+          const when = age - flight * j / (INLET_SAMPLES - 1);
+          history[2 * j + i] = shortSide * entryRadius(dark, when);
+        }
+      }
+      const top = headY + (edge ? 0 : .005 * scale);
       for (let j = 0; j < 6; j++) {
-        jets.push(headX, headY + (edge ? 0 : .044), z, 1, age, r, width, 0, +dark, 3, 0, seed, footX, footY, z, j);
+        jets.push(headX, top, z, flight, age, r, width, mouth, +dark, 3, i, seed, footX, footY, z, j);
+      }
+      // Shed vorticity in pairs from the rolling lip. The dense centre
+      // outruns its wake. The light outer edges spread and slowly fold
+      // back around it. Birth times are absolute for reverse playback.
+      for (let j = 0; j < 15; j++) {
+        const birth = .13 * j + .042 * sin(3.2 * j + seed);
+        const ageHere = age - birth;
+        if (ageHere <= 0 || ageHere > flight * 1.76) continue;
+        const u = ageHere / (flight * 1.76);
+        const v = u * (1.56 - .64 * u);
+        const offset = v * v * (1.76 - .76 * v);
+        const x = mix(headX, footX, offset), y = mix(top, footY, v);
+        const turn = seed + j * 2.4 + u * 1.93;
+        const grow = ease(0, .34, u) * ease(.05, .46, age);
+        const roll = ease(.24, .94, u);
+        const radius = grow * width * (.19 + .34 * roll);
+        for (const side of [-1, 1]) {
+          const a = turn + side * 1.12;
+          const extent = radius * (.37 + .26 * sin(a + .8));
+          cloud(x + side * extent, y + radius * (.32 * cos(a) + .41 * roll),
+            z + .67 * radius * sin(a), radius * (1.09 + .51 * cos(turn + side)),
+            dark, .52 * grow * (1 - ease(.64, 1, u)), a + side * roll * 1.87, .91 + .34 * sin(turn),
+            seed + j + side, (j + 1 + side) % 4, .26);
+        }
       }
       cloud(footX, footY, z, width * 1.79, dark, 1.27, 0.13 * sin(age + seed), 0.84, seed, 0, 0.02);
       for (let j = 0; j < 12; j++) {
@@ -171,17 +310,21 @@ export function currents() {
     }
   }
 
-  function prepare(t, camera, w, h) {
+  function prepare(t, camera, w, h, states) {
     cam = camera;
     lens = camera.window;
     jets = [];
     cap = null;
     clouds.length = 0;
+    pulls.length = 0;
     plunge(t, w, h);
     const rise = ease(1.74, 2.81, t) * (.63 + .26 * ease(4.5, 7.4, t));
-    const sea = rise * (1 - ease(IMPACT - 3.84, IMPACT + .14, t));
+    const loose = suspended(t, bodies);
+    const sea = rise * loose ** .36;
+    const radius = .61 + .39 * Math.cbrt(loose);
     if (sea > 0)
-      for (const [x, y, z, b, a, k, black, j] of banks) {
+      for (const [i, [x, y, z, span, a, k, black, j]] of banks.entries()) {
+        const b = span * radius;
         const time = t * 0.34 + k;
         const clear = 1 - .99 * ease(12, 9, z) * ease(.65, 1.92, z)
           * ease(5.35, 2.84, Math.abs(x)) * ease(4.7, 2.2, Math.abs(y - 1));
@@ -203,18 +346,29 @@ export function currents() {
           j,
           0.09
         );
+        const o = receivers[i];
+        if (!o) continue;
+        const progress = (t - o.start) / o.span;
+        const take = ease(.26 + .10 * sin(k), .99, progress);
+        if (take === 1) continue;
+        const roll = sin(Math.PI * take);
+        const v = 1 - take;
+        // Lift the edge of the fold and turn it edge-on as the shoulder
+        // approaches. Its mass contracts in space, leaving a hollow.
+        const state = states?.[o.index] ?? pose(o, t);
+        const [tx, ty, tz] = localPoint([0, o.tile ? 0 : .56 * TALL[o.kind], 0], state);
         cloud(
-          x + 0.48 * cos(time),
-          y + 0.29 * b * cos(a),
-          z - 0.36,
-          0.71 * b,
+          mix(x + .48 * cos(time), tx, take) + o.hand * roll * .66 * sin(k),
+          mix(y + .29 * b * cos(a), ty, take) + roll * .7 * cos(k),
+          mix(z - .36, tz, take) + o.hand * roll * .81,
+          .71 * b * v ** .68,
           black,
-          density * .64,
-          a + 0.46 * sin(time),
-          0.85,
+          density * .64 * ease(0, .28, v),
+          a + .46 * sin(time) + o.hand * 2.3 * take,
+          .85 - .24 * roll,
           k + 1,
           (j + 1) % 4,
-          0.31
+          .31
         );
       }
 
@@ -247,38 +401,52 @@ export function currents() {
     cloud(4.47, 5.48, 9.64, 3.89, true, sea * .84, -.16 * t, .93, 1.13, 3, .12);
     // A low sill is first visible through the battlements.
     cloud(2.05, -1.64, 3.92, 4.8, false, sea * .87, 1.08 + .13 * t, .97, 1.23, 3, .19);
-    cloud(2.85, -1.31, 3.24, 3.4, false, sea * .69, 1.73 - .17 * t, 1.2, 3.32, 0, .24);
     cloud(3.86, -.68, 3.91, 4.52, true, sea * .84, .17 * t, .89, 3.27, 1, .17);
     // Backlight on the outside of the climb and deep shade beyond the king.
     cloud(9.85, 3.82, 3.23, 8.9, false, sea * .95, 2.1 + .12 * t, 1.2, 2.8, 2, .19);
     cloud(8.9, 2.76, 1.9, 5.6, false, sea * .95, .39 - .13 * t, 1.35, 1.7, 1, .38);
-    cloud(2.69, 4.06, 3.89, 4.9, true, sea * .93 * (1 - ease(6.8, 8.5, t)), -.39 + .23 * t, .94, 3.1, 0, .19);
-    cloud(-.23, 1.63, -2.76, 5.75, true, sea * .73, .11 + .18 * t, 1.36, 5.3, 3, .23);
+    // A pale undercurrent travels across the foot of the higher carbon
+    // bank. They pass at different depths. The eddy behind them rolls
+    // obliquely down into the light between the bishop and queen.
+    const undertow = .89*t + 3.32, arch = .38*t + 3.1, eddy = .72*t + 5.3 + 1.56;
+    cloud(2.85 + 1.35*cos(undertow), -.12 + 1.4*cos(undertow-2.55), 3.42 - .29*cos(undertow),
+      3.4, false, sea * .69, 1.73 - .17*t, 1.2, 3.32, 0, .24);
+    cloud(2.58 + .87*cos(arch), 4.26 + .43*sin(arch), 3.89 + .53*sin(arch),
+      4.9, true, sea * .93 * (1 - ease(6.8, 8.5, t)), -.39 + .23*t, .94, 3.1, 0, .19);
+    cloud(-1.23 - .13*sin(eddy), 1.21 - .84*sin(eddy), 2.05 + 1.31*sin(eddy),
+      3.14, true, sea * .73, -1.47 + .26*t, 1.06, 5.3, 1, .17, 0, 0, 0, 1.);
     cloud(-4.26, 1.23, -3.29, 6.9, false, sea * .8, .67 - .17 * t, 1.28, 1.8, 1, .21);
 
     const d = t - IMPACT;
     const low = ease(9, 12.65, t);
     if (low && d < 1.42) {
-      // The front catches the *existing* shoals at different distances.
-      // Lift and push a fold, then pull it down into its own ridge. Keep
-      // the centre's clock fixed as it moves through the pressure wave.
+      // As the board assembles, the last billows flatten along the sand.
+      // The front catches each one at its original radius. The stroke
+      // outwards precedes the lift, then the wake deposits its pigment.
+      const settle = ease(-4.25, -.3, d);
       for (const [x, z, r, k, b, black, j] of shoals) {
         const rest = r + .53 * cos(k + .43 * IMPACT);
         const age = d - waveArrival(x * rest, z * rest);
-        const draw = ease(-.065, .46, age);
-        const feed = 1 - ease(.25, .58, age);
+        const far = ease(.62, -.39, z);
+        const draw = ease(-.04, .46 - .19*far, age);
+        const feed = 1 - ease(.24, .54, age);
         if (!feed) continue;
-        const roll = Math.sin(Math.PI * draw);
-        const radius = r + .53 * cos(k + .43 * t) + (1.75 + .64 * sin(k)) * draw;
-        const angle = k + .18 * t + .87 * roll;
-        const h = -2.6 + .65 * sin(angle) + 1.38 * roll;
-        const size = b * (1 + .11 * cos(angle));
-        const bank = z*rest > 7.4 ? 3 : z*rest > 4.6 ? 2 : z*rest > .1 ? 1 : 0;
-        const a = low * (black ? .25 : .4) * feed * (1 + .54*roll);
+        const push = ease(-.058, .27, age);
+        const roll = sin(Math.PI * draw);
+        const radius = r + .53 * cos(k + .43 * t) + (1.74 + .64 * sin(k)) * push;
+        const phase = k + .18 * t;
+        const flat = Math.round((k + .18 * IMPACT) / Math.PI) * Math.PI;
+        // Untwist the tumbling skin as the outward current levels it.
+        const angle = mix(phase, flat + .21 * sin(phase + .38*t), settle) - .63 * draw;
+        const h = mix(-2.6 + .65 * sin(phase), -.81 + .21 * sin(phase), settle) + (.31 + .62*z) * roll;
+        const size = b * (1 + .11 * cos(phase) + .19 * settle - .32 * draw);
+        const bank = z*rest > 7.4 ? 3 : z*rest > 4.4 ? 2 : z*rest > .1 ? 1 : 0;
+        const a = low * mix(black ? .25 : .4, black ? .155 : .22, settle) * feed
+          * (1 + (1.08-.74*far)*roll) * (1-.38*far*settle);
         const X = x*radius - .74*z*roll, Z = z*radius + .74*x*roll;
-        cloud(X, h, Z, size, black, a, angle, .88, k, j, .26, draw, bank, age);
-        cloud(X + .15*b, h - 1, Z + 1.4, .67*size, black, a*.9,
-          angle + .83, 1.17, k + 1, (j + 1) % 4, .34, draw*draw, min(3, bank+1), age);
+        cloud(X, h, Z, size, black, a, angle, .88-.51*settle-.075*roll, k, j, .26, draw, bank, age);
+        cloud(X + .15*b, h - 1, Z + 1.4, .67*size, black, a*(.9-.26*settle),
+          angle + .83-.73*settle, 1.17-.74*settle, k + 1, (j + 1) % 4, .34, draw, bank, age);
       }
     }
 
@@ -300,44 +468,160 @@ export function currents() {
           a+.8, .8, k+1, (j+1)%4, .43);
       }
     }
+    ordinary = clouds.length;
+  }
+
+  function collect(o, p, t) {
+    if (p.g < .21 || p.g >= .998) return;
+    const close = o.star, branches = close ? 2 : 1;
+    const count = close ? 19 : 7;
+    const strength = (close ? .69 : o.tile ? .33 : .41) * ease(2.1, 3.46, t);
+    for (let arm = 0; arm < branches; arm++) {
+      let previous;
+      for (let j = 0; j <= count; j++) {
+        const at = parcel(o, p, arm, j / count);
+        if (at.phase > 0 && at.phase < 1 && previous) {
+          const { pos, phase, reserve } = at;
+          const sweep = .83 + .17 * sin(j * 1.85 + o.seed);
+          const span = (close ? 1.42 : 1.17) * p.size * sweep * (.24 + .76 * reserve ** .55);
+          const a = strength * (arm ? .56 : 1) * ease(0, .32, phase) * (1 - ease(.78, 1, phase));
+          // Stretch this section of wash along the actual curve, including
+          // motion in depth. Its narrow end overlaps the next parcel.
+          const v = previous.pos.map((x, i) => x - pos[i]);
+          const length = max(span, min(2.16 * span, 3.53 * Math.hypot(...v)));
+          const d = dot(pos.map((x, i) => x - cam.eye[i]), cam.fwd);
+          const opacity = a * ease(.72, 1.91, d / length) * (1 - ease(12, 19, d));
+          if (opacity > .004 && d > .26) {
+            clouds.push({ d, buf: [...pos, span, at.theta, phase, length, o.seed + .79 * j,
+              +o.black, opacity, j % 4, .28, ...v, 1.5] });
+          }
+        }
+        previous = at;
+      }
+    }
   }
 
   function supply(o, p, t, threads) {
     const g = p.g;
-    if (g >= 1 || t < o.start - 2.3) return;
+    if (t < o.start - 2.3) return;
+    if (g >= 1 && (!o.star || t >= o.start + o.span + 1.05)) return;
+    const current = o.star && drawdown(o, p, t);
+    if (o.star && g > 0.53) {
+      const drain = ease(0.53, 0.87, g) * (1 - ease(0.0, 1.05, t - o.start - o.span));
+      const center = localPoint(current.inlet, p);
+      pulls.push([...center, +o.black, drain]);
+    }
+    if (g >= 1) return;
+    collect(o, p, t);
     const seed = o.seed,
       side = o.hand;
-    const feed = 1 - ease(0.5, 0.975, g);
+    const feed = o.star ? 1 : 1 - ease(0.5, 0.975, g);
     const alpha = ease(1.54, 2.64, t) * ease(o.start - 2.3, o.start - 0.42, t) * feed;
-    const density = o.star ? 1 : .70;
     const pull = ease(0, 0.52, g);
     const height = o.tile ? 0 : TALL[o.kind];
-    const src = [side * (0.058 + 1.02 * feed), .28 * feed + height * (.98 - .32 * feed), -.46 * feed];
+    const src = [side * (0.058 + 1.02 * feed), 0.28 * feed + height * (0.98 - 0.32 * feed), -0.46 * feed];
+    const gathering = o.star ? ease(CROSSING, 2.86, t) : 0;
     if (o.star && o.kind === 'N') {
-      src[1] += .29 * feed;
-      src[2] -= .57 * feed;
+      src[1] += 0.29;
+      src[2] -= 0.57;
     }
+    if (gathering) for (let j = 0; j < 3; j++) src[j] = mix(src[j], current.source[j], gathering);
     // Let the last roll of mist travel down the supply line. Using the
     // pose's own axes keeps the knot coupled to the turning piece.
     const [cx, cy, cz] = localPoint(src, p);
     // The underside of the first cap stretches into the e5 pool. The
-    // ribbon is advected along a curve from that very cap to the rotating
+    // wash is advected along a curve from that very cap to the rotating
     // source point. Its rear disappears behind us as we overtake the fold.
     if (o.star && o.tile && t > 1.58 && t < 4.15) {
       const [x0, y0, z0] = cap || [-1.28, 0.74, 13.1];
       const tip = ease(1.58, 2.95, t);
-      for (let i = 0; i <= 28; i++) {
-        const u = i / 28,
+      const delta = [cx-x0, cy-y0, cz-z0];
+      for (let i = 0; i <= 34; i++) {
+        const u = i / 34,
           wave = sin(u * Math.PI),
-          a = 7 * u + t * 2;
-        const x = mix(x0, cx, u) - wave * (0.86 + 0.21 * cos(a));
-        const y = mix(y0, cy, u) - wave * (0.82 - 0.19 * sin(a));
+          a = 7 * u - t * 2;
+        const x = mix(x0, cx, u) - wave * (.86 + .21 * cos(a));
+        const y = mix(y0, cy, u) - wave * (.82 - .19 * sin(a));
         const z = mix(z0, cz, u);
-        const r = 0.92 - 0.5 * u + 0.21 * sin(a);
-        const opacity = (1 - ease(tip - 0.13, tip + 0.02, u)) * (1 - ease(3.11, 4.15, t));
-        cloud(x, y, z, r, true, opacity * 0.61, -1.19 + 0.4 * sin(a), 0.88, a, i % 4, 0.15);
+        const r = 1.12 - .42 * u + .22 * sin(a);
+        const strength = (1 - ease(tip - .13, tip + .02, u)) * (1 - ease(2.95, 3.84, t));
+        const d = dot([x - cam.eye[0], y - cam.eye[1], z - cam.eye[2]], cam.fwd);
+        const opacity = strength * .54 * ease(.44, 1.36, d);
+        if (opacity > .004) {
+          clouds.push({ d, buf: [x, y, z, r, a, u, 1.47 * r, .44 * i, 1, opacity, i % 4, .31, ...delta, 1.5] });
+        }
       }
     }
+    // The opaque coils lose their cohesion earlier in the close views.
+    // The surrounding folded wash carries the last of the liquid home.
+    const step = g + 0.25 * gathering * ease(0.28, 0.69, g);
+    if (g > 0 && step < 0.892)
+      for (const k of [0, 1.77, 3.1]) {
+        threads.push(...p.pos, p.size, ...p.rot, step, +o.black, +o.tile, TALL[o.kind] || 1, seed, ...src, k);
+      }
+    let displacement;
+    if (gathering) {
+      // One large, rolling reservoir and torn-off lobes dragged in its
+      // wake. As the water clears, keep the distant banks visible through
+      // the resulting pocket. The last cusp enters the wet body itself.
+      const { inlet, pool } = current;
+      if (pool <= 0) return;
+      const mass = p.size * pool;
+      const turn = side * (0.93 * t + seed + 2.3 * (1 - pool));
+      const pressure = gathering * alpha * ease(0, 0.14, pool);
+      cloud(cx, cy, cz, mass * 2.85, o.black, pressure * 1.03, turn, 0.88, seed, 2, 0.14);
+      for (let j = 0; j < 11; j++) {
+        const u = j / 11,
+          r = pool * (1 - u) * (0.45 - 0.09 * pull);
+        const phase = turn + side * (u * 7.1 + 0.23 * sin(u * 12 + t * 1.8));
+        const at = localPoint(
+          [
+            mix(src[0], inlet[0], u) + r * cos(phase),
+            mix(src[1], inlet[1], u) + r * sin(phase),
+            mix(src[2], inlet[2], u) + r * cos(phase + 1.36),
+          ],
+          p
+        );
+        const size = mass * (1.62 - u * 1.14) * (0.97 + 0.19 * sin(seed + u * 21 - t * 5));
+        cloud(...at, size, o.black, pressure * (0.94 - 0.43 * u), phase, 0.79, seed + j, j % 4, 0.08);
+      }
+      if (o.kind === 'N') {
+        const web = 1 - ease(0.7, 0.933, g);
+        const flare = 0.91 * web;
+        const point = localPoint([0.09 + 0.34 * web, 0.49 + 0.23 * web, 0.19 * web], p);
+        cloud(...point, p.size * flare, false, 0.47 * pressure, -0.59 - t * 0.87, 1.16, seed, 1, 0.085);
+        cloud(
+          ...localPoint([0.04 + 0.14 * web, 0.68 + 0.27 * web, 0.14 * web], p),
+          p.size * flare,
+          false,
+          0.44 * pressure,
+          0.95 - t * 0.75,
+          1.26,
+          seed + 2,
+          3,
+          0.11
+        );
+      }
+      const target = localPoint(inlet, p);
+      const flow = pressure * ease(0.12, 0.46, g);
+      if (flow > 0.001) {
+        const d = dot(
+          [cx, cy, cz].map((v, i) => (v + target[i]) * 0.5 - cam.eye[i]),
+          cam.fwd
+        );
+        const density = flow * ease(0.45, 0.85, d / mass) * (1 - ease(16, 20, d));
+        if (density > 0.001)
+          for (let j = 0; j < 7; j++) {
+            clouds.push({
+              d: d + 0.07 * (j - 3) * mass,
+              buf: [...target, mass, ...p.rot, seed, +o.black, density, j % 4, 0.065, cx, cy, cz, -1 - j],
+            });
+          }
+      }
+      displacement = src.map((x, i) => (x - inlet[i]) * ease(0.18, 0.6, g) * gathering);
+      if (gathering === 1) return displacement;
+    }
+    const density = o.star ? 1 - gathering : 0.7;
     cloud(
       cx,
       cy,
@@ -365,19 +649,56 @@ export function currents() {
         p
       );
       const b = p.size * (0.22 + 1.89 * (1 - v * 0.65) * feed);
-      cloud(x, y, z, b, o.black, alpha * density * .92, side * (0.71 + 1.8 * u) + 0.36 * sin(a), 0.72, seed + j, j % 4, 0.087);
+      cloud(
+        x,
+        y,
+        z,
+        b,
+        o.black,
+        alpha * density * 0.92,
+        side * (0.71 + 1.8 * u) + 0.36 * sin(a),
+        0.72,
+        seed + j,
+        j % 4,
+        0.087
+      );
     }
-    if (g > 0 && g < 1)
-      for (const k of [0, 1.77, 3.1]) {
-        threads.push(...p.pos, p.size, ...p.rot, g, +o.black, +o.tile, TALL[o.kind] || 1, seed, ...src, k);
-      }
+    return displacement;
   }
 
   function buffers() {
+    // The nearest banks of the same pigment bow into the moving sink.
+    // Mark these skins once per instance. A weighted centre avoids a
+    // discontinuity when two neighbouring contours share a cloud.
+    if (pulls.length)
+      for (let i = 0; i < ordinary; i++) {
+        const b = clouds[i].buf;
+        if (b[15] === 1) continue;
+        const radius = 3.6 + 0.45 * b[3];
+        let x = 0,
+          y = 0,
+          z = 0,
+          sum = 0;
+        for (const [sx, sy, sz, black, drain] of pulls) {
+          if (black !== b[8]) continue;
+          const d = (b[0] - sx) ** 2 + (b[1] - sy) ** 2 + (b[2] - sz) ** 2;
+          const weight = drain * ease(radius * radius, 0.58 * radius * radius, d);
+          x += sx * weight;
+          y += sy * weight;
+          z += sz * weight;
+          sum += weight;
+        }
+        if (sum > 0.001) {
+          b[12] = x / sum;
+          b[13] = y / sum;
+          b[14] = z / sum;
+          b[15] = 2 + min(sum, 1);
+        }
+      }
     clouds.sort((a, b) => b.d - a.d);
     const buf = new Float32Array(16 * clouds.length);
     clouds.forEach((v, i) => buf.set(v.buf, 16 * i));
-    return { wash: buf, jets };
+    return { wash: buf, jets, history };
   }
   return { prepare, supply, buffers, grains };
 }

@@ -1,4 +1,8 @@
 import { vs, fs } from './light.js';
+import { INLET_SAMPLES } from './currents.js';
+import { DETAIL } from '../staunton.js';
+
+export const role = { K: 1, Q: 2, B: 3, N: 4, R: 5, P: 6, S: 7 };
 
 // data: 0 ivory / 1 carbon, 0 turned / 1 square / 2 rim, height, seed.
 // angles.w is local deposition time. The same moving front shapes the
@@ -18,6 +22,87 @@ void send(vec3 p,vec3 norm,float rough,float wet){
 }
 `;
 export const bodyV = form+`
+// The piece comes out of suspension in stages. The supporting foot turns
+// first. The rest of the volume still feels the shear of the incoming roll
+// as the final undercuts are made. r: original distance from the axis.
+vec3 deposit(vec3 a,float v,float g,float h,float seed,out float moving){
+  int kind=int(extra.w);
+  float az=atan(a.z,a.x+.000001);
+  float r=length(a.xz);
+  float drift=seed-t*2.6;
+  float roll=(sin(2.*az+8.*v+drift)+.38*sin(5.*az-17.*v-drift))*smoothstep(.0,.13,r);
+  float y=level(g), close=smoothstep(.42,.91,g);
+  float fluid=1.-smoothstep(.28+.42*v,.60+.4*v,g);
+  float fill=1.-smoothstep(.64,.965,g);
+  vec3 q=a;
+  if(kind==${role.N}){
+    // A membrane under the jaw initially joins the muzzle to the chest.
+    // Its lower edge withdraws up the neck. The ears crest one after another.
+    float chest=smoothstep(.16,.47,a.y)*(1.-smoothstep(.53,.65,a.y));
+    chest*=1.-smoothstep(.126,.23,a.x);
+    float web=1.-smoothstep(.71+.105*v,.93+.06*v,g);
+    float bridge=chest*smoothstep(-.041,.148,a.x)*web;
+    q.x=mix(q.x,.292+.011*roll,bridge);
+    q.z*=1.-.32*bridge;
+    q.x-=.039*smoothstep(.09,.35,a.x)*fill;
+    q.y+=.027*fill*smoothstep(.09,.33,a.x);
+    q.y-=.107*smoothstep(.81,1.,v)*(1.-smoothstep(.72,.98,g+.035*sin(az)));
+    fluid=max(fluid,web*chest);
+  }else if(kind==${role.R}){
+    // The liquid parapet starts as one closed rim. Stretch each existing
+    // sector into the gap, then let the six slots cut down to the floor.
+    float slot=${DETAIL.crenel[1]}, floorY=h-slot;
+    if(a.y>floorY && r>.1){
+      float u=(a.y-floorY)/slot;
+      float stepA=1.04719755, sector=stepA*floor(az/stepA+.5);
+      float end=stepA*.5-asin(${DETAIL.crenel[0]/2}/r);
+      float cut=smoothstep(.82,.991,g+.035*u+.012*sin(3.*sector+seed));
+      q.xz=rot((az-sector)*(stepA*.5/end-1.)*(1.-cut))*q.xz;
+      q.y+=u*fill*(.046+.026*roll);
+    }
+  }else if(kind==${role.B}){
+    // Compress the two sides of the mitre along the normal to its slit.
+    vec2 root=vec2(${DETAIL.slit[0]},${DETAIL.slit[1]});
+    vec2 axis=normalize(vec2(${DETAIL.slit[2]},${DETAIL.slit[3]})-root);
+    vec2 normal=vec2(-axis.y,axis.x);
+    float u=dot(a.xy-root,axis), d=dot(a.xy-root,normal);
+    float closeSlit=1.-smoothstep(.81,.981,g+.18*u);
+    q.xy-=normal*clamp(d,-.034,.034)*closeSlit*smoothstep(-.095,.0,u)*(1.-smoothstep(.034,.13,abs(d)));
+    q.x-=.114*fill*smoothstep(.62,1.,v);
+  }else if(kind==${role.Q}){
+    // A fluted lip feeds the coronet. Draw it up one bead at a time.
+    float petal=smoothstep(.7,.86,v);
+    float ripple=cos(8.*az)*smoothstep(.0,.13,r);
+    q.y+=petal*fill*(.038*ripple+.082*roll-.018);
+    q.xz*=1.+petal*fill*(.33+.12*ripple);
+  }else if(kind==${role.P}){
+    // A heavy bead rounds up from the side. The neck pinches below it.
+    float bead=smoothstep(.57,.8,v);
+    q.x+=bead*.076*fill;
+    q.xz*=1.+fill*(.69*bead+.31*sin(3.141593*v));
+    q.y+=.105*bead*fill;
+  }
+  // Compress the remaining liquid into a heaving cap. Only the free
+  // material can travel up the helix. The lower sections have seated.
+  float rise=smoothstep(.0,.29,g);
+  float cap=1.-smoothstep(-.21,.08,y-v);
+  q.y=mix(q.y,h*(y+.046+.036*roll),cap*(1.-close));
+  float bend=fluid*(1.-close)*(kind==${role.N}?.24:.58);
+  q.xz=rot(bend*(v*3.2+.56*roll))*q.xz;
+  q.xz+=fluid*vec2(.077*sin(v*5.+drift),.068*cos(v*7.+drift));
+  q.xz*=1.+fluid*(.086*roll+.072*sin(v*21.+drift));
+  q.y+=fluid*.029*roll;
+  // Lift a broad ear of liquid directly from the profile toward the
+  // source, then draw it in as the lobe disappears.
+  vec3 pull=extra.xyz;
+  float bearing=dot(a.xz,pull.xz);
+  float high=kind==${role.N}?.73:.86;
+  float lip=exp(-25.*(v-high)*(v-high))*(.39+.61*smoothstep(-.28,.16,bearing));
+  q+=pull*lip*(.254+.053*roll);
+  moving=.63*fluid;
+  return rise*q;
+}
+
 void main(){
   float g=angles.w, h=data.z, seed=data.w;
   if(g>=1. && data.y<1.5){
@@ -30,7 +115,10 @@ void main(){
   float rise=smoothstep(.0,.27,g);
   vec3 p=a;
   float rough=0.;
-  if(data.y<.5){
+  if(extra.w>.5 && data.y<.5){
+    p=deposit(a,a.y/h,g,h,seed,rough);
+    wet=1.-smoothstep(.75,1.,g);
+  }else if(data.y<.5){
     float v=a.y/h;
     float A=atan(a.z,a.x+.000001);
     float f=l-v+.049*sin(2.*A-8.*v+swirl)*wet;
@@ -66,6 +154,19 @@ void main(){
     p.xz=rot((1.-straight)*(radial*1.95+.27*layer))*p.xz;
     p.y=layer*mix(.20*sqrt(max(.001,1.09-radial*radial)),.029,flatten);
     p.y=mix(p.y,a.y,straight)+wet*radial*(.078*wave+.089*dir.x);
+    if(extra.w>.5){
+      // The first tile is a suspended pool. Pressure sends four crests
+      // out towards its corners as the centre flattens and stops turning.
+      float flow=1.-smoothstep(.60,.98,g+.012*wave);
+      float pool=smoothstep(.27,.82,g);
+      float bulge=1.-.76*radial*radial;
+      float nose=radial*mix(.29,.53,pool)*(1.+.13*flow*wave);
+      p.xz=mix(a.xz,dir*nose,flow);
+      p.xz=rot(flow*(.84*radial+.16*layer))*p.xz;
+      p.y=layer*(.064+flow*(.23*bulge+.03))+.107*flow*radial*wave;
+      p+=extra.xyz*smoothstep(.09,.47,-a.x)*.29*flow;
+      wet=flow;
+    }
     p*=rise;
     rough=wet;
   }
@@ -145,10 +246,8 @@ void main(){
   c+=vec3(.87,.96,1.)*lines;
   float glint=pow(max(0.,dot(R,light)),72.);
   float strip=pow(max(0.,1.-abs(R.y-.54)),20.)*smoothstep(-.6,.4,R.x);
-  float jet=step(2.5,ink.y);
   c+=vec3(1.,.94,.79)*(.31*glint+.17*strip)+vec3(.58,.83,.96)*rim*.35;
   c+=vec3(.12,.13,.12)*pow(max(0.,dot(R,light)),9.);
-  if(jet>.5) c=mix(c,mix(vec3(1.,.938,.78),vec3(.032,.027,.039),ink.x),.21);
   c+=vec3(.19,.22,.25)*pow(max(0.,dot(R,normalize(vec3(.62,.52,-.7)))),12.);
   if(ink.y<.5)c*=.71+.29*smoothstep(.0,.13,coord.y);
   float dry=smoothstep(-3.72,-.17,t-strike);
@@ -182,45 +281,103 @@ void main(){
   outColor=vec4(fog(c,range)+(hash(gl_FragCoord.xy)-.5)*.016,1.);
 }`;
 
-// Narrow falling core, with its trailing lip rolling into the torus. The
-// offshoots are carried progressively further out along that same sheet.
-export const jetV = form+`
+// A falling parcel is indexed by when it passed the meniscus. Follow the
+// same parcel down all six skins, with more water entrained in the outer
+// layers. Their near edges turn back into the leading mushroom.
+export const jetV = vs+`
+uniform vec2 feedRadius[${INLET_SAMPLES}];
+out vec4 dye;
+out vec4 mist;
 void main(){
-  float age=angles.x;
-  float u=a.x, az=a.y*6.283185;
-  float split=extra.w;
-  float clock=split*2.4+data.w+t*.74;
-  float dist=length(extra.xyz-center.xyz);
-  float stem=angles.y;
-  float bloom=smoothstep(.12,.72,age);
-  // Round the nose with a half ellipsoid. Resolve it in physical units
-  // even when it occupies a tiny fraction of a long column.
-  float bulb=min(stem*(1.81+.36*bloom),.29*dist);
-  float dome=smoothstep(.80,1.,u)*1.570796;
-  float s=min(1.,u/.80);
-  float h=(dist-bulb)*s+bulb*sin(dome);
-  vec3 p=mix(center.xyz,extra.xyz,h/max(.0001,dist));
-  float flare=smoothstep(0.,1.,1.-(1.-s)*dist/max(.0001,bulb*3.8));
-  float ripple=.08*sin(13.*s-5.*age+data.w)+.035*cos(19.*s+az*2.-age*3.);
-  float radius=mix(min(stem,bulb)*(1.04-.23*s+ripple),bulb,flare);
-  float lobe=(.35+.65*bloom)*sin(az*3.+clock+2.*s);
-  radius*=cos(dome)*(1.+flare*(.115*lobe+.057*sin(az*5.-3.*age)));
-  p.x+=stem*(.46*sin(s*6.-3.*age)+.33*sin(s*4.+data.w))*s*smoothstep(0.,.48,age);
-  p.y+=bulb*.18*flare*lobe*cos(dome);
-  vec3 norm=vec3(cos(az),0.,sin(az));
-  if(split>0.){
-    // Five scallops turn back out of the thickening edge. At rest the
-    // smaller cores are enclosed entirely within the nose.
-    float fold=smoothstep(.61,1.,u)*bloom;
-    float roll=4.1*fold;
-    vec3 outwards=vec3(cos(clock),0.,sin(clock));
-    p+=outwards*(.165-.16*cos(roll))*angles.z*fold;
-    p.y+=.105*(1.-sin(roll))*angles.z*fold;
-    radius*=.42+.12*sin(split*7.);
+  float u=a.x, across=2.*a.y-1.;
+  float layer=extra.w, seed=data.w, skin=layer/5.;
+  float age=angles.x, throat=angles.y, spread=angles.z;
+  float travel=center.w*(.84+.16*u)*u;
+  float born=age-travel;
+  float phase=seed+14.3*born+.84*sin(6.3*born+seed);
+  float pulse=.5+.5*sin(phase);
+  float head=smoothstep(.61,1.,u);
+  float lip=smoothstep(.0,.26,u);
+  float wet=smoothstep(.0,.34,travel);
+  float foam=smoothstep(.035,.47,age);
+  float edge=smoothstep(.0,.19,travel);
+  // Surface tension grips the upper end. Slower plumes left by earlier
+  // surges rise past the fast central ink and spread to either side.
+  float bulge=.51+.81*pulse*pulse+.18*cos(phase*1.72);
+  float width=mix(angles.w,throat*bulge,smoothstep(0.,.10,u));
+  if(data.z<1.5){
+    float f=(.84+.16*u)*u*${INLET_SAMPLES - 1}.;
+    int j=min(int(f),${INLET_SAMPLES - 2});
+    vec2 section=mix(feedRadius[j],feedRadius[j+1],f-float(j));
+    width=mix(section[int(data.z)],width,.64*wet);
   }
-  p+=norm*radius;
-  point=p; coord=(p-center.xyz)*vec3(.58,.21,.58);
-  normal=vec3(norm.x*cos(dome),-sin(dome),norm.z*cos(dome));
-  ink=data; state=vec2(.31,.88);
-  gl_Position=project(point);
+  float wing=.5+.5*cos(1.74*phase+layer);
+  float radius=width*(1.+.22*edge+.92*skin*edge);
+  radius+=spread*(head*.13+wet*(.026+skin*(.042+.148*wing)));
+  float bend=u*u*(1.76-.76*u);
+  vec3 p=mix(center.xyz,extra.xyz,vec3(bend,u,bend));
+  float swirl=phase*.59+2.4*layer+1.85*wet;
+  float peel=edge*skin*spread*(.166+.104*cos(phase+2.3*layer));
+  float flare=skin*head*spread;
+  float curl=4.56*head;
+  p.xz+=vec2(cos(swirl),sin(swirl))*(peel+.16*flare*(1.-cos(curl)));
+  p.y+=peel*.42+flare*.054*(1.-sin(curl));
+  p.x+=lip*foam*(throat*(.81*sin(phase*.68)+.31*sin(phase*1.23))
+    +spread*wet*(.086*sin(phase*.42)+.034*sin(phase)));
+  float roundTip=1.-smoothstep(.12,.43,age);
+  radius*=1.+.54*roundTip*smoothstep(.42,.82,u);
+  radius*=mix(1.,sqrt(max(0.,1.-smoothstep(.68,1.,u))),roundTip);
+  // A fold has actual depth, so the camera can overtake either edge.
+  p+=right*(across*radius*1.84)+fwd*radius*(.62*across*across-.24+.2*sin(swirl));
+  p.y+=radius*across*(.13*edge*sin(swirl)+.25*head*across);
+  gl_Position=project(p);
+  dye=vec4(across,born,seed+layer*1.5,skin);
+  mist=vec4(data.x,u,wet,foam);
+}`;
+
+export const jetF = fs+`
+in vec4 dye;
+in vec4 mist;
+uniform sampler2D wash;
+vec3 fallingWash(vec2 uv,float cell){
+  vec2 atlas=vec2(mod(cell,2.),floor(cell/2.));
+  float edge=smoothstep(0.,.085,min(uv.y,1.-uv.y));
+  return edge*texture(wash,.5*(clamp(uv,.003,.997)+atlas)).rgb;
+}
+void main(){
+  float x=dye.x,born=dye.y,seed=dye.z,layer=dye.w;
+  float u=mist.y,wet=mist.z,foam=mist.w;
+  // Both erosion and the denser scallops travel with the pigment. The
+  // only cross-current comes from diffusion at the edge of each fold.
+  vec2 p=vec2(x*1.57,born*6.5)+seed;
+  float a=fb(p+vec2(.3*wet,t*.19))-.5;
+  float b=fb(p*2.64+vec2(2.6*a,-1.63*a))-.5;
+  float water=wet*(.78+.22*layer);
+  // Two trains of pigment overlap. Each texture travels in one direction
+  // and folds through the collar, with a slower wake behind the core.
+  vec2 flow=vec2(.5+.39*x+.44*a,-born*1.86+.092*seed+.31*b);
+  float id=mod(floor(seed*7.),4.);
+  vec3 veins=fallingWash(vec2(flow.x,fract(flow.y)),id)
+    +fallingWash(vec2(1.-flow.x,fract(flow.y+.5)),mod(id+1.,4.));
+  float streak=veins.r+.44*veins.g;
+  float turbulent=smoothstep(.03,.46,u)*foam;
+  float d=abs(x+(1.42*a+.66*b+.24*(veins.g-.5))*water);
+  float edge=1.-smoothstep(.32,.99,abs(x));
+  float thick=1.-smoothstep(.31,.57+.17*water,d);
+  float neck=1.-smoothstep(.42,.58,d);
+  float mass=mix(neck,thick,foam);
+  mass*=edge*(1.-smoothstep(.94-.18*foam,1.,u));
+  float alpha=mass*mix(.88,.24,layer)*mix(1.,.69+1.39*a+1.2*b,water);
+  alpha*=mix(1.,.64*smoothstep(.05,.23,u),step(.1,layer));
+  alpha*=mix(1.,(.22+2.05*streak)*(1.-.58*layer),turbulent);
+  alpha*=smoothstep(.23,.82,range);
+  if(alpha<.004)discard;
+  float seam=fb(vec2(x*4.6+3.1*a,2.7*born+seed))-.5;
+  float light=.28+.72*a+.74*b+.24*x+.49*seam+turbulent*(.63*veins.g-.68*veins.r);
+  vec3 milk=vec3(.73,.763,.739)+light*vec3(.45,.397,.306);
+  vec3 coal=vec3(.021,.027,.051)+light*vec3(.136,.16,.161);
+  vec3 c=mix(milk,coal,mist.x);
+  c+=vec3(.24,.215,.17)*(1.-wet)*exp(-90.*pow(abs(x+.29+.28*a),2.));
+  c+=vec3(.29,.32,.31)*turbulent*veins.g*max(0.,.89-veins.r);
+  outColor=vec4(fog(c,range),min(1.,alpha));
 }`;

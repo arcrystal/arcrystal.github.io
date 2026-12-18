@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { frameCamera, framePoints, project, startSlots, TALL, TYPES } from '../../../static/site/scene/staunton.js';
 import { BED, cast, CROSSING, DURATION, IMPACT, leads, pose, tide, track, view, waveArrival } from '../../../static/site/scene/order/passage.js';
-import { currents } from '../../../static/site/scene/order/currents.js';
-import { waterline } from '../../../static/site/scene/order/prints.js';
+import { currents, drawdown, INLET_SAMPLES, parcel, suspended, transitTime } from '../../../static/site/scene/order/currents.js';
+import { entryRadius, waterline } from '../../../static/site/scene/order/prints.js';
 import { ORDER_SECONDS } from '../../../static/site/lerp.js';
 import { playbackDistance } from '../../../static/site/player.js';
 
@@ -113,6 +113,33 @@ test('the first two jets begin at the actual moving waterline on both layouts', 
       close((1 + u) / 2, x, 0.003);
       close((1 - v) / 2, waterline(t), 0.019);
     }
+});
+
+test('the diameter at the surface travels down each jet with a positive transit time', () => {
+  const flow = currents();
+  for (const [w,h,rect] of layouts.slice(0,2)) {
+    for (const [i, [, arrival, , z, dark]] of leads.slice(0,2).entries()) {
+      close(entryRadius(dark, 0), 0);
+      const times = [.045, .12, .25, .34, .55, .74];
+      let last = 0;
+      for (const age of times) {
+        const t = arrival + age, cam = view(t,w,h,rect);
+        flow.prepare(t,cam,w,h);
+        const { jets, history } = flow.buffers();
+        const first = i * 6 * 16;
+        const delay = jets[first+3];
+        const unit = 2 * (cam.eye[2]-z) / cam.window[1] * Math.min(w/h,1);
+        close(delay,transitTime(age));
+        assert.ok(delay > 0 && delay < age);
+        assert.ok(age-delay > last, 'the trailing ink keeps moving through the cap');
+        last = age-delay;
+        close(history[i],jets[first+7]);
+        for (let j=0; j<INLET_SAMPLES; j++) {
+          close(history[2*j+i],unit * entryRadius(dark, age - delay*j/(INLET_SAMPLES-1)));
+        }
+      }
+    }
+  }
 });
 
 test('each flanking current starts at rest outside the frame, grows a nose, then rolls out', () => {
@@ -227,6 +254,105 @@ test('the featured square and all six types of pieces form in frame on both layo
     }
 });
 
+test('a close contour draws in its own ink and releases the surrounding banks after sealing', () => {
+  const flow = currents();
+  const featured = bodies.filter(o => o.star);
+  assert.equal(featured.length, 9);
+  for (const o of featured) {
+    function supply(g, [w, h, rect]) {
+      const t = o.start + g * o.span, p = pose(o, t);
+      const { inlet, source, pool } = drawdown(o, p, t);
+      flow.prepare(t, view(t, w, h, rect), w, h);
+      const stretch = flow.supply(o, p, t, []) ?? [0, 0, 0];
+      const { wash } = flow.buffers();
+      const feed = [], banks = [];
+      // Feed layers carry the endpoints of the curved skin. For a
+      // gathering bank the last vector instead points to its sink.
+      for (let i = 0; i < wash.length; i += 16) {
+        if (wash[i + 15] < 0) feed.push(wash.slice(i, i + 16));
+        if (wash[i + 15] > 2) banks.push(wash.slice(i, i + 16));
+      }
+      for (const b of [...feed, ...banks]) assert.equal(b[8], +o.black);
+      for (const layer of feed) {
+        close(layer[3], pool * p.size);
+        // The deforming mesh and the trailing mist share one displacement,
+        // measured in local and world space respectively.
+        const distance = Math.hypot(...[0,1,2].map(j => layer[12 + j] - layer[j]));
+        close(distance, p.size * Math.hypot(...stretch), 2e-6);
+        close(distance, p.size * Math.hypot(...source.map((x, j) => x - inlet[j])), 2e-6);
+        for (const b of banks) assert.deepEqual(b.slice(12, 15), layer.slice(0, 3));
+      }
+      return { banks, feed, distance: Math.hypot(...stretch) };
+    }
+    for (const layout of layouts.slice(0, 2)) {
+      const open = supply(.66, layout), closing = supply(.8, layout);
+      assert.ok(open.feed.length > 1 && closing.feed.length === open.feed.length);
+      assert.ok(open.distance > 1 && closing.distance < .72 * open.distance, o.id);
+      assert.ok(closing.banks.length > 0, 'the surrounding volume is involved');
+      const sealed = supply(1, layout);
+      assert.equal(sealed.feed.length, 0);
+      close(sealed.distance, 0);
+      assert.ok(sealed.banks.length > 0, 'the wake outlives the supplied lobe');
+      assert.equal(supply(1 + 1.06 / o.span, layout).banks.length, 0);
+    }
+  }
+});
+
+test('every piece and tile receives a finite moving fold of its own pigment', () => {
+  const flow = currents(bodies);
+  for (const o of bodies) {
+    const t = o.start + .78 * o.span, p = pose(o,t);
+    const cam = view(t,...layouts[0]);
+    // Use the same view basis at a fixed distance so a piece outside the
+    // normal shot can also be tested without bypassing the depth filter.
+    cam.eye = p.pos.map((v,i) => v-8*cam.fwd[i]);
+    flow.prepare(t,cam,1440,900);
+    flow.supply(o,p,t,[]);
+    const {wash} = flow.buffers();
+    let count = 0;
+    for (let j=0; j<wash.length; j+=16) {
+      if (wash[j+15] !== 1.5) continue;
+      count++;
+      assert.equal(wash[j+8],+o.black);
+      assert.ok(wash[j+5]>0 && wash[j+5]<1);
+    }
+    assert.ok(count>0, o.id);
+    for (const arm of o.star ? [0,1] : [0]) {
+      let reserve = 1;
+      for (let i=0; i<=40; i++) {
+        const at = pose(o,o.start + o.span * i/40);
+        const part = parcel(o,at,arm,.8);
+        assert.ok(part.pos.every(Number.isFinite));
+        assert.ok(part.reserve<=reserve, 'no spring back after collection');
+        reserve = part.reserve;
+      }
+      close(reserve,0);
+    }
+  }
+});
+
+test('the main suspension lasts through the close views, drains before the strike and leaves only the low shoals', () => {
+  const ratio = DURATION/ORDER_SECONDS;
+  let prev = 1;
+  for (let i=0; i<=960; i++) {
+    const amount = suspended(i*DURATION/960,bodies);
+    assert.ok(amount>=0 && amount<=prev);
+    prev = amount;
+  }
+  assert.ok(suspended(8*ratio,bodies)>.5);
+  assert.ok(suspended(12*ratio,bodies)<.1);
+  close(suspended(IMPACT-.03,bodies),0);
+  for (const layout of layouts.slice(0,2)) {
+    const flow = currents(bodies);
+    flow.prepare(IMPACT,view(IMPACT,...layout),layout[0],layout[1]);
+    const {wash} = flow.buffers();
+    assert.ok(wash.length>0);
+    for (let i=0; i<wash.length; i+=16) {
+      assert.ok(wash[i+1]<0 && wash[i+5]<.46 && wash[i+9]<=.23, 'loose mist stays low and thin');
+    }
+  }
+});
+
 test('paired encounters separate the silhouettes and keep them large enough to read', () => {
   const pieces = Object.fromEntries(bodies.filter(o => !o.tile).map(o => [o.id, o]));
   const pairs = [[5.81, 'g1', 'h8'], [6.04, 'g1', 'h8'], [7.88, 'f1', 'd8'], [9.82, 'c8', 'e1']];
@@ -248,6 +374,28 @@ test('paired encounters separate the silhouettes and keep them large enough to r
     for (const [id, t] of [['e2', 4.83], ['h8', 6.37], ['f1', 7.86]]) {
       assert.ok(sight(id, t).height > (layout[0] > layout[1] ? .4 : .17), id);
     }
+  }
+});
+
+test('the bank and descent pass one world-space curl from different depths', () => {
+  const flow = currents();
+  const shot = ([w,h,r], seconds) => {
+    const t = seconds * DURATION / ORDER_SECONDS, cam = view(t,w,h,r);
+    flow.prepare(t,cam,w,h);
+    const {wash} = flow.buffers();
+    const curls = [];
+    for(let i=0; i<wash.length; i+=16) if(wash[i+15]) curls.push(wash.slice(i,i+16));
+    assert.equal(curls.length,1);
+    const [curl] = curls;
+    const p = curl.slice(0,3), [x,y] = ndc(cam,p);
+    assert.ok(Math.abs(x)<.66 && Math.abs(y)<.62 && curl[9]>.4, 'curl stays in the crop');
+    return {p,seed:curl[7],depth:cam.fwd.reduce((v,k,i)=>v+k*(p[i]-cam.eye[i]),0)};
+  };
+  for(const layout of layouts.slice(0,2)) {
+    const first = shot(layout,6.60), second = shot(layout,7.95);
+    assert.equal(first.seed, second.seed);
+    assert.ok(second.depth < first.depth*.6, 'the camera closes on the roll');
+    assert.deepEqual(first.p, shot(layouts[0],6.60).p, 'same world point across layouts and reverse seeks');
   }
 });
 

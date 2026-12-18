@@ -4,7 +4,7 @@ import { BED, cast, IMPACT, pose, random, tide, view, ease } from './passage.js'
 import { waterline } from './prints.js';
 import { currents } from './currents.js';
 import { skyV, skyF, washV, washF, sprayV, sprayF } from './light.js';
-import { bodyV, bodyF, threadV, jetV } from './matter.js';
+import { bodyV, bodyF, threadV, jetV, jetF, role } from './matter.js';
 
 function grid(cols, rows) {
   const vertices = [],
@@ -77,7 +77,7 @@ export function ocean(gl, image) {
     wash = program(washV, washF),
     solids = program(bodyV, bodyF);
   const threads = program(threadV, bodyF),
-    jets = program(jetV, bodyF),
+    jets = program(jetV, jetF),
     dust = program(sprayV, sprayF);
   const rng = random(613);
   const pixels = Uint8Array.from({ length: 65536 }, () => rng() * 256);
@@ -116,13 +116,13 @@ export function ocean(gl, image) {
   for (const k of TYPES) meshes[k] = geometry(sculpt(k));
   const skins = geometry(grid(12, 12)),
     strand = geometry(grid(68, 7)),
-    column = geometry(grid(65, 24));
+    column = geometry(grid(56, 8));
   const spray = [];
   for (let i = 0; i < 2800; i++)
     spray.push(16 * rng() - 8, 11 * rng() - 5, 27 * rng() - 11, 0.003 + 0.012 * rng() ** 3, +!!(rng() > 0.27), 0);
   const specks = geometry({ vertices: spray });
   const all = cast(),
-    flow = currents(),
+    flow = currents(all),
     grit = geometry({ vertices: flow.grains });
   gl.bindVertexArray(null);
 
@@ -190,19 +190,22 @@ export function ocean(gl, image) {
     const groups = { S: [], flat: [] },
       coils = [];
     for (const k of TYPES) groups[k] = [];
-    flow.prepare(t, camera, w, h);
+    const states = all.map(o => pose(o, t));
+    flow.prepare(t, camera, w, h, states);
     for (const o of all) {
-      const p = pose(o, t);
-      flow.supply(o, p, t, coils);
+      const p = states[o.index];
+      const pull = flow.supply(o, p, t, coils);
       const height = TALL[o.kind] || 1;
       if (p.g <= 0) continue;
       const key = o.tile && p.g === 1 ? 'flat' : o.kind;
-      groups[key].push(...p.pos, p.size, ...p.rot, p.g, +o.black, +o.tile, height, o.seed, 1 - ease(1.9, 6.4, o.start), 0, 0, 0);
+      // The nine foreground shapes carry the current’s local traction
+      // vector and their profile index. The distant set keeps its swell.
+      const motion = o.star ? pull ?? [0, 0, 0] : [1 - ease(1.9, 6.4, o.start), 0, 0];
+      groups[key].push(...p.pos, p.size, ...p.rot, p.g, +o.black, +o.tile, height, o.seed,
+        ...motion, o.star ? role[o.kind] : 0);
     }
-    const { wash: plumes, jets: cores } = flow.buffers();
+    const { wash: plumes, jets: cores, history } = flow.buffers();
     gl.enable(gl.DEPTH_TEST);
-    use(jets);
-    batch(column, cores);
     use(threads);
     batch(strand, coils);
     use(solids);
@@ -219,6 +222,12 @@ export function ocean(gl, image) {
     use(wash);
     gl.uniform1i(wash.uniform.wash, 1);
     batch(skins, plumes);
+    if (cores.length) {
+      use(jets);
+      gl.uniform2fv(jets.uniform['feedRadius[0]'], history);
+      gl.uniform1i(jets.uniform.wash, 1);
+      batch(column, cores);
+    }
     if (t < IMPACT - 2.72 || (t >= IMPACT && t < IMPACT + .97)) {
       const points = t >= IMPACT ? grit : specks;
       use(dust);

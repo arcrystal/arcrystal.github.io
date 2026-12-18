@@ -11,6 +11,30 @@ const smooth = (a, b, x) => {
 };
 const { sin, cos, min, max, PI } = Math;
 const black = '#090b10', white = '#f6efdc';
+
+// A parcel released from the lip picks up speed as it falls. Read the
+// flow rate backwards from its time of arrival so the two halves of the
+// current carry the same swells across the moving surface.
+// Invert h = .38 t + 1.9 t² in viewport heights.
+function travel(h) {
+  return 2 * h / (.38 + Math.sqrt(.38 * .38 + 7.6 * h));
+}
+function pulse(dark, age) {
+  const a = age * (dark ? 22.5 : 19.8) + .36 * sin(12 * age + (dark ? .7 : 2.2));
+  const swell = .5 + .5 * cos(a + (dark ? 1.78 : 2.28));
+  return .68 + .85 * swell * swell * swell + .13 * sin(1.77 * a + .4);
+}
+function front(dark, age) {
+  return (dark ? 24 : 29) * max(0, age);
+}
+function profile(q, neck) {
+  return q < 1 ? Math.sqrt(max(0, q * (2 - q))) : mix(1, neck, smooth(1, 3.35, q));
+}
+const dropSize = (dark, age) => (dark ? .031 : .024) * (1 + 1.3 * max(0, age));
+export function entryRadius(dark, age) {
+  return dropSize(dark, age) * profile(front(dark, age), .46 * pulse(dark, age));
+}
+
 function ramp(g, colors) {
   colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color));
   return g;
@@ -43,14 +67,14 @@ function safelight() {
       const soft = glow(x - .48, .42) * glow(y + .29, .76);
       const side = glow(x - .88, .16) * glow(y - .15, .75);
       const tray = glow(y - .53 - .2 * x * x, .18) * z;
-      const slit = glow(x + .7 - .18 * y, .065) * glow(y + .09, .35);
+      const slit = glow(x + .7 - .18 * y, .046) * glow(y + .03, .39);
       const lamp = glow(x + .48, .17) * glow(y + .36, .17);
-      const spec = .68 * slit + lamp + .49 * side * glow(x - .85, .053) +
+      const spec = .76 * slit + lamp + .49 * side * glow(x - .85, .053) +
         .42 * glow(y - .47, .041) * glow(x - .38, .34);
-      const warm = 37 * amber + 36 * side + 35 * tray + 114 * rim;
-      const cool = 21 * soft + 11 * glow(x - .42, .06) * glow(y, .32);
-      const shade = 63 * (.44 + .32 * x + .28 * y) + 39 * tray + 29 * rim +
-        46 * glow(x + .74, .34) + 49 * glow(x - .58, .26) + 11 * glow(y - .25, .21);
+      const warm = 43 * amber + 41 * side + 35 * tray + 128 * rim;
+      const cool = 28 * soft + 15 * glow(x - .42, .086) * glow(y, .32);
+      const shade = 74 * (.44 + .32 * x + .28 * y) + 39 * tray + 29 * rim +
+        46 * glow(x + .74, .34) + 68 * glow(x - .58, .26) + 11 * glow(y - .25, .21);
       const light = 16 * amber + 16 * side + 81 * rim + 121 * spec;
       const p = (256 * j + i) * 4, q = p + 128 * 256 * 4;
       probe[p] = 6 + warm + .68 * cool + 249 * spec;
@@ -66,16 +90,17 @@ function safelight() {
 
 // The lip stays wet while the thread stretches. The bulb contracts
 // into a free drop and the cut end recoils towards the paper.
-function fall(ink, probe, d, top, line, { x, y, shear, r, length, pale, phase, pinch }) {
+function fall(ink, probe, d, top, line, { x, y, shear, r, length, pale, phase, pinch, primary, age, height }) {
+  const distance = line - y;
+  const clock = age + travel(distance / height);
   const bulb = min(r, length * .5);
   const foot = length - bulb, gap = min(foot * .63, bulb * 2.52);
   const base = foot - gap;
-  const split = smooth(1, 1.42, pinch);
+  const split = smooth(1, 1.21, pinch);
   const narrow = smooth(.52, 1, pinch);
-  const end = mix(base, min(1.45 * r, base * .34), split);
+  const end = mix(base, min(1.65 * r, base * .56), split);
   const start = base + split * (gap - bulb);
-  const root = min(1.94 * r, length * .75);
-  const neck = .44 * bulb;
+  const root = min((primary ? 2.35 : 1.98) * r, length * 1.58);
   const sag = smooth(1.9, 4.1, length / r);
   const row0 = max(0, Math.floor((y - 1) * d));
   const row1 = min(Math.ceil(line * d), Math.ceil((y + length) * d));
@@ -87,46 +112,63 @@ function fall(ink, probe, d, top, line, { x, y, shear, r, length, pale, phase, p
     const h = max(0, (j + .5) / d - y);
     // Accelerating liquid thins until it reaches the leading bead.
     const u = h / r;
-    const w = neck * (1 + .65 / (1 + u) + .064 * sin(2 * u - phase * 2.5));
-    const throat = w * (1 - narrow * smooth(end - min(.86 * end, 3 * r), end, h));
-    const shoulder = (root - neck * 1.65) * (1 - smooth(0, end, h)) / (1 + .65 * u) ** 4;
+    const flight = clock - travel(h / height);
+    const surge = primary ? pulse(!pale, flight) : 1;
+    const widen = 1 + .89 * (1 / (1 + .35 * u) - 1 / (1 + .35 * distance / r));
+    const w = bulb * .46 * widen * surge;
+    const shoulder = (root - w) / (1 + .69 * u) ** 3;
     let a;
-    if (h <= end) a = shoulder + throat;
-    else if (h < start) a = 0;
-    else if (h <= foot) {
-      const b = (h - start) / (foot - start);
-      a = mix(w * (1 - narrow), bulb, mix(b * b * (3 - 2 * b), Math.sqrt(b * (2 - b)), split));
-    } else a = Math.sqrt(max(0, bulb * bulb - (h - foot) ** 2));
+    if (primary) {
+      // The leading drop becomes a travelling constriction. Once in
+      // contact, the column accelerates through it, continuing below.
+      a = bulb * profile((length - h) / bulb, w / bulb) +
+        shoulder * (1 - smooth(0, min(distance, foot), h));
+    } else {
+      const throat = w * (1 - narrow * smooth(end - min(.86 * end, 3 * r), end, h));
+      if (h <= end) a = shoulder * (1 - smooth(0, end, h)) + throat;
+      else if (h < start) a = 0;
+      else if (h <= foot) {
+        const b = (h - start) / (foot - start);
+        a = mix(w * (1 - narrow), bulb, mix(b * b * (3 - 2 * b), Math.sqrt(b * (2 - b)), split));
+      } else a = Math.sqrt(max(0, bulb * bulb - (h - foot) ** 2));
+    }
     // Before the weight has drawn out a thread the drop is a single
     // hanging cap, tangent to the expanding pool at the paper's edge.
     if (sag < 1 && h < foot) {
       const cap = bulb + (root - bulb) * (1 - h / foot) ** 4;
       a = mix(cap, a, sag);
     }
-    const bend = (.16 * sin(phase - .47 * u) + .08 * sin(.31 * u - phase * 1.8)) *
-      smooth(0, r * 2, h) * (1 - smooth(r, r * 5, h));
+    const sway = smooth(0, 3, u) * smooth(0, 3, (distance - h) / r);
+    const bend = sway * (.22 * sin(10 * flight + phase) + .14 * sin(21 * flight + .65 * phase));
     const center = (x + h * shear + r * bend) * d;
     const dw = (a - prevW) * d, dx = center - prevX;
     prevW = a;
     prevX = center;
     if (j < row0 || a <= 0) continue;
     const radius = a * d, lo = max(0, Math.floor(center - radius)), hi = min(width, Math.ceil(center + radius));
-    const wet = smooth(-.5, max(1, .93 * r), h);
+    const wet = smooth(-.5, max(1, .68 * r), h);
+    const fluting = .143 * sin(15 * flight + phase);
     for (let i = lo; i < hi; i++) {
       const edge = i + .5 - center;
       const l = min(1, max(-1, edge / radius));
       // Outward normal of a moving surface of revolution.
       const slope = -dw - l * dx;
       const v = slope / Math.sqrt(1 + slope * slope);
-      const p = offset + 4 * (256 * Math.round((1 + v) * 63.5) + Math.round((1 + l) * 127.5));
+      // Fluting in the neck gently shifts the reflection of the safelight.
+      const tilt = l + fluting * (1 - l * l);
+      const row = (1 + v) * 63.5;
+      const p = offset + 4 * (256 * Math.floor(row) + Math.round((1 + tilt) * 127.5));
+      const next = row < 127 ? p + 1024 : p, blend = row - Math.floor(row);
       const q = ((j - top) * width + i) * 4;
       // A short path through the rim bends the warm light of the tray.
       const thin = 1 / (1 + a * (1 - l * l) * 1.4);
       const caustic = thin * (pale ? -14 - 14 * l : 13 + 17 * l);
-      data[q] = mix(color[0], probe[p] + caustic, wet);
-      data[q + 1] = mix(color[1], probe[p + 1] + caustic * .45, wet);
-      data[q + 2] = mix(color[2], probe[p + 2] + caustic * .22, wet);
-      data[q + 3] = 255 * min(1, min(2 * radius, radius + .5 - Math.abs(edge)));
+      const alpha = min(1, min(2 * radius, radius + .5 - Math.abs(edge)));
+      if (alpha < .99 && data[q + 3] > 254 * alpha) continue;
+      data[q] = mix(color[0], mix(probe[p], probe[next], blend) + caustic, wet);
+      data[q + 1] = mix(color[1], mix(probe[p + 1], probe[next + 1], blend) + caustic * .45, wet);
+      data[q + 2] = mix(color[2], mix(probe[p + 2], probe[next + 2], blend) + caustic * .22, wet);
+      data[q + 3] = 255 * alpha;
     }
   }
 }
@@ -158,7 +200,7 @@ function snowLight(c, width, height, t, feed) {
 function print(c, p, x, y, zoom, t, pale, feed) {
   const { width, height, tilt, border } = p;
   const age = t - .1 * (1 + sin(1.7 * p.id));
-  const wash = smooth(.28, 1.72, age), pool = smooth(0, .8, age);
+  const wash = smooth(.2, 1.59, age), pool = smooth(0, .71, age);
   c.save();
   c.translate(x, y);
   c.rotate(tilt);
@@ -167,7 +209,23 @@ function print(c, p, x, y, zoom, t, pale, feed) {
   c.fillStyle = '#f2eee6';
   c.fillRect(-border, -border, width + 2 * border, height + 2 * border);
   if (p.crop) {
-    c.drawImage(p.sheet, ...p.crop, 0, 0, width, height);
+    const [left, top, cw, ch] = p.crop;
+    // Emulsion accelerates down the existing image. Adjacent strips
+    // share a broad valley but slide faster over the thinnest rivulets.
+    // Keep the top attached to paper and leave the actual print border.
+    const drain = smooth(.06, 1.46, age);
+    const count = drain ? Math.ceil(width * .5) : 1;
+    const inc = width / count;
+    for (let i = 0; i < count; i++) {
+      const u = i / count, k = p.id * 5.3 + age * 2.48;
+      const d = u - feed;
+      const stream = 1 / (1 + 69 * d * d);
+      const ripple = .075 * sin(13 * u + k) + .044 * cos(32 * u - .76 * k);
+      const stretch = 1 + drain * (.31 + .82 * stream + ripple);
+      const overlap = drain && i < count - 1 ? .56 : 0;
+      c.drawImage(p.sheet, left + u * cw, top, cw / count + overlap * cw / width, ch / stretch,
+        width * u, 0, inc + overlap, height);
+    }
     if (p.id === MOUNTAIN) snowLight(c, width, height, t, feed);
     if (wash > 0) {
       // As colour drains the small details go first. The broad tones
@@ -213,40 +271,56 @@ function print(c, p, x, y, zoom, t, pale, feed) {
       const a = i / 40;
       c.lineTo(width * a, -border * pool * (2.6 + 1.1 * sin(18 * a + p.id) + .65 * sin(38 * a + age)));
     }
-    for (let i = 40; i >= 0; i--) {
-      const a = i / 40;
-      const depth = .36 + .5 * sin(12 * a + p.id + age) ** 4 + .24 * sin(39 * a + p.id) ** 2;
-      c.lineTo(width * a, border * pool * min(1, 14 * a, 14 - 14 * a) * (1.2 + depth));
-    }
+    const lip = a => {
+      const d = a - feed;
+      const depth = .22 + .78 * sin(13 * a + p.id + age) ** 6 +
+        .27 * sin(29 * a + p.id) ** 2 + 1.4 / (1 + 144 * d * d);
+      return border * pool * min(1, 14 * a, 14 - 14 * a) * (1.2 + depth);
+    };
+    for (let i = 80; i >= 0; i--) c.lineTo(width * i / 80, lip(i / 80));
     c.closePath();
-    c.fillStyle = ramp(c.createLinearGradient(0, -4 * border, 0, 2.4 * border), [ink + '00', ink + '62', ink, ink, ink, pale ? '#dfc696' : '#6a3626']);
+    c.fillStyle = ramp(c.createLinearGradient(0, -4 * border, 0, 4.6 * border), [ink + '00', ink + '62', ink, ink, pale ? '#eedec2' : '#261d23', pale ? '#ddc09e' : '#774633']);
     c.fill();
+    // Narrow specular line at the lower lip of the wet film.
+    c.lineWidth = .17 * border;
+    c.strokeStyle = ramp(c.createLinearGradient(0, 0, width, 0),
+      ['#ffddaa00', '#fff5cc68', '#ffedce00', '#fff6df5a', '#ffddaa00']);
+    c.beginPath();
+    for (let i = 1; i < 80; i++) c.lineTo(width * i / 80, lip(i / 80) - .31 * border);
+    c.stroke();
   }
   c.restore();
 }
 
-function impact(c, x, y, r, age, pale) {
+function impact(c, x, y, unit, age, pale) {
   if (age < 0) return;
   c.save();
   c.translate(x, y);
-  const size = r * (1 + age * 1.3);
-  for (let i = 0; i < 4; i++) {
-    const u = age - .083 * i;
+  const r = unit * dropSize(!pale, 0);
+  const size = unit * dropSize(!pale, age);
+  // Each crest has a dark trough. Break the highlight over the
+  // returning side and let its reflection disappear into the water.
+  for (let i = 0; i < 3; i++) {
+    const u = age - .11 * i;
     if (u < 0) break;
-    c.globalAlpha = smooth(0, .04, u) * (1 - smooth(.02, .62, u));
-    const a = size * (.72 + 8 * u), b = .095 * a;
+    c.globalAlpha = smooth(0, .08, u) * (1 - smooth(.02, .73, u));
+    const a = r * (.85 + 9 * u), b = .129 * a;
     c.beginPath();
     c.ellipse(0, 0, a, b, 0, 0, PI * 2);
-    c.lineWidth = max(.8, .04 * size);
-    c.strokeStyle = '#ffefd9';
+    c.lineWidth = max(.76, .07 * size);
+    c.strokeStyle = ramp(c.createLinearGradient(-a, 0, a, 0),
+      ['#fce1bf00', '#ffefd9aa', '#ffefd912', '#ffefd9cc', '#fce1bf22']);
     c.stroke();
-    c.strokeStyle = '#1a1619';
+    c.strokeStyle = '#1a161958';
     c.translate(0, 1);
     c.stroke();
     c.translate(0, -1);
   }
-  c.globalAlpha = smooth(0, .08, age);
-  ellipse(c, 0, 0, size * .86, size * .14, pale ? white : black);
+  const belly = unit * entryRadius(!pale, age);
+  c.globalAlpha = smooth(0, .042, age);
+  const rim = pale ? '#c89970' : '#826355';
+  ellipse(c, 0, 0, belly * 1.36, size * .104,
+    ramp(c.createLinearGradient(-belly, 0, belly, 0), [rim, pale ? white : black, pale ? white : black, rim]));
   for (let i = 0; i < 8; i++) {
     const u = age / (.26 + .09 * sin(i * 1.7));
     if (u > 1) continue;
@@ -261,7 +335,7 @@ function reflection(c, plate, w, h, t, line) {
   const d = plate.height / h;
   const strength = smooth(.02, .5, t);
   c.save();
-  c.globalAlpha = strength * (1 - smooth(1.35, CROSSING, t));
+  c.globalAlpha = strength * (1 - smooth(1.18, 1.88, t));
   const depth = min(line, h * .3);
   c.fillStyle = ramp(c.createLinearGradient(0, line - 2, 0, line + h * .41), ['#46272999', '#c68b6988', '#93646600']);
   c.fillRect(0, line - 2, w, h - line + 2);
@@ -277,7 +351,7 @@ function reflection(c, plate, w, h, t, line) {
     const compression = (1 - smooth(.93, 1.5, t)) * 8 / h;
     const src = y * (1 + y * compression);
     const row = height * (1 + 2 * y * compression);
-    c.globalAlpha = strength * (.83 - .81 * smooth(1.28, 1.83, t)) * (1 - smooth(.08, 1, f));
+    c.globalAlpha = strength * (.83 - .81 * smooth(1.14, 1.73, t)) * (1 - smooth(.08, 1, f));
     c.drawImage(plate, 0, d * (line - src + dy - row), plate.width, row * d, dx, -y - height, w, height + .05);
     y += height;
   }
@@ -387,6 +461,7 @@ export function createPrints(canvas, frames) {
       const aim = mix(x, w * impact, smooth(0, impactTime, t));
       const feed = .5 + (main || ivory ? max(-.3, min(.3, (aim - x) / u)) : .065 * sin(19 * p.id));
       if (y > -u * .15) print(back, p, x, y, scale, t, pale, feed);
+      const lower = Math.abs(p.y - lead.y) < .62 * p.height;
       for (let j = main || ivory ? 3 : 2 + p.id % 4; j >= 0; j--) {
         const primary = (main || ivory) && j === 0;
         const seed = 19 * p.id + 7.2 * j;
@@ -400,19 +475,23 @@ export function createPrints(canvas, frames) {
         // the camera. The lower lip stays attached to the submerged column.
         const sx = primary ? x + (feed - .5) * u : target;
         const sy = y + (sx - x) * angle + p.border * scale * (primary ? .47 : 1.12);
-        const radius = size * (main ? .031 : .024);
-        const r = primary ? radius * (1 + 1.3 * max(0, t - impactTime))
-          : min(u, .31 * h) * (snow ? .029 : .011 + .018 * sin(seed) ** 2);
+        const r = primary ? size * dropSize(main, t - impactTime)
+          : min(u, .31 * h) * (snow ? .029 : .017 + .022 * sin(seed) ** 2);
         const k = smooth(release, release + .51, t);
         const reach = (t - release) / (impactTime - release);
-        const length = primary ? max(0, line - sy) * reach ** 2.48 + max(0, t - impactTime) * size * .72
-          : r * k * (2.9 + (t - release) ** 2 * (1.8 + 17 * sin(seed * 2.5) ** 6));
-        const pinch = primary ? 0 : (t - release) * (.78 + .4 * sin(seed * 2.5) ** 4);
+        const pinch = primary ? 0 : (t - release) * (lower ? .91 + .48 * sin(seed * 2.5) ** 4 : .64);
+        // After pinch-off the small pearls have their own downward
+        // momentum, independent of the retreating upper lip.
+        const free = lower ? max(0, pinch - 1.14) : 0;
+        const flight = free * free / (free + .053);
+        const length = primary
+          ? max(0, line - sy) * min(1, reach) ** 2.48 + r * front(main, t - impactTime)
+          : r * k * (2.9 + min(1.11, t - release) ** 2 * (1.8 + 15 * sin(seed * 2.5) ** 6)) + flight * h * .94;
         if (length > .1 && sy + length > 0 && sy < line) {
           falls.push({ x: sx, y: sy, shear: (target - sx) / max(1, line - sy),
-            r: r * k, length, pale, phase: 3 * t + seed, pinch });
+            r: r * k, length, pale, phase: seed, pinch, primary, age: t - impactTime, height: h });
         }
-        if (primary) hits.push([target, line, radius, t - impactTime, pale]);
+        if (primary) hits.push([target, line, size, t - impactTime, pale]);
       }
     }
     if (falls.length) {

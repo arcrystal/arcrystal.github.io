@@ -241,16 +241,38 @@ seconds at the usual 0.6 screen heights per second. `ORDER_SECONDS` in
 the ink, camera, lettering and landing in sync at 1.0875× speed.
 The table and `seam_shots.mjs --seconds` use elapsed playback time.
 
+Watch a swell move down from a print. The emulsion stretches towards a
+wet lip and the small beads break away under their own weight. On either
+side of the waterline, `entryRadius` in `scene/order/prints.js` describes
+the same moving cross section. For each frame `currents.js` reconstructs
+32 samples of each incoming stream at earlier times. Six translucent
+layers in `matter.js` read that history at increasing depths. The centre
+overtakes the outer wash, which rolls back into the cap.
+
+Each of the 32 pieces and 64 squares draws in a finite length of mist.
+Each of the 126 large clouds gives up one fold to a nearby body of the
+same colour. Its destination is chosen once, so it follows the same piece
+even when others pass in front. The nine close encounters also draw in
+mist from a second direction. `parcel` winds the wash around the moving
+profile. `light.js` stretches each patch along the path to its neighbour.
+The mesh in `matter.js` deforms with the incoming lobe.
+
+`suspended` estimates the remaining pigment from the size and formation
+progress of all 96 bodies. This controls the size and density of the
+background clouds independently of the camera. The low shoals have their
+own clock, so the last wave has material to lift after the high banks have
+emptied. The flow is a deterministic visual approximation.
+
 | Chapter time | What to look for |
 | --- | --- |
 | 0–1.95 s | Safelight runs down the snow on print 02 into an ivory bead. The sunset in print 06 feeds carbon at 1.12 s. Its neighbour feeds ivory at 1.31 s. The camera stays level until the tray passes overhead. |
 | 1.96–2.85 s | Two slower currents enter above the left and right edges. The first pair of plumes opens into a channel. |
-| 2.85–4.55 s | The camera sweeps right, low over the turning sheet of e5. The e2 pawn rounds out ahead of the climb. |
-| 4.55–5.98 s | Look up under the muzzle of the g1 knight as the h8 rook grows on the right. |
-| 5.98–6.8 s | The lens pitches down before the camera reaches the crest. The battlements pass under us as we bank left. |
-| 6.8–8.64 s | We descend diagonally past the f1 bishop and d8 queen. The c7 pawn comes into view below them. |
+| 2.85–4.55 s | A carbon lobe flattens into the corners of e5. Ivory gathers into the e2 pawn’s collar and round head. |
+| 4.55–5.98 s | Look under the muzzle of g1 as a web draws back into the neck. Black ink separates into the battlements of h8 beside it. |
+| 5.98–6.80 s | Bank over the rook and through the hollow left behind by the two currents. A distant curl of carbon turns between the folds. |
+| 6.80–8.64 s | Descend past the f1 bishop and d8 queen. Their plumes draw into the split mitre and fluted crown as the c7 pawn comes into view. |
 | 8.64–10.67 s | The e1 king and c8 bishop rise together. The camera swings right around the king, climbing again as it turns to look back. |
-| 10.67–14.36 s | The pieces converge above the lower layer of squares. Their separate arcs carry them around one another on the way home. Low clouds spread beneath the board as it lands. |
+| 10.67–14.36 s | The pieces converge above the lower layer of squares. The last folds shrink into the ranks. A thin layer of pigment settles along the sand. |
 | 14.36–16 s | The frame strikes the bed. An outward wave lifts grains and gathers the remaining black and white ink into four grey dunes. The ridges stay in place behind the live Scotch Game. |
 
 In `passage.js`, `route` describes the path in board squares. The climb and
@@ -267,6 +289,14 @@ to the upper edge of the lens, at distinct depths. Each advances from rest.
 The folds follow the tip and the columns detach from the framing as the
 camera turns right. Keep them until both ends have passed behind the eye.
 Reversing the scroll retraces the entire path.
+
+Over the rook, `currents.js` carries the ivory fold (seed 3.32) and the
+higher carbon bank (3.1) along independent paths at different depths.
+The curl behind them (5.3) has its own tilted axis in world space.
+`light.js` bends its surface and turns the inner wash faster than the
+rim. The descent brings the eye around its lip. At 6.60 and 7.95 seconds
+`tools/site/tests/order.test.mjs` checks that the same curl stays in
+frame on both layouts and that its depth drops by more than 40%.
 
 The scene lives in `static/site/scene/order/`. These are the places to change
 the shot.
