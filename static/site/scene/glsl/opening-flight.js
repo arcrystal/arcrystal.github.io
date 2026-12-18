@@ -38,6 +38,35 @@ vec4 penFrame() {
   return vec4(tip*uFrame.z,size*uFrame.z,angle);
 }
 vec2 tipSpace(vec2 q,vec4 pen) { return rot(-pen.w)*(q-pen.xy)/pen.z; }
+float shaftPosition(float x) { return 8.5*(x+3.)/6.; }
+// Follow the lower gold hem under the glass, through the breather
+// and into the slit. Both the brass and the silk use the same distance.
+float glintPosition() {
+  // Skim the teal fold while the loose end accelerates into glass.
+  return .42-.99*ramp(.175,.248)-.34*ramp(.221,.282)-2.09*ramp(.268,.344);
+}
+
+vec3 camera(vec3 point) {
+  vec3 p=point-vec3(uAim.xy,0.);
+  p.xz=mat2(uLens.z,uLens.w,-uLens.w,uLens.z)*p.xz;
+  p.yz=rot(uAim.z)*p.yz;
+  return vec3(rot(uAim.w)*p.xy,uLens.y-p.z);
+}
+// Change from perspective to the writing plane while the full length
+// of the pen is still outside the field of view.
+vec3 handoff(vec3 wide,float shaft,vec2 section) {
+  if(P<=.284) return wide;
+  vec4 pen=penFrame();
+  vec2 p=pen.xy+rot(pen.w)*vec2(shaft,section.x)*pen.z;
+  float depth=uLens.y-pen.z*section.y;
+  vec3 glass=vec3(p*depth/uLens.x,depth);
+  return mix(wide,glass,ramp(.284,.339));
+}
+// The far lip is backlit. Carry the light with the pen point.
+vec2 eyelet() {
+  vec3 v=handoff(camera(vec3(-3.,0.,0.)),0.,vec2(0));
+  return v.xy*uLens.x/max(.09,v.z);
+}
 
 // Travel down the sheet. Nothing scales or repositions the word into the
 // heading. Only the last stroke stays in the shot.
@@ -61,15 +90,6 @@ vec2 rail(float t) {
 `;
 
 export const STUDIO=BASE+/* glsl */ `
-vec3 camera(vec3 point) {
-  vec3 p=point-vec3(uAim.xy,0.);
-  // Let the long tails stream out past the sides of the frame. A bend
-  // of finite extent keeps the near tail from crossing the lens.
-  float bent=1.18*tanh(p.x/1.18);
-  p.xz+=vec2((uLens.z-1.)*bent-uLens.w*p.z,uLens.w*bent+(uLens.z-1.)*p.z);
-  p.yz=rot(uAim.z)*p.yz;
-  return vec3(rot(uAim.w)*p.xy,uLens.y-p.z);
-}
 vec4 project(vec3 v) {
   return vec4(clip(uLens.x*v.xy+uFrame.xy*v.z),1.002*v.z-.04,v.z);
 }
@@ -80,78 +100,77 @@ vec3 pigment(float band) {
     vec3(255,241,206),vec3(122,208,189),vec3(35,135,140));
   return palette[clamp(int(band),0,5)]/255.;
 }
-// The glint meets the leading end just as it starts the nib. The
-// tightening runs in the opposite direction, from the point to the tail.
-float glintPosition() { return 1.56-4.56*ramp(.18,.308); }
-float gather(float x,float band) {
-  return smoothstep(.256,.318,P-.075*smoothstep(-3.32,.44,x)-.001*(band-2.5));
+// The contact line travels the other way, locking one entire
+// cross-section at a time as it moves from point to tail.
+float contact(float x) {
+  // Take up more slack around the broad grip, then zip up the tail.
+  return .315+.054*smoothstep(-3.32,.18,x)+.005*(x+3.);
 }
-float shaftPosition(float x) { return 8.5*(x+3.)/6.; }
+float gather(float x) {
+  float landed=contact(x);
+  return ramp(landed-.056,landed);
+}
 float shaftRadius(float shaft) {
   return .171+.101*bell((shaft-1.57)*2.1)+.049*bell((shaft-3.9)*.91);
 }
 
-// One cross-section through all six bands. Each sector is a shallow
-// arc at first. By the time its edges meet it spans exactly 60 degrees
-// of the grip. The loose yarns and flecks ride this same arc.
+// A ribbon is a sector of cloth. Their centre-facing edges form the
+// open lips of the barrel. The other edges almost meet behind the lens
+// first. Each section closes once, just after the camera clears it.
 vec3 silkSurface(float x,float band,float s,vec2 air) {
   float lane=band-2.5;
-  float printed=label(x)+(lane+s)*26./218.;
-  vec3 flatPrint=vec3(x,printed,0.);
-  if(P<=.099) return camera(flatPrint);
+  vec3 printed=vec3(x,label(x)+(lane+s)*26./218.,0.);
+  if(P<=.099) return camera(printed);
+
   float shaft=shaftPosition(x);
-  float radius=shaftRadius(shaft);
   float u=shaft/8.5;
-  radius*=sqrt(max(0.,1.-u*u*u));
-  radius*=smoothstep(0.,.859,shaft)*(.963+.046*cos(s*TAU));
-
-  // After closure, only the pen's local frame and rotation remain.
-  float winding=shaft;
-  vec2 orbit=vec2(0.);
-  vec2 edge=vec2(0.);
-  float set=1., end=1., pull=1., space=0.;
-  vec2 centre=vec2(0.);
+  float radius=shaftRadius(shaft)*sqrt(max(0.,1.-u*u*u))*smoothstep(0.,.859,shaft);
+  float wind=(1.615*shaft-2.757)*smoothstep(.0,.94,shaft);
+  float set=gather(x);
+  float theta=(lane+s)*TAU/6.;
   vec3 wide=vec3(0.);
-  if(P<.40) {
-    float travel=ramp(.101,.341);
-    float reach=1.-smoothstep(1.27,2.93,abs(x));
-    float a=2.716*x+6.65*travel+4.025;
-    float b=2.36*x+3.8*travel+.24*lane*reach;
-    float swell=ramp(.108,.198);
-    float width=.167-.105*swell+.026*cos(b);
-    space=.205+.051*swell+.034*sin(a);
-    centre=vec2(.226*sin(a)+.069*cos(b),.471*reach*cos(a*.76));
-    centre.x-=.275*(1.-ramp(.112,.203));
-    set=gather(x,band);
-    end=smoothstep(-3.,-1.59,x);
-    pull=smoothstep(.198,.325,P-.006*(x+1.3));
-    vec2 fringe=vec2(.153*cos(a+.916*lane),.186*cos(b-.756*lane)-.032*lane)*reach;
-    edge=(fringe+air)*(1.-set)*end;
-    // Bending by q leaves the length of each sector constant. Keep
-    // a tiny initial curvature so that the straight limit is finite.
-    float q=-mix(.002,1.,smoothstep(.139,.285,P-.013*x));
-    float fill=mix(width/space,1.,smoothstep(.163,.91,set));
-    float theta=(lane+s*fill)*q*TAU/6.;
-    orbit=vec2(sin(theta),1.-q*q-cos(theta))/q;
-    winding=mix(1.5*tanh(shaft/1.5),shaft,ramp(.222,.325));
+  vec2 narrow;
+  if(P<max(.339,contact(x))) {
+    float lift=ramp(.099,.177-.003*lane+.002*x);
+    float curl=ramp(.137,.23);
+    float neck=1.-smoothstep(-2.42,-1.13,x);
+    float close=ramp(.285-.086*neck,.331-.063*neck);
+    float wound=mix(close,set,smoothstep(-1.88,.54,x));
+    float fold=ramp(.107,.167)*(1.-ramp(.164,.245));
+    float wave=2.27*x-38.*P;
+    float ripple=sin(wave+.58*lane);
+    float crease=cos(wave*1.28-.8*lane);
+    float arc=.205+.795*curl;
+    float slit=(.27+.34*curl)*(1.-close);
+    float width=mix(.67+.2*ripple,.88+.08*crease,curl);
+    width=mix(width,1.,close);
+    theta=arc*(sign(lane)*slit+(lane+s*width)*(PI-slit)/3.);
+    // Ahead of the lens the loose silk has already wound around
+    // the glass. Keep the two lips apart at the camera itself.
+    float swing=(.64*x+.22*sin(3.2*x-52.*P))*(1.-smoothstep(-2.84,-.82,x));
+    float spin=mix(swing*curl-.061*ripple*curl,wind,wound);
+    float end=smoothstep(-3.,-1.55,x);
+    float space=(.726+.058*crease+.054*ripple)*mix(1.,.45+.55*end,curl);
+    float tip=smoothstep(-3.,-2.27,x);
+    space*=1.-.19*(1.-tip)*ramp(.198,.279);
+    float mouth=.126+.22*tip+.018*bell((shaft-.97)*8.5);
+    space=mix(space,mix(.313,mouth,neck),close);
+    space*=1.+.073*ramp(.169,.238)*(1.-close)*cos(5.*s+.76*wave+.86*lane);
+    // Collapse the throat of the barrel first, before the remaining
+    // bands leave the camera. Only a thin wedge remains at the tip.
+    space*=1.-.69*(1.-tip)*ramp(.2,.285);
+    space=mix(space,radius,set);
+    vec2 rim=rot(spin)*vec2(sin(theta),cos(theta));
+    rim.y-=1.-curl;
+    vec2 edge=fold*vec2(.131*crease,.108*lane+.173*ripple);
+    vec2 axis=vec2(.159*sin(wave)+.047*cos(1.7*wave),.095*cos(wave))*(1.-.81*curl);
+    axis*=1.-close;
+    axis.x-=.24*(1.-ramp(.126,.176));
+    narrow=axis+edge+space*rim+air*(1.-close)*mix(.73,.58,curl);
+    wide=camera(mix(printed,vec3(x,narrow),lift));
   } else {
-    float theta=(lane+s)*TAU/6.;
-    orbit=vec2(sin(theta),cos(theta));
+    narrow=rot(wind)*vec2(sin(theta),cos(theta))*radius;
   }
-  float wind=mix(-.202,-3.724-3.35*P+1.738*winding,ramp(.149,.367));
-  orbit=rot(wind)*orbit;
-
-  if(pull<1.) {
-    vec2 yz=orbit*space*6./TAU*end+edge;
-    float lift=smoothstep(.099,.183+.003*lane+.002*x,P);
-    wide=camera(mix(flatPrint,vec3(x,centre+yz),lift));
-    if(pull<=0.) return wide;
-  }
-  vec4 pen=penFrame();
-  vec2 narrow=orbit*mix(.313*end,radius,set)+edge;
-  vec2 p=pen.xy+rot(pen.w)*vec2(shaft,narrow.x)*pen.z;
-  float depth=uLens.y-pen.z*narrow.y;
-  vec3 glass=vec3(p*depth/uLens.x,depth);
-  return mix(wide,glass,pull);
+  return handoff(wide,shaft,narrow);
 }
 `;

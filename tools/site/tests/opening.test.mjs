@@ -58,27 +58,36 @@ test('the camera retraces its close pass and stays continuous as the cloth separ
   }
 });
 
-test('the camera skims the folds in one shallow turn and settles on the pen without a snap', () => {
+test('the camera looks down the hollow shaft, then clears the open seam before it closes', () => {
   for (const [w,h] of screens) {
     const dial=[.75*w,.48*h,Math.min(.195*w,.33*h,316)];
-    const yaw=[];
+    const yaw=[], inside=[];
     for(let i=90;i<=410;i++){
-      const {lens:[,,c,s]}=ribbonCamera(i/1000,w,h,dial);
+      const {lens:[,d,c,s],aim:[x,y,pitch]}=ribbonCamera(i/1000,w,h,dial);
       yaw.push(Math.atan2(s,c));
+      // Invert the two camera rotations to recover the eye in seal radii.
+      // Through the opening the lips straddle y = 0. Cross the barrel
+      // at its tail, travel towards the point, then exit on the near side.
+      const z=d*c*Math.cos(pitch);
+      if (z<.68) {
+        assert.ok(Math.abs(y+d*Math.sin(pitch))<.05);
+        inside.push({phase:i/1000,x:x+d*s*Math.cos(pitch),z});
+      }
+      if (i>=290) assert.ok(z>1.);
     }
+    assert.ok(inside.length>=75 && inside.every(v=>v.phase>=.19 && v.phase<.285));
+    assert.ok(inside[0].x>1.2 && inside.at(-1).x<0);
+    assert.ok(inside.some(v=>v.z<.15));
     const peak=Math.max(...yaw), turn=yaw.indexOf(peak);
-    assert.ok(peak>Math.PI/10 && peak<Math.PI/6);
-    assert.ok(turn+90>=220 && turn+90<=260);
+    assert.ok(peak>Math.PI*.46 && peak<Math.PI/2);
+    assert.ok(turn+90>=220 && turn+90<=240);
     assert.ok(Math.abs(yaw[0])<1e-6 && Math.abs(yaw.at(-1))<1e-6);
     for(let i=1;i<yaw.length;i++){
       const speed=yaw[i]-yaw[i-1];
-      // The material winds in one direction after leaving the reel.
-      const roll=j=>ribbonCamera((j+90)/1000,w,h,dial).aim[3];
-      if(i+90>111) assert.ok(roll(i)<=roll(i-1)+1e-10);
       assert.ok(i<=turn ? speed>=-1e-10 : speed<=1e-10);
       // In radians per .001 of opening phase, including both ends of the turn.
-      assert.ok(Math.abs(speed)<.007);
-      if(i>1) assert.ok(Math.abs(speed-(yaw[i-1]-yaw[i-2]))<.0004);
+      assert.ok(Math.abs(speed)<.023);
+      if(i>1) assert.ok(Math.abs(speed-(yaw[i-1]-yaw[i-2]))<.0009);
     }
   }
 });

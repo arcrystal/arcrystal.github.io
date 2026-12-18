@@ -58,22 +58,24 @@ export function reelView(p,w,h,dial) {
   ];
 }
 
-// Push through the print, skim along the folds and follow the
-// passing twist to the point of the pen.
+// The gap between gold and ivory stays on the near side of the barrel.
+// Orbit through it to see down the axis, then leave through that same
+// side ahead of the seam. Distances are in printed seal radii.
 export function ribbonCamera(p,w,h,dial) {
   const ease=(a,b)=>smoothstep((p-a)/(b-a));
   const side=Math.min(w,h), portrait=1-smoothstep((w/h-.52)/.64);
   const reel=reelView(p,w,h,dial);
   const radius=reel[2]*sealRadius/side;
-  const lift=ease(.103,.198), turn=ease(.138,.244), close=ease(.226,.362);
-  const roll=reel[3]-.238*lift-.105*turn-.127*close;
-  const yaw=.083*lift+.316*turn-.399*close;
-  const pitch=-.114*lift+.215*turn-.101*close;
-  const f=2.07+.23*lift;
-  const span=(1-lift)/radius+lift*(1.157+.39*turn+.68*close-portrait*.244);
+  const lift=ease(.102,.202), turn=ease(.131,.231), exit=ease(.249,.352);
+  const roll=reel[3]-.254*lift-(.392+.15*portrait)*ease(.189,.29)+(.176+.15*portrait)*ease(.287,.351);
+  const yaw=1.476*(turn-exit);
+  const pitch=-.082*lift+.056*turn+.026*exit;
+  const f=2.07-1.03*lift+.23*portrait*turn+(1.26-.23*portrait)*exit;
+  const d=(1-lift)*f/radius+lift*(1.43+.114*portrait+1.48*exit);
+  const target=.42*lift-2.73*ease(.169,.318);
   return {
-    lens:[f,span*f,Math.cos(yaw),Math.sin(yaw)],
-    aim:[.194*lift-.538*turn+.344*close,-.091*lift+.101*turn-.01*close,pitch,roll],
+    lens:[f,d,Math.cos(yaw),Math.sin(yaw)],
+    aim:[target,.067*lift-.062*turn-.005*exit,pitch,roll],
     frame:[(reel[0]-w/2)/side,(reel[1]-h/2)/side,Math.min(.876*w/side,1.20*h/side),0],
   };
 }

@@ -197,8 +197,22 @@ export function createOpening(gl, programs, renderPane) {
         gl.clearBufferfv(gl.COLOR,0,[0,0,0,0]);
         gl.clearBufferfv(gl.DEPTH,0,[1]);
         gl.enable(gl.DEPTH_TEST);
-        use('silk');
+        const silk=use('silk');
+        gl.uniform1i(silk.uTransmit,0);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(COLUMNS+1),6*ROWS);
+        if (p>.148 && p<.342) {
+          // The front pass stores the opacity of the closest sheet.
+          // Let the other folds transmit into the remaining space.
+          // This also handles one band curling back on itself.
+          gl.enable(gl.BLEND);
+          gl.depthMask(false);
+          gl.depthFunc(gl.GREATER);
+          gl.blendFunc(gl.ONE_MINUS_DST_ALPHA,gl.ONE);
+          gl.uniform1i(silk.uTransmit,1);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(COLUMNS+1),6*ROWS);
+          gl.depthFunc(gl.LESS);
+          gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+        }
         if (warm || (p>.128 && p<.35)) {
           gl.enable(gl.BLEND);
           gl.depthMask(false);
@@ -241,6 +255,7 @@ export function createOpening(gl, programs, renderPane) {
     } finally {
       gl.disable(gl.BLEND);
       gl.depthMask(true);
+      gl.depthFunc(gl.LESS);
       gl.disable(gl.DEPTH_TEST);
       bind(7,null); bind(6,null); bind(5,null); bind(4,null); bind(3,null); bind(2,null); bind(1,null,array); bind(0,null);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);

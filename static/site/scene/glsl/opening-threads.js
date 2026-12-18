@@ -138,6 +138,7 @@ float breadth(float x) {
 void main() {
   vec2 q=(vec2(gl_FragCoord.x,uPixels.y-gl_FragCoord.y)/uPixels-.5)*uView/side();
   vec4 pen=penFrame();
+  if(P<.339) pen.xy=eyelet();
   vec2 p=tipSpace(q,pen);
   float start=ramp(.304,.371);
   float outOfFrame=ramp(.667,.699);
@@ -200,14 +201,17 @@ void main() {
   vec3 gold=vec3(.26,.131,.048)+vec3(1.,.784,.458)*key+vec3(1.,.91,.66)*(.5*gloss+.43*bell((rim-.006)*206.));
   vec3 alloy=mix(obsidian,gold,stripes);
   alloy+=vec3(.786,.58,.337)*line(band,.0023,aa)*.88;
-  // The glint along the silk reaches the tip first. Trace the two
-  // chased edges just ahead of the advancing gold surface.
+  // Chased edges reach out to meet the glint leaving the silk.
   float trace=line(border2,.005,aa)*smoothstep(.035,.2,x)*(1.-cuff);
   float front=start-.63*x;
   float made=smoothstep(.0,.30,front+.113*trace*ramp(.304,.327));
   float alpha=max(nib,cuff)*made*(1.-outOfFrame);
   vec3 surface=mix(brass,alloy,cuff);
   surface+=vec3(1.,.82,.51)*bell(10.*(front-.047))*(.45+.69*trace);
+  float point=shaftPosition(glintPosition());
+  float thread=bell((x-point)*7.)*bell((abs(y)-.008)*54.);
+  float ring=bell((point-.455)*8.)*bell(72.*(bore-.04));
+  surface+=vec3(1.,.778,.361)*(.86*thread+.57*ring)*(1.-ramp(.345,.359));
   color=vec4(surface*alpha+light*start,alpha);
 }
 `;

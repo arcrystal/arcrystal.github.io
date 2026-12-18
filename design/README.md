@@ -26,22 +26,26 @@ The player can start as soon as the opening is ready. Its controls use the
 same scroll positions as the page. Pause, resume, replay or jump to another
 chapter in the dock. Closing the dock keeps the reader’s place.
 
-Scroll or choose **Play the page** for **In color**. The camera travels into
-the six stripes on the reel. They separate into strands, cross in the light
-and wind around a glass pen. It writes “hello”. The word moves up and out of
+Scroll or choose **Play the page** to reach **About Me**. The camera travels
+between the six stripes on the reel and slips through the last gap in the
+glass pen. It writes “hello”. The word moves up and out of
 frame. Its underline straightens into the track under a train. The sketch links
 to the idea for Boston’s trains. The title and “More about me” open the page.
 
 The following numbers are opening phases. `scene/opening-plan.js` maps scroll
 distance to phase, slowing the advance at .74 to follow the underline into the bridge.
 
-- **Print to silk, .06–.24.** The meshes start on the three cubic curves of
-  the label. The camera follows the teal edge through one shallow turn.
-  Each colour carries its own fine threads through the crossing. A depth
-  texture keeps the nearest fibres in focus and the far ones soft.
-- **Silk to pen, .24–.435.** A glint travels down the gold thread to the
-  nib. The winding closes from point to tail. Each band forms a 60° arc
-  of the dark glass grip. The split nib, shaft and shadow move together.
+- **Print to silk, .06–.24.** The six bands lift off the curves of the seal at
+  .099. The camera turns to look almost straight down the barrel. A gold
+  edge rolls over the lens while the cold colours sweep up underneath.
+  Follow the opening at the far end. Its light stays with the pen point.
+- **Silk to pen, .24–.435.** The far end closes first. From .249 to .352
+  the camera moves sideways out of the split barrel. The same folds that
+  surrounded the lens now turn into the six faces under the glass.
+  `silkSurface` in `scene/glsl/opening-flight.js` carries the fabric and
+  loose threads. The contact point travels from nib to tail. At contact,
+  each pair of hems seats flush on the shaft and remains fixed in the
+  pen’s local frame. Follow the gold edge past the collar to the split nib.
 - **Writing, .435–.744.** `scene/signature-plan.js` samples the Bézier strokes
   at equal distances. The pen slows through tight turns and lifts between
   strokes. The underline runs back from the o. Cubic Hermite curves carry

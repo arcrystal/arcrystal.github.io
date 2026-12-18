@@ -140,6 +140,17 @@ void main(){
   float passage=ramp(.135,.21)*(1.-ramp(.22,.33));
   vec2 caustic=q-vec2(.72-1.44*ramp(.148,.304),.08);
   c+=passage*vec3(.219,.109,.037)*bell(length(caustic*vec2(2.96,3.87)));
+  // A sliver of daylight through the open end of the barrel.
+  // When the sixth sheet seats, only the tiny nib reflection survives.
+  if(P>.167 && P<.315) {
+    float through=ramp(.167,.222)*(1.-ramp(.267,.315));
+    vec2 at=rot(.52)*(q-eyelet());
+    float rad=length(at);
+    vec3 lamp=vec3(1.,.48,.087)*bell(rad*4.9)*.53;
+    lamp+=vec3(.98,.85,.61)*bell(rad*19.4)*.55;
+    lamp+=vec3(1.,1.,.96)*bell(length(at*vec2(52.,121.)));
+    c+=lamp*through;
+  }
   color=vec4(c,1.);
 }
 `;
