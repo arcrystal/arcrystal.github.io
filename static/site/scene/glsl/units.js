@@ -7,7 +7,7 @@
 // perspective of a camera FOCAL px in front of the screen's centre.
 import { NOISE } from './common.js';
 import { FLIGHT, SEAM_TEX } from './flight.js';
-import { ACCRETION_COMMON } from './accretion.js';
+import { ACCRETION_COMMON, MIRROR_GLINT } from './accretion.js';
 import { TRACK_GLSL, RUBBER } from '../track-plan.js';
 import { DEW, FIELD, FREEZE, CLICK, SKY, SHARD_TEXELS } from '../dew-config.js';
 import { PALETTE, rgb } from '../palette.js';
@@ -960,7 +960,11 @@ void main() {
   if (acSecondary && (P <= .62 || dd(int(dd(23).x)+k*2).z < 0.0)) { gl_Position = GONE; return; }
   if (orbit) vImage *= (1.0 - .90 * melt) * (1.0 - smoothstep(.77, .86, P));
   float u = (P - t0) / max(t1 - t0, 1e-4);
-  if (P < t0 - lag || u >= 1.0 || vImage <= 0.0) { gl_Position = GONE; return; }
+  // A whole mirror disappears on one frame. All its sectors must be
+  // present there, even those whose individual orbits start a beat later.
+  bool mirror = orbit && S2.w >= 1. && S2.w < 2. && all(equal(S0.xy,dd(4).xy));
+  vec4 clock = mirror ? dd(10) : vec4(0.);
+  if (P < (mirror ? clock.y : t0-lag) || u >= 1.0 || vImage <= 0.0) { gl_Position = GONE; return; }
   float r = S0.z, a0 = S0.w, a1 = S1.x, D = a1 - a0, mid = .5 * (a0 + a1), kind = floor(S2.w + .0001), r1 = (S2.w - kind) * 1000.0;
   bool whole = D > 6.0 && r1 < .5;
   float dc = whole ? 0.0 : 4.0 * sin(D * .5) * (r * r * r - r1 * r1 * r1) / (3.0 * D * (r * r - r1 * r1));
@@ -1018,6 +1022,14 @@ void main() {
   float lanePx = mix(.018, TR_LANE, acMorph(P)) * frame.z;
   float fit=min(1.0,lanePx*.84/max(b1-b0,hw*2.0));
   float settleScale=mix(1.0,fit,captured);
+  if (mirror && !acSecondary && k+1 == int(clock.w)) {
+    float turn = clamp((P-t0) / (dd(22).w-t0),0.,1.1);
+    // Hold the broad reflecting face through the first turn. Its centre,
+    // roll, lens deflection and destination still come from the same bake.
+    float light = 1.-smoothstep(.58,1.1,turn);
+    settleScale = mix(settleScale,1.,.56*light);
+    vGrain = vec4(-1.,bd*dc,turn);
+  }
   a *= (1.0 + .9 * lift)*settleScale; b *= (1.0 + .9 * lift)*settleScale;
   // Tidal shear trades width for length. Keep the softened head near the
   // sampled orbit, letting the curved ribbon take over as the ice melts.
@@ -1042,7 +1054,7 @@ void main() {
   vU = vec3(u, melt, along);
   gl_Position = project(p3);
 }`;
-const SHARDS_FS = FHEAD + SNOW_FS + SHADOW_FS + /* glsl */ `
+const SHARDS_FS = FHEAD + SNOW_FS + SHADOW_FS + MIRROR_GLINT + /* glsl */ `
 in vec2 vL;
 in vec4 vSec;
 in vec2 vCuts;
@@ -1144,6 +1156,9 @@ void main() {
     vec3 hot = mix(vec3(1.0,.30,.08),vec3(1.0,.86,.54),smoothstep(.62,1.35,vEmission.y));
     float taper = exp(-vU.z * vU.z * 2.4);
     col = mix(col, hot * (.16 + taper * 2.5), heat) * vEmission.y;
+    if (vGrain.w >= 0. && vGrain.w < 1.1) {
+      col += mirrorGlint(vL,vGrain.yz,1.,1.,vGrain.w) * (1.-smoothstep(.74,1.1,vGrain.w));
+    }
   } else {
     // A click retains its spectral cleavage and flare as it fuses into the card.
     float t = rr * 5.0 + vSec.w * 9.0 + u * 3.0;

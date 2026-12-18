@@ -132,6 +132,34 @@ function neighborPairs(x,y,alive,mass,halfStep) {
     return pairs.subarray(0,count);
   };
 }
+// Follow a broad cut from the inward face of the large mirror. Test the
+// projected path while the worker still has its full unwrapped history.
+// Prefer a long, face-on first turn that stays inside the portrait crop.
+function mirrorTurn(plan, shard, h, duration, center, scale) {
+  const mirror = plan.science[0];
+  if (shard.rec !== mirror.rec || shard.absorbed || shard.rin < .5 * mirror.r) return;
+  const [x0, y0] = shard.start, margin = .19 * mirror.r;
+  if (Math.min(x0, plan.W - x0, y0, plan.H - y0) < margin) return;
+  const index = plan.shards.indexOf(shard), seed = index * .618034 % 1;
+  const c = Math.cos(TRACK.tilt), s = Math.sin(TRACK.tilt), squeeze = Math.cos(ACCRETION.inclination);
+  let visible = 0, face = 0;
+  for (let i = 6; i < h.length; i += 6) {
+    const r = h[i+1] * scale, phi = h[i+2], turn = h[2] - phi;
+    const x = r * Math.cos(phi), y = r * Math.sin(phi) * squeeze;
+    const u = center[0] + c*x - s*y, v = center[1] + s*x + c*y;
+    visible += clamp(Math.min(u, plan.W-u, v, plan.H-v) / margin);
+    const age = .3 * (h[i] - h[0]) / duration;
+    const wobble = clamp(age / .024);
+    const roll = shard.spin * TAU * .55 * age / shard.fly + (seed-.5) * 2.9 * wobble*wobble*(3-2*wobble);
+    face += Math.abs(Math.cos(roll));
+    if (turn < TAU) continue;
+    const end = h[i] - (turn - TAU) / (h[i-4] - phi) * (h[i] - h[i-6]);
+    const count = i/6, inward = (mirror.c[0]-x0)/mirror.r;
+    const score = 4 * visible/count + face/count + .46*inward - 5*Math.abs(age-.10);
+    return { index, score, end: .56 + .30*end/duration };
+  }
+}
+
 export async function prepareAccretion(plan,{dt=ACCRETION.dt,cancelled=()=>false,yieldEvery=80,maxTime=null,onProgress,retainHistory=true}={}) {
   if(plan.accretion)return plan.accretion;
   const start=performance.now(),frame=trackFrame(plan.W,plan.H,plan.cardRect,0),center=frame.slice(0,2),scale=frame[2]/24;
@@ -224,7 +252,7 @@ export async function prepareAccretion(plan,{dt=ACCRETION.dt,cancelled=()=>false
   const order=shards.map((s,i)=>({s,i,r:radius[i]})).filter(a=>!a.s.absorbed).sort((a,b)=>a.r-b.r||a.i-b.i);
   order.forEach((a,k)=>{a.s.lane=clamp(Math.floor(k/order.length*8),0,7)+((k/order.length*8)%1-.5)*.5+(a.s.seed-.5)*.1/order.length;a.s.guideRadius=a.r;});
   // Only one contiguous trajectory is needed at a time during fitting.
-  let scratch=new Float64Array(0);
+  let scratch=new Float64Array(0), reflection;
   for(let i=0;i<N;i++){
     if (i % 32 === 0) onProgress?.(.8 + .15 * i / N);
     const s=shards[i];if(alive[i])save(i);
@@ -236,6 +264,8 @@ export async function prepareAccretion(plan,{dt=ACCRETION.dt,cancelled=()=>false
     // Simulation time is mapped once after event detection; the scene has no threshold branches.
     s.t0=.56+.30*samples[0]/trigger;s.t1=s.absorbed?.56+.30*s.absorbed/trigger:1.105+.075*s.seed;
     s.join=.86;s.fly=s.t1-s.t0;s.acFit=fitHistory(samples,trigger,scale);
+    const turn=mirrorTurn(plan,s,samples,trigger,center,scale);
+    if(turn && (!reflection || turn.score>reflection.score))reflection=turn;
     s.acFinal=Array.from(samples.subarray(-5));s.phase=(-s.acFinal[1]-Math.PI/2)/TAU;s.laps=0;
     // Only numerical checks compare the fit against the full sample stream.
     if(retainHistory)s.acHistory=Array.from(samples);
@@ -247,7 +277,7 @@ export async function prepareAccretion(plan,{dt=ACCRETION.dt,cancelled=()=>false
   plan.vFreeze=far/.045;
   plan.field.grid=plan.field.grid.map((_,i)=>{const px=(i%plan.field.cols)*plan.field.cell,py=Math.floor(i/plan.field.cols)*plan.field.cell,dx=center[0]-px,dy=center[1]-py,d=Math.hypot(dx,dy)||1;return [dx/d,dy/d,.10,.55+d/plan.vFreeze+.10];});
   const stats={seedParents:seeds.parents,seedMomentum:seeds.momentum,steps:step,maxR,estimated,dt,triggerTime:trigger,collectedCount:collectedCount/N,collectedMass:collectedMass/.01,discMass:.01,initialL,finalL:shards.reduce((v,s,i)=>v+(alive[i]?s.mass*(x[i]*vy[i]-y[i]*vx[i]):0),absorbedL),absorbedMass,absorbedL,dissipated,radiated,retainedHeat:heat.reduce((a,b)=>a+b,0),initialEnergy,prepareMs:performance.now()-start};
-  return plan.accretion={center,scale,duration:trigger,seeds,stats};
+  return plan.accretion={center,scale,duration:trigger,seeds,stats,reflection};
 }
 // A full-size orbit can occupy over a million RGBA cells. Count first, then
 // write directly into the transferable texture without a JS array per texel.
@@ -258,6 +288,11 @@ export function accretionCells(plan) {
 }
 export function packAccretion(plan,data,meta) {
   const ac=plan.accretion;
+  // Spare components of the first mirror clock and the field clock.
+  if(ac.reflection){
+    data[10*4+3]=ac.reflection.index+1;
+    data[22*4+3]=ac.reflection.end;
+  }
   data.set([meta,ac.duration,ac.scale,1],23*4);
   data.set([...ac.center,ACCRETION.bins,.86],24*4);
   let head=4*meta,off=head+8*plan.shards.length;

@@ -201,6 +201,16 @@ The first light comes from an outlying blue giant behind the pulsar.
 that shape each remnant. Gas gathers into drops. Frost crosses the mirrors
 and the ice breaks into an orbiting disk.
 
+At P .42 look for the reflection on the large upper-right drop. As the
+frost spreads, the light narrows onto one facet. It follows that fragment
+through its first orbit and blends into the disk.
+
+`mirrorTurn` in `scene/accretion-plan.js` chooses a broad facet whose
+trajectory stays in view on the current layout. The drop and the shard
+share `mirrorGlint` in `scene/glsl/accretion.js`. The whole set of sectors
+appears at the instant the mirror breaks, including those whose orbits
+begin slightly later.
+
 The [accretion model](accretion.md) describes the optics and particle motion.
 Its original hold length has since changed. `glassRaw` reserves more of the
 shorter shot for the painted lap. The ice and lane boundaries share the same

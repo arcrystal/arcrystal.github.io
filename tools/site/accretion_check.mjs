@@ -2,7 +2,7 @@
 // Production-size numerical acceptance; deliberately separate from the fast unit suite.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {makeDewPlan,packDew,aimShards,forDewCard} from '../../static/site/scene/dew-plan.js';
+import {makeDewPlan,packDew,aimShards,forDewCard,SHARD_TEXELS} from '../../static/site/scene/dew-plan.js';
 import {prepareAccretion,historyAt,hermite,orbitStep,omega,potential,ACCRETION} from '../../static/site/scene/accretion-plan.js';
 import {TRACK} from '../../static/site/scene/track-plan.js';
 const out=process.argv[2]||'/tmp/accretion-numerics.json',reports=[];
@@ -15,6 +15,19 @@ for(const size of [[1440,900],[390,844]]){
   assert.ok(Math.abs(stats.dissipated-stats.radiated-stats.retainedHeat)<1e-12,'heat ledger');
   const packed=packDew(plan);assert.ok(packed.data.every(Number.isFinite));
   assert.ok(packed.data.byteLength*2<(plan.phone?16:32)*1024**2);
+  // Read the exact clocks and facet ID used by the two shader passes.
+  const k=packed.data[10*4+3]-1,mirror=plan.science[0],facet=plan.shards[k];
+  assert.ok(facet && facet.rec===mirror.rec && !facet.absorbed && facet.rin>=.5*mirror.r);
+  const split=packed.data[10*4+1],turn=packed.data[22*4+3];
+  assert.ok(split<facet.t0 && turn>facet.t0 && turn<.86);
+  const h=facet.acHistory,finish=historyAt(h,(turn-.56)*ac.duration/.30);
+  assert.ok(Math.abs(h[2]-finish[2]-2*Math.PI)<.001,'light handed to the disc after a full physical turn');
+  for(const [i,x] of facet.start.entries()){
+   const extent=i?plan.H:plan.W;
+   assert.ok(x>0&&x<extent,'reflection is visible in the crop');
+   const cell=packed.data[18*4+1]+k*SHARD_TEXELS+3;
+   assert.ok(Math.abs(packed.data[cell*4+i]-x)<.001,'same reflection centre before and after the cut');
+  }
   const parentMass=new Map(),lanes=Array(8).fill(0);let maxFractureError=0,maxFitError=0,maxBin=0;
   for(const s of plan.shards){
    parentMass.set(s.rec,(parentMass.get(s.rec)||0)+s.mass);
@@ -44,7 +57,7 @@ for(const size of [[1440,900],[390,844]]){
   assert.ok(bytes(moved.data).equals(bytes(packDew(plan).data)),'moving the destination matches a full repack byte for byte');
   aimShards(plan,original);
   assert.ok(bytes(packed.data).equals(bytes(packDew(plan).data)),'the original texture still targets the default card');
-  runs.push({...stats,bytes:packed.data.byteLength,shards:plan.shards.length,lanes,maxFractureError,maxFitError,maxBin});
+  runs.push({...stats,reflection:{k,split,start:facet.t0,turn},bytes:packed.data.byteLength,shards:plan.shards.length,lanes,maxFractureError,maxFitError,maxBin});
  }
  const [a,b]=runs,convergence={countDifference:Math.abs(a.collectedCount-b.collectedCount),massDifference:Math.abs(a.collectedMass-b.collectedMass),eventRelativeDifference:Math.abs(a.triggerTime-b.triggerTime)/b.triggerTime};
  assert.ok(convergence.countDifference<.01&&convergence.massDifference<.01&&convergence.eventRelativeDifference<.01,JSON.stringify(convergence));

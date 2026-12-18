@@ -1,15 +1,15 @@
 // Science → Racing: remnant gas, condensation and frost, then a track-shaped drain and a shared
 // stadium surface. The worker prepares records and an arrival atlas; every moving element is a
 // function of progress. Click navigation keeps its radial point sink and dawn aperture.
-import { ACCRETION_SURFACE } from './accretion.js';
-import { SN, NEB_RGB, SKY, SPOTS, FREEZE, CLICK } from '../dew-config.js';
+import { ACCRETION_SURFACE, MIRROR_GLINT } from './accretion.js';
+import { SN, NEB_RGB, SKY, SPOTS, FREEZE, CLICK, SHARD_TEXELS } from '../dew-config.js';
 import { PALETTE, rgb, toLinear } from '../palette.js';
 const f = x => Number(x).toFixed(6);
 const v3 = c => `vec3(${c.map(f).join(', ')})`;
 const C = NEB_RGB;
 // The diffuse gas's faint glow: the colour of Science's haze (palette.js), linear, its brightest channel .06.
 const ISM = (c => c.map(v => v / Math.max(...c) * 0.06))(toLinear(rgb(PALETTE.sky.body)));
-export const DEW_GLSL = ACCRETION_SURFACE + /* glsl */ `
+export const DEW_GLSL = ACCRETION_SURFACE + MIRROR_GLINT + /* glsl */ `
 uniform float uIceReady;
 uniform float uIceDetail;
 // Water's index, red, green, blue (Hale & Querry), its spread about green drawn three times over
@@ -643,6 +643,19 @@ vec4 dewScroll(vec2 q, vec2 px, vec2 S, float P) {
       sci/=1.+shade*.37*max(max(sci.x,sci.y),sci.z);
     }
     col = tf < 8.0 ? dewColdFront(sci, qp, P, tf) : sci;
+    if (orbit && P > .408 && P < .60) {
+      vec4 clock = dewData(10);
+      vec3 mirror = dewData(4).xyz;
+      vec2 d = qp - mirror.xy;
+      if (clock.w > .5 && P < clock.y && dot(d,d) < mirror.z*mirror.z) {
+        int base = int(dewData(18).y) + (int(clock.w)-1)*${SHARD_TEXELS};
+        vec2 anchor = dewData(base+3).xy - mirror.xy;
+        float sweep = smoothstep(.408,clock.x,P);
+        float frost = smoothstep(clock.x-.017,clock.y,P);
+        float rim = 1.-smoothstep(.92,1.,length(d)/mirror.z);
+        col += mirrorGlint(d,anchor,sweep,frost,0.) * rim * smoothstep(.408,.464,P);
+      }
+    }
   }
   if (open > 0.0) {
     // Leave the remaining Science stars in the distance. Delay the glacier's

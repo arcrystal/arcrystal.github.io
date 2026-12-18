@@ -1,5 +1,24 @@
 import { ACCRETION_GEOMETRY } from '../track-plan.js';
 import { OPTICS_GLSL } from '../accretion-optics.js';
+// A single reflection in the parent mirror's coordinates. The long image
+// bows around the dome. The frost pinches it down to one curved facet.
+// The intact surface and the turning glass share its exact last footprint.
+export const MIRROR_GLINT = /* glsl */`
+vec3 mirrorGlint(vec2 d, vec2 anchor, float sweep, float frost, float turn) {
+  vec2 uv = vec2(dot(d,anchor), dot(d,vec2(-anchor.y,anchor.x))) / dot(anchor,anchor);
+  float angle = .78 * (1. - sweep);
+  uv = mat2(cos(angle), -sin(angle), sin(angle), cos(angle)) * uv;
+  float y = uv.y;
+  float x = uv.x - 1. + .48*y*y + .32*(1. - sweep);
+  float arc = mix(.18 + .29*sweep, .151, frost);
+  float beam = y / arc, width = .051 + .033*(1.-sweep) + .11*turn;
+  float core = exp(-pow(abs(x/width),2.) - beam*beam);
+  float lip = exp(-pow(abs((x+.027)/.014),2.) - 1.9*beam*beam);
+  float glow = exp(-27.*x*x - .49*beam*beam);
+  vec3 gold = mix(vec3(1.5,.49,.047),vec3(1.5,.36,.07),turn);
+  return gold * (.39*glow + 1.36*core) + vec3(.42,.99,1.24) * (lip + .46*core);
+}
+`;
 export const ACCRETION_COMMON=ACCRETION_GEOMETRY+/* glsl */`
 uniform float uOrbitSeconds;
 vec4 acData(int i){return texelFetch(uReach,ivec2(i%1024,i/1024),0);}
