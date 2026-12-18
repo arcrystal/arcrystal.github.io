@@ -3,10 +3,25 @@
     <header class="sx-head">
       <p class="label"><span class="sx-n">01</span> Deep space</p>
       <h2 id="deep-space-heading">Seven worlds around a small red star</h2>
-      <p class="sx-text">TRAPPIST-1 is a cool red dwarf about 40 light-years away with seven Earth-sized planets, all found by the way they dim the star as they pass in front of it. Their years run from 1.5 to 19 days, locked in a chain of near-whole-number ratios, and three of them orbit where liquid water could last.</p>
-      <p class="sx-hint">Drag across the system to run time faster or slower. The trace below is the starlight dimming at each transit.</p>
     </header>
-    <figure class="sx-sim sx-sim--wide" data-sim="trappist"><div class="sx-still sx-still--orbits" aria-hidden="true"></div><figcaption class="sr-only">An animated model of the TRAPPIST-1 system and its transit light curve.</figcaption></figure>
+    <figure class="sx-sim sx-sim--wide" data-sim="trappist">
+      <div class="sx-orbit-stage"><div class="sx-still sx-still--orbits" aria-hidden="true"></div></div>
+      <figcaption>
+        <b>TRAPPIST-1 · Simulated light</b>
+        <span data-reading>Planet b blocks about 0.74% of the light as it crosses.</span>
+        <span class="sx-time-controls">
+          <button type="button" data-show-crossing>Show a crossing</button>
+          <button type="button" data-play-orbits>Play</button>
+        </span>
+      </figcaption>
+    </figure>
+    <div class="sx-transit-notes">
+      <p class="sx-text">About 40 light-years away, seven Earth-sized planets orbit TRAPPIST-1. Even the outermost takes only 19 days to circle the star. The innermost, planet b, takes a day and a half.</p>
+      <p class="sx-text">The view is from above. Imagine watching from the bottom of the diagram, looking along the dotted line. When a planet crosses that line in front of the star, it blocks some light. That’s a transit.</p>
+      <p class="sx-text">Read time from left to right, with the current day at the center. The curve shows how much starlight reaches you. The deeper the dip, the more of the star the planet covers.</p>
+      <p class="sx-hint sx-drag-hint">Drag sideways or use the left and right arrow keys on the diagram to change speed. Go below zero to run time backward.</p>
+      <p class="sx-model-note">The model uses measured periods and relative orbital distances. The orbits are circular and the starting positions illustrative. The bodies are enlarged so you can see the crossings. The dips are wider than in real observations, with depths based on the ratio of the planet’s area to the star’s.</p>
+    </div>
   </div>
 </section>
 

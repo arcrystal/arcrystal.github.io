@@ -788,10 +788,19 @@ def band_about(pkg):
 
 
 def band_science(pkg):
-    chapters = ''.join(f'<li><a href="{pkg.reg["url"]}{h}">{esc(t)}</a></li>' for t, h in pkg.meta['preview']['chapters'])
     return f'''    <div class="band-body sx-band">
-      <figure class="sx-band-sim" data-sim="trappist" data-sim-compact><div class="sx-still sx-still--orbits" aria-hidden="true"></div><figcaption><b>TRAPPIST-1</b> Seven Earth-sized worlds, 40 light-years away, drawn at their real periods. The trace is the star dimming as each one crosses it.</figcaption></figure>
-      <ol class="sx-band-chapters" role="list">{chapters}</ol>
+      <figure class="sx-band-sim" data-sim="trappist" data-sim-compact>
+        <div class="sx-orbit-stage"><div class="sx-still sx-still--orbits" aria-hidden="true"></div></div>
+        <figcaption>
+          <b>TRAPPIST-1 · Simulated light</b>
+          <span data-reading>Planet b blocks about 0.74% of the light as it crosses.</span>
+          <span class="sx-time-controls">
+            <button type="button" data-show-crossing>Show a crossing</button>
+            <button type="button" data-play-orbits>Play</button>
+          </span>
+        </figcaption>
+      </figure>
+      <a class="sx-next-question" href="{pkg.reg['url']}#plantae">Why 137.5°? <span aria-hidden="true">→</span></a>
     </div>'''
 
 

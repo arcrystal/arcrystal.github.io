@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 312">
+  <title>TRAPPIST-1 at day 3.22. Planet b blocks 0.74% of the light.</title>
+  <defs>
+    <radialGradient id="red">
+      <stop stop-color="#fff3d0"/><stop offset=".1" stop-color="#ffcc83"/>
+      <stop offset=".176" stop-color="#ff7240"/><stop offset=".19" stop-color="#ff6332" stop-opacity=".44"/>
+      <stop offset="1" stop-color="#ff4525" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g fill="none" stroke="#c2d4d6" stroke-opacity=".3" transform="translate(250 125.68)">
+    <circle r="20.87"/><circle r="28.58"/><circle r="40.28"/>
+    <g stroke="#3fdcd2" stroke-opacity=".4">
+      <circle r="52.91"/><circle r="69.62"/><circle r="84.71"/>
+    </g>
+    <circle r="111.95"/>
+  </g>
+  <path stroke="#f5b451" stroke-opacity=".75" stroke-dasharray="2 4" d="M250 126V290"/>
+  <circle fill="url(#red)" cx="250" cy="125.68" r="49.5"/>
+  <g fill="#d0e7e9">
+    <circle cx="250" cy="146.55" r="6.19"/><circle cx="258.61" cy="98.43" r="6.13"/>
+    <circle cx="218.13" cy="101.04" r="5.08"/><circle cx="350.86" cy="174.25" r="4.97"/>
+    <g fill="#8feadf">
+      <circle cx="283.07" cy="84.38" r="5.53"/><circle cx="318.35" cy="112.42" r="5.95"/>
+      <circle cx="218.56" cy="204.33" r="6.24"/>
+    </g>
+  </g>
+  <circle cx="250" cy="146.55" r="10.19" stroke="#f5b451" stroke-width="1.7" fill="none"/>
+  <path stroke="#95abb2" stroke-opacity=".3" d="M47 250H453M47 270H453M47 290H453"/>
+  <path fill="none" stroke="#3fdcd2" stroke-width="2" d="M47 250H65C69 250 68 265 72 265H124C128 265 128 250 131 250H233C235 250 235 265 237 265H263C265 265 265 250 267 250H453"/>
+  <circle cx="250" cy="265" r="4.7" fill="#f5b451" stroke="#04080f" stroke-width="1.5"/>
+  <g fill="#c2d4d6" font-size="13" font-family="monospace" text-anchor="middle">
+    <text x="272" y="151" fill="#f5b451">b</text>
+    <text x="22" y="254">100%</text><text x="26" y="274">99%</text><text x="26" y="294">98%</text>
+    <text x="47" y="309">−1 d</text><text x="250" y="309" fill="#f1dcae">Day 3.22</text><text x="453" y="309">+1 d</text>
+  </g>
+</svg>

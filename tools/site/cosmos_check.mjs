@@ -52,13 +52,14 @@ async function prepare() {
     classes: document.documentElement.className, glError: gl?.getError(), lost: gl?.isContextLost(),
     band: box(band), title: box(band.querySelector('.band-title')), figure: box(figure),
     canvas: box(figure.querySelector('canvas')), live: figure.classList.contains('is-live'),
-    days: figure.trappistDays, pulse: figure.vortexPulse, shine: titleLink.style.getPropertyValue('--shine'),
+    days: figure.trappistDays, crossing: figure.dataset.crossing, pulse: figure.vortexPulse,
+    shine: titleLink.style.getPropertyValue('--shine'),
     projected: getScene()?.cosmosState?.(),
   });
   window.scienceCheck = { glide, seek, read };
   glide(0);
   return { start, travel, screens: travel / innerHeight, seconds: travel / (.6 * innerHeight),
-    touch, width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth };
+    touch, canvasWidth: gl.canvas.clientWidth, width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth };
 }
 
 // Compare the renderer's carriers with the actual star field and independently
@@ -139,7 +140,7 @@ try {
     await page.eval(async () => { await document.fonts.ready; });
     const hold = report.hold = await page.eval(prepare);
     console.log('Science', o.size, hold.screens.toFixed(3), 'screens', hold.seconds.toFixed(2), 's');
-    if (Math.abs(hold.screens - (hold.touch ? 3.6 : 5.4)) > .005) errors.push('Unexpected hold length');
+    if (Math.abs(hold.screens - (hold.touch ? 3.6 : 4.8)) > .005) errors.push('Unexpected hold length');
     if (hold.scrollWidth > hold.width || hold.width !== size.width) errors.push('Horizontal overflow');
     const grids = new Set();
     await sleep(700);
@@ -162,12 +163,12 @@ try {
         else {
           const grid = storm.cols + 'x' + storm.rows;
           if (!grids.has(grid)) {
-            checkCarriers(storm, hold);
+            checkCarriers(storm, { width: hold.canvasWidth, height: hold.height });
             console.log(grid, 'grid, verified', storm.stars.length, 'star landings');
             grids.add(grid);
           }
           if (p === .85) {
-            const expected = 50 * (storm.P + .2) / (2 * Math.PI) + (hold.touch ? 1 : 2);
+            const expected = 50 * (storm.P + .2) / (2 * Math.PI) + 1;
             if (!(Math.abs(storm.turns - expected) < .05)) errors.push(label + ' wind rotation mismatch');
           }
         }
@@ -198,7 +199,8 @@ try {
     const live = await sample('live1');
     await sleep(250);
     const later = await sample('live2');
-    if (!live.canvas || !live.live || !(later.days > live.days)) errors.push('TRAPPIST-1 did not run after release');
+    if (!live.canvas || !live.live || later.crossing !== 'b' || later.days !== live.days)
+      errors.push('TRAPPIST-1 did not hold the first transit for inspection');
     // Cross both ends rapidly, without waiting for each target to settle.
     await page.eval(async () => {
       for (const p of [.3, .94, .02, .66, 1, .46]) {
@@ -219,6 +221,14 @@ try {
       }
     }
     await sample('return', 1);
+    await page.eval(() => {
+      const fig = document.querySelector('.sx-band-sim');
+      fig.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      fig.querySelector('[data-play-orbits]').click();
+    });
+    const playing = await sample('play');
+    await sleep(250);
+    if (!((await sample('playing')).days > playing.days)) errors.push('Play did not advance TRAPPIST-1');
   } finally {
     report.problems = page.problems();
     for (const kind of ['exceptions', 'consoleErrors', 'logErrors', 'failedRequests', 'httpErrors']) {

@@ -97,11 +97,11 @@ test('The orbit echo waits for the moving figure and settles on the live plot', 
 });
 
 test('Turn count includes the original spin and a smooth, reversible boost in the middle',()=>{
-  for(const [touch,pin,duration] of [[false,HOLD.pin,9],[true,HOLD.pinTouch,6]]){
+  for(const [touch,pin,duration] of [[false,HOLD.pin,8],[true,HOLD.pinTouch,6]]){
     const frames=60*duration, angles=Array.from({length:frames+1},(_,i)=>
       stormTurns(transitP(cosmosEase(i/frames,pin)),touch));
     assert.equal(angles[0],0);
-    assert.ok(Math.abs(angles.at(-1)-(70/(2*Math.PI)+(touch?1:2)))<1e-8);
+    assert.ok(Math.abs(angles.at(-1)-(70/(2*Math.PI)+1))<1e-8);
     for(let i=frames;i>0;i--){
       const step=angles[i]-angles[i-1];
       assert.ok(step>0 && step<.055);
@@ -157,7 +157,7 @@ test('The crown, cube crest and skirt shed sparks in sequence and clear before t
 });
 
 test('Spark clocks follow their moving filaments smoothly and are seekable in either direction', () => {
-  for (const [touch,pin,seconds] of [[false,HOLD.pin,9], [true,HOLD.pinTouch,6]]) {
+  for (const [touch,pin,seconds] of [[false,HOLD.pin,8], [true,HOLD.pinTouch,6]]) {
     const frames = seconds * 60;
     const sample = i => {
       const P = transitP(cosmosEase(i / frames, pin));

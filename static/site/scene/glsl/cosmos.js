@@ -165,8 +165,12 @@ vec3 cosmosDrops(vec3 col, vec2 px) {
   return col;
 }
 
+// Leave the planet-sized silhouettes quiet behind the working diagram.
+// Gravity restores their reflections as the ice takes shape.
+float gChrome = .1;
 vec3 sceneCosmos(vec2 px) {
   vec3 col = cosmosSky(px) + cosmosStars(px) + cosmosGiants(px);
+  vec3 quiet = col;
   vec2 G;
   float F = uNoDrops > 0.5 ? 0.0 : cosmosField(px, G);
   float w = fwidth(F) + 1e-4;
@@ -204,6 +208,6 @@ vec3 sceneCosmos(vec2 px) {
   float sy = mod(T * 60.0, R.y * 1.6) - R.y * 0.3;
   col += COS_ACCENT * exp(-pow((px.y - sy) / 30.0, 2.0)) * 0.03;
   vec2 uv = px / R;
-  return col * (1.0 - 0.3 * pow(length(uv - 0.5) * 1.2, 2.0));
+  return mix(quiet,col,gChrome) * (1.0 - 0.3 * pow(length(uv - 0.5) * 1.2, 2.0));
 }
 `;

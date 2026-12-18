@@ -254,7 +254,7 @@ const COSMOS_BASE = HOLD.by.cosmos.pin;
 function makeCosmosPacing(pin) {
   const leads = HOLD.leadIn + HOLD.by.cosmos.leadOut;
   const old = leads + COSMOS_BASE * pin;
-  const extra = pin === HOLD.pinTouch ? .46 : .90;
+  const extra = pin === HOLD.pinTouch ? .46 : .30;
   return { old, extra, total: old + extra, pin: COSMOS_BASE + extra / pin };
 }
 const cosmosDesktop = makeCosmosPacing(HOLD.pin), cosmosTouch = makeCosmosPacing(HOLD.pinTouch);

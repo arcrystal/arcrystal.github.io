@@ -7,7 +7,7 @@ import {
 const near = (x, y, error = 1e-7) => assert.ok(Math.abs(x - y) <= error, `${x} differs from ${y}`);
 
 for (const [device, pin, seconds, height, extra] of [
-  ['desktop', HOLD.pin, 9, 900, .90],
+  ['desktop', HOLD.pin, 8, 900, .30],
   ['touch', HOLD.pinTouch, 6, 844, .46],
 ]) {
   const config = holdFor('cosmos', pin), ease = easeFor('cosmos', pin);

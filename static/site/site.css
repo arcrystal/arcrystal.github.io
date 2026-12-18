@@ -433,47 +433,62 @@ html.gl .band-art { opacity: 0; }
 .band--science .band-line { color: var(--c-fg-soft); }
 .band--science .band-cta a { position: relative; }
 .band--science .band-cta a::before {
-  content: ""; position: absolute; inset: -95% -40%; z-index: -1; pointer-events: none;
+  content: ""; position: absolute; inset: -95% max(-40%, 1px - var(--gutter)); z-index: -1; pointer-events: none;
   background: radial-gradient(ellipse, #04080fe6 12%, #04080fb3 40%, transparent 72%);
 }
-.sx-band-sim:has(.sx-orbit-stage) { aspect-ratio: auto; background-color: rgb(4 8 15 / .80); }
-.sx-band-sim:has(.sx-orbit-stage) figcaption {
-  position: static; max-width: none; padding: 16px 18px 8px;
-  color: var(--c-fg-soft); line-height: 1.42; text-wrap: pretty;
+[data-sim="trappist"] { container: orbits / inline-size; }
+.sx-orbit-stage { position: relative; width: 100%; height: clamp(360px, min(34vw, 62svh), 530px); }
+.sx-orbit-stage canvas { touch-action: pan-y pinch-zoom; }
+.sx-orbit-stage canvas:focus-visible { outline-offset: -2px; }
+[data-sim="trappist"] figcaption {
+  position: relative; display: grid; align-items: center; grid-template-columns: 1fr auto;
+  gap: 4px 16px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--c-rule);
+  color: var(--c-fg-soft); font-size: .94rem; line-height: 1.45;
 }
-.sx-orbit-stage {
-  position: relative; width: 100%; aspect-ratio: 2 / 1;
-  max-height: 52svh; min-height: min(220px, 58svh);
+[data-sim="trappist"] figcaption b { color: var(--c-fg); font: 500 .83rem/1.4 var(--font-label); }
+.sx-time-controls { display: flex; gap: 10px; grid-row: 1 / 3; grid-column: 2; visibility: hidden; }
+.is-live .sx-time-controls { visibility: visible; }
+html:not(.js) .sx-time-controls { display: none; }
+.sx-time-controls button {
+  min-height: 44px; padding: 0 14px; font-size: .93rem; color: var(--c-fg);
+  border: 1px solid var(--c-rule); border-radius: 24px; background: #04080f91;
 }
-@media (max-width: 599px) {
-  .sx-orbit-stage { aspect-ratio: 1.55; }
-  .band--science .band-inner { gap: var(--s-5); }
-  .band--science .sx-band { gap: var(--s-4); }
+.sx-time-controls [data-show-crossing] { color: var(--c-accent); border-color: color-mix(in srgb, currentColor 55%, transparent); }
+.sx-time-controls [data-play-orbits] { min-width: 78px; }
+.sx-time-controls button:is(:hover, :focus-visible) { border-color: currentColor; background: #12313a; }
+.sx-next-question { position: relative; justify-self: start; padding-block: 10px; color: var(--c-fg-soft); font-size: .95rem; text-decoration-color: var(--c-rule); }
+.sx-next-question:hover { color: var(--c-accent); }
+@container orbits (max-width: 572px) {
+  [data-sim="trappist"] figcaption { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .sx-time-controls { grid-area: auto; margin-top: 6px; }
 }
-/* Fit the heading and orbital display together on short portrait screens. */
+@media (max-width: 899px) {
+  .band--science .band-inner { gap: 16px; max-width: 620px; }
+  .band--science .band-head { gap: 10px; }
+  .band--science .band-cta a::before { content: none; }
+  .sx-orbit-stage { height: clamp(286px, min(86vw, 41svh), 420px); }
+  .sx-next-question { justify-self: center; }
+}
 @media (max-width: 659px) and (max-height: 754px) {
-  .band--science .band-inner { gap: 14px; }
+  .band--science .band-inner { gap: 12px; }
   .band--science .band-head { gap: 6px; }
   .band--science .band-title { font-size: clamp(1.94rem, 5.8svh, 2.55rem); }
   .band--science .band-line { font-size: clamp(.91rem, 2.36svh, 1.04rem); line-height: 1.32; }
   .band--science .band-cta a { margin-top: 0; }
-  .band--science .sx-band-sim figcaption { font-size: .8rem; padding: 10px 12px 4px; line-height: 1.34; }
-  .band--science .sx-orbit-stage { min-height: 180px; max-height: 33svh; }
+  .band--science .sx-band-sim figcaption { font-size: .86rem; line-height: 1.34; margin-top: 6px; padding-top: 10px; }
+  .band--science .sx-orbit-stage { height: max(240px, 36svh); }
 }
 @media (min-width: 660px) and (max-width: 899px) and (max-height: 540px) {
-  .band--science .band-inner { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: 24px; align-items: start; }
+  .band--science .band-inner { max-width: none; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: 24px; }
   .band--science .band-title { font-size: clamp(2rem, 4.8vw, 2.6rem); }
   .band--science .band-line { font-size: 1rem; }
+  .band--science .sx-orbit-stage { height: max(214px, 54svh); }
 }
-.sx-band-chapters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.sx-band-chapters a { display: inline-flex; min-height: 40px; align-items: center; padding: 0 16px; border: 1px solid var(--c-rule); border-radius: 999px; color: var(--c-fg); background: rgb(4 8 15 / .58); text-decoration: none; font-size: var(--t-small); }
-.sx-band-chapters a:hover { border-color: var(--c-accent); }
 .sx-still { position: absolute; inset: 0; transition: opacity 500ms linear; }
 .is-live > .sx-still, .is-live > .sx-orbit-stage > .sx-still { opacity: 0; }
 /* The experiments' stills, until each one runs (Science page and its band). */
-.sx-still--orbits { background:
-  radial-gradient(circle at 50% 46%, #FFD9B8 0 1.4%, #FF7A4A 2.4%, rgb(255 122 74 / 0.25) 5%, transparent 9%),
-  radial-gradient(circle at 50% 46%, transparent 0 9.5%, rgb(241 220 174 / 0.3) 9.7% 9.9%, transparent 10.1% 13%, rgb(241 220 174 / 0.25) 13.2% 13.4%, transparent 13.6% 17.5%, rgb(241 220 174 / 0.22) 17.7% 17.9%, transparent 18.1% 21.5%, rgb(63 220 210 / 0.4) 21.7% 21.9%, transparent 22.1% 26%, rgb(63 220 210 / 0.4) 26.2% 26.4%, transparent 26.6% 30%, rgb(63 220 210 / 0.4) 30.2% 30.4%, transparent 30.6% 36%, rgb(241 220 174 / 0.2) 36.2% 36.4%, transparent 36.6%); }
+.sx-still--orbits { background: url('/science/page/crossing.svg') center / contain no-repeat; }
+.sx-orbit-stage .sx-still { transition: none; }
 .sx-still--seeds { background: repeating-conic-gradient(from 0deg at 50% 50%, rgb(255 210 120 / 0.5) 0 2deg, transparent 2deg 9.3deg), radial-gradient(circle, transparent 0 4%, #04080F 42%); }
 .sx-still--wing { background: linear-gradient(115deg, #0B2D7A, #1E6BFF 30%, #3FD8F0 46%, #1E5BD8 62%, #0B1A44); }
 .sx-still--flock { background: linear-gradient(#0E2130, #3E5A68 50%, #D2915C 82%, #F2B978); }

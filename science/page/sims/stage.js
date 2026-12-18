@@ -12,8 +12,12 @@ export function stage(el, draw, { reducedMotion = false, onPointer } = {}) {
 
   const size = () => {
     const r = el.getBoundingClientRect();
-    dpr = Math.min(devicePixelRatio || 1, 1.5);
-    w = Math.max(1, r.width); h = Math.max(1, r.height);
+    const ratio = Math.min(devicePixelRatio || 1, 1.5);
+    const width = Math.max(1, r.width), height = Math.max(1, r.height);
+    // The observer also sends an initial notification. Assigning the same
+    // canvas dimensions would erase a diagram held on its first frame.
+    if (w === width && h === height && dpr === ratio) return;
+    w = width; h = height; dpr = ratio;
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (reducedMotion || !raf) frame(performance.now(), true);

@@ -1,6 +1,5 @@
-/* Science page, in the Liquid Cosmos style: four chapters, each a short text beside a live
-   experiment (sims/*.js, mounted by page.js). Until an experiment runs, and without JavaScript, a
-   still drawn in CSS holds its place. Everything is scoped under [data-destination="science"]. */
+/* Science chapters pair a short text with a live experiment. A still
+   holds its place until the experiment runs, and without JavaScript. */
 [data-destination="science"] .sx-chapter { padding-block: var(--section-gap); scroll-margin-top: calc(var(--header-h) + 16px); }
 [data-destination="science"] .sx-chapter + .sx-chapter { border-top: 1px solid var(--c-rule); }
 [data-destination="science"] .sx-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(28px, 4vw, 64px); }
@@ -21,6 +20,22 @@
   background: radial-gradient(70% 60% at 70% 30%, color-mix(in srgb, var(--c-haze) 30%, transparent), transparent 70%), color-mix(in srgb, var(--c-surface) 70%, transparent);
 }
 [data-destination="science"] .sx-sim--wide { aspect-ratio: 16 / 10; }
+[data-destination="science"] #deep-space .sx-grid { row-gap: 20px; }
+[data-destination="science"] #deep-space h2 { margin-bottom: 0; }
+[data-destination="science"] .sx-transit-notes { display: grid; gap: 14px; max-width: 58ch; }
+[data-destination="science"] .sx-drag-hint { margin: 0; }
+[data-destination="science"] .sx-model-note { color: var(--c-fg-mute); font-size: var(--t-small); line-height: 1.55; }
+[data-destination="science"] .sx-sim[data-sim="trappist"] {
+  aspect-ratio: auto; border: none; background: none; border-radius: 0; overflow: visible;
+}
+[data-destination="science"] .sx-sim[data-sim="trappist"]::after { display: none; }
+[data-destination="science"] .sx-orbit-stage { height: clamp(320px, min(98vw, 64svh), 610px); }
+[data-destination="science"] #deep-space:not(:has(.is-live)) .sx-drag-hint,
+[data-destination="science"] #deep-space:has([data-frozen]) .sx-drag-hint { display: none; }
+@media (min-width: 1000px) {
+  [data-destination="science"] #deep-space .sx-grid { grid-template-rows: auto 1fr; align-items: start; }
+  [data-destination="science"] #deep-space figure { grid-area: 1 / 2 / 3 / 3; }
+}
 [data-destination="science"] .sx-sim--short { aspect-ratio: 16 / 5; }
 [data-destination="science"] .sx-sim::after {
   content: ""; position: absolute; inset: 8px; pointer-events: none; z-index: 3;

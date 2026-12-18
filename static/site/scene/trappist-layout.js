@@ -1,5 +1,5 @@
 // The homepage and the full experiment use the same orbits. Dimensions are
-// CSS pixels in the drawing area below the caption.
+// CSS pixels in the drawing area above the caption.
 // Period in days, radius in Earth radii, semi-major axis in AU
 // (Agol et al. 2021, tables 2 and 6). The initial phases are illustrative.
 export const PLANETS = [
@@ -11,7 +11,8 @@ export const PLANETS = [
   { id: 'g', period: 12.352446, radius: 1.129, a: 0.04683, habitable: true },
   { id: 'h', period: 18.772866, radius: 0.755, a: 0.06189 },
 ];
-const START = [0.12, 0.47, 0.81, 0.33, 0.62, 0.05, 0.9];
+export const START = [0.12, 0.47, 0.81, 0.33, 0.62, 0.05, 0.9];
+export const DISPLAY_STAR_AU = 0.0035;
 // Start the homepage at a phase where the inner planets are well separated.
 export const COMPACT_START_DAY = 3.05;
 export const phaseAt = (p, t, start = 0) => (((t / p.period + start) % 1) + 1) % 1;
@@ -23,7 +24,7 @@ export function trappistLayout(w, h, compact = true) {
   const radii = PLANETS.map(p => p.a * scale);
   // On a small diagram keep b clear of the exaggerated stellar disc.
   const bodyScale = compact ? Math.min(1, radii[0] / 16) : 1;
-  const starR = Math.max(9 * bodyScale, scale * 0.0035);
+  const starR = Math.max(9 * bodyScale, scale * DISPLAY_STAR_AU);
   const cy = space * 0.5 + (compact ? Math.min(4, space * 0.02) : 4);
   return { cx: w * 0.5, cy, starR, bodyScale, plotH, radii };
 }

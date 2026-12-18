@@ -78,14 +78,7 @@ export function mount(main, ctx) {
   // Keep the still here too, including if the live module is unavailable.
   const orbitFigure = main.querySelector('.sx-band-sim[data-sim="trappist"]');
   const scienceTitle = main.querySelector('.band--science .band-title a');
-  let orbitStage = orbitFigure?.querySelector('.sx-orbit-stage');
-  if (orbitFigure && !orbitStage) {
-    orbitStage = document.createElement('div');
-    orbitStage.className = 'sx-orbit-stage';
-    const still = orbitFigure.querySelector('.sx-still');
-    if (still) orbitStage.append(still);
-    orbitFigure.append(orbitStage);
-  }
+  const orbitStage = orbitFigure?.querySelector('.sx-orbit-stage');
   let starOffset, titleCentre, shine;
   function lightScience(P, bandY) {
     // The compact orbit plot can enter after the WebGL hold ends on a

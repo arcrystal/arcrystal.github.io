@@ -4,7 +4,7 @@ import { clamp01, cosmosStorm, HOLD, smoothstep } from '../lerp.js';
 import { GIANTS, giantCount } from './giants.js';
 
 export function stormTurns(P, touch) {
-  return (P + .2) * 50 / (2 * Math.PI) + (touch ? 1 : 2) * cosmosStorm(P);
+  return (P + .2) * 50 / (2 * Math.PI) + cosmosStorm(P);
 }
 
 // Tips in fractions of viewport height, upper visibility, then the
