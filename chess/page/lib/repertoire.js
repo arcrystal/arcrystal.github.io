@@ -9,7 +9,7 @@ const featured = {
   white: [['scotch', 'Scotch'], ['grand-prix', 'Grand Prix'], ['caro-kann-exchange', 'Caro-Kann Exchange']],
 };
 const labels = {
-  course: 'ChessMood', mistake: 'Mistake', reply: 'Reply', personal: 'My line', warning: 'Avoid',
+  course: 'ChessMood', recommended: 'My line', mistake: 'Mistake', reply: 'Reply', personal: 'My line', warning: 'Avoid',
 };
 
 function preview({line, ply}, offset) {
@@ -199,6 +199,7 @@ function viewer(root, book, paused) {
       return options;
     }});
     engine.position(fen);
+    $('.book-key [data-kind="course"]').textContent = options.some(o => o.kind === 'recommended') ? 'Recommended' : 'ChessMood';
     for (const kind of ['personal', 'warning']) {
       $('.book-key [data-kind="' + kind + '"]').hidden = !options.some(o => o.kind === kind);
     }
@@ -306,7 +307,7 @@ export async function mountRepertoire(main, { scope, motion }) {
   const board = viewer(root, book, () => motion?.paused);
   root.hidden = false;
   const expanded = examples.open;
-  const linkedExample = () => ['#opening-reti', '#opening-okelly'].includes(location.hash);
+  const linkedExample = () => ['#opening-scotch', '#opening-reti', '#opening-okelly'].includes(location.hash);
   if (!examples.contains(document.activeElement) && !linkedExample()) examples.open = false;
   scope.on(window, 'hashchange', () => { if (linkedExample()) examples.open = true; });
   scope.on(document, 'keydown', board.keyboard);

@@ -32,7 +32,7 @@ export function guide(data) {
       }
       option.kind = arrowKind(ours, line, ply, option.kind);
     }
-    const rank = {course: 0, reply: 1, personal: 2, mistake: 3, warning: 4};
+    const rank = {course: 0, recommended: 0, reply: 1, personal: 2, mistake: 3, warning: 4};
     return [...moves.values()].sort((a, b) => rank[a.kind] - rank[b.kind] ||
       Number(b.entry.line === selected) - Number(a.entry.line === selected) || b.count - a.count);
   }

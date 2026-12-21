@@ -51,12 +51,26 @@ async function check(page, width) {
   const top = await page.eval(() => scrollY);
   await click(page, '#band-chess .band-cta a');
   await page.waitFor(() => location.hash === '#opening-scotch' && document.querySelector('#opening-scotch [data-replay-root][data-index="7"]'));
-  await page.waitFor(() => document.querySelector('[data-status="games"]:is([data-state="live"],[data-state="unavailable"])'));
+  await page.waitFor(() => ['games', 'form'].every(panel =>
+    document.querySelector(`[data-status="${panel}"]:is([data-state="live"],[data-state="unavailable"])`)));
   assert.deepEqual(await page.eval(() => [
     document.querySelector('#opening-scotch [data-replay-root]').dataset.index,
     document.querySelector('#opening-scotch [data-replay-root]').dataset.flipped,
-    document.querySelector('[data-scotch-game]').hidden, document.querySelector('[data-featured]').hidden,
-  ]), ['7', 'false', offline, offline]);
+    document.querySelector('[data-examples]').open,
+  ]), ['7', 'false', true]);
+  // Public archives can populate the recent games explorer, never the saved games.
+  const chess = await page.eval(() => ({
+    retired: document.querySelectorAll('section#playing-style, section#selected-games, [data-featured], [data-picks]').length,
+    uscf: document.querySelector('#otb-heading')?.textContent.trim(),
+    rapid: document.querySelector('#current-form [data-mode="rapid"] [data-rating]')?.textContent,
+    saved: document.querySelector('#saved-games')?.querySelectorAll('[data-game], [data-pick], [data-switch]').length,
+    recent: document.querySelectorAll('[data-game-list] [data-game]').length,
+  }));
+  assert.equal(chess.retired, 0);
+  assert.equal(chess.uscf, 'USCF ratings');
+  assert.equal(chess.rapid, offline ? '—' : '1,500');
+  assert.equal(chess.saved, 0);
+  assert.equal(chess.recent, offline ? 0 : 6);
   await wait(700);
   await page.eval(() => history.back());
   await at(page, 7);

@@ -1,10 +1,10 @@
-// Chess page module (CONTRACT §2): live ratings, the repertoire's demonstration lines, editorial picks
+// Chess page module (CONTRACT §2): live ratings, the repertoire's demonstration lines
 // and the recent-games explorer, on top of the static content in content.html. Everything the page
 // shows from Chess.com is labelled live, saved, unavailable or empty, and each panel fails on its own.
 // All listeners, timers and requests go through ctx.scope, so unmount leaves nothing running.
 import { ACCOUNT, profileUrl } from './lib/config.js';
-import { createClient, createStore, resolvePanel, errorText, openingRecord, selectGames, featuredGame, summarize, MODES } from './lib/chesscom.js';
-import { readGame, moveLabel } from './lib/pgn.js';
+import { createClient, createStore, resolvePanel, errorText, openingRecord, summarize, MODES } from './lib/chesscom.js';
+import { readGame } from './lib/pgn.js';
 import { OPENINGS } from './lib/openings.js';
 import { createReplay } from './lib/replay.js';
 import { D4, rememberScotch, takeScotch } from './lib/scotch.js';
@@ -13,7 +13,6 @@ const PAGE = 12;
 const NUMBER = new Intl.NumberFormat('en-US');
 const DATE = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
 const DATE_TIME = new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-const TIME_ONLY = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
 const pct = (x) => `${(x * 100).toFixed(1)}%`;
 const day = (unix) => (unix ? DATE.format(new Date(unix * 1000)) : '—');
@@ -42,13 +41,12 @@ export async function mount(main, ctx) {
   const { scope } = ctx;
   const $ = (sel, root = main) => root.querySelector(sel);
   const formSection = $('#current-form');
-  const gamesSection = $('#selected-games');
-  if (!formSection || !gamesSection) return {};
+  const explorer = $('[data-explorer]');
+  if (!formSection || !explorer) return {};
 
   const store = createStore(browserStorage());
   const client = createClient({ account: ACCOUNT, fetchImpl: (...a) => window.fetch(...a), signal: scope.signal });
   const replays = [];
-  const touched = new WeakSet();
 
   // Turns a static demonstration (kept for no-JavaScript visitors) into a live replay board; the
   // original markup is restored on unmount so a second mount starts from the same page.
@@ -61,8 +59,6 @@ export async function mount(main, ctx) {
       delete root.dataset.state; delete root.dataset.index; delete root.dataset.flipped;
       root.innerHTML = original;
     });
-    scope.on(root, 'pointerdown', () => touched.add(root));
-    scope.on(root, 'keydown', () => touched.add(root));
     replays.push(replay);
     return replay;
   }
@@ -114,9 +110,7 @@ export async function mount(main, ctx) {
 
   // ---- games -----------------------------------------------------------------------------------------------
 
-  const gamesStatus = $('[data-status="games"]', gamesSection);
-  const picksBox = $('[data-picks]', gamesSection);
-  const explorer = $('[data-explorer]', gamesSection);
+  const gamesStatus = $('[data-status="games"]', explorer);
   const filtersBox = $('[data-filters]', explorer);
   const listBox = $('[data-game-list]', explorer);
   const countLabel = $('[data-explorer-count]', explorer);
@@ -126,7 +120,6 @@ export async function mount(main, ctx) {
   explorerReplay.clear('Choose a game from the list to replay it here.');
 
   let games = [];
-  const scotchGame = $('[data-scotch-game]');
   const filter = { result: 'all', control: 'all', opening: 'all' };
   let shown = PAGE;
 
@@ -134,13 +127,13 @@ export async function mount(main, ctx) {
     return `${DATE.format(new Date(g.endTime * 1000))}, ${g.resultText.toLowerCase()}, ${g.timeClass}, as ${g.color}, ${g.plies} moves`;
   }
 
-  function loadGameInto(replay, g, opts = {}) {
+  function loadGame(g) {
     const read = readGame(g.pgn);
     if (!read.ok) {
-      replay.clear(`This game's move list could not be read (${read.error}). It can be opened on Chess.com.`);
+      explorerReplay.clear(`This game's move list could not be read (${read.error}). It can be opened on Chess.com.`);
       return false;
     }
-    replay.load(read, { source: g.url ? { label: 'Game on Chess.com', url: g.url } : null, startAt: 'start', flipped: g.color === 'black', ...opts });
+    explorerReplay.load(read, { source: g.url ? { label: 'Game on Chess.com', url: g.url } : null, startAt: 'start', flipped: g.color === 'black' });
     return true;
   }
 
@@ -194,25 +187,7 @@ export async function mount(main, ctx) {
     if (!list.length) listBox.replaceChildren(el('li', { class: 'game-more' }, 'No games match these filters.'));
   }
 
-  function renderPicks() {
-    const picks = selectGames(games);
-    picksBox.replaceChildren(...picks.map(({ id, title, rule, game }) => el('li', { class: 'pick', 'data-pick': id },
-      el('p', { class: 'label' }, title),
-      el('h3', { class: 'pick-title' }, game.opening),
-      el('dl', { class: 'pick-facts' },
-        el('div', {}, el('dt', {}, 'Played'), el('dd', {}, DATE.format(new Date(game.endTime * 1000)))),
-        el('div', {}, el('dt', {}, 'Result'), el('dd', {}, `${game.resultText}, as ${game.color}`)),
-        el('div', {}, el('dt', {}, 'Time control'), el('dd', {}, cap(game.timeClass))),
-        el('div', {}, el('dt', {}, 'Length'), el('dd', {}, `${Math.ceil(game.plies / 2)} moves`)),
-        game.opponentRating != null ? el('div', {}, el('dt', {}, 'Opponent'), el('dd', {}, `rated ${NUMBER.format(game.opponentRating)}`)) : null),
-      el('p', { class: 'pick-rule' }, rule),
-      el('button', { type: 'button', class: 'btn-small', 'data-open-game': game.id }, 'Replay this game'))));
-  }
-
   function renderRepertoire(state) {
-    const recent = games.find(g => g.readable && g.opening === 'Scotch Game');
-    scotchGame.hidden = !recent;
-    scotchGame.dataset.scotchGame = recent?.id || '';
     for (const o of OPENINGS) {
       const note = $(`[data-opening="${o.key}"] [data-opening-record]`, main);
       const show = $(`[data-opening="${o.key}"] [data-show-games]`, main);
@@ -230,64 +205,6 @@ export async function mount(main, ctx) {
         : `None of ${sample}.`;
       if (show) show.hidden = !r.games;
     }
-  }
-
-  // ---- the featured board and the selected games beside it --------------------------------------------
-
-  const switchBox = $('[data-game-switch]', main);
-  const switchList = $('[data-game-switch-list]', main);
-  let switchEntries = [];
-  let featuredId = null;
-  let featuredSource = { state: 'static', at: 0 };
-
-  // The featured game first, then the rule-based picks, each once.
-  function switchFor(list) {
-    const out = [];
-    const pick = list.length ? featuredGame(list) : null;
-    if (pick) out.push({ title: 'Featured', reason: pick.reason, game: pick.game });
-    for (const p of selectGames(list)) {
-      if (!out.some((e) => e.game.id === p.game.id)) out.push({ title: p.title, reason: p.rule, game: p.game });
-    }
-    return out;
-  }
-
-  function markSwitch() {
-    for (const b of switchList.querySelectorAll('[data-switch]')) {
-      if (b.dataset.switch === featuredId) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
-    }
-  }
-
-  function renderSwitch() {
-    switchEntries = switchFor(games);
-    switchBox.hidden = !switchEntries.length;
-    switchList.replaceChildren(...switchEntries.map(({ title, game }) => el('li', {},
-      el('button', { type: 'button', class: 'switch-row', 'data-switch': game.id, 'aria-label': `${title}: ${gameLabel(game)}. Show it on the board above.` },
-        el('span', { class: 'switch-kind' }, title),
-        el('span', { class: 'switch-open' }, game.opening),
-        el('span', { class: 'switch-meta' }, `${game.result === 'win' ? 'Won' : game.result === 'loss' ? 'Lost' : 'Drawn'} · ${day(game.endTime)}`)))));
-    markSwitch();
-  }
-
-  function showFeatured(entry, startAt) {
-    const { game, reason } = entry;
-    const { state, at } = featuredSource;
-    if (!loadGameInto(featuredReplay, game, { startAt })) return false;
-    $('[data-featured]').hidden = false;
-    featuredId = game.id;
-    markSwitch();
-    const kicker = $('[data-featured-kicker]', main);
-    if (kicker) kicker.textContent = state === 'saved' ? 'Game from a saved copy' : 'Game from Chess.com';
-    $('[data-featured-note]', main).textContent = `${reason} Played ${DATE.format(new Date(game.endTime * 1000))}, ${game.timeClass}, as ${game.color}: ${game.resultText.toLowerCase()}${game.opponentRating != null ? `, opponent rated ${NUMBER.format(game.opponentRating)}` : ''}.${state === 'saved' ? ` From the copy saved in this browser on ${DATE_TIME.format(new Date(at))}.` : ''}`;
-    return true;
-  }
-
-  function renderFeatured(state, at) {
-    featuredSource = { state, at };
-    renderSwitch();
-    const first = switchEntries[0];
-    if (!first) $('[data-featured]').hidden = true;
-    if (!first || first.title !== 'Featured' || touched.has(featuredRoot)) return;
-    showFeatured(first, 'end');
   }
 
   function renderGames(r) {
@@ -314,9 +231,7 @@ export async function mount(main, ctx) {
       filtersBox.hidden = true;
       explorerReplay.clear('Choose a game from the list to replay it here.');
     }
-    renderPicks();
     renderRepertoire(r.state);
-    renderFeatured(r.state, r.at);
     if (total) { renderFilters(); }
     renderList();
   }
@@ -328,22 +243,19 @@ export async function mount(main, ctx) {
     renderGames(r);
   }
 
-  function openGame(id, { scroll = true } = {}) {
+  function openGame(id) {
     const g = games.find((x) => x.id === id);
     if (!g) return;
     explorer.open = true;
-    loadGameInto(explorerReplay, g);
+    loadGame(g);
     for (const row of listBox.querySelectorAll('[data-game]')) {
       if (row.dataset.game === id) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current');
     }
-    if (scroll) explorerRoot.scrollIntoView({ block: 'nearest', behavior: ctx.motion?.paused ? 'auto' : 'smooth' });
+    explorerRoot.scrollIntoView({ block: 'nearest', behavior: ctx.motion?.paused ? 'auto' : 'smooth' });
   }
 
   // ---- the static demonstrations, made interactive ---------------------------------------------------------
 
-  const featuredRoot = $('[data-featured] [data-replay-root]', main);
-  const featuredReplay = enhance(featuredRoot, featuredRoot.dataset.label || 'Game replay');
-  scope.add(() => { switchList.replaceChildren(); switchBox.hidden = true; });
   // Recent games have their own board further down the page. The example
   // is always drawn from the local line, even when the service replies late.
   const position = takeScotch() || { index: D4, flipped: false };
@@ -379,11 +291,6 @@ export async function mount(main, ctx) {
   scope.on(main, 'click', (e) => {
     const t = e.target instanceof Element ? e.target : null;
     if (!t) return;
-    if (t.closest('[data-scotch-game]')) {
-      const game = games.find(g => g.id === scotchGame.dataset.scotchGame);
-      if (game && showFeatured({ game, reason: 'A recent Scotch Game.' }, 'start')) touched.add(featuredRoot);
-      return;
-    }
     const retry = t.closest('[data-retry]');
     if (retry) {
       if (formSection.contains(retry)) loadStats(); else loadGames();
@@ -399,14 +306,6 @@ export async function mount(main, ctx) {
     }
     const row = t.closest('[data-game]');
     if (row) { openGame(row.dataset.game); return; }
-    const open = t.closest('[data-open-game]');
-    if (open) { openGame(open.dataset.openGame); return; }
-    const swap = t.closest('[data-switch]');
-    if (swap) {
-      const entry = switchEntries.find((e) => e.game.id === swap.dataset.switch);
-      if (entry && showFeatured(entry, 'start')) touched.add(featuredRoot);
-      return;
-    }
     if (t.closest('[data-more]')) { shown += PAGE; renderList(); return; }
     const show = t.closest('[data-show-games]');
     if (show) {
@@ -420,12 +319,14 @@ export async function mount(main, ctx) {
     }
   });
 
-  const openForHash = () => { if (location.hash === '#recent-games') explorer.open = true; };
+  const openForHash = () => {
+    if (['#recent-games', '#recent', '#featured-game'].includes(location.hash)) explorer.open = true;
+  };
   scope.on(window, 'hashchange', openForHash);
   openForHash();
 
-  // The opening book works without a ratings service. Keep the two
-  // original examples available even if the local book fails to load.
+  // The opening book works without a ratings service. Keep all
+  // three examples available even if the local book fails to load.
   loadStats();
   loadGames();
   let book;
@@ -435,7 +336,7 @@ export async function mount(main, ctx) {
     if (!scope.signal.aborted) book = await mountRepertoire(main, ctx);
   } catch (err) {
     if (!scope.signal.aborted) {
-      $('#repertoire .lede').textContent = 'The full repertoire is unavailable. Try these two examples instead.';
+      $('#repertoire .lede').textContent = 'The full repertoire is unavailable. Try these three examples instead.';
       console.warn('Could not open the Chess repertoire.', err);
     }
   }

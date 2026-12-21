@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chessHandler, scenarioNames } from '../fixtures/chess/index.mjs';
 import {
-  createClient, createStore, resolvePanel, normalizeStats, analyzeGames, summarize, selectGames, featuredGame,
+  createClient, createStore, resolvePanel, normalizeStats, analyzeGames, summarize,
   openingRecord, errorText, getJSON, ChessComError, hasRatings,
 } from '../../../chess/page/lib/chesscom.js';
 import { readGame } from '../../../chess/page/lib/pgn.js';
@@ -151,7 +151,6 @@ test('malformed: the readable game is listed, the others are flagged unreadable 
   assert.equal(bad.length, 3);
   assert.ok(bad.every((g) => g.plies === 0 && g.error));
   assert.equal(readGame(readable[0].pgn).ok, true);
-  assert.deepEqual(selectGames(games).map((s) => s.game.id).every((id) => readable.some((g) => g.id === id)), true);
 });
 
 test('retry: the first answers fail with 503, and retrying loads that panel', async () => {
@@ -250,7 +249,7 @@ test('saved copies: a corrupt, wrong-shaped or throwing storage is the same as n
   assert.equal(p.state, 'unavailable');
 });
 
-test('saved games keep at most 40 games and drop the clock comments', async () => {
+test('cached archives keep at most 40 games and drop the clock comments', async () => {
   const p = await panels('success');
   const store = createStore(memory());
   const many = Array.from({ length: 60 }, (_, i) => ({ ...p.games.data.games[i % 6], id: `g${i}` }));
@@ -261,7 +260,7 @@ test('saved games keep at most 40 games and drop the clock comments', async () =
   assert.ok(back.data.games.every((g) => g.readable));
 });
 
-test('summaries, opening records, editorial picks and the featured game come from the sample', async () => {
+test('summaries and opening records come from the sample', async () => {
   const p = await panels('success');
   const { games } = p.games.data;
   const sum = summarize(games);
@@ -273,14 +272,6 @@ test('summaries, opening records, editorial picks and the featured game come fro
   assert.equal(scotch.wins + scotch.draws + scotch.losses, scotch.games);
   assert.equal(openingRecord(games, 'Réti Opening').games >= 0, true);
   assert.equal(openingRecord([], 'Scotch Game').score, null);
-  const picks = selectGames(games);
-  assert.ok(picks.length >= 2 && picks.length <= 4);
-  assert.equal(new Set(picks.map((s) => s.game.id)).size, picks.length);
-  assert.ok(picks.every((s) => s.rule && s.title));
-  const featured = featuredGame(games);
-  assert.ok(featured.game.readable);
-  assert.equal(featured.game.opening, 'Scotch Game');
-  assert.equal(featuredGame([]), null);
 });
 
 test('games by other accounts, other rules and duplicates are left out', () => {

@@ -132,7 +132,7 @@ A visitor can watch the entire line and miss why Alex plays it. The ratings row 
 
 **Stay.** Play to 3. d4 once, leave a light wash on the square and stop. Caption it “White has just played d4”. A “Play the reply” control advances through 3… exd4 and 4. Nxd4, telling the reader “Black takes the pawn. White’s knight takes back.” Supply replay and a plain-text line. The static version can show the position plus the same explanation. Move the ratings panel to the full page.
 
-**Open the page.** “Explore the Scotch” opens `/chess/chess.html#opening-scotch` at the demonstrated position. Label it as an example. Offer a recent game as a separate link only when one exists. Keep `#selected-games` and `#current-form` useful with saved data, loading and service failure. The first question and answer must work offline.
+**Open the page.** “Explore the Scotch” opens `/chess/chess.html#opening-scotch` at the demonstrated position. Open the example inside the repertoire. Keep the public archive in `#recent-games` separate from `#saved-games`, which is reserved for games saved on Chess.com. Show the latest USCF tournament results separately from the published monthly list. The first question and answer must work offline.
 
 **Leave.** Let the last rank scroll out like the edge of a sheet. A single grey wash under the board thins into the rule above Contact. Carry the visitor’s chosen position into the detail page or back to the panel. Rewinding the actual ink flight should restore the original set without an extra burst of moves.
 

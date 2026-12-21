@@ -1,7 +1,7 @@
 {
   "docTitle": "Chess — Alex Crystal",
-  "description": "Chess by Alex Crystal: live Chess.com ratings, US Chess over-the-board ratings, the openings I play and recent games on a replay board.",
-  "line": "My opening repertoire, the Scotch Game and recent games.",
+  "description": "Explore Alex Crystal’s opening repertoire, Chess.com and USCF ratings, tournament results and game replays.",
+  "line": "My opening repertoire, ratings and tournament results.",
   "lede": "I like openings that give me a decision to make early. Play through my lines with Black or White, then see how they turn out in my games.",
   "index": [
     [
@@ -9,20 +9,16 @@
       "Opening repertoire"
     ],
     [
-      "#playing-style",
-      "Playing style"
-    ],
-    [
-      "#opening-scotch",
-      "Scotch example"
-    ],
-    [
       "#current-form",
       "Current form"
     ],
     [
-      "#selected-games",
-      "Selected games"
+      "#uscf-ratings",
+      "USCF ratings"
+    ],
+    [
+      "#saved-games",
+      "Saved games"
     ]
   ],
   "module": "page.js",
@@ -32,8 +28,11 @@
     "analysis.css"
   ],
   "fragments": {
-    "#recent": "#selected-games",
-    "#openings": "#repertoire"
+    "#openings": "#repertoire",
+    "#playing-style": "#repertoire",
+    "#selected-games": "#saved-games",
+    "#recent": "#recent-games",
+    "#featured-game": "#recent-games"
   },
   "preview": {
     "observation": "I like the Scotch because the center opens early. On move three I push the pawn in front of my queen two squares. What happens if Black takes it?",

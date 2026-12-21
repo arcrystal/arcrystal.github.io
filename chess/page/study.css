@@ -68,7 +68,7 @@
   filter: drop-shadow(0 .12cqw .15cqw #0e291830);
 }
 .book-arrows path { fill: var(--arrow-personal); stroke: #fffdf0; stroke-width: 1.8; stroke-linejoin: round; opacity: .6; }
-.book-arrows [data-kind="course"] { fill: var(--arrow-course); }
+.book-arrows [data-kind="course"], .book-arrows [data-kind="recommended"] { fill: var(--arrow-course); }
 .book-arrows [data-kind="reply"] { fill: var(--arrow-reply); }
 .book-arrows [data-kind="mistake"] { fill: var(--arrow-mistake); }
 .book-arrows [data-kind="warning"] { fill: var(--arrow-warning); }
@@ -208,7 +208,7 @@
 .book-key button { color: var(--leaf); font-weight: 620; margin-left: auto; display: flex; align-items: center; gap: 6px; min-height: 28px; }
 .book-key button::after { content: ""; width: 25px; height: 15px; background: #878477; border-radius: 9px; border: 3px solid #878477; box-shadow: inset 9px 0 var(--paper); }
 .book-key button[aria-pressed="true"]::after { background: var(--leaf); border-color: var(--leaf); box-shadow: inset -9px 0 var(--paper); }
-.book [data-kind="course"] { --mark: var(--arrow-course); }
+.book [data-kind="course"], .book [data-kind="recommended"] { --mark: var(--arrow-course); }
 .book [data-kind="mistake"] { --mark: var(--arrow-mistake); }
 .book [data-kind="reply"] { --mark: var(--arrow-reply); }
 .book [data-kind="personal"] { --mark: var(--arrow-personal); }
@@ -237,7 +237,7 @@
 .book-choices em { font-size: .78rem; font-style: normal; font-weight: 600; color: var(--quiet); }
 .book-choices [data-kind="mistake"] em { color: #a12520; }
 .book-choices [data-kind="warning"] em { color: #855010; }
-.book-choices [data-kind="course"] em { color: var(--leaf); }
+.book-choices [data-kind="course"] em, .book-choices [data-kind="recommended"] em { color: var(--leaf); }
 .book-choices button svg { width: 17px; height: 17px; color: var(--leaf); }
 .book-choices button svg:last-child { grid-column: -2; }
 .book-score { display: flex; align-items: center; justify-content: space-between; }

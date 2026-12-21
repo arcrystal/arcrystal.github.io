@@ -84,9 +84,12 @@ export function validateRepertoire(data, visit) {
     const paths = new Map();
     for (const [j, line] of opening.lines.entries()) {
       const where = `${opening.name}, line ${j + 1}`;
-      record(line, where, ['name', 'moves', 'notes', 'source', 'mistakes']);
+      record(line, where, ['name', 'moves', 'notes', 'source', 'mistakes', 'recommended']);
       if (line.source !== undefined && (typeof line.source !== 'string' || !Object.hasOwn(COURSES, line.source))) {
         throw new Error(`${where} has an unknown course.`);
+      }
+      if (line.recommended !== undefined && (line.recommended !== true || line.source)) {
+        throw new Error(`${where} can only mark a personal line as recommended.`);
       }
       text(line.name, `${where} name`, 120);
       list(line.moves, `${where} moves`, MAX_PLIES);
@@ -112,7 +115,8 @@ export function arrowKind(ours, line, ply, previous) {
   if (line.mistakes?.includes(ply + 1)) return ours ? 'warning' : 'mistake';
   if (previous === 'mistake' || previous === 'warning') return previous;
   if (!ours) return 'reply';
-  return line.source ? 'course' : previous ?? 'personal';
+  if (line.source || previous === 'course') return 'course';
+  return line.recommended ? 'recommended' : previous ?? 'personal';
 }
 
 // Report each distinct continuation once. Staying on the selected line keeps
@@ -181,6 +185,7 @@ export function readLine(text) {
   const line = { moves: history.map(move => move.san), notes };
   const source = Object.keys(COURSES).find(key => COURSES[key] === chess.getHeaders().Source);
   if (source) line.source = source;
+  else if (chess.getHeaders().RepertoireRecommendation === '1') line.recommended = true;
   const marks = importedMistakes(body, chess.getHeaders().MistakePlies, history.length);
   if (marks.length) line.mistakes = marks;
   return line;
@@ -193,6 +198,7 @@ export function writePgn(opening, line) {
   chess.setHeader('Opening', title(opening.name));
   chess.setHeader('Variation', title(line.name));
   if (line.source) chess.setHeader('Source', COURSES[line.source]);
+  if (line.recommended) chess.setHeader('RepertoireRecommendation', '1');
   if (line.mistakes?.length) chess.setHeader('MistakePlies', line.mistakes.join(' '));
   for (let i = 0; i <= line.moves.length; i++) {
     if (i) play(chess, line.moves[i - 1], i - 1, line.name);

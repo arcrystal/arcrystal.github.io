@@ -165,6 +165,7 @@ function start(book, version) {
       li = opening().lines.push(variation) - 1;
     }
     delete line().source;
+    delete line().recommended;
     line().moves.push(san);
     ply++;
     render(fork ? 'Branched into ' + line().name + '. Use Edit line to name it.' : '');
@@ -241,6 +242,7 @@ function start(book, version) {
       line().name = fields.title.value.trim();
       if (fields.trim.checked) {
         delete line().source;
+        delete line().recommended;
         Object.assign(line(), through(line(), ply));
       }
       if (fields.first.checked) {

@@ -82,6 +82,9 @@ def check(side, openings):
         if opening["side"] != side.lower():
             continue
         for line in opening["lines"]:
+            if "source" not in line and line.get("recommended") is True:
+                print(f"{side} · personal recommendation (outside ChessMood) · {' '.join(line['moves'])}")
+                continue
             if line.get("source") != side + "Mood":
                 raise SystemExit(f"Non-course line in {opening['name']}: {line['name']}")
             path = tuple(line["moves"])

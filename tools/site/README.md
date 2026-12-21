@@ -94,8 +94,9 @@ An engine score or an ordinary target square in a diagram is insufficient. The S
 PGN puts a question mark on the first of two consecutive Nxd4 moves. Pages 1 and 2
 of the Scotch PDF identify White's recapture as the course move and Black's as the mistake.
 
-To check a course-only book against the local originals, run
+To check the course lines against the local originals, run
 `python3 tools/site/check_chessmood.py` with the `chess` Python package installed.
+It lists personal recommendations separately and excludes them from the course totals.
 It compares complete variation paths, checks PGN mistake symbols and checks that
 marked moves have a source and agree across move orders. The reviewed continuations in
 [chessmood-pdf-lines.json](chessmood-pdf-lines.json) are grouped by the source cited
@@ -109,8 +110,11 @@ and en passant rights. Moves outside the book are temporary. **Return to book** 
 the last saved branch. If personal and course lines coexist, **ChessMood only** filters
 the list and arrows to course lines.
 
-Green arrows indicate course moves and blue arrows show tracked replies. Purple marks
-a personal move. The **Mark as a mistake** checkbox applies to all variations sharing the
+Green arrows indicate recommendations and blue arrows show tracked replies. Personal moves
+are purple by default. A personal line with `"recommended": true` uses green for your moves
+and keeps the **My line** label. The PGN tag `RepertoireRecommendation` preserves this
+choice until the move list changes. **ChessMood only** hides these lines.
+The **Mark as a mistake** checkbox applies to all variations sharing the
 move order in this opening. A marked opponent reply appears in red before it is played
 and stays visible alongside the recommended response for one move. A mistake by the
 repertoire player appears in amber. These are saved study notes, including practical

@@ -45,6 +45,30 @@ test('the published course plays through the French c4 lesson and keeps the colo
   ]);
 });
 
+test('the personal 2.Nf3 French exchange rejoins the course after d4 and answers Nc3 with …d4', () => {
+  const source = new URL('../../../chess/page/repertoire.json', import.meta.url);
+  const book = guide(JSON.parse(readFileSync(source, 'utf8')));
+  const replies = (moves, only = false) => book.replies(after(moves), 'black', only);
+  const colors = (moves, only) => Object.fromEntries(replies(moves, only).map(r => [r.san, r.kind]));
+  const start = 'e4 e6 Nf3 d5';
+  const exchange = start + ' exd5 exd5';
+  assert.deepEqual(colors(start), {Nc3:'reply', exd5:'reply'});
+  assert.deepEqual(colors(start, true), {Nc3:'reply'});
+  assert.deepEqual(colors(start + ' exd5'), {exd5:'recommended'});
+  assert.deepEqual(colors(exchange), {d4:'reply', Nc3:'mistake'});
+  assert.deepEqual(colors(exchange, true), {});
+  assert.deepEqual(colors(exchange + ' Nc3'), {d4:'recommended'});
+  const answer = replies(exchange + ' Nc3')[0].entry.line;
+  assert.equal(answer.source, undefined);
+  assert.match(answer.notes[7], /knight on c3 and gain space/);
+  const transposed = exchange + ' d4';
+  assert.deepEqual(colors(transposed), {Nc6:'course', Bd6:'course', Bg4:'course'});
+  for (const {entry, san} of replies(transposed)) {
+    const path = follow(line(transposed), 7, entry);
+    assert.equal(path.moves.slice(0, 8).join(' '), transposed + ' ' + san);
+  }
+});
+
 test('the repertoire distinguishes taught moves, regular replies, mistakes, warnings and personal lines', () => {
   const training = {source: 'BlackMood'};
   const black = opening('french', 'black',

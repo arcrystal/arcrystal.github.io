@@ -119,7 +119,6 @@ export function analyzeGames(rawGames, account, limit = 100) {
       color,
       result: outcome(player.result),
       resultText: resultText(player.result, opponent?.result),
-      opponentResult: String(opponent?.result || ''),
       playerRating: num(player.rating),
       opponentRating: num(opponent?.rating),
       accuracy: num(g.accuracies?.[color]),
@@ -167,47 +166,6 @@ export function openingRecord(games, family) {
   const wins = mine.filter((g) => g.result === 'win').length;
   const draws = mine.filter((g) => g.result === 'draw').length;
   return { games: mine.length, wins, draws, losses: mine.length - wins - draws, score: (wins + draws / 2) / mine.length };
-}
-
-// Editorial picks by stated rules; each game is used at most once. Readable games only.
-export function selectGames(games) {
-  const ok = games.filter((g) => g.readable && g.plies >= 2);
-  const wins = ok.filter((g) => g.result === 'win');
-  const rules = [
-    { id: 'latest-win', title: 'Most recent win', rule: 'The newest win in the sample.', pick: () => wins[0] },
-    { id: 'longest', title: 'Longest game', rule: 'The game with the most moves.', pick: (pool) => [...pool].sort((a, b) => b.plies - a.plies || b.endTime - a.endTime)[0] },
-    {
-      id: 'highest-rated',
-      title: 'Highest-rated opponent beaten',
-      rule: 'The win against the highest-rated opponent.',
-      pick: (pool) => [...pool.filter((g) => g.result === 'win' && g.opponentRating !== null)].sort((a, b) => b.opponentRating - a.opponentRating || b.endTime - a.endTime)[0],
-    },
-    {
-      id: 'shortest-win',
-      title: 'Shortest win',
-      rule: 'The win with the fewest moves, not counting abandoned games.',
-      pick: (pool) => [...pool.filter((g) => g.result === 'win' && g.opponentResult !== 'abandoned')].sort((a, b) => a.plies - b.plies || b.endTime - a.endTime)[0],
-    },
-  ];
-  const used = new Set();
-  const out = [];
-  for (const r of rules) {
-    const pool = ok.filter((g) => !used.has(g.id));
-    const game = r.pick(pool);
-    if (game && !used.has(game.id)) {
-      used.add(game.id);
-      out.push({ id: r.id, title: r.title, rule: r.rule, game });
-    }
-  }
-  return out;
-}
-
-// The featured game: the newest readable game in the opening the film shows, else the newest readable one.
-export function featuredGame(games, family = 'Scotch Game') {
-  const readable = games.filter((g) => g.readable && g.plies >= 6);
-  const same = readable.find((g) => g.opening === family);
-  if (same) return { game: same, reason: `The newest ${family} in the sample.` };
-  return readable[0] ? { game: readable[0], reason: 'The newest game in the sample.' } : null;
 }
 
 // ---- client ------------------------------------------------------------------------------------------------
@@ -301,7 +259,7 @@ function restoreGames(data) {
     games.push({
       id: g.id, url: String(g.url || ''), endTime: num(g.endTime) || 0, timeClass: String(g.timeClass || ''), rated: g.rated !== false,
       color: g.color === 'black' ? 'black' : 'white', result: ['win', 'loss', 'draw'].includes(g.result) ? g.result : 'loss',
-      resultText: String(g.resultText || ''), opponentResult: String(g.opponentResult || ''), playerRating: num(g.playerRating),
+      resultText: String(g.resultText || ''), playerRating: num(g.playerRating),
       opponentRating: num(g.opponentRating), accuracy: num(g.accuracy), opening: String(g.opening || ''), openingName: String(g.openingName || ''),
       eco: String(g.eco || ''), plies: read.plies, readable: read.ok, error: read.ok ? '' : read.error, pgn: g.pgn,
     });

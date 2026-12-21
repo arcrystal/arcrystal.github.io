@@ -736,6 +736,32 @@
             "4": "The immediate threat is …dxe4. Against the main reply Nd2, consider pushing the e-pawn again with …e5. [French Attack PDF · p. 29]",
             "10": "The diagram shows …Bb7, …Nf6 and …Bc5, with e4 and f2 as targets. [French Attack PDF · p. 29]"
           }
+        },
+        {
+          "name": "2.Nf3 · 3.exd5 exd5 4.d4",
+          "moves": ["e4", "e6", "Nf3", "d5", "exd5", "exd5", "d4"],
+          "recommended": true,
+          "notes": {
+            "4": "This move order leads back into the French. [BlackMood PGN]",
+            "5": "Recapture on d5 with the e6 pawn.",
+            "6": "White can still reach the Exchange Variation with 4.d4.",
+            "7": "This is the same position as 1.e4 e6 2.d4 d5 3.exd5 exd5 4.Nf3. Continue with the Exchange Variation."
+          }
+        },
+        {
+          "name": "2.Nf3 · 3.exd5 exd5 4.Nc3 d4",
+          "moves": ["e4", "e6", "Nf3", "d5", "exd5", "exd5", "Nc3", "d4"],
+          "recommended": true,
+          "notes": {
+            "4": "This move order leads back into the French. [BlackMood PGN]",
+            "5": "Recapture on d5 with the e6 pawn.",
+            "6": "White can still reach the Exchange Variation with 4.d4.",
+            "7": "Play 4…d4 to kick the knight on c3 and gain space.",
+            "8": "The pawn now attacks the knight on c3 from d4."
+          },
+          "mistakes": [
+            7
+          ]
         }
       ]
     },

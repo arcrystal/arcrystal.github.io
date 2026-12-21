@@ -27,6 +27,7 @@ test('the published repertoire validates and all its lines export as readable PG
     assert.deepEqual(imported.moves, line.moves);
     assert.deepEqual(imported.mistakes, line.mistakes);
     assert.equal(imported.source, line.source);
+    assert.equal(imported.recommended, line.recommended);
   }
 });
 
