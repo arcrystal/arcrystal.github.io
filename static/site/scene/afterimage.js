@@ -4,7 +4,7 @@ import {VERTEX} from './glsl/index.js';
 import {SUMMIT_CELLS} from './glsl/folio.js';
 import {printSources,galleryLayout} from '../mountain-print.js';
 import {GATE,siderealMotion} from './sidereal-motion.js';
-import {siderealTime} from './afterimage-plan.js';
+import {printOpacity,siderealTime} from './afterimage-plan.js';
 import {readStars} from './star-field.js';
 import {SKY,GLOW,EARTH_VS,EARTH_FS,NX,NZ,STAR_VS,STAR_FS,STAR_STEPS} from './glsl/sidereal.js';
 import {REFLEX,STUDIO} from './glsl/reflex.js';
@@ -131,7 +131,12 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
     if(paper && paper.w===w && paper.h===h && paper.layout===layout)return paper;
     const targets=layout??galleryLayout(w,h,sheet.aspects);
     paper={w,h,layout,
-      to:Float32Array.from(targets.flatMap(p=>p.rect)),
+      // The browser paints the image into a pixel-aligned box before
+      // applying the paper's tilt. Use those same four edges here.
+      to:Float32Array.from(targets.flatMap(({rect:[x,y,w,h]})=>{
+        const left=Math.round(x), top=Math.round(y);
+        return [left,top,Math.round(x+w)-left,Math.round(y+h)-top];
+      })),
       pose:Float32Array.from(targets.flatMap(p=>[p.tilt,p.lane,0]))};
     return paper;
   }
@@ -264,6 +269,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
       const {p,U}=programs[name];
       gl.useProgram(p);
       if(U.uPixels)gl.uniform2f(U.uPixels,cw,ch);
+      if(U.uNight)gl.uniform1f(U.uNight,f.night??0);
       if(U.uSky)gl.uniform4fv(U.uSky,motion.sky);
       if(U.uLens)gl.uniform4fv(U.uLens,motion.lens);
       if(U.uGate)gl.uniform4fv(U.uGate,motion.gate);
@@ -339,13 +345,14 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
         gl.clear(gl.DEPTH_BUFFER_BIT);
         const U=use('stock'),bounds=printTargets(w,h,s?.paperLayout);
         gl.uniform2f(U.uViewport,w,h);
+        gl.uniform1f(U.uPrinted,printOpacity(P));
         gl.uniform4fv(U.uTo,bounds.to);gl.uniform3fv(U.uPose,bounds.pose);
         bind(1,codes);gl.uniform1i(U.uCodes,1);
         if(phase<.944||warm){gl.uniform1i(U.uLayer,0);strip(2*(X+1),Y*(single?3:16));}
-        if(warm||phase>.769&&phase<.943){
-          gl.disable(gl.DEPTH_TEST);add();
+        if(warm||phase>.769){
+          gl.disable(gl.DEPTH_TEST);
           gl.uniform1i(U.uLayer,2);strip(2*(X+1),Y*12);
-          gl.enable(gl.DEPTH_TEST);over();
+          gl.enable(gl.DEPTH_TEST);
         }
         gl.uniform1i(U.uLayer,1);strip(2*(X+1),Y*(single?1:12));
         gl.disable(gl.DEPTH_TEST);

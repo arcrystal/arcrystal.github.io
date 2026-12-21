@@ -210,6 +210,9 @@ vec3 pkLand(vec2 xz, vec3 n, vec4 t, float fp, bool closeView, out vec3 nl) {
     vec3 sky = mix(vec3(.44,.54,.67),vec3(1.29,1.22,1.06),smoothstep(.003,.021,top));
     forest *= mix(vec3(1.),sky*(1.-.52*occlusion),vis);
   }
+  // Close the gaps of warm light as the canopy thickens. The sunlit
+  // shoulders keep their lighter tips above the deeper summer greens.
+  forest*=1.-vec3(.215,.062,.018)*mature*(1.-uNight)*(.95-.25*max(.0,dot(nl,PK_SUN)));
   // The summits remain bare in June and July. Light catches silver faces among the lichen,
   // wind-clipped shrubs and mats of sedge, with darker joints in the wet spring granite.
   vec3 sedge = mix(vec3(.32, .19, .07), vec3(.21, .26, .083), open);
@@ -294,7 +297,8 @@ vec3 pkMarks(vec3 col, vec2 xz, float ft, float P, float kpx, float plan) {
   float line = max(.29 * minor, 1. - smoothstep(w * .13, w * .94, c1000)) * (1.0 - lead);
   float drawn = (1. - smoothstep(rise - 60., rise + 60., ft)) * plan;
   vec3 ink = mix(vec3(.33, .19, .041), vec3(.95, .72, .345), smoothstep(.9, 1.02, P));
-  col *= 1. - .51 * plan;
+  ink *= mix(vec3(1.), vec3(1.24,.95,.69),uNight);
+  col *= 1. - mix(.44,.31,uNight) * plan;
   col = mix(col, ink, line * drawn * .54);
   col += vec3(1.0, .85, .55) * exp(-pow(abs(ft - rise) / 72.0, 2.0)) * line * plan * 2.0;
   float upto = PK_LOOP_KM * smoothstep(.853, .99, P);
@@ -321,7 +325,7 @@ vec3 pkPaper(vec3 alb, vec3 n, vec4 tt) {
   float direct = max(dot(n, PK_SUN), 0.);
   vec3 lit = alb * (pkDay * direct + pkAmbient * (.55 + .45 * n.y));
   float streams = smoothstep(.42, 1., tt.b);
-  lit = mix(lit, vec3(.96, .62, .2), streams * .74);
+  lit = mix(lit, mix(vec3(.96,.62,.2),vec3(.44,.27,.08),uNight), streams * .74);
   return mix(lit, vec3(.03, .166, .236), step(PK_WET, tt.g - tt.r));
 }
 
@@ -342,8 +346,8 @@ vec3 pkFinale(vec2 px, float P) {
   float crest=pkFranconia(xz,tt.r/PK_KMFT);
   alb*=1.+vec3(.37,.19,.055)*crest;
   vec3 M = pkTone(pkMarks(pkPaper(alb, n, tt), xz, tt.r / PK_KMFT, P, kpx, 1.0));
-  // Dusk falls on the map.
-  M *= mix(1.0, .36, smoothstep(1.0, 1.12, P));
+  // Leave the contour map legible while the high panes fill.
+  M *= mix(1.0, mix(.57,.36,uNight), smoothstep(1.0, 1.12, P));
   // The leading: the band edges (the map's own contours at the bands' heights) straighten onto the
   // module.
   vec2 uv = px / R;
@@ -367,18 +371,26 @@ vec3 pkFinale(vec2 px, float P) {
        * (1. - smoothstep(1.153, 1.196, P));
   vec3 col = fgShade(px, xz, sd, solder, lead, fill, reds, M);
   float forge = 4.*lead*(1.-lead);
-  col += vec3(.224,.11,.027)*forge*(1.+2.8*crest)*exp(-gFgNear*.48);
+  float seam=exp(-gFgNear*.48);
+  col += mix(vec3(.224,.11,.027),vec3(.312,.151,.046),uNight)*forge*(1.+2.8*crest)*seam;
   // The last red pane lights where the hike list ends. Carry a small
   // highlight over its upper edge, returning to the live glass exactly.
   vec2 jack=xz-vec2(${SUMMIT_CELLS.get('Jackson').map(f).join(', ')});
   float last=smoothstep(46.9,47.86,reds)*(1.-smoothstep(1.187,1.2,P));
   vec2 gleam=(jack-vec2(.17,-.12)*smoothstep(47.,48.,reds))*kpx;
-  col+=last*(vec3(.75,.079,.015)*exp(-length(jack)*2.62)
-          +vec3(1.,.69,.33)*exp(-.087*dot(gleam,gleam)));
   gSun = previousSun;
   col *= 1.0 - .5 * smoothstep(1.03, 1.17, P) * pow(length((uv - vec2(.5, .48)) * vec2(1.0, 1.15)), 2.4);
-  col=mix(col,fgReadingLight(col,uv),smoothstep(1.081,1.178,P));
-  float shade = .54 * (1. - smoothstep(.0, 95., px.y)) * (1. - smoothstep(1.08, 1.17, P));
+  // The backlight reaches each pane at its own fill time, holding on
+  // the bronze and ruby glass until the final skyline takes them over.
+  float settle=smoothstep(1.166,1.2,P);
+  float pane=smoothstep(.02,.98,gFgLit)*smoothstep(1.042,1.138,local);
+  float backlight=mix(pane*(1.-.52*seam)*(1.-.92*gFgRuby),1.,settle);
+  vec3 rest=fgReadingLight(col,uv);
+  if(uNight>.5)col+=vec3(.039,.108,.114)*pane*(1.-gFgRuby)*(1.-settle)*(1.-seam);
+  col=mix(col,rest,backlight);
+  col+=last*(vec3(.75,.079,.015)*exp(-length(jack)*2.62)
+          +vec3(1.,.69,.33)*exp(-.087*dot(gleam,gleam)));
+  float shade = .37 * (1. - smoothstep(.0, 95., px.y)) * (1. - smoothstep(1.08, 1.17, P));
   return mix(dewDisplay(M), fgDisp(col), smoothstep(1., 1.047, P)) * (1. - shade);
 }
 ${EASEL_GLSL}
@@ -482,6 +494,7 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
       float valley=smoothstep(.564,.62,P)*(1.-summit);
       skyC*=mix(vec3(1.),vec3(.48,.64,.81),pkInversion);
       sunC*=mix(vec3(1.),mix(vec3(.61,.79,.98),vec3(.99,.95,.65),valley),pkInversion);
+      sunC+=vec3(.48,.234,.068)*summit*pkInversion*(1.-uNight);
     }
     if (water > PK_WET && P > PT_REAL0 + .04) {
       // A lake: level, rippled by the wind; its colour by depth, the bed showing in the shallows; the
@@ -501,7 +514,7 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
         col = mix(blue, col, smoothstep(PT_REAL0 + .04, PT_REAL1, P));
       }
       float ice = smoothstep(-950., 460., tt.g / PK_KMFT - pkSnowline + 730. * pkVapour(p.xz / .91));
-      col = mix(col, mix(vec3(.21, .36, .45), PK_SNOW, .38 + .22 * sh), ice);
+      col = mix(col, mix(vec3(.21, .36, .45), PK_SNOW, .38 + .22 * sh)*(sunC*.29+skyC*1.86), ice);
       col = mix(col, vec3(.03, .166, .236), paper);
     } else {
       vec3 nl = n, alb = vec3(.0);
@@ -532,7 +545,7 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
       if (real < 1.0) {
         float difS = max(dot(nl, PK_SUN), 0.0) / max(PK_SUN.y, .35) * mix(1.0, sh, gPkHeave);
         float sheen = max(.0, dot(reflect(rd, nl), PK_SUN));
-        studio = alb * (.2 + .88 * difS) + ptGloss(sheen, pGloss);
+        studio = ptLight(alb, p.xz, difS, sheen, pGloss);
       }
       if (real <= .0) return dewDisplay(pkTone(studio));
       float ha = .25 * (pkT(p.xz + vec2(.6, 0.)).r + pkT(p.xz - vec2(.6, 0.)).r + pkT(p.xz + vec2(0., .6)).r + pkT(p.xz - vec2(0., .6)).r);
@@ -552,7 +565,12 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
         river = max(river, 1.17*lead);
       }
       float dif = max(dot(nl, PK_SUN), 0.0) * sh;
-      vec3 lit = alb * (sunC * dif + skyC * (.55 + .45 * nl.y) * ao + vec3(.07, .045, .03) * clamp(-dot(n, PK_SUN) + .3, 0.0, 1.0) * ao);
+      vec3 bounce=mix(vec3(.07,.045,.03),vec3(.018,.025,.047),uNight);
+      vec3 lit = alb * (sunC * dif + skyC * (.55 + .45 * nl.y) * ao + bounce * clamp(-dot(n, PK_SUN) + .3, 0.0, 1.0) * ao);
+      // After the meniscus has flattened, a grazing sheen survives on
+      // the sunward granite along the same painted saddle.
+      lit += mix(vec3(.54,.27,.083),vec3(1.,.48,.119),uNight)
+          * crest * dif * dif * smoothstep(.68,.98,ao)*(1.-pkFreeze);
       lit = mix(studio, lit, real);
       if (river > 0.0) {
         float F = .02 + .98 * pow(1.0 - max(-rd.y, 0.0), 5.0);
@@ -572,7 +590,8 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
           float slit = smoothstep(.92,.99,tt.b + .050*ripple);
           float gleam = (.31 + .69*smoothstep(-.21,.21,ripple)) *
                         exp(-3.1*(slope-3.03)*(slope-3.03));
-          vec3 pool = vec3(.021,.065,.118) + sky*vec3(2.7,3.48,4.1)*slit*gleam;
+          vec3 pool = mix(vec3(.021,.065,.118),vec3(.004,.019,.061),uNight);
+          pool += mix(sky*vec3(2.7,3.48,4.1), sky*.62+vec3(1.3,1.62,2.1), uNight)*slit*gleam;
           rv = mix(rv,pool,smoothstep(.04,.34,lead));
         }
         lit = mix(lit, rv, river * .82);
@@ -588,12 +607,10 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
 
   col = pkSpindrift(col,ro,rd,hitT > .0 ? t : 100.);
   col = pkGust(col, uv, focal, hitT > .0 ? t : 100.);
-  // Keep detail at the centre of the lens. Let the sky diffuse behind the dark navigation
-  // lettering, returning to a shaded map under the parchment lettering on the climb.
+  // Preserve the open blue hour sky as the forest replaces it.
   float top = 1. - smoothstep(.0, 95., q.y);
-  float dusk = smoothstep(.839, .883, P);
+  float dusk = smoothstep(.758, .794, P);
   col *= 1. - .19 * pkAir * smoothstep(.23, .82, length(q / Sz - .5));
-  col = mix(col, vec3(.72, .81, .92), .29 * top * (1. - dusk) * smoothstep(PT_REAL0, .39, P));
-  return dewDisplay(pkTone(col)) * (1. - .54 * top * dusk);
+  return dewDisplay(pkTone(col)) * (1. - .37 * top * dusk);
 }
 `;

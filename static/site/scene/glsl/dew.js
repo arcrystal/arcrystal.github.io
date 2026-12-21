@@ -593,10 +593,12 @@ vec3 dewColdFront(vec3 col, vec2 qp, float P, float tf) {
 // outward from the card so Racing's world shows; the card taking in the light and annealing.
 // (Science lands live while it shows, its snapshot once its drops have formed.)
 vec4 dewScroll(vec2 q, vec2 px, vec2 S, float P) {
-  if (P < dewData(int(dewData(25).y)).z - .025) return vec4(sceneCosmos(px), 1.0);
+  float first=dewData(int(dewData(25).y)).z;
+  if (P < first - .025) return vec4(sceneCosmos(px), 1.0);
   bool orbit=dewData(23).w>.5;
   if(!orbit||P<.60){
     gChrome=mix(.1,1.,smoothstep(.158,.468,P));
+    gHorizon=smoothstep(.241,.421,P)*(1.-smoothstep(.422,.544,P));
     dewGiantsGone(P);dewScience(P, S, false);
   }
   vec2 toPlan = dewData(0).xy / S, qp = q * toPlan;
@@ -630,6 +632,19 @@ vec4 dewScroll(vec2 q, vec2 px, vec2 S, float P) {
       sci = dewLinear(sci) * (1.0 - ga.a * .75);
       gas = dewSpots(q, S, P, ga.rgb);
     }
+    // The gas atlas already knows the swept volume of every shell.
+    // Expose the sky behind the cavities once, even where several touch.
+    // Keep the cool horizon and the self-luminous filaments independent.
+    float burst=smoothstep(first,first+.074,P);
+    float cavity=smoothstep(.015,.52,ga.a);
+    float clear=1.-smoothstep(.30,.48,P);
+    vec2 skyUv=q/S;
+    float horizon=(1.-skyUv.x)*smoothstep(.21,.93,skyUv.y);
+    float deep=burst*(1.-.28*horizon);
+    vec3 exposure=mix(vec3(.082,.204,.397),vec3(.18,.388,.64),1.-clear);
+    exposure*=1.-.80*cavity*clear;
+    sci*=mix(vec3(1.),exposure,deep*(1.-uNight));
+    gas*=mix(vec3(1.),mix(vec3(1.12,1.24,1.42),vec3(1.13,.98,.93),uNight),burst);
     sci += gas;
     if (P < ${f(SN.end + .19)}) { float glare; vec3 fl = dewFlashes(px, P, glare); sci = sci / (1.0 + .3 * glare) + fl; }
     if(orbit){
@@ -653,7 +668,7 @@ vec4 dewScroll(vec2 q, vec2 px, vec2 S, float P) {
         float sweep = smoothstep(.408,clock.x,P);
         float frost = smoothstep(clock.x-.017,clock.y,P);
         float rim = 1.-smoothstep(.92,1.,length(d)/mirror.z);
-        col += mirrorGlint(d,anchor,sweep,frost,0.) * rim * smoothstep(.408,.464,P);
+        col += mirrorGlint(d,anchor,sweep,frost,0.,uNight) * rim * smoothstep(.408,.464,P);
       }
     }
   }
@@ -673,12 +688,13 @@ vec4 dewScroll(vec2 q, vec2 px, vec2 S, float P) {
       vec3 night=vec3(.00062,.00115,.0033)+vec3(.002,.004,.009)*haze*haze;
       vec2 uv=vec2(q.x/S.x,1.0-q.y/S.y);
       vec3 stars=max(textureLod(uTexA,uv,0.0).rgb-.32,0.0);
-      night+=stars*stars*.105*(1.0-lift);
+      night+=stars*stars*mix(vec3(.057,.089,.145),vec3(.105),uNight)*(1.0-lift);
       // Soft light above the emitting plane, then a larger echo of the
       // original supernova shell spreading across the Racing background.
       vec2 v=vec2(dot(dc,trRotate(vec2(1,0))),dot(dc,trRotate(vec2(0,1))))/frame.z;
       float glow=exp(-4.3*abs(v.y)-1.9*abs(v.x))*(.34+haze);
-      night+=mix(vec3(.036,.008,.002),vec3(.13,.078,.052),lift)*glow;
+      vec3 heat=mix(vec3(.148,.089,.049),vec3(.114,.039,.012),uNight);
+      night+=mix(vec3(.036,.008,.002),heat,lift)*glow;
       night+=vec3(.022,.041,.066)*lift*exp(-far*1.5);
       float curl=noise(qp*.008+7.0);
       night+=vec3(.23,.57,.95)*dewG(P,te+.006,.009)*.028*(.23+curl);
@@ -687,7 +703,7 @@ vec4 dewScroll(vec2 q, vec2 px, vec2 S, float P) {
     if(day>0.0){
       gCardMix=0.0;
       vec3 ice=dewLinear(sceneGlacier(px));
-      vec3 gold=ice*vec3(.70,.575,.455)+vec3(.084,.042,.008);
+      vec3 gold=ice*vec3(.70,.575,.455)+mix(vec3(.128,.066,.018),vec3(.042,.015,.003),uNight);
       float sky=smoothstep(td+.017,td+.062,P);
       world+=day*mix(gold,ice,sky);
       vec2 dir=dc/max(1.0,length(dc));

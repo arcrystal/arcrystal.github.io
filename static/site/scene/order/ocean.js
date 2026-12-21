@@ -51,8 +51,12 @@ export async function loadWash() {
 // Each instance record holds origin/size, rotation/progress, paint data
 // and optional control point. The only GPU uploads per draw are these
 // records, even when all 96 bodies are on screen.
-export function ocean(gl, image) {
+export async function ocean(gl, image, cancelled) {
   const cleanup = [];
+  const dispose = () => cleanup.splice(0).forEach(fn => fn());
+  const stopped = () => cancelled() || gl.isContextLost();
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  const parallel = gl.getExtension('KHR_parallel_shader_compile');
   function make(type) {
     const handle = gl['create' + type]();
     cleanup.push(() => gl['delete' + type](handle));
@@ -79,6 +83,16 @@ export function ocean(gl, image) {
   const threads = program(threadV, bodyF),
     jets = program(jetV, jetF),
     dust = program(sprayV, sprayF);
+  // The prints are still unfurling when the sea is prepared. Uploading
+  // the atlas too early can block that shot on all six shader links.
+  const programs = [sky, wash, solids, threads, jets, dust];
+  if (parallel) {
+    gl.flush();
+    while (!stopped() && programs.some(p => !gl.getProgramParameter(p.id, parallel.COMPLETION_STATUS_KHR))) {
+      await nextFrame();
+    }
+    if (stopped()) return dispose();
+  }
   const rng = random(613);
   const pixels = Uint8Array.from({ length: 65536 }, () => rng() * 256);
   for (const i of [0, 1]) {
@@ -113,7 +127,15 @@ export function ocean(gl, image) {
   }
   // Once a sheet has stopped rippling its six faces are exactly planar.
   const meshes = { S: geometry(tile()), flat: geometry(tile(true)) };
-  for (const k of TYPES) meshes[k] = geometry(sculpt(k));
+  // Leave room for the reel to draw between cold mesh builds. Keep the
+  // seeded order identical on fast seeks and on slower devices.
+  for (const k of TYPES) {
+    await nextFrame();
+    if (stopped()) return dispose();
+    meshes[k] = geometry(sculpt(k));
+  }
+  await nextFrame();
+  if (stopped()) return dispose();
   const skins = geometry(grid(12, 12)),
     strand = geometry(grid(68, 7)),
     column = geometry(grid(56, 8));
@@ -126,7 +148,7 @@ export function ocean(gl, image) {
     grit = geometry({ vertices: flow.grains });
   gl.bindVertexArray(null);
 
-  for (const p of [sky, wash, solids, threads, jets, dust]) {
+  for (const p of programs) {
     if (!gl.getProgramParameter(p.id, gl.LINK_STATUS)) {
       const reason =
         gl.getProgramInfoLog(p.id) +
@@ -134,11 +156,12 @@ export function ocean(gl, image) {
           .getAttachedShaders(p.id)
           .map(s => gl.getShaderInfoLog(s))
           .join('');
-      cleanup.forEach(fn => fn());
+      dispose();
       throw Error(reason);
     }
     p.uniform = {};
-    for (let i = 0; i < gl.getProgramParameter(p.id, gl.ACTIVE_UNIFORMS); i++) {
+    const count = gl.getProgramParameter(p.id, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i++) {
       const { name } = gl.getActiveUniform(p.id, i);
       p.uniform[name] = gl.getUniformLocation(p.id, name);
     }
@@ -156,13 +179,14 @@ export function ocean(gl, image) {
     gl.drawElementsInstanced(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0, buffer.length / 16);
   }
 
-  function render(t, w, h, rect, cameraTime = t) {
+  function render(t, w, h, rect, cameraTime = t, night = false) {
     const camera = view(cameraTime, w, h, rect);
     const W = gl.drawingBufferWidth,
       H = gl.drawingBufferHeight;
     function use({ id, uniform: u }) {
       gl.useProgram(id);
       gl.uniform1f(u.t, t);
+      if (u.uNight) gl.uniform1f(u.uNight, +night);
       if (u.strike) gl.uniform1f(u.strike, IMPACT);
       gl.uniform3fv(u.eye, camera.eye);
       gl.uniform3fv(u.right, camera.right);
@@ -185,7 +209,7 @@ export function ocean(gl, image) {
     gl.bindVertexArray(null);
     use(sky);
     gl.uniform2f(sky.uniform.sheetSize, w, h);
-    gl.uniform1f(sky.uniform.uNight,document.documentElement.dataset.theme === 'dark' ? 1 : 0);
+    gl.uniform1f(sky.uniform.boardGap, tide(t));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const groups = { S: [], flat: [] },
@@ -238,5 +262,5 @@ export function ocean(gl, image) {
     }
     gl.bindVertexArray(null);
   }
-  return { render, dispose: () => cleanup.splice(0).forEach(fn => fn()) };
+  return { render, dispose };
 }

@@ -28,6 +28,12 @@ vec3 esRoom(vec2 q, vec2 px, float t) {
   float bounce=exp(-1.9*length((q+vec2(.25,.035))*vec2(.89,1.32)));
   vec3 wall=mix(vec3(.229,.297,.314),vec3(.774,.683,.537),bounce)+plaster;
   wall += light*vec3(.54,.438,.269)+vec3(.246,.221,.18)*exp(-3.2*abs(edge+.36));
+  // The north window becomes a blue fill. A closer lamp at the same
+  // side of the easel has a much shorter throw than the daylight.
+  if(uNight>.5){
+    wall=vec3(.097,.118,.16)+.64*plaster+vec3(.04,.138,.226)*light;
+    wall+=vec3(.37,.184,.051)*bounce*bounce;
+  }
   // The window itself, well behind the point of focus. Keep its frame
   // outside the stretcher as format and viewing distance change.
   vec2 b = uEasel[2].xy;
@@ -36,17 +42,19 @@ vec3 esRoom(vec2 q, vec2 px, float t) {
     float leaf=fbm3(q*vec2(5.,8.))+.31*noise(q*23.);
     float shade=smoothstep(.26,.83,leaf+.36*q.y);
     vec3 garden=mix(vec3(1.15,1.12,1.03),vec3(.34,.452,.349),shade);
+    garden*=mix(vec3(1.),vec3(.34,.55,.75),uNight);
     vec2 bars=abs(mod(vec2(win,q.y-.008)+vec2(.094,.132),vec2(.188,.264))-vec2(.094,.132));
     float frame=(1.-smoothstep(.0,.023,min(bars.x,bars.y)))*.61;
     garden=mix(garden,vec3(.181,.155,.11),frame);
     float rim=max(win-.094,q.y-.19);
     vec3 sash=mix(vec3(.356,.268,.154),vec3(.887,.761,.519),smoothstep(.006,.017,rim));
+    sash*=mix(vec3(1.),vec3(.49,.44,.48),uNight);
     sash*=1.-.4*smoothstep(.018,.028,rim);
     wall=mix(wall,mix(garden,sash,smoothstep(-.013,.009,rim)),1.-smoothstep(.019,.035,rim));
   }
   wall += vec3(.117,.113,.107)*exp(-7.*abs(win))*(1.-smoothstep(.19,.31,q.y));
   wall -= .54*max(wall-.83,vec3(0.));
-  wall=mix(wall,vec3(.858,.895,.904),.83*(1.-smoothstep(.0,110.,px.y)));
+  wall=mix(wall,mix(vec3(.858,.895,.904),vec3(.074,.088,.123),uNight),.83*(1.-smoothstep(.0,110.,px.y)));
   // Canvas penumbra and reflected light along the baseboard.
   float shade=sdBox(q-vec2(.141,.054),b,.018);
   wall *= 1.-.31*(1.-smoothstep(-.08,.12,shade))*smoothstep(.48,.94,t);
@@ -64,6 +72,10 @@ vec3 esRoom(vec2 q, vec2 px, float t) {
   floorCol*=1.-.22*exp(-seam*29.)-.16*exp(-joint*280.);
   floorCol+=.072*exp(-abs(fract(row)-.06)*21.);
   floorCol+=vec3(.14,.15,.145)*exp(-pow(abs(q.x+.64)*3.,2.));
+  if(uNight>.5){
+    floorCol*=vec3(.28,.235,.25)+vec3(.55,.39,.24)*exp(-8.*dot(uv,uv));
+    floorCol+=vec3(.033,.123,.222)*exp(-15.*abs(uv.x+b.x+.165));
+  }
   float leg = abs(uEasel[8].x)+uEasel[8].z*abs(uEasel[9].x);
   for (int i=0; i<3; ++i) {
     vec2 foot = i==0 ? vec2(.027,.334) : vec2(i==1 ? -leg : leg,.386);
@@ -153,7 +165,9 @@ vec3 esBrass(vec3 base,vec2 d,float size,float aa) {
   float h=sqrt(max(0.,1.-dot(p,p)));
   float gold=clamp(.26+.48*h-dot(p,vec2(.39,.45)),.0,1.);
   vec3 c=mix(vec3(.30,.165,.052),vec3(1.,.82,.42),gold);
-  c+=vec3(.82,.82,.66)*exp(-18.*dot(p+.39,p+.39));
+  vec2 highlight=p+.39;
+  c+=mix(vec3(.94,.94,.74),vec3(1.4,.82,.32),uNight)
+    *exp(-mix(13.,38.,uNight)*dot(highlight,highlight));
   float cut=sdBox(rot(.56)*d,vec2(.68,.092)*size,.04*size);
   c*=1.-.85*(1.-smoothstep(-aa,aa,cut));
   return mix(base*(1.-.72*exp(-abs(rim)*.94)),c,1.-smoothstep(-1.,.66,rim));
@@ -176,6 +190,11 @@ vec3 esWood(int part,vec2 st,vec2 dim,float aa,float radial) {
   float bevel=max(aa,.0017), width=dim.y-abs(st.y);
   c+=vec3(.23,.196,.135)*exp(-width*width/(bevel*bevel))*(p.y<0. ? 1. : -.85);
   c-=.057*exp(-pow(abs(fract(radial)-.5)*6.,2.));
+  if(uNight>.5){
+    float rim=exp(-abs(width)/bevel)*step(p.y,.0);
+    c*=vec3(.84,.63,.55)*(.86-.18*p.y);
+    c+=vec3(.44,.278,.12)*rim;
+  }
   c*=1.-.18*(1.-smoothstep(.0,bevel,dim.x-abs(st.x)));
   if(part==0) c*=.64;
   if(part==1) {
@@ -347,7 +366,8 @@ vec3 esStudio(vec2 q,vec2 px,float P,float mapScale,float pitch) {
       vec2 d=st-vec2((1.-seat)*b.z*TR_START/TR_A,-.0035*seat);
       vec2 r=d/vec2(.0038+.0011*seat,.026-.021*seat);
       float glint=smoothstep(.08,.49,cure)*(1.-smoothstep(.86,1.,t));
-      material+=vec3(.82,.54,.24)*exp(-dot(r,r))*glint;
+      material+=mix(vec3(.95,.85,.62),vec3(1.3,.64,.19),uNight)
+               *exp(-dot(r,r)*mix(.54,1.35,uNight))*glint;
     }
     col=mix(col,material,1.-smoothstep(-aa,aa,edge));
   }

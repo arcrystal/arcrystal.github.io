@@ -24,9 +24,39 @@ html.js { scrollbar-gutter: stable; }
   background: linear-gradient(rgb(20 12 17 / .72), rgb(28 14 23 / .48) 36%, transparent);
   opacity: var(--dawn, 0);
 }
-.site-header[data-immersed] {
-  background: linear-gradient(to bottom,
-    rgb(7 18 23 / calc(.70 * var(--immersion))), rgb(7 18 23 / calc(.46 * var(--immersion))) 72%, transparent);
+/* The screen between the three groups stays open. Only the area just
+   behind the letters needs protection when a glint passes overhead. */
+.site-header[data-exposure="shade"], .site-header[data-prism] { --shelter: #071523; }
+.site-header[data-exposure="sun"], [data-theme="light"] .site-header[data-prism="dimming"] { --shelter: #f5f8f1; }
+.site-header[data-prism] { --local-light: calc(.62 * var(--prism-shade, 0)); }
+[data-theme="light"] .site-header[data-prism] { --local-tone: var(--prism-tone, 0%); }
+.site-header:is([data-exposure],[data-prism]) {
+  --pool: color-mix(in srgb, #f5f8f1, #071523 var(--local-tone, 100%));
+  text-shadow: 0 0 2px var(--shelter), 0 1px 4px var(--shelter);
+}
+.site-header:is([data-exposure],[data-prism]) :is(.brand, .site-controls, .site-nav) {
+  position: relative;
+}
+.site-header:is([data-exposure],[data-prism]) :is(.brand, .site-controls, .site-nav)::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  inset: 50% -76px auto; height: 168px; transform: translateY(-53%);
+  background: radial-gradient(ellipse 50% 50%, var(--pool) 0%,
+    color-mix(in srgb,var(--pool) 76%,transparent) 46%, transparent);
+  opacity: var(--local-light);
+}
+.site-header:is([data-exposure],[data-prism]) .site-nav::before {
+  inset-inline: -108px;
+  background: radial-gradient(ellipse 50% 50%, var(--pool) 0%,
+    color-mix(in srgb,var(--pool) 90%,transparent) 61%, transparent);
+}
+@media (min-width: 1100px) {
+  .site-header:is([data-exposure],[data-prism]) .site-nav a { opacity: 1; }
+}
+@media (max-width: 1099px) {
+  html.app-ready .site-header:is([data-exposure],[data-prism]) .site-nav {
+    position: fixed; text-shadow: none;
+  }
+  .site-header:is([data-exposure],[data-prism]) .site-nav::before { content: none; }
 }
 .site-header[data-studio]::before {
   content: ""; position: absolute; inset: 0 0 -56%; z-index: -1; pointer-events: none;
@@ -1005,15 +1035,8 @@ body[data-page="home"] .contact::before {
 }
 .hero.departed .hero-inner > *, .hero.departing .hero-actions { pointer-events: none; }
 [data-opening] > .seam-cap { position: fixed; left: 50%; translate: -50% 0; top: auto; bottom: 24px; }
-.site-header[data-prism] {
-  background: linear-gradient(rgb(14 24 31 / calc(.87 * var(--prism-shade, 0))),
-    rgb(14 24 31 / calc(.55 * var(--prism-shade, 0))) 70%, transparent);
-}
 .site-header[data-prism="dark"] {
-  color: #fff; text-shadow: 0 1px 4px #0f171e;
-}
-@media (max-width: 1099px) {
-  .site-header[data-prism] .site-nav { text-shadow: none; }
+  color: #fff;
 }
 /* Reserve room for the departure into Science. The first screen is the
    resting page. Its contents may grow for large text / short screens. */

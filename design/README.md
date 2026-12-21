@@ -34,6 +34,40 @@ ground for faint points of light. The homepage signal changes ink with the
 sky. The shader uniform `uNight` also reaches the reel and underwater sand, so
 a change of light leaves the camera and the scroll position in place.
 
+### Light through the six homepage transitions
+
+Follow a reflection as the material carrying it changes. In daylight a wide
+source picks up the shape of a surface. At night the same turn catches a
+much smaller light. Both views reach their brightest moments on the same
+frames. The player, scroll distances, cameras and reading intervals are shared.
+
+| Destination | Daylight | Night | Watch across the join |
+|---|---|---|---|
+| About Me | A window crosses the woven seal, hem and glass grip. | A brass lamp catches the tight turns and the two sides of the nib. | Light under the actual return stroke breaks up on the river as the train takes the rail. |
+| Science | The shock sharpens the sky. Cobalt holds behind the turning pole until the camera banks out into blue. | The gold current lights the folds against the deeper sky. | The rotating pole lights each fold in turn. The last sweep leaves the live pulse in phase. |
+| Racing | The first shell cuts into the bright sky. A broad horizon reflects in the metal. | A bronze strip survives the ice and picks up heat in orbit. | The reflection breaks with the facet and spreads into the outer track. Follow the far rim into the easel. |
+| Outdoors | A window reflects off wet paint and snow. Warm light slips through the saddle during the thaw. | A smaller lamp gives way to blue hour, with the last warm light on the exposed ridge. | The mapped water catches the sky between ridges. Keep the selected pane as the relief settles. |
+| Photography | The outer glass and silver take a broad reflection. The prints uncover coral paper. | A cool edge crosses the blades. The film catches the burgundy wall on its reverse. | Keep the four stars inside the aperture. Let the room emerge under the lifting paper, including the third row in portrait. |
+| Chess | The gallery shadow stretches to the water. Ivory light passes through rolling ink and into the sand. | Silver grazes the lips of the folds and the edges of dark pieces. | The gallery stays behind the moving waterline. The sand loses its last overhead reflection at the strike, then rises into four dunes. |
+
+The holds use `scene/header-light.js` to choose the lettering over each
+material. The opening uses the seal's own clock. Soft light sits behind
+the groups of letters so the moving picture can reach the top edge between
+them. Keep these cues local to the scroll. The live sections and click
+animations have their own lighting.
+
+The letters change color in a single frame for legibility. The much wider
+pool behind them changes color gradually and retraces the same curve on
+the way back. Look at the space above the gold current in Science to
+check that the top of the frame never flashes as the lettering changes.
+
+During Photography the twelve prints already cast their gallery shadows
+before the links take over. The drawing subtracts the shadow contributed
+by the live paper as it becomes opaque. At the same time, the underwater
+renderer waits for shader links in the background where supported and
+builds one piece mesh per frame. This keeps a cold start from doing all
+of that work in the middle of one turn of the film.
+
 ## The picture reel
 
 The bridge, orbit, track bend, mountain ridge, negative and knight are links.
@@ -463,6 +497,25 @@ Compare the last animated frame with the first usable one at both sizes.
 Scrub back through the same points and check the still page with motion
 paused. `tools/site/seam_shots.mjs` captures specific moments and
 `tools/site/seam_perf.mjs` measures the current build.
+
+Run `node tools/site/lighting_check.mjs` to sample the header on desktop
+and portrait, switch the lights mid-shot and check the return to the same
+scroll position. Run `node tools/site/seam_perf.mjs --seam all --theme light
+--passes 4 --size 1440x900 --dpr 2 --json /tmp/light.json` against a site
+served on port 8100. Repeat for dark and for 390×844 at DPR 3. Keep recording
+off during timing runs. Compare the first pass separately from the next three.
+
+For the six lighting changes, local hardware Chrome on an M1 Max recorded
+66,558 frame intervals across the four combinations of viewport and theme.
+The highest 90th percentile in any of the seven stretches per transition
+was 16.8 ms. The first approach to Chess still cost one 100 ms frame during
+Photography on each cold run. The longest interval on repeat passes was
+33.4 ms. Phone measurements used browser emulation.
+
+During the Outdoors flight, use the large-screen terrain budget of 1.85
+megapixels for extra sampling on high-density displays. At 1440×900 this
+keeps the moving picture above native size. Keep the full terrain, weather
+and forest detail, and restore the usual canvas size at the landing.
 
 For historical comparison, the earlier full-page run on an M1 Max in
 headless Chrome at 1440×900 and DPR 2 recorded 4,048 frames with none

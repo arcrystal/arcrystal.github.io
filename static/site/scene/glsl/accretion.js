@@ -4,19 +4,22 @@ import { OPTICS_GLSL } from '../accretion-optics.js';
 // bows around the dome. The frost pinches it down to one curved facet.
 // The intact surface and the turning glass share its exact last footprint.
 export const MIRROR_GLINT = /* glsl */`
-vec3 mirrorGlint(vec2 d, vec2 anchor, float sweep, float frost, float turn) {
+vec3 mirrorGlint(vec2 d, vec2 anchor, float sweep, float frost, float turn, float night) {
   vec2 uv = vec2(dot(d,anchor), dot(d,vec2(-anchor.y,anchor.x))) / dot(anchor,anchor);
   float angle = .78 * (1. - sweep);
   uv = mat2(cos(angle), -sin(angle), sin(angle), cos(angle)) * uv;
   float y = uv.y;
   float x = uv.x - 1. + .48*y*y + .32*(1. - sweep);
   float arc = mix(.18 + .29*sweep, .151, frost);
-  float beam = y / arc, width = .051 + .033*(1.-sweep) + .11*turn;
+  float beam = y / arc, width = mix(.088,.042,night) + .033*(1.-sweep) + .11*turn;
   float core = exp(-pow(abs(x/width),2.) - beam*beam);
   float lip = exp(-pow(abs((x+.027)/.014),2.) - 1.9*beam*beam);
   float glow = exp(-27.*x*x - .49*beam*beam);
-  vec3 gold = mix(vec3(1.5,.49,.047),vec3(1.5,.36,.07),turn);
-  return gold * (.39*glow + 1.36*core) + vec3(.42,.99,1.24) * (lip + .46*core);
+  // The horizon is broad in daylight. At night only a thin bronze rim
+  // reflects the shell. Both pick up heat from the first turn in orbit.
+  vec3 horizon = mix(vec3(.39,.90,1.56),vec3(1.45,.48,.073),night);
+  horizon=mix(horizon,vec3(1.5,.36,.07),smoothstep(.12,.87,turn));
+  return horizon*(.31*glow+1.26*core)+vec3(.76,1.,1.2)*(lip+.47*core);
 }
 `;
 export const ACCRETION_COMMON=ACCRETION_GEOMETRY+/* glsl */`
@@ -163,7 +166,11 @@ vec3 acForge(vec3 col,vec2 dir,float r,float aa,float P,float clock,float scale)
  float phase=trShapePhase(dir*r,0.,r);
  vec3 clay=trRubber(dir*r/24.0,radial,phase,scale);
  col=mix(col,clay,band*(cool+.44*molten));
- col+=vec3(1.0,.50,.15)*gate*impulse*.67;
+ vec3 temper=mix(vec3(1.,.72,.42),vec3(1.,.42,.098),uNight);
+ col+=temper*gate*impulse*.67;
+ // A last broad reflection breaks up into the texture of the rubber.
+ col+=clay*mix(vec3(.20,.43,.55),vec3(.28,.109,.031),uNight)*molten*band*
+      smoothstep(.23,.92,-dir.y)*(.72+.28*arc.x);
  col+=vec3(.61,.20,.042)*molten*((.23+.12*arc.y)*band+.57*exp(-d*6.4));
  return trPaintLap(col,phase,radial,1.05/24.,aa/24.,P,written,0.);
 }
@@ -202,7 +209,11 @@ vec3 acSurface(vec3 col,vec2 screen,float P){
  if(fire>0.0&&b>2.59&&b<13.5){
   vec2 uv=(screen+trRotate(axis)*sin(acDeflection(b))*.08*size)/size;
   vec3 sky=textureLod(uTexA,clamp(vec2(uv.x,1.0-uv.y),.001,.999),0.0).rgb;
-  col+=max(sky-.37,0.0)*.16*fire*(1.0-smoothstep(6.0,13.5,b));
+  // Preserve the copper disk. Only its far, lensed reflection sees
+  // the blue of the departing sky along the raised rim.
+  float rimLight=smoothstep(.09,.88,-axis.y)*acBell((r-7.4)/3.4);
+  col+=(max(sky-.37,0.0)*.105+mix(vec3(.046,.139,.226),vec3(.102,.031,.005),uNight)*rimLight)
+       *fire*(1.0-smoothstep(6.0,13.5,b));
  }
  col=mix(col,vec3(.001,.002,.004),shadow);
  vec3 edgeLight=mix(vec3(.62,.92,1.0),vec3(1.0,.58,.23),smoothstep(.553,.688,P));

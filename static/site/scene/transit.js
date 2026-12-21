@@ -750,6 +750,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
         gl.uniform2f(U.uView, f.vpW, f.vpH);
         gl.uniform1f(U.uTime, f.time);
         if (U.uOrbitSeconds) gl.uniform1f(U.uOrbitSeconds, f.orbitSeconds);
+        if (U.uNight) gl.uniform1f(U.uNight, f.night);
         gl.uniform1f(U.uH, s.p ?? 0);
         gl.uniform1f(U.uVel, s.vel ?? 0);
         gl.uniform4f(U.uGrid, ...g);

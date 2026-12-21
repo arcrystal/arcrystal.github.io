@@ -1,9 +1,36 @@
 import {GATE} from '../sidereal-motion.js';
 import {PATH} from './reel.js';
 
+export const ROOM=PATH+/* glsl */`
+// Invert the projection of each row at this column. The wave follows
+// the bent stock left to right and back, including the third phone row.
+// Interpolate between the rows in their actual sagging coordinates.
+float roomCoverage(vec2 q){
+ if(clock<.783)return 1.;
+ if(clock>=.941)return 0.;
+ float exposed=0., previous=0.;
+ for(int i=0;i<3;i++){
+   if(i==2&&!tall())break;
+   float row=float(i);
+   vec2 ends=laneEnds(row);
+   float u=sat((q.x-ends.x)/(ends.y-ends.x));
+   float s=row*(cols()+1.)+cols()*(i==1?1.-u:u);
+   float level=lane(row,u).y;
+   float lift=paperLift(s/lengthFilm());
+   // Behind the passing emulsion leave a broad penumbra. It opens
+   // only as the physical paper at this pitch lifts clear.
+   float front=beamPosition()-s+1.9*lift;
+   float spill=smoothstep(-.86,3.24,front)*smoothstep(.0,.76,lift);
+   if(i==0)exposed=spill;
+   else exposed=mix(spill,exposed,smoothstep(level-.02,previous+.02,q.y));
+   previous=level;
+ }
+ return 1.-exposed;
+}
+`;
 // The darkroom picks up the same band of light reflected by the glass.
 // Bring its red safelight in behind the paper, ahead of the live page.
-export const STUDIO=PATH+/* glsl */`
+export const STUDIO=ROOM+/* glsl */`
 uniform sampler2D uGalaxy;
 out vec4 o;
 void main(){
@@ -20,6 +47,11 @@ void main(){
  vec3 blue=mix(vec3(.033,.192,.203),vec3(.12,.113,.218),red);
  vec3 silk=mix(blue,violet,smoothstep(-.63,.48,b.x+.073));
  vec3 col=mix(vec3(.008,.016,.041),vec3(.068,.016,.033),red)+silk*(.118+.42*beam+.23*haze);
+ // The reflected strip of sky widens in the daylight studio and
+ // warms where the reverse of the film catches the gallery wall.
+ vec3 wall=mix(vec3(.053,.105,.163),vec3(.335,.123,.106),red);
+ vec3 windowLight=mix(vec3(.21,.297,.371),vec3(.379,.296,.244),red);
+ col=mix(wall+windowLight*(.142+.513*beam+.19*haze),col,uNight);
  // The sky lingers out of focus on the glass, then goes dark as
  // the first grains become visible in the strip itself.
  vec2 field=skyUV(q/(1.+.63*outwards));
@@ -31,7 +63,7 @@ void main(){
  // Gentle occlusion behind the camera rather than a pasted silhouette.
  vec2 pos=rot(-uLens.y)*(q-uLens.zw)/(uLens.x*7.529412);
  col*=1.-.67*exp(-3.8*length((pos+vec2(.0,.066))*vec2(1.1,1.76)))*(1.-at(.786,.874));
- float opacity=1.-at(.785,.918);
+ float opacity=roomCoverage(q);
  o=vec4(col*opacity,opacity);
 }`;
 
@@ -61,20 +93,22 @@ vec3 optics(vec2 v,float r,float a,float aa,vec3 sky,vec3 mirror){
  float blade=floor(phase)*stepAngle+wheel;
  float seam=u*r*stepAngle;
  float rim=(1.-u)*r*stepAngle;
- float grazing=lobe(blade-2.28+.42*outer,6.);
+ float grazing=lobe(blade-2.28+.42*outer,mix(3.8,9.,uNight));
  float fill=lobe(blade+.787,3.);
  float ray=.56+.44*cos(8.12*r-2.*a+blade);
  // A soft brush on each blade. Its grain travels with the metal.
  vec2 grain=rot(-blade)*v;
  float brush=noise(grain*vec2(124.,714.))-.5;
- vec3 metal=vec3(.036,.046,.076)+vec3(.196,.244,.315)*grazing+vec3(.105,.096,.147)*fill;
+ vec3 metal=mix(vec3(.093,.132,.165),vec3(.021,.034,.068),uNight);
+ metal+=mix(vec3(.462,.506,.527),vec3(.151,.232,.351),uNight)*grazing;
+ metal+=mix(vec3(.236,.239,.245),vec3(.074,.085,.135),uNight)*fill;
  metal*=.75+.52*u+.16*r+.124*brush;
  metal+=vec3(.051,.076,.112)*ray*ray;
  metal+=mirror*(.163+.334*(1.-shut))*(.27+.73*r);
  metal*=1.-.62*band(seam,.026);
- metal+=pearl*(.097+.47*grazing)*band(rim,aa+.00158);
+ metal+=mix(pearl,iceBlue,uNight)*(.164+.65*grazing)*band(rim,aa+mix(.005,.00158,uNight));
  metal*=1.-.86*smoothstep(.703,.905,r);
- metal+=vec3(.267,.356,.467)*band(gap,.0028+aa);
+ metal+=mix(vec3(.37,.43,.482),vec3(.145,.297,.509),uNight)*band(gap,.0028+aa);
  float mask=smoothstep(-aa,aa,gap);
  if(clock>${GATE.open} && clock<${GATE.through})aperture=mask;
  vec3 col=mix(sky,metal,mask);
@@ -131,6 +165,8 @@ void main(){
  float shoulder=smoothstep(.49,2.87,p.x);
  float light=at(.349,.451)*(.166+.391*shoulder)*(1.-.49*at(.489,.727));
  vec3 col=mix(mid,silver.rgb,light);
+ col+=silver.rgb*mix(vec3(.293,.328,.367),vec3(.192,.047,.029),uNight)
+     *shoulder*at(.439,.523);
  if(r<1.02){
    float aa=.986/(uGate.x*uPixels.y);
    float a=atan(v.y,v.x);
@@ -146,6 +182,11 @@ void main(){
  float slot=band(p.x-2.536,.111)*band(p.y+.381,.64);
  col+=vec3(.113,.242,.277)*slot*bell(.474,.044);
  col*=1.-(.26+.24*(1.-shoulder))*at(.408,.549)*(1.-.27*at(.61,.726));
- float opacity=aperture*silver.a*(1.-at(.782,.869));
+ // The first peeled edge passes the exit slot and clears the shoulder
+ // before the room brightens underneath. Leave the rest of the camera
+ // fully opaque until the returning reflection reaches that part.
+ float slotToBack=clamp((2.536-p.x+.36*p.y)/6.2,0.,1.);
+ float clear=at(.775,.811)*smoothstep(-.91,.79,beamPosition()-.23-2.36*slotToBack);
+ float opacity=aperture*silver.a*(1.-clear);
  o=vec4(col*opacity,opacity);
 }`;

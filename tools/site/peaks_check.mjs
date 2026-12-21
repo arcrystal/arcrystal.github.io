@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseSize, withBrowser } from './cdp.mjs';
+import { checkHeaderContrast } from './lens-common.mjs';
 import { createServer } from './serve.mjs';
 
 const { values: { only, out, size, at: positions, base } } = parseArgs({ options: {
@@ -88,8 +89,7 @@ async function playback() {
       const error = gl.getError();
       if (error) throw Error('WebGL error ' + error + ' at ' + P);
       if (bytes.some((b, i) => i % 4 === 3 && b !== 255)) throw Error('Transparent frame at ' + P);
-      const ink = document.querySelector('#site-header').style.getPropertyValue('--l-ink');
-      return { bytes: Array.from(bytes), ink, y: scrollY, P: state.P };
+      return { bytes: Array.from(bytes), y: scrollY, P: state.P };
     } while (performance.now() < deadline);
     throw Error(`Missing ${style} frame at P=${P}, last draw ${JSON.stringify(state)}`);
   }
@@ -163,7 +163,7 @@ async function exercise(page, mode) {
   await easel(page, [-.2, -.14, -.075, .04, .115, .3]);
   const at = (P, style) => page.eval((p, s) => peaks.at(p, s), P, style || 'folio');
   const autumn = await at(.46);
-  assert.equal(autumn.ink, '#0A1E2C');
+  await checkHeaderContrast(page, .46);
   const winter = await page.eval(() => peaks.glide(.46, .55));
   const held = await page.eval(() => peaks.hold(.55));
   assert.equal(held.y, winter.y);
@@ -192,12 +192,28 @@ async function exercise(page, mode) {
   const retraced = compare(winter, reverse);
   assert.equal(reverse.P, winter.P);
   assert.ok(retraced < 5, `reversing to winter changed the view by ${retraced}`);
-  assert.equal((await at(.88)).ink, '#ECE2CC');
+  const mapFlight = await at(.88);
+  await checkHeaderContrast(page, .88);
   const map = compare(await at(.999), await at(1.001));
   assert.ok(map < 5, `overhead projection shifted at the map boundary by ${map}`);
   const lit = await at(1.195), end = await at(1.2), start = await at(-.185, 'darkroom');
   const release = compare(lit, end), handoff = compare(end, start);
   assert.ok(release < 8 && handoff < 8, `glass changed by ${release} at release, ${handoff} at handoff`);
+
+  // Relight the same flight in place. In particular the sky, the snow
+  // and the canopy should change before any glass enters the frame.
+  const toggle = () => page.eval(() => document.querySelector('[data-theme-toggle]').click());
+  await toggle();
+  for (const [p, day] of [[.46, autumn], [.55, winter], [.73, summer], [.88, mapFlight]]) {
+    const night = await at(p);
+    assert.ok(compare(day, night) > 10, 'missing blue-hour light at P=' + p);
+    await checkHeaderContrast(page, p);
+  }
+  const nightMap = compare(await at(.999), await at(1.001));
+  const last = await at(1.195), settled = await at(1.2), first = await at(-.185, 'darkroom');
+  assert.ok(nightMap < 5 && compare(last, settled) < 8 && compare(settled, first) < 8,
+    'map or stained glass changed at the blue-hour handoff');
+  await toggle();
 
   await at(.64);
   const size = parseSize(mode === 'touch' ? '844x390@2' : '990x720');
@@ -216,6 +232,7 @@ async function run(browser, mode) {
   const missing = mode === 'missing', moving = ['desktop', 'touch', 'missing'].includes(mode);
   const faults = missing ? [{ match: dataFile.source, status: 404 }] : [];
   const init = [`(${observeTerrain})()`];
+  if (!out && !positions) init.push("localStorage.setItem('ac-theme','light')");
   if (mode === 'paused') init.push("localStorage.setItem('ac-motion', 'paused')");
   const page = await browser.newPage({ ...(viewport || parseSize(mode === 'touch' ? '390x844@2' : '1280x800')),
     isolate: true, reducedMotion: mode === 'reduced', init });

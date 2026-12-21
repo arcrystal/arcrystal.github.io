@@ -1055,6 +1055,7 @@ void main() {
   gl_Position = project(p3);
 }`;
 const SHARDS_FS = FHEAD + SNOW_FS + SHADOW_FS + MIRROR_GLINT + /* glsl */ `
+uniform float uNight;
 in vec2 vL;
 in vec4 vSec;
 in vec2 vCuts;
@@ -1157,7 +1158,7 @@ void main() {
     float taper = exp(-vU.z * vU.z * 2.4);
     col = mix(col, hot * (.16 + taper * 2.5), heat) * vEmission.y;
     if (vGrain.w >= 0. && vGrain.w < 1.1) {
-      col += mirrorGlint(vL,vGrain.yz,1.,1.,vGrain.w) * (1.-smoothstep(.74,1.1,vGrain.w));
+      col += mirrorGlint(vL,vGrain.yz,1.,1.,vGrain.w,uNight) * (1.-smoothstep(.74,1.1,vGrain.w));
     }
   } else {
     // A click retains its spectral cleavage and flare as it fuses into the card.

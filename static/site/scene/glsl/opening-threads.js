@@ -97,7 +97,8 @@ void main(){
     float r=w*1.57;
     float chord=smoothstep(-r,r,vEdge.z)-smoothstep(-r,r,vEdge.z-vEdge.w);
     float light=bell(d/w)*smoothstep(.009,.024,w)*chord;
-    color=vec4(hot*light*(.079+.26*fresh+.13*shine)*(1.-dry),0.);
+    vec3 halo=mix(hot,vec3(1.,.531,.18),uNight*.19*fresh);
+    color=vec4(halo*light*(.079+.26*fresh+.13*shine)*(1.-dry),0.);
     return;
   }
   // Round the live end of the downstroke beneath the nib. It is still
@@ -109,10 +110,14 @@ void main(){
   vec2 edge=clamp(.5+(w+vec2(d,-d))/aa,0.,1.);
   float cov=max(0.,edge.x+edge.y-1.);
   float grain=hash(floor(vLocal*1480.))-.5;
-  float lobe=bell((u+.58)*5.)+.46*bell((u-.79)*8.);
+  float lobe=bell((u+.58)*mix(4.5,7.8,uNight))+.46*bell((u-.79)*8.);
   float gloss=.25*lobe+.122*bell(u*2.1)+shine*(.63*lobe+.16);
-  vec3 c=hot*(1.025-.29*u*u)+vec3(1.,.85,.66)*(gloss+.62*fresh+.046*grain);
-  c=mix(c,vec3(.145,.198,.216),dry);
+  vec3 specular=mix(vec3(.842,.969,1.),vec3(1.,.783,.513),uNight);
+  vec3 c=hot*(1.025-.29*u*u)+specular*(gloss+.62*fresh+.046*grain);
+  if(vEdge.w>=uFrame.w) {
+    c+=mix(vec3(1.,.92,.57),vec3(1.,.54,.16),uNight)*bell(5.*(u-.64))*(.21+.51*fresh);
+  }
+  c=mix(c,mix(vec3(.145,.198,.216),vec3(.913,.706,.345),uNight),dry);
   // Exchange the wet stroke for the engraved top edge of the bridge.
   float xEnd=min(vEdge.w-uFrame.w,uCount-1.-vEdge.w);
   float feather=mix(1.,smoothstep(0.,3.,xEnd),settle());
@@ -150,7 +155,8 @@ void main() {
   float glow=bell(spot/.032)*.211+bell(spot/.007)*.82;
   float lamp=wet*glow;
   float fire=(.11*bell(length(p)*5.2)+.84*bell(length(p)*43.))*(.18+.77*bell((P-.352)*73.));
-  vec3 light=mix(vec3(1.,.597,.221),ink,ramp(.386,.434))*(1.-outOfFrame)*fire;
+  vec3 keyLight=mix(vec3(.83,.936,1.),vec3(1.,.597,.221),uNight);
+  vec3 light=mix(keyLight,ink,ramp(.386,.434))*(1.-outOfFrame)*fire;
   light+=mix(ink,vec3(1.,.92,.74),.44)*lamp;
   if(p.x<-.1||p.x>1.42||abs(p.y)>.41||P>.7) {
     color=vec4(light*start,0.);
@@ -171,12 +177,13 @@ void main() {
   float source=.094*sin(4.*x+P*23.)+.19*cos(32.*P);
   float a=v+source+.24*x;
   float brush=noise(p*vec2(8.,773.))-.5;
-  float satin=bell((a+.32)*2.3)+.43*bell((a-.73)*3.8);
-  float gloss=bell((a+.45)*10.)+.41*bell((a-.568)*23.);
+  float satin=bell((a+.32)*mix(2.,3.2,uNight))+.43*bell((a-.73)*3.8);
+  float gloss=bell((a+.45)*mix(8.,16.,uNight))+.41*bell((a-.568)*23.);
   float dark=bell((a-.079)*10.);
   vec3 brass=mix(vec3(.131,.061,.028),vec3(.901,.656,.325),satin);
   brass*=1.-.79*dark;
-  brass+=vec3(.54,.64,.83)*(.61*bell((a-.34)*6.8)+.23*bell((a+.896)*11.));
+  vec3 sky=mix(vec3(.58,.832,.94),vec3(.297,.418,.649),uNight);
+  brass+=sky*(.61*bell((a-.34)*6.8)+.23*bell((a+.896)*11.));
   brass+=vec3(1.,.919,.741)*(.39*gloss+.13*brush+.038);
   float border=abs(abs(y)-w+.016);
   float border2=abs(abs(y)-w+.022);
@@ -196,8 +203,8 @@ void main() {
   float cuff=1.-smoothstep(-aa,aa,ferrule);
   float rim=min(abs(band-.104),abs(band-.072));
   float stripes=line(rim,.008,aa);
-  float key=bell((v+.42)*4.5)+.71*bell((v-.58)*8.);
-  vec3 obsidian=vec3(.009,.021,.038)+vec3(.72,.79,1.)*(.185*key+.271*bell((v+.64)*25.));
+  float key=bell((v+.42)*mix(3.8,6.9,uNight))+.71*bell((v-.58)*8.);
+  vec3 obsidian=vec3(.009,.021,.038)+sky*(.185*key+.271*bell((v+.64)*25.));
   vec3 gold=vec3(.26,.131,.048)+vec3(1.,.784,.458)*key+vec3(1.,.91,.66)*(.5*gloss+.43*bell((rim-.006)*206.));
   vec3 alloy=mix(obsidian,gold,stripes);
   alloy+=vec3(.786,.58,.337)*line(band,.0023,aa)*.88;
@@ -209,9 +216,12 @@ void main() {
   vec3 surface=mix(brass,alloy,cuff);
   surface+=vec3(1.,.82,.51)*bell(10.*(front-.047))*(.45+.69*trace);
   float point=shaftPosition(glintPosition());
-  float thread=bell((x-point)*7.)*bell((abs(y)-.008)*54.);
+  float thread=bell((x-point)*mix(6.,10.,uNight))*bell((abs(y)-.008)*mix(54.,149.,uNight));
   float ring=bell((point-.455)*8.)*bell(72.*(bore-.04));
   surface+=vec3(1.,.778,.361)*(.86*thread+.57*ring)*(1.-ramp(.345,.359));
+  // Follow each prong as the light comes to rest behind the point.
+  float split=bell((x-.095)*20.)*bell((abs(y)-.012)*193.);
+  surface+=uNight*vec3(1.,.741,.397)*split*bell((P-.344)*39.);
   color=vec4(surface*alpha+light*start,alpha);
 }
 `;

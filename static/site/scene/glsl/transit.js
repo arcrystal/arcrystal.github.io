@@ -17,6 +17,28 @@ vec3 texB(vec2 q) { return texture(uTexB, tUV(q)).rgb; }
 // wave on the paper. Darken along the same curved horizon, then look
 // through the rising particle cloud onto a sky in soft focus. Reserve
 // the live destination for the light front expanding from its own star.
+uniform vec4 uFieldView; // projected pole centre, scale and arrival at the live instrument
+vec3 windSky(vec3 sky, vec2 q, float P) {
+  // Focus travels on the shock. Exposure follows the bank of the camera.
+  // The far side catches daylight first on the way out. The shadow over
+  // the moving pole gives way to the live aperture as it arrives.
+  vec2 v=(q-uFieldView.xy)/uFieldView.z;
+  v.y+=.24*v.x;
+  float seat=1.-uFieldView.w;
+  float nearWind=1./(1.+dot(v,v)*.91);
+  float outside=1.-nearWind;
+  float pull=smoothstep(.66,1.045,P+.133*outside);
+  float close=seat*(1.-pull*outside);
+  if(uNight>.5) {
+    vec3 reflected=vec3(.006,.043,.054)*outside+vec3(.044,.014,.002)*max(0.,v.x)*nearWind;
+    return sky+reflected*close;
+  }
+  // Remove the broad scattering of the daylight sky under the plasma,
+  // keeping its sharp stars and the hot edge of the pressure wave.
+  vec3 cold=mix(vec3(.009,.036,.125),vec3(.046,.243,.505),outside);
+  vec3 reserve=cold+sky*vec3(.066,.093,.135);
+  return mix(sky,reserve,close);
+}
 vec3 stormGround(vec2 q, vec2 px, float P) {
   vec2 S=uRegion.zw;
   float U=uStorm.w;
@@ -25,7 +47,7 @@ vec3 stormGround(vec2 q, vec2 px, float P) {
   float d=waveDepth(q);
   float focus=skyFocus(d);
   vec3 echo=lightEcho(q,d);
-  vec3 live=focus>.37 ? sceneCosmos(px) : vec3(0.);
+  vec3 live=focus>.37 ? windSky(sceneCosmos(px),q,P) : vec3(0.);
   if(focus>=1.)return live+echo;
 
   float flow=smoothstep(-.20,-.027,P);
@@ -45,7 +67,8 @@ vec3 stormGround(vec2 q, vec2 px, float P) {
   vec3 behind=vortexBlur(uTexB,lens,S,1.-focus);
   // Keep the background continuous across individual star landings.
   float land=smoothstep(.25,.85,P+.19*uv.y);
-  vec3 sky=vec3(.009,.021,.046)+behind*(.14+.22*land+.45*fold);
+  float scatter=mix(.47+.13*land+.30*fold,.14+.22*land+.45*fold,uNight);
+  vec3 sky=vec3(.009,.021,.046)+windSky(behind,q,P)*scatter;
   if(P>-.022) sky+=cosmosStars(px)*smoothstep(-.022,.38,P)*(.25+.43*land);
   if(P<.94){
     // Blurred ionised gas behind the polar wind, sheared into two faint arms
@@ -54,8 +77,8 @@ vec3 stormGround(vec2 q, vec2 px, float P) {
     float wisps=fbm3(17.*curved+gas*2.);
     float ribbon=abs(curved.y+.13*curved.x+.132*(gas-.5));
     float bank=(.44*gas+.56*wisps)*exp(-4.3*ribbon);
-    vec3 blue=vec3(.034,.29,.55);
-    vec3 hot=vec3(.64,.246,.058);
+    vec3 blue=mix(vec3(.067,.345,.68),vec3(.014,.37,.46),uNight);
+    vec3 hot=mix(vec3(.55,.305,.132),vec3(.76,.236,.039),uNight);
     vec3 vapour=mix(blue,hot,smoothstep(-.22,.22,curved.x-.44*curved.y));
     sky+=vapour*bank*bank*(.15+1.31*spin+.52*fold)*(1.-smoothstep(.79,.94,P))*smoothstep(.08,.315,r);
   }
@@ -69,6 +92,7 @@ vec3 stormGround(vec2 q, vec2 px, float P) {
     float edge=wave*86.+3.*sin(wave*12.)+.68*sin(18.*x);
     paper+=vec3(.19,.16,.135)*valley*(.57*cos(edge)+.43*cos(edge*1.54));
     vec3 glaze=mix(vec3(.11,.34,.46),vec3(.32,.51,.66),uv.x);
+    glaze=mix(glaze,vec3(.06,.342,.86),1.-uNight);
     col=mix(paper,sky,night)+glaze*(1.-night)*night*.67;
     // The incoming paper is still clipped by About on a short phone.
     // Keep the first ripples below this edge until it clears the screen.

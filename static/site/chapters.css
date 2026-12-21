@@ -163,8 +163,8 @@ main .d-hero-print figcaption::before { color: light-dark(#812912,#ff9884); }
 /* Sheltered ink over the safelight and at the bright end of the glacier. */
 :is(.has-prints .band-n, [data-style="darkroom"] .d-kicker) { color: light-dark(#6e1e17,#fff7ec); }
 [data-theme="dark"] .r-stop time { color: #ffcf90; }
-html[data-theme="dark"].gl:not(.motion-paused) .site-header[data-safelight]:not([data-immersed]),
-html[data-theme="dark"].gl:not(.motion-paused) .site-header[data-glacier]:not([data-studio]),
+html[data-theme="dark"].gl:not(.motion-paused) .site-header[data-safelight]:not([data-exposure]),
+html[data-theme="dark"].gl:not(.motion-paused) .site-header[data-glacier]:not([data-studio],[data-exposure]),
 html[data-theme="dark"]:not([data-scrolled]) body[data-style="darkroom"] .site-header {
   background: linear-gradient(to bottom, #160b194f, #1f0c1517); text-shadow: 0 1px 3px #170e0f99;
 }

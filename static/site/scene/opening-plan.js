@@ -27,10 +27,11 @@ export function openingPose(travel, y, h, lead = 0, touch = false) {
   return {
     phase:p,
     cover: 1 - ease(.003, .046),
-    // Shade the menu before the reel crosses it. Let the shade dissolve
-    // as the white paper reaches the navigation.
-    shade: ease(.04,.078) * (1 - ease(.841,.873)),
-    night: ease(.058,.074) * (1 - ease(.85,.861)),
+    // The approaching reel is still pale over the menu. Keep dark ink
+    // until the gap in the seal reaches it, then follow the rising sky.
+    shade: ease(.046,.097) * (1 - ease(.841,.873)),
+    tone: ease(.09,.135) * (1 - ease(.851,.88)),
+    night: ease(.106,.119) * (1 - ease(.85,.861)),
     // Release the pinned grid to page scroll at unit velocity.
     shift: -.965 * d*d / (d + .038*h) * ease(.718,.818),
     title: ease(.893,.958),

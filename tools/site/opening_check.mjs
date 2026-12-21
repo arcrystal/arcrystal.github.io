@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node tools/site/opening_check.mjs --size 1440x900@2 --out /tmp/opening [--at 0,.13,.5,.85,1] [--film] [--perf]
+// node tools/site/opening_check.mjs --size 1440x900@2 --out /tmp/opening [--theme light|dark] [--lighting] [--at 0,.13,.5,.85,1] [--film] [--perf]
 // Points are fractions of actual scroll travel. The timer run is independent
 // of screencasting, screenshots and the checks for rapid seeks and reversal.
 import fs from 'node:fs';
@@ -8,16 +8,19 @@ import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launch, parseSize } from './cdp.mjs';
+import { decode } from './lens-common.mjs';
 
 const { values: o } = parseArgs({ options: {
   base: { type: 'string', default: 'http://127.0.0.1:8100' },
   size: { type: 'string', default: '1280x800@1' },
   out: { type: 'string', default: '/tmp/opening' },
   film: { type: 'boolean' }, perf: { type: 'boolean' },
+  theme: { type: 'string' }, lighting: { type: 'boolean' },
   at: { type: 'string', default: '0,.05,.1,.15,.2,.25,.3,.35,.4,.45,.5,.55,.6,.65,.67,.7,.72,.75,.78,.8,.83,.85,.86,.9,.91,.94,.97,.99,1' },
   wait: { type: 'string', default: '150' },
 } });
 const size = parseSize(o.size), points = o.at.split(',').map(Number);
+if (o.theme && !['light','dark'].includes(o.theme)) throw Error('Use --theme light or --theme dark');
 if (points.some(p => !(p >= 0 && p <= 1)) || !(Number(o.wait) >= 0)) throw Error('Use --at 0,.5,1 and a non-negative --wait in ms');
 fs.mkdirSync(o.out, { recursive: true });
 const output = name => path.join(o.out, name);
@@ -108,7 +111,7 @@ async function prepare() {
     el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)));
   const read = () => {
     return {
-      scrollY, p: (scrollY - start) / travel, rendered: getScene()?.openingState?.(),
+      scrollY, p: (scrollY - start) / travel, rendered: getScene()?.openingState?.(), theme: document.documentElement.dataset.theme,
       hero: box(hero), about: box(about), title: box(title), role: box(role), rail: box(rail), caption: box(caption),
       titleAlpha: opacity(title), roleAlpha: opacity(role), railAlpha: opacity(rail), captionAlpha: opacity(caption),
       titleHit: hit(title), titlePath: title.pathname, captionHit: hit(caption),
@@ -213,7 +216,9 @@ async function record(page, hold) {
 const states = [], errors = [], report = { size, states, errors };
 const browser = await launch({ preset: 'gpu' });
 try {
-  const page = await browser.newPage({ ...size, init: o.perf ? ['(' + installTimers + ')()'] : [] });
+  const init = o.perf ? ['(' + installTimers + ')()'] : [];
+  if (o.theme) init.push(`localStorage.setItem('ac-theme', '${o.theme}')`);
+  const page = await browser.newPage({ ...size, init });
   try {
     // Chrome accepts SVG uploads that WebKit can crop to the inline image's
     // viewport. Exercise the opening without relying on that upload path.
@@ -231,6 +236,8 @@ try {
     await page.eval(async () => { await document.fonts.ready; });
     await sleep(400);
     const hold = report.hold = await page.eval(prepare);
+    report.theme = await page.eval(() => document.documentElement.dataset.theme);
+    if (o.theme && report.theme !== o.theme) errors.push('Unexpected opening theme');
     console.log('Opening', o.size, hold.screens.toFixed(3), 'screens', hold.seconds.toFixed(2), 's');
     if (hold.scrollY > 1) errors.push('The opening skipped the front page');
     if (Math.abs(hold.screens - (hold.touch ? 4.41 : 6.3)) > .005) errors.push('Unexpected travel');
@@ -304,6 +311,30 @@ try {
     const checks = [.09, .16, .18, .24, .27, .34, .42, .67, .72, .75, .8, .86, .88, .91, .94, .975], forward = new Map();
     for (const p of [...new Set([...points, ...checks, 0, 1])].sort((a, b) => a - b))
       forward.set(p, await sample('p' + p, p, points.includes(p)));
+    // Only compare the material itself. The theme button and navigation
+    // would change even if a cached frame stayed on screen.
+    if (o.lighting) {
+      report.lighting = [];
+      for (const p of [.18, .34, .55, .72]) {
+        const first = await sample('lighting' + p, p);
+        const clip = { x: hold.width*.2, y: first.scrollY+hold.height*.2,
+          width: hold.width*.6, height: hold.height*.6, scale: .25 };
+        const capture = async () => decode((await page.screenshot(null, {clip})).buffer).rgb;
+        const original = await capture();
+        for (const back of [false, true]) {
+          await page.eval(() => document.querySelector('[data-theme-toggle]').click());
+          const current = await sample((back ? 'restored' : 'changed') + p);
+          if ((current.theme === first.theme) !== back || current.scrollY !== first.scrollY ||
+              !first.rendered || !sameBox(first.rendered.rail, current.rendered?.rail)) errors.push('Theme or pose mismatch at ' + p);
+          const rgb = await capture();
+          let sum = 0;
+          for (let i=0; i<original.length; i++) sum += Math.abs(original[i] - rgb[i]);
+          const delta = sum/original.length;
+          report.lighting.push({p, theme: current.theme, delta});
+          if (!(back ? delta < 2 : delta > 5)) errors.push('Unexpected lighting change at ' + p + ': ' + delta);
+        }
+      }
+    }
     // Jump past the last frame directly into the cube storm, then rewind.
     await page.eval(async () => {
       const { HOLD, holdFor } = await import('/static/site/lerp.js');

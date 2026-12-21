@@ -37,6 +37,7 @@ precision highp int;
 uniform vec2 viewport;
 uniform int family;
 uniform float steps;
+uniform bool daylight;
 out vec2 uv;
 out vec3 light;
 out vec2 delta;
@@ -150,6 +151,24 @@ void main(){
   float distance=length(p);
   float flash=exp(-9.*abs(distance-1.66*age));
   gain*=birth.x*(.38+.62*front)*(.57+.43*age+1.62*flash);
+  if(lens.w<1. && family!=4){
+    // The foot of the beam illuminates the near folds first. Transport
+    // the same magnetic axis out along the sheet with a short lag.
+    vec3 pole=axes(phase-.42*distance)[2];
+    float incidence=abs(dot(pole,p))/max(.001,distance);
+    float sweep=smoothstep(.48,.997,incidence);
+    float skim=1.-abs(dot(pole,vec3(0.,0.,1.)));
+    float flying=(1.-lens.w)*smoothstep(.12,.83,age);
+    vec3 bounce=daylight ? vec3(.39,.72,1.) : vec3(.082,.7,.68);
+    // Copper from the bridge still runs through the blue side light.
+    // Reflect the sweep in each bundle's own pigment.
+    bounce=mix(bounce,vec3(1.,.55,.092),smoothstep(.29,.84,light.r));
+    float scatter=daylight ? .18+.32*front : .42*front*front;
+    light+=flying*(bounce*scatter*sweep+vec3(.32,.125,.024)*skim*front*(1.-sweep));
+    // Leave dark slots between sheaves instead of saturating the
+    // entire wind where the foreground overlaps its far side.
+    gain*=1.+flying*(.52*sweep-.19*(1.-front)-.08);
+  }
   if(family==5){
     float exposure=.042+.49*birth.z;
     float lengthPx=width+min(unit*.065,unit*length(dp)*exposure);

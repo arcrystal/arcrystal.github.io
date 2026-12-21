@@ -239,16 +239,29 @@ void main(){
     vein=fb(q*vec2(1.3,4.)+vec2(4.,9.)*swirl-drift);
     vein+=.27*sin(vein*19.+4.*swirl);
   }
-  vec3 ivory=mix(vec3(.35,.405,.422),vec3(1.08,1.023,.89),nl);
-  vec3 carbon=mix(vec3(.012,.017,.027),vec3(.14,.168,.19),nl*nl);
+  vec3 bounce=mix(vec3(.32,.437,.526),vec3(.182,.223,.351),uNight);
+  vec3 key=mix(vec3(1.08,1.023,.89),vec3(.995,.985,.962),uNight);
+  vec3 ivory=mix(bounce,key,nl);
+  vec3 carbon=mix(vec3(.012,.017,.027),vec3(.126,.15,.18),nl*nl);
   vec3 c=mix(ivory,carbon,ink.x);
+  c*=1.+(.18+.105*uNight)*(windowLight-.53);
   float lines=(vein-.5)*(.048+.185*wet);
   c+=vec3(.87,.96,1.)*lines;
   float glint=pow(max(0.,dot(R,light)),72.);
   float strip=pow(max(0.,1.-abs(R.y-.54)),20.)*smoothstep(-.6,.4,R.x);
-  c+=vec3(1.,.94,.79)*(.31*glint+.17*strip)+vec3(.58,.83,.96)*rim*.35;
-  c+=vec3(.12,.13,.12)*pow(max(0.,dot(R,light)),9.);
-  c+=vec3(.19,.22,.25)*pow(max(0.,dot(R,normalize(vec3(.62,.52,-.7)))),12.);
+  // The wet threads share the window and reflected sky with the pieces.
+  // At night the broad reflection contracts to a line on the turning lip.
+  float band=mix(strip,strip*strip,uNight);
+  c+=key*(.31*glint+(.17+.1*uNight)*band);
+  c+=vec3(.64,.81,.995)*rim*(.32+.26*uNight+.18*wet);
+  c+=vec3(.12,.13,.12)*pow(max(0.,dot(R,light)),9.)*(1.-.57*uNight);
+  float silver=max(0.,dot(R,normalize(vec3(.62,.52,-.7))));
+  c+=vec3(.71,.84,1.)*mix(.24,.49,uNight)*pow(silver,mix(9.,27.,uNight));
+  // Let a blue reflection turn under the dark profiles. Roll off the
+  // ivory highlights softly to retain the neck and muzzle in direct light.
+  c+=vec3(.102,.15,.23)*ink.x*uNight*max(0.,-N.y)*(.48+.52*windowLight);
+  vec3 shoulder=max(c-.79,vec3(0.));
+  c-=shoulder*shoulder/(.30+shoulder);
   if(ink.y<.5)c*=.71+.29*smoothstep(.0,.13,coord.y);
   float dry=smoothstep(-3.72,-.17,t-strike);
   if(dry>0.){
@@ -275,7 +288,12 @@ void main(){
       float shade=1.-smoothstep(.114,.234,length(cell-reach*ray));
       finish*=1.-smoothstep(-.97,-.15,t-strike)*(.275*foot+.32*shade);
     }
-    if(ink.y>1.5) finish=vec3(.173,.158,.146)*(.7+.3*abs(N.y));
+    if(ink.y>1.5) {
+      finish=vec3(.173,.158,.146)*(.7+.3*abs(N.y));
+      // The last reflection from the bed is pinched off at contact.
+      float edge=1.-smoothstep(-.4,0.,t-strike);
+      finish+=vec3(.106,.124,.18)*edge*(1.-abs(N.y))*smoothstep(.1,.66,-coord.y*5.);
+    }
     c=mix(c,finish,dry);
   }
   outColor=vec4(fog(c,range)+(hash(gl_FragCoord.xy)-.5)*.016,1.);
@@ -374,10 +392,14 @@ void main(){
   if(alpha<.004)discard;
   float seam=fb(vec2(x*4.6+3.1*a,2.7*born+seed))-.5;
   float light=.28+.72*a+.74*b+.24*x+.49*seam+turbulent*(.63*veins.g-.68*veins.r);
-  vec3 milk=vec3(.73,.763,.739)+light*vec3(.45,.397,.306);
+  vec3 milk=mix(vec3(.731,.796,.799),vec3(.584,.643,.76),uNight)+light*vec3(.45,.397,.306);
   vec3 coal=vec3(.021,.027,.051)+light*vec3(.136,.16,.161);
   vec3 c=mix(milk,coal,mist.x);
-  c+=vec3(.24,.215,.17)*(1.-wet)*exp(-90.*pow(abs(x+.29+.28*a),2.));
-  c+=vec3(.29,.32,.31)*turbulent*veins.g*max(0.,.89-veins.r);
+  // Follow the reflection on the airborne column through the meniscus.
+  float slit=x+.34+.22*a;
+  c+=mix(vec3(.278,.24,.216),vec3(.386,.432,.529),uNight)
+    *(1.-wet)*exp(-mix(61.,164.,uNight)*slit*slit);
+  c+=mix(vec3(.29,.36,.38),vec3(.413,.521,.662),uNight)
+    *turbulent*veins.g*max(0.,.89-veins.r)*(.57+.72*windowLight);
   outColor=vec4(fog(c,range),min(1.,alpha));
 }`;

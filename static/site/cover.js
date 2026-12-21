@@ -57,6 +57,7 @@ export function createCover(hero, about, header, scope) {
       hero.classList.remove('departing');
       header?.removeAttribute('data-prism');
       header?.style.removeProperty('--prism-shade');
+      header?.style.removeProperty('--prism-tone');
       for (const prop of ['--rail-view','--about-title','--about-body','--about-sketch','--about-train','--paper-rise','--grid-top','--grid-height']) about.style.removeProperty(prop);
       about.classList.remove('in-flight','pressing');
     }
@@ -66,20 +67,24 @@ export function createCover(hero, about, header, scope) {
     if (!spacer) return;
     compact = touch;
     // Measure the natural grid on layout changes, including rotation.
-    if (pressing) about.classList.remove('pressing');
+    if (pressing) {
+      // Unpin the drawing at its natural size. Measuring a 137% span in
+      // flow can grow the mobile viewport again on each theme switch.
+      about.style.removeProperty('--rail-view');
+      about.classList.remove('pressing');
+    }
     const px = Math.round((openingScreens(touch)-1) * h) + 'px';
     if (spacer.style.height !== px) spacer.style.height = px;
   }
   function measure(band, heroBox, vh, sy) {
     const rect = dial.getBoundingClientRect();
     disc = [rect.left + rect.width / 2, rect.top + sy + rect.height / 2, rect.width / 2];
-    width = innerWidth;
+    width = about.clientWidth;
     top = band.top;
     excess = heroBox.top + sy + Math.max(0,heroBox.height - vh);
     const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
     lead = Math.min(.067,(padding + 1)/(top - excess));
     if (spacer) {
-      about.style.removeProperty('--rail-view');
       const box = sketch.getBoundingClientRect();
       target = [box.left, box.top + sy - top - shift, box.width, box.height];
       const grid = inner.getBoundingClientRect();
@@ -127,6 +132,10 @@ export function createCover(hero, about, header, scope) {
         else header?.style.removeProperty('--prism-shade');
       }
       const ink = pose.night > .5 ? 'dark' : pose.shade ? 'dimming' : null;
+      if (previous?.tone !== pose.tone) {
+        if (pose.tone) header?.style.setProperty('--prism-tone',Math.round(100*pose.tone)+'%');
+        else header?.style.removeProperty('--prism-tone');
+      }
       if (!previous || headerInk !== ink) {
         if (ink) header?.setAttribute('data-prism',ink);
         else header?.removeAttribute('data-prism');

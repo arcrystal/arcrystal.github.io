@@ -7,6 +7,7 @@ precision highp sampler2D;
 uniform vec2 uView,uPixels;
 uniform vec4 uLens,uAim;
 uniform float P;
+uniform float uNight;
 const float PI=3.14159265359;
 const float TAU=6.28318530718;
 ${NOISE}
@@ -20,6 +21,17 @@ float label(float x) {
   x*=218.;
   return (-32.-84.*smoothstep(-240.,-96.,x)+74.*smoothstep(-96.,96.,x)
                -84.*smoothstep(96.,240.,x))/218.;
+}
+// The stock and lifted ink see one reflection in the coordinates of
+// the original seal. It reaches the gold hem as the gap starts to open.
+vec3 sealReflection(vec2 q) {
+  float offset=dot(q,vec2(.87,.48))+392.-582.*ramp(.031,.151);
+  float pane=bell(.0086*offset)+.44*bell(.044*(offset+52.));
+  float bulb=bell(.027*offset)+.68*bell(.155*offset);
+  float rim=bell(.044*(length(q)-484.));
+  vec3 window=vec3(.58,.97,.946)*(.23*pane+.06*rim*pane);
+  vec3 amber=vec3(1.,.604,.206)*(.34*bulb+.59*rim*bulb);
+  return mix(window,amber,uNight)*ramp(.011,.067);
 }
 // The point and the shaft use the very same moving local frame. The tip
 // lands first. At the exit of the o the pen lifts and draws away to the

@@ -15,9 +15,15 @@ layout(location=3) in vec4 angles;
 layout(location=4) in vec4 data;
 layout(location=5) in vec4 extra;
 out float range;
+out float windowLight;
 vec4 project(vec3 p){
   vec3 delta=p-eye;
   range=dot(fwd,delta);
+  // Project the rippling window down through the volume along the key
+  // light. A fold, its strand and the forming body cross the same light.
+  vec2 pane=p.xz+vec2(.65,-.54)*p.y;
+  float wave=sin(1.18*pane.x+.51*pane.y+.42*t);
+  windowLight=.5+.5*sin(.72*pane.x-1.16*pane.y+.68*wave-.74*t);
   return vec4(vec2(dot(right,delta),dot(up,delta))*lens.xy+lens.zw*range,
               1.001*range-.055,range);
 }
@@ -49,9 +55,10 @@ uniform vec3 eye, right, up, fwd;
 uniform vec4 lens;
 uniform vec2 res;
 uniform float strike;
-uniform float t;
+uniform float t,uNight;
 uniform sampler2D grain;
 in float range;
+in float windowLight;
 out vec4 outColor;
 float noise(vec2 p){return texture(grain,p/256.).r;}
 float fb(vec2 p){
@@ -62,10 +69,12 @@ float hash(vec2 p){
   return fract(52.982*fract(.06711056*p.x+.00583715*p.y));
 }
 vec3 water(vec2 uv) {
-  float y=uv.y;
-  float sun=length((uv-vec2(.56+.15*sin(.6*t),.96))*vec2(1.,.82));
-  vec3 blue=mix(vec3(.034,.098,.119),vec3(.54,.681,.698),smoothstep(-.26,1.07,y));
-  return mix(blue,vec3(1.,.936,.782),.82*exp(-2.9*sun*sun));
+  vec2 q=(uv-vec2(.56+.15*sin(.6*t),.96))*vec2(1.,.82);
+  vec3 deep=mix(vec3(.07,.17,.26),vec3(.038,.062,.124),uNight);
+  vec3 shallow=mix(vec3(.52,.762,.853),vec3(.203,.265,.412),uNight);
+  vec3 blue=mix(deep,shallow,smoothstep(-.26,1.07,uv.y));
+  vec3 source=mix(vec3(1.,.961,.851),vec3(.48,.6,.815),uNight);
+  return mix(blue,source,mix(.69,.82,uNight)*exp(-mix(3.6,9.2,uNight)*dot(q,q)));
 }
 vec3 fog(vec3 c, float d){
   float density=mix(.132,.038,smoothstep(-9.,-2.72,t-strike));
@@ -82,17 +91,18 @@ void main(){
   uv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);
   gl_Position=vec4(uv*2.-1.,.9999,1.);
 }`;
-export const skyF = fs+`uniform float uNight;
-`+DUNES+`
+export const skyF = fs+DUNES+`
 in vec2 uv;
 uniform vec2 sheetSize;
+uniform float boardGap;
 void main(){
   vec2 p=uv;
   vec2 dir=(p*2.-1.-lens.zw)/lens.xy;
   vec3 ray=fwd+right*dir.x+up*dir.y;
   // A shaft of skylight leans across the channel. The eye sweeps
   // across its axis on the climb, and looks into shade on the dive.
-  float turn=smoothstep(2.62,4.16,t)*(1.-smoothstep(10.88,13.23,t));
+  float dive=1.-smoothstep(2.62,4.16,t);
+  float turn=(1.-dive)*(1.-smoothstep(10.88,13.23,t));
   vec3 sight=normalize(ray);
   float slope=((p.x-.54)*res.x/res.y-.34)/(1.68-p.y)+.1*fwd.x;
   float side=.91*ray.x+.41*ray.z;
@@ -100,11 +110,22 @@ void main(){
   float f=fb(vec2(15.*slope,.38*t+.34*p.y));
   float shafts=pow(f,3.)+.12*noise(vec2(120.*slope,t*.51));
   float haze=fb(vec2(4.,7.)*p+vec2(.4*eye.x+.09*eye.z,t*.22));
-  vec3 c=water(p)+vec3(.98,.94,.83)*((shafts-.14)*(.24+.64*p.y)+.16*(haze-.5));
+  // A broad warm source in daylight, narrower slits of silver at night.
+  vec3 rayColor=mix(vec3(.98,.94,.83),vec3(.61,.75,1.),uNight);
+  shafts=mix(shafts,shafts*(.44+1.2*shafts),uNight);
+  vec3 c=water(p)+rayColor*((shafts-.12)*(.24+.64*p.y)+.16*(haze-.5));
   float glow=dot(sight,normalize(vec3(.65,1.,-.85)));
+  // A second, oblique window backlights the descending carbon cap.
+  // Its projection slips past the lens as the dive becomes a bank.
+  float inlet=1.-smoothstep(.04,.36,abs(slope+.35));
+  c+=uNight*rayColor*inlet*dive*(.12+.14*shafts)*(1.-.64*p.y);
   c*=1.+turn*(.17*sight.y-.095);
-  c+=turn*vec3(1.,.94,.78)*(.105+.28*shafts)*smoothstep(.57,1.,glow);
-  c=mix(vec3(.067,.048,.055),c,smoothstep(.82,2.38,t));
+  c+=turn*rayColor*(.105+.28*shafts)*smoothstep(.57,1.,glow);
+  // The bottom of the gallery shows through the shallow, rising tray.
+  // The room is gone by the first drop, before the submerged jets draw.
+  float submerged=smoothstep(.08,1.22,t);
+  vec3 tray=mix(vec3(.91,.612,.56),vec3(.12,.056,.079),uNight);
+  c=mix(tray,c,smoothstep(.6,2.24,t));
   float d=t-strike;
   float floorLight=smoothstep(-6.16,-.82,d);
   float dry=0.;
@@ -133,11 +154,19 @@ void main(){
     float grainY=mix(hash(floor(v*58.))-.5,fleck,smoothstep(.43,1.,max(pixel.x,pixel.y)));
     float flutes=2.63*v.y+5.6*fb(.25*v)+.26*v.x+1.13*sin(v.x*.46);
     float ripples=sin(flutes)+.26*sin(2.02*flutes-.45);
-    vec3 sand=vec3(.882,.849,.782)*(.903+.036*ripples+.173*fb(v*.57)+.117*grainY);
+    // Only the ridges still see the window. Between them the sand already
+    // reflects the same sky that will light the four dune faces.
+    float rippled=1.-.63*smoothstep(6.,19.,dist);
+    float grazing=fb(v*.57)+.106*ripples*rippled;
+    float crest=smoothstep(.16,.84,grazing);
+    vec3 low=mix(vec3(.714,.69,.812),vec3(.116,.094,.221),uNight);
+    vec3 high=mix(vec3(.964,.916,.857),vec3(.353,.312,.493),uNight);
+    vec3 sand=mix(low,high,crest)+.089*grainY;
     // A raking highlight moves over the crest. A cooler face rises
     // behind it, and the reflected light returns through thinning silt.
     float lip=exp(-5.8*(u+.12)*(u+.12))*shock;
-    sand+=roll*(.065-.27*u+.3*driver)+lip*.135-wake*(.232+.17*driver)+.103*undertow;
+    sand+=rayColor*(roll*(.065-.27*u+.3*driver)+lip*.19+.103*undertow);
+    sand-=wake*(.232+.17*driver)*(1.-.44*uNight);
     if(d>0.){
       // The pressure front bends the first wet ridge. Draw its lip out
       // from the foot of the wave before the returning sand closes over it.
@@ -146,11 +175,12 @@ void main(){
       dry=smoothstep(.035,.352,age+.023*driver);
       sand=mix(sand,hills,dry);
     }
-    sand*=1.-exp(-dist*dist*mix(.32,3.45,harden))*mix(.5,.62,harden)*(1.-.48*dry);
+    float contact=1.-clamp(boardGap/.85,0.,1.);
+    sand*=1.-exp(-dist*dist*mix(.32,3.45,contact))*mix(.5,.62,contact)*(1.-.48*dry);
     c=mix(c,sand,floorLight*mix(.53+.47*smoothstep(-.5,.97,-ray.y),1.,dry));
   }
   c*=1.-.34*dot(p-.5,p-.5)*(1.-dry);
-  outColor=vec4(c+(hash(gl_FragCoord.xy)-.5)*.032,1.);
+  outColor=vec4((c+(hash(gl_FragCoord.xy)-.5)*.032)*submerged,submerged);
 }`;
 
 // Each billow has its own curved skin, flow coordinates and depth. The
@@ -285,11 +315,27 @@ void main(){
   // Leave a little skylight behind the dark navigation as the wave passes.
   opacity*=1.-.67*smoothstep(.84,.97,gl_FragCoord.y/res.y)*smoothstep(-1.1,.1,t-strike);
   if(opacity<.005) discard;
-  float shine=(.61*d.g+.39*d.b+.16*flow.x);
-  vec3 milk=vec3(.61,.677,.681)+shine*vec3(.52,.405,.28);
-  vec3 coal=mix(vec3(.015,.023,.044),vec3(.25,.328,.365),pow(1.-d.b,2.)*(.27+d.g));
+  // Scattered light passes through the thin edges of a rolling fold.
+  // Its dense interior keeps the same pigment as the piece it feeds.
+  float shine=.61*d.g+.39*d.b+.16*flow.x;
+  float light=mix(windowLight,windowLight*windowLight*windowLight,uNight);
+  vec3 milk=mix(vec3(.49,.64,.74),vec3(.23,.295,.445),uNight)
+    +shine*mix(vec3(.56,.41,.265),vec3(.72,.705,.604),uNight)
+    +light*mix(vec3(.118,.086,.048),vec3(.177,.182,.193),uNight);
+  // Let the nearest ivory keep its white point as it passes pale mist.
+  milk*=1.-.1*(1.-uNight)*smoothstep(1.9,4.8,range);
+  vec3 coal=mix(vec3(.015,.023,.044),vec3(.174,.25,.34),pow(1.-d.b,2.)*(.27+d.g));
+  float lip=(1.-d.r)*d.g*(.23+.77*light);
+  if(tex.w==1.){
+    // Light travels farther through the curled inner lip than through
+    // the dense back. Follow its own advected density as the view turns.
+    lip+=d.g*smoothstep(.02,.26,rad)*(1.-smoothstep(.28,.82,d.r));
+  }
+  coal+=mix(vec3(.25,.38,.49),vec3(.51,.66,.88),uNight)*lip;
   vec3 rgb=mix(milk,coal,info.x);
-  rgb=mix(rgb,vec3(dot(rgb,vec3(.28,.59,.13))),smoothstep(-1.5,.3,t-strike));
+  float value=dot(rgb,vec3(.28,.59,.13));
+  vec3 silt=value*mix(vec3(.998,.966,1.),vec3(.68,.685,.92),uNight);
+  rgb=mix(rgb,silt,smoothstep(-3.1,-.35,t-strike));
   outColor=vec4(fog(rgb,range),opacity);
 }`;
 

@@ -83,7 +83,7 @@ export async function preparePassage(page) {
   });
   if (!animated) return;
   await page.waitFor(() => document.documentElement.classList.contains('ink-static') ||
-    (document.querySelector('.ink-passage canvas') && [...document.querySelectorAll('.dr-print img')].every(im => im.complete)),
+    (document.querySelector('.ink-passage canvas + canvas') && [...document.querySelectorAll('.dr-print img')].every(im => im.complete)),
     { timeout: 60000 });
   if (await page.eval(() => document.documentElement.classList.contains('ink-static'))) {
     throw Error('The Photography to Chess passage fell back to the still board');
@@ -244,3 +244,52 @@ export function frameDiff(A, B, dyCss = 0, cssW = A.w, [y0 = -Infinity, y1 = Inf
 
 export const HIDE_TEXT = `body * { visibility: hidden !important }
   canvas.scene, .ink-passage canvas { visibility: visible !important }`;
+
+// Keep the lighting and text shadows intact. Hide only the glyphs so
+// each word is measured against what the moving scene puts behind it.
+export async function checkHeaderContrast(page, P, threshold = 4.5) {
+  const { width, regions } = await page.eval(async () => {
+    const regions = [];
+    const selectors = '#site-header .brand-name, #site-header .site-nav a, #site-header [data-motion-toggle]';
+    for (const el of document.querySelectorAll(selectors)) {
+      const { x, y, width: w, height: h } = el.getBoundingClientRect(), style = getComputedStyle(el);
+      if (w < 5 || h < 5 || style.visibility !== 'visible') continue;
+      const ink = style.color.match(/[0-9.]+/g).slice(0, 3).map(Number);
+      regions.push({ x, y, w, h, ink, alpha: Number(style.opacity), name: el.innerText.trim() });
+    }
+    const hidden = document.createElement('style');
+    hidden.id = 'exposure-probe';
+    hidden.textContent = selectors + '{ -webkit-text-fill-color: transparent !important }';
+    document.head.append(hidden);
+    await new Promise(requestAnimationFrame);
+    return { width: innerWidth, regions };
+  });
+  let image;
+  try {
+    image = decode((await page.screenshot()).buffer);
+  } finally {
+    await page.eval(() => document.getElementById('exposure-probe')?.remove());
+  }
+  const { w, rgb } = image, scale = w / width;
+  const luminance = color => color.reduce((sum, c, i) => {
+    const v = c / 255;
+    return sum + [.2126, .7152, .0722][i] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+  }, 0);
+  if (!regions.length) throw Error('No visible header text at P=' + P);
+  let minimum = Infinity;
+  for (const region of regions) {
+    const samples = [];
+    for (let j = 1; j < 10; j++) {
+      const x = Math.round((region.x + j * .1 * region.w) * scale);
+      const y = Math.round((region.y + region.h / 2) * scale);
+      const pos = 3 * (y * w + x);
+      const bg = [...rgb.subarray(pos, pos + 3)];
+      const a = luminance(bg), b = luminance(bg.map((c, i) => c + (region.ink[i] - c) * region.alpha));
+      samples.push((Math.max(a, b) + .05) / (Math.min(a, b) + .05));
+    }
+    const median = samples.sort((a, b) => a - b)[4];
+    if (!(median >= threshold)) throw Error(`${region.name} at P=${P} has median contrast ${median.toFixed(2)}`);
+    minimum = Math.min(minimum, median);
+  }
+  return minimum;
+}

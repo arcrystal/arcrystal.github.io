@@ -11,9 +11,11 @@ import { createCover, sectionCaption } from './cover.js';
 import { galleryLayout, fitCaption } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
 import { approach, smoothstep, seamAt, HOLD, HELD, holdAt, holdFor, easeFor, darkroomScrollFollower, ORDER_SCENE, transitP } from './lerp.js';
+import { headerLight } from './scene/header-light.js';
 import { getScene, STYLE_ID } from './scene/scene.js';
 import { skyline } from './skyline.js';
 import { passage } from './scene/order/mount.js';
+import { CROSSING } from './scene/order/passage.js';
 import { mountPlayer } from './player.js';
 import { mountSims } from './sims.js';
 import { scotchPreview } from './previews.js';
@@ -451,12 +453,11 @@ export function mount(main, ctx) {
   if (chessView) apis.push(chessView);
 
   // ---- header ink: the ink of whatever passes under it ---------------------------------------------
-  const inks = Object.fromEntries(Object.entries(ctx.styles?.styles || {}).map(([k, s]) => [k, s.colors.ink]));
-  let headInk = null, wetEdge = false, submergedHeader = 0, scienceShade = null, dawnShade = 0, studioShade = 0;
+  let headInk, headStyle, wetEdge = false, exposure, tone, scienceShade = null, dawnShade = 0, studioShade = 0;
   function headerInk(sy) {
     const y = sy + headH / 2;
-    let onCover = true, eclipse = false;
-    let style = 'house', filterOverhead = false, submerged = 0, shade = null, dawn = 0, studio = 0;
+    let onCover = true, light;
+    let style = 'house', filterOverhead = false, shade = null, dawn = 0, studio = 0;
     for (let i = 0; i < sections.length; i++) {
       const s = sections[i];
       if (y >= s.top && y < s.top + s.h) {
@@ -486,42 +487,36 @@ export function mount(main, ctx) {
       // In a hold, the world that has more of the screen.
       if (s.hold && y >= s.hold.top && y < s.hold.top + s.hold.h) {
         onCover = false;
-        const { raw, target } = holdState(s.hold);
-        const P = transitP(target);
-        if (s.style === 'cosmos') {
-          // Follow the night sky as it overtakes the paper above the rail.
-          shade = Math.round(100 * smoothstep((P - .068) / .145));
-          style = shade >= 55 ? 'cosmos' : 'house';
-        } else if(s.style==='glass'){
-          // Dawn reaches the middle of the header before its corners.
-          // Keep the white lettering backed until the whole sky is lit.
-          filterOverhead=P>1.017 && P<1.111;
-          dawn=filterOverhead?smoothstep((P-1.017)/.046):0;
-          style=P<1.111?'cosmos':'glass';
-          eclipse=P>.06 && P<1.111;
-        }else if(s.style==='folio'){
-          // Keep the mast, clamp and darker paint clear of the navigation.
-          const start = vh < 600 ? -.12 : .004;
-          studio = smoothstep((P-start)/.032)*(1-smoothstep((P-.35)/.075));
-          // The sky stays light through summer. Switch to parchment over the darkening map.
-          style=P<.86?'glass':'folio';
-        }else if(s.style==='darkroom'){
-          // The lit emulsion sweeps directly behind the navigation.
-          style='darkroom';
-          filterOverhead=true;
-          dawn=smoothstep((P-.18)/.16)*(1-smoothstep((P-.993)/.05));
-        }else if(s.hold.passage){
-          const t = raw * ORDER_SCENE.duration;
-          submerged = smoothstep((t-1.7)/.5) * (1-smoothstep((t-ORDER_SCENE.impact+3.15)/2.35));
-          style = t < ORDER_SCENE.impact - 1.7 ? 'darkroom' : 'ink';
-          filterOverhead = t < ORDER_SCENE.impact - 1.7;
-        }else style=y<s.hold.top+s.hold.h/2?sections[i-1].style:s.style;
+        const P = transitP(holdState(s.hold).target);
+        style = s.style;
+        light = headerLight(style, P, root.dataset.theme === 'dark', coarse.matches || vw < 700);
+        if (light?.strength < .005) {
+          // In the clear, use the real ink of the section beneath the header.
+          if (P < .5) {
+            if (style === 'cosmos') shade = 0;
+            style = sections[i-1].style;
+          }
+          if (style === 'cosmos') shade = 100;
+          light = null;
+        }
         break;
       }
     }
-    // The eclipse, lens and submerged frames still pass into darkness.
-    const inShadow = eclipse || (filterOverhead && dawn > .45) || submerged > .35;
-    const ink = onCover ? null : inShadow ? inks[style] : labels[style];
+    const stillInk = filterOverhead && dawn > .45 ? ctx.styles?.styles?.[style]?.colors.ink ?? labels[style] : labels[style];
+    const pale = light?.shade > .5;
+    const ink = onCover ? null : light ? (pale ? '#fffdf6' : '#091d29') : stillInk;
+    const tint = light ? Math.round(light.shade * 100) : null;
+    if (tone !== tint) {
+      tone = tint;
+      if (tone == null) header?.style.removeProperty('--local-tone');
+      else header?.style.setProperty('--local-tone', tone + '%');
+    }
+    const amount = light ? Math.round(light.strength * 100) : 0;
+    if (amount !== exposure) {
+      exposure = amount;
+      if (amount) header?.style.setProperty('--local-light', String(amount / 100));
+      else header?.style.removeProperty('--local-light');
+    }
     if (studio !== studioShade) {
       studioShade = studio;
       if (studio) header?.style.setProperty('--studio', studio.toFixed(3));
@@ -533,12 +528,6 @@ export function mount(main, ctx) {
       if (dawn) header?.style.setProperty('--dawn', dawn.toFixed(3));
       else header?.style.removeProperty('--dawn');
     }
-    if(submerged!==submergedHeader){
-      submergedHeader=submerged;
-      if(submerged)header?.style.setProperty('--immersion',submerged.toFixed(3));
-      else header?.style.removeProperty('--immersion');
-      header?.toggleAttribute('data-immersed',submerged>0);
-    }
     if(filterOverhead!==wetEdge){
       wetEdge=filterOverhead;header?.toggleAttribute('data-wet-filter',wetEdge);
     }
@@ -549,8 +538,11 @@ export function mount(main, ctx) {
       if (shade == null) header?.style.removeProperty('--storm-shade');
       else header?.style.setProperty('--storm-shade', `${shade}%`);
     }
-    if (ink === headInk) return;
+    if (ink === headInk && style === headStyle) return;
     headInk = ink;
+    headStyle = style;
+    if (light) header?.setAttribute('data-exposure', pale ? 'shade' : 'sun');
+    else header?.removeAttribute('data-exposure');
     header?.toggleAttribute('data-safelight', style === 'darkroom');
     header?.toggleAttribute('data-glacier', style === 'glass');
     if (ink) header?.style.setProperty('--l-ink', ink); else header?.style.removeProperty('--l-ink');
@@ -563,8 +555,9 @@ export function mount(main, ctx) {
     header?.removeAttribute('data-wet-filter');
     header?.removeAttribute('data-safelight');
     header?.removeAttribute('data-glacier');
-    header?.style.removeProperty('--immersion');
-    header?.removeAttribute('data-immersed');
+    header?.style.removeProperty('--local-light');
+    header?.style.removeProperty('--local-tone');
+    header?.removeAttribute('data-exposure');
     header?.removeAttribute('data-cosmos');
     header?.removeAttribute('data-science-paper');
     header?.style.removeProperty('--storm-shade');
@@ -627,7 +620,12 @@ export function mount(main, ctx) {
         let y = s.top - frameY + cutTop;
         const h = s.h - cutTop - cutBot;
         if (s.hold) {
-          if (b === archive && y < 0 && y > -vh * 1.3) y = 0;
+          // The reader can travel through part of the gallery before the
+          // first drip. Hold its backdrop through the actual crossing plus
+          // the maximum lag of the small wheel-step filter in order/mount.
+          const dive = sections[i + 1]?.hold;
+          if (b === archive && y < 0 && dive?.passage &&
+              holdState(dive).raw * ORDER_SCENE.duration < CROSSING + .5) y = 0;
           if (s.board && holdState(s.hold).raw > .89) y = bandTop(s);
         }
         if (s.style === 'folio' || s.style === 'glass' || s.style === 'house' || s.style === 'ink') {

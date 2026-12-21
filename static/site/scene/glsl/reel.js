@@ -37,12 +37,16 @@ vec2 dolly(vec2 p){
  float scale=uLens.x/(bodyWidth()*(425./3200.));
  return mix(uLens.zw+rot(uLens.y)*(p-axis())*scale,p,at(.708,.764));
 }
-vec3 lane(float row,float u){
+vec2 laneEnds(float row){
  float x0=tall()?(row<.5?-.318:-.355):(row<.5?-.186:-.419);
  // The upper shoulder draws inward as the hanging length grows.
  float sag=at(.625,.766)*(1.-release());
  float x1=(tall()?.354:.368)+(row<.5?-.022:.009)*sag;
- float x=mix(x0,x1,u)*W()*(tall()?-1.:1.);
+ return vec2(x0,x1)*W()*(tall()?-1.:1.);
+}
+vec3 lane(float row,float u){
+ vec2 ends=laneEnds(row);
+ float x=mix(ends.x,ends.y,u);
  float r=release();
  float level=sheet(row)-r*(tall()?.017:.026);
  float phase=6.15*u+.57+2.74*row-(clock-.71)*6.2;
@@ -141,6 +145,12 @@ vec3 stock(float s,float across){
 }
 vec2 tip(){return stock(lead(),0.).xy;}
 float beamPosition(){return uPeel;}
+float paperLift(float wave){return at(.783+.049*wave,.918+.023*wave);}
+vec3 railLight(float bend){
+ vec3 window=mix(pearl,vec3(1.,.525,.367),bend);
+ vec3 ruby=mix(vec3(.43,.713,.975),vec3(1.,.214,.165),bend);
+ return mix(window,ruby,uNight);
+}
 float veil(float s){
  float q=s-beamPosition();
  return exp(-sq(q/.786))*at(.763,.814)*(1.-at(.866,.925));
@@ -165,7 +175,7 @@ void main(){
  float edge=.448+(1.-u)*(.188+a*.571)+flutter*(1.-u);
  vec2 p=stock(s,sideY*edge+side*full/pitch()).xy;
  float alpha=at(.613,.662)*(1.-at(.741,.835))*sin(pi*u)*smoothstep(-.54,.14,s)*(.068+.111*a);
- vec3 color=mix(vec3(.39,.699,1.),vec3(.816,.528,.847),b);
+ vec3 color=railLight(b);
  gl_Position=project(vec3(p,0.),1.);
  vUV=vec2(side,u);vTint=vec4(color,alpha*width/full);
 }`;
@@ -185,7 +195,7 @@ void main(){
  float x=rand(id+11.),y=rand(204.+id),z=rand(id+914.);
  vec2 uv=vec2(gl_VertexID%2,gl_VertexID/2)*2.-1.;
  float weight=pow(y,5.);
- vec3 tint=mix(vec3(.42,.729,1.),vec3(1.,.727,.943),x);
+ vec3 tint=railLight(x);
  float alpha=.0,w=.0012+.005*weight;
  vec2 p;
  if(id<706.){
@@ -229,7 +239,7 @@ void main(){
  vec3 col=vec3(.596,.833,1.)*glint(v)*flash;
  float s=beamPosition();
  vec2 a=stock(s,.386).xy,b=stock(s,-.386).xy;
- col+=vec3(.799,.712,.947)*(glint(q-a)+.66*glint(q-b))*.53*at(.773,.811)*(1.-at(.877,.918));
+ col+=railLight(.74)*(glint(q-a)+.66*glint(q-b))*.53*at(.773,.811)*(1.-at(.877,.918));
  o=vec4(col,0.);
 }`;
 
@@ -288,9 +298,19 @@ void main(){
  bool paper=uLayer!=0;
  float f=float(gl_InstanceID/${Y});
  vec2 uv=vec2(gl_VertexID/2,gl_InstanceID%${Y}+gl_VertexID%2)/vec2(${X}.,${Y}.);
- if(uLayer==2)uv=(uv-.5)*1.36+.5;
  float row=floor(f/cols());
  float inv=hand(row);
+ // The gallery follows the first run in feed order on both layouts.
+ float turn=f-row*cols();
+ int index=paper?int(row+(tall()?3.:2.)*((row<.5||inv>0.)?turn:cols()-1.-turn)):0;
+ if(uLayer==2){
+   // Leave enough stock around small phone prints for the full shadow.
+   vec2 margin=max(vec2(.36),vec2(94.)/uTo[index].zw);
+   uv=(uv-.5)*(1.+mix(vec2(.36),margin,at(.851,.928)))+.5;
+ }else if(uLayer==1){
+   // Reserve a sampling fringe outside the mount on the final approach.
+   uv+=(uv-.5)*2.*at(.889,.94)/uTo[index].zw;
+ }
  float stepSize=f<.5?firstPitch():(row<.5?followingPitch():1.);
  float frame=f+row+.5;
  if(row<.5)frame=f<.5?.5*firstPitch():firstPitch()+(f-.5)*stepSize;
@@ -304,12 +324,8 @@ void main(){
  vBend=vec2(0.);
  if(clock<${GATE.flat})p=throughGate(pos,v,p);
  float wave=frame/lengthFilm();
- float peel=at(.783+.049*wave,.918+.023*wave);
- int index=0;
+ float peel=paperLift(wave);
  if(paper){
-   float turn=f-row*cols();
-   // The gallery follows the first run in feed order on both layouts.
-   index=int(row+(tall()?3.:2.)*((row<.5||inv>0.)?turn:cols()-1.-turn));
    vec4 b=uTo[index];
    float lift=sin(pi*peel);
    float border=clamp(.034*min(b.z,b.w),2.,5.);
@@ -346,9 +362,12 @@ vec3 develop(vec2 uv,vec3 raw){
  float grain=hash(floor(uv*vec2(1300.,975.)))-.5;
  float wash=.44*noise(xy)+.31*noise(2.63*xy)+.18*noise(7.9*xy)+.07*noise(26.*xy);
  float density=1.-exp(-2.66*value);
- vec3 mono=vec3(.009,.016,.039)+vec3(.79,.874,.976)*density;
+ vec3 mono=vec3(.009,.016,.039)+mix(vec3(.932,.938,.96),vec3(.669,.802,.968),uNight)*density;
  mono+=vec3(.623,.68,.79)*silver+.024*grain;
- mono+=vec3(.244,.211,.166)*smoothstep(.05,.35,cloud);
+ mono+=mix(vec3(.248,.22,.185),vec3(.101,.153,.196),uNight)*smoothstep(.05,.35,cloud);
+ // A broad shoulder of skylight falls across the first silver grains.
+ float band=uv.x+.47*uv.y-.512-.42*at(.371,.467);
+ mono+=pearl*.191*exp(-sq(band/.114))*density*(1.-at(.409,.487))*(1.-uNight);
  float group=halation(uv)*(1.-at(.545,.614));
  float soak=at(.48,.632)-.398+.77*(wash-.5)+.044*grain;
  soak+=.218*silver+.68*(cloud-.106)-.36*distance(uv,vec2(.47,.538));
@@ -368,11 +387,14 @@ vec3 gateLight(vec2 bend,vec2 stockPoint){
  float fill=.241*exp(-sq((x-.264)/.183))+.362*exp(-sq((x+.231)/.317));
  float strip=.094*exp(-sq((x+.135)/.036))*(.61-.57*y);
  float grain=hash(floor(stockPoint*1024.));
- return bend.y*(key*vec3(1.,.961,.87)+fill*vec3(.394,.621,.975)+strip*pearl)*(.947+.106*grain);
+ vec3 source=mix(vec3(1.,.945,.851),vec3(.71,.869,1.),uNight);
+ vec3 returnLight=mix(vec3(.696,.789,.983),vec3(.205,.426,.732),uNight);
+ return bend.y*(key*source+fill*returnLight+strip*pearl)*(.947+.106*grain);
 }
 `;
 export const RIBBON_FS=PATH+EMULSION+/* glsl */`
 uniform sampler2D uPrints,uCodes;
+uniform float uPrinted;
 uniform float uAspects[12];
 uniform vec4 uTo[12];
 uniform int uLayer;
@@ -388,9 +410,20 @@ void main(){
    vec2 q=abs(vUV-.5)-.5;
    float d=length(max(q,vec2(0.)))+min(0.,max(q.x,q.y));
    float swipe=exp(-sq((vUV.x-.36*vUV.y+1.1-3.3*p)/.463));
-   vec3 color=mix(vec3(.479,.782,1.),vec3(.921,.638,.823),vData.z);
+   vec3 color=railLight(vData.z);
    float gleam=sin(pi*p)*(.074+.356*swipe)*exp(-22.*abs(d));
-   o=vec4(color*gleam,0.);
+   // The glint is additive. As the stock settles, its underside casts
+   // the gallery's 0 12px 26px -6px shadow onto the exposed wall.
+   vec2 size=uTo[int(vData.x)].zw;
+   float border=clamp(.034*min(size.x,size.y),2.,5.);
+   vec2 delta=(vUV-.5)*(size+2.*border)-vec2(0.,12.);
+   vec2 gap=(abs(delta)-.5*size+6.)/13.;
+   vec2 cover=.5-.5*tanh(.797885*gap*(1.+.044715*gap*gap));
+   float a=.702*cover.x*cover.y*smoothstep(.65,1.,p);
+   // The live copies sit over this layer during the handoff. Subtract
+   // their contribution so the shadow's density stays constant.
+   a*= (1.-uPrinted)/(1.-uPrinted*a);
+   o=vec4(color*gleam+a*vec3(.02745,.01176,.02353),a);
    return;
  }
  float remain=lead()-pos;
@@ -400,7 +433,8 @@ void main(){
  float beam=veil(pos);
  float running=at(.604,.656);
  float shine=exp(-sq((remain-.109)/.366))*(1.-at(.737,.793))*(.102+.898*running);
- vec3 silk=mix(vec3(.322,.628,.843),vec3(.698,.492,.805),.5+.5*sin(1.31*pos+clock*3.1));
+ float back=smoothstep(-.29,.41,N.x-.16*N.y);
+ vec3 silk=railLight(.12+.85*back)*mix(.98,.84,uNight);
  if(uLayer==0){
    float y=abs(vIndex.y),d=.447-y;
    float tension=(1.-smoothstep(.0,1.968,remain))*(1.-at(.726,.779));
@@ -421,9 +455,11 @@ void main(){
    float fold=turnAt(pos);
    float glaze=pow(abs(dot(N,normalize(vec3(.74,.37,.56)))),7.);
    base+=fold*(.16*silk+(.19*pearl+.21*silk)*glaze);
+   vec3 reflected=railLight(mix(.92,.11,step(.0,vIndex.y)));
+   base+=reflected*(.072+.129*glaze)*smoothstep(.31,.431,y)*at(.46,.551);
    base+=silk*(.084+.267*beam)*smoothstep(.303,.443,y);
    float sharp=mix(mix(246.,118.,running),82.,defocus);
-   base+=pearl*(.662*code+(.348*exp(-abs(cut)*sharp)+.418*exp(-abs(d)*sharp))*(1.-.68*defocus));
+   base+=pearl*.662*code+reflected*(.399*exp(-abs(cut)*sharp)+.418*exp(-abs(d)*sharp))*(1.-.68*defocus);
    base+=silk*(.39*shine+.23*beam)*(.57+1.63*smoothstep(.302,.432,y));
    base+=pearl*(1.-at(.741,.794))*(.105+.469*running)*exp(-abs(remain)*34.);
    float burn=beamPosition()-pos;
@@ -476,6 +512,8 @@ void main(){
    col=mix(vec3(.949,.933,.902),col,smoothstep(-.54,.54,rim+1.-p));
    if(remain<0.)discard;
    float alpha=i==0?1.:smoothstep(.016,.45,remain+at(.724,.777)*1.3);
+   vec2 outer=min(vUV,1.-vUV)/max(vec2(.00001),fwidth(vUV));
+   alpha*=mix(1.,clamp(min(outer.x,outer.y)+.5,0.,1.),at(.889,.94));
    o=vec4(col*alpha,alpha);
  }
 }

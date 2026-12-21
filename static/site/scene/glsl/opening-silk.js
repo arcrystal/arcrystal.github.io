@@ -43,7 +43,9 @@ void main(){
     // Broad, scattered light. The fine weave belongs to the near face.
     float rim=bell(32.*(.5-abs(s)));
     float weight=.53+.16*sin(3.4*x+.86*k-23.*P)+.17*rim;
-    vec3 tint=mix(printColor,vec3(1.,.77,.48),.23+.31*rim);
+    vec3 bounce=mix(vec3(.7,1.,.91),vec3(1.,.61,.26),uNight);
+    vec3 tint=mix(printColor,bounce,.23+.31*rim);
+    tint*=mix(vec3(1.),vec3(.62,.71,.84),uNight);
     color=vec4(tint*weight,weight);
     return;
   }
@@ -93,7 +95,7 @@ void main(){
   float sparkle=pow(max(0.,grain+.5),12.);
   vec3 reflectance=reflect(v,n);
   float light=dot(reflectance,vec3(-.82,.32,.51));
-  float streak=.54*bell(5.*(light-.32))+.25*bell(16.*(light-.54));
+  float streak=.54*bell(mix(4.3,8.4,uNight)*(light-.32))+.25*bell(16.*(light-.54));
   float fine=.13*thread+.11*stitch+.22*yarn+.09*grain;
   vec3 c=dye*(surface+.08+fine);
   c+=(.43*dye+.134)*sheen*(1.+fine+.51*sparkle);
@@ -111,10 +113,22 @@ void main(){
   float gold=float(k==2.);
   float selvedge=gold*bell((s-.453)/max(aa,.037));
   float chase=bell(4.7*(x-glintPosition()))*ramp(.156,.192);
+  // A wide window comes in and out of view as the cloth rolls. At
+  // night the brass lamp mostly catches the tight turns and hems.
+  float facing=dot(reflectance,vec3(-.74,-.61,-.28));
+  float pane=bell(3.1*(facing-.58))+.4*bell(19.*(facing-.26));
+  float lamp=bell(15.*(facing-.48));
+  float silk=.56+.44*sheen+fine;
+  vec3 day=vec3(.51,.96,.99)*pane*silk*(.18+.22*float(k>=4.));
+  vec3 night=vec3(1.,.6,.21)*(.41*lamp*silk+.23*hem);
+  c*=mix(vec3(1.),vec3(.73,.66,.81),uNight);
+  c+=mix(day,night,uNight);
   c+=vec3(1.,.784,.362)*(selvedge*(.48+1.71*chase)+
      gold*chase*(.14+.38*sheen+1.3*hem+.6*sparkle));
   c+=mix(dye,vec3(1.),.16)*bell(8.*(tension-.29))*(.082+.39*sparkle);
-  c*=1.-.66*smoothstep(.13,1.77,vPos.z-uLens.y);
+  float distanceFade=smoothstep(.13,1.77,vPos.z-uLens.y);
+  c*=1.-.66*distanceFade;
+  c+=distanceFade*mix(vec3(.035,.097,.113),vec3(.02,.065,.061),uNight);
   // Compress glints before the bright plate so each thread keeps its hue.
   c=max(c,vec3(.0));
   c=c/(1.+.64*max(c-.34,vec3(.0)));
@@ -137,8 +151,9 @@ void main(){
     warm=bell(3.39*radial);
     float pleat=sin(phase*1.7+s*.54)+.54*sin(7.*s-phase*.75);
     float fringe=.5+.5*cos(4.*s+phase*.66);
-    vec3 smoke=mix(vec3(.14,.03,.09),vec3(.013,.046,.106),k/5.);
-    vec3 transmitted=mix(dye,vec3(1.,.72,.39),.55);
+    vec3 smoke=mix(vec3(.079,.157,.204),vec3(.026,.026,.083),uNight);
+    vec3 sunlight=mix(vec3(.84,1.,.95),vec3(1.,.757,.348),gold);
+    vec3 transmitted=mix(dye,mix(sunlight,vec3(1.,.68,.35),uNight),.55);
     float broad=.54+.46*sin(.72*phase+8.15*P-.26*pleat);
     float wick=bell((x-glintPosition())*2.1);
     float column=bell((s-.29+.036*pleat)*22.)+.68*bell((s+.326+.067*fringe)*41.);
@@ -146,13 +161,20 @@ void main(){
     vec3 glass=mix(smoke,c,.28+.46*broad);
     glass+=dye*(.15+.44*column+.185*stripe)*(.35+fringe);
     glass+=transmitted*(.142*column+.24*seam+.23*hem);
-    glass+=mix(dye,vec3(.89,.655,.431),.64)*warm*(.36+.49*warm+.23*hem);
+    glass+=mix(dye,mix(sunlight,vec3(.99,.591,.257),uNight),.64)*warm*(.36+.49*warm+.23*hem);
+    glass+=mix(day,night,uNight)*(.47+.51*glancing);
     glass+=vec3(1.,.87,.62)*chase*gold*(.16+.89*selvedge);
     glass+=vec3(.93,.76,.54)*wick*(.018+.37*sparkle+.15*hem);
+    // Keep the warp visible where the window crosses the far opening.
+    vec3 excess=max(vec3(0.),glass-.713);
+    glass-=excess-excess/(1.+3.45*excess);
     c=mix(c,glass,chamber);
     alpha*=1.-chamber*(.19+.13*fringe)*(1.-hem)*(.5+.5*(1.-glancing));
   }
-  c=mix(printColor,c,lift);
+  if(lift<1.) {
+    vec3 sealed=printColor+sealReflection(vec2(x,y)*218.)*(1.-.67*printColor);
+    c=mix(sealed,c,lift);
+  }
   if(tension>.04) {
     // A dark translucent grip with the last six twisted threads under
     // the glass. A window reflection travels across the flutes.
@@ -165,17 +187,19 @@ void main(){
     float rim=bell((abs(a)-.91)*29.);
     float axis=grip.x;
     float tilt=a+.062*cos(3.8*axis+24.*P);
-    float soft=bell(5.*(tilt+.39))+.36*bell(13.*(tilt-.48));
-    float window=bell(31.*(tilt+.67))+.48*bell(54.*(tilt+.565));
+    float soft=bell(mix(4.4,8.3,uNight)*(tilt+.39))+.36*bell(13.*(tilt-.48));
+    float window=bell(mix(17.,31.,uNight)*(tilt+.67))+.48*bell(54.*(tilt+.565));
     float wave=bell(4.*(x+3.33-25.*(P-.323)));
     vec3 tint=mix(dye,pigment(k),.3);
-    vec3 pearl=vec3(1.,.839,.59), sky=vec3(.664,.842,1.);
+    vec3 pearl=mix(vec3(1.,.881,.621),vec3(1.,.693,.313),uNight);
+    vec3 sky=mix(vec3(.69,.987,1.),vec3(.382,.582,.88),uNight);
     float filament=bell(17.*(s+.21))+.63*bell(43.*(s-.09))+.52*bell(32.*(s-.253));
     float spin=bell(8.6*(s+.11))*(.49+.37*sin(axis*2.+k+28.*P));
     vec3 glass=mix(vec3(.008,.026,.037),vec3(.022,.08,.093),.5-.47*a);
     glass+=tint*(.061+.25*flute+.33*spin+.241*filament);
     glass+=pearl*(.493*hem+.37*seam+.42*rim+.113*spin);
     glass+=sky*(.255*soft+.584*window+.269*glancing);
+    glass+=uNight*pearl*bell(25.*(tilt-.51))*(.21+.54*rim+.27*flute);
     glass*=1.-.67*bell(8.2*(axis-1.035));
     glass+=wave*pearl*(.171+.35*soft+.36*glancing);
     float set=smoothstep(.42,.995,tension);
@@ -192,7 +216,7 @@ void main(){
     float theta=(k-2.5+s)*TAU/6.+4.3*P;
     float bright=bell(6.*sin(theta));
     float key=.5+.5*cos(2.*theta-.21);
-    vec3 enamel=vec3(.02,.019,.059)+vec3(.33,.45,.55)*key*key;
+    vec3 enamel=vec3(.02,.019,.059)+mix(vec3(.38,.54,.61),vec3(.18,.29,.47),uNight)*key*key;
     vec3 goldLight=vec3(1.,.721,.397);
     enamel+=goldLight*(.66*groove+.33*bright+.14*warm);
     enamel+=goldLight*bell(123.*(collar-.112))*(.67+.35*key);
@@ -244,7 +268,8 @@ void main(){
   float overlap=ramp(.158,.205)*(1.-ramp(.283,.313));
   float opacity=(.73-.075*overlap)*ramp(.128,.178)*(1.-ramp(.307,.349));
   opacity*=smoothstep(.0,.35,p.z)*(.37+.63*seed);
-  vFiber=vec4(mix(dye,vec3(1.,.92,.8),.068+.34*shine)*lit,opacity);
+  vec3 reflectColor=mix(vec3(.79,1.,.98),vec3(1.,.725,.361),uNight);
+  vFiber=vec4(mix(dye,reflectColor,.068+.51*shine)*lit,opacity);
 }
 `;
 export const YARN_FS=STUDIO+/* glsl */ `
@@ -278,7 +303,7 @@ void main(){
   float size=1.38+random.y*1.32+6.*defocus;
   gl_PointSize=size*uPixels.x/uView.x;
   float power=.14+1.24*glint+.435*bell(3.61*sin(a+.83));
-  vec3 c=mix(pigment(k),vec3(1.,.894,.613),.46);
+  vec3 c=mix(pigment(k),mix(vec3(.795,1.,.96),vec3(1.,.761,.441),uNight),.46);
   vGlint=vec4(c,power*air*(1.-.81*defocus)*smoothstep(-3.,-1.8,x));
 }
 `;

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { withBrowser } from './cdp.mjs';
+import { decode } from './lens-common.mjs';
 import { createServer } from './serve.mjs';
 import { ORDER_SECONDS, SCREENS_PER_SECOND } from '../../static/site/lerp.js';
 import { CROSSING, DURATION, IMPACT } from '../../static/site/scene/order/passage.js';
@@ -107,6 +108,54 @@ async function sample(page) {
     width: document.querySelector('main').clientWidth, height: Math.floor(innerHeight * .6), scale: .25,
   }));
   return (await page.screenshot(null, { clip })).buffer;
+}
+
+function difference(a, b) {
+  const left = decode(a).rgb, right = decode(b).rgb;
+  assert.equal(left.length, right.length);
+  let total = 0;
+  for (let i = 0; i < left.length; i++) total += Math.abs(left[i] - right[i]);
+  return total / left.length;
+}
+
+async function relight(page) {
+  const theme = () => page.eval(() => document.documentElement.dataset.theme);
+  const original = await theme();
+  const toggle = () => page.eval(async () => {
+    document.querySelector('[data-theme-toggle]').click();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  // The very first moving frame should transmit the actual room through
+  // the wet tray. Stay below the prints and away from the player.
+  const corner = async () => {
+    const clip = await page.eval(() => ({
+      x: 0, y: Math.floor(scrollY + innerHeight * .94),
+      width: Math.floor(innerWidth * .21), height: Math.floor(innerHeight * .045), scale: .5,
+    }));
+    return (await page.screenshot(null, { clip })).buffer;
+  };
+  if (original !== 'light') await toggle();
+  await seek(page, 0);
+  const rest = await corner();
+  await seek(page, .01 / ORDER_SECONDS);
+  await active(page);
+  assert.ok(difference(rest, await corner()) < 8, 'the first moving tray continues the gallery');
+
+  // Changing appearance while stationary relights both canvases without
+  // needing another wheel event or advancing any of the formations.
+  for (const second of [1.47, 6.6, 7.95, 14.18, 15]) {
+    await seek(page, second / ORDER_SECONDS);
+    const y = await page.eval(() => scrollY);
+    const day = await sample(page);
+    await toggle();
+    assert.equal(await theme(), 'dark');
+    const night = await sample(page);
+    assert.ok(difference(day, night) > 18, `distinct underwater light at ${second}s`);
+    await toggle();
+    assert.equal(await page.eval(() => scrollY), y);
+    assert.ok(difference(day, await sample(page)) < 3, `same position after relighting at ${second}s`);
+  }
+  if (original !== 'light') await toggle();
 }
 
 async function landing(page) {
@@ -249,6 +298,7 @@ try {
       // First scroll skips the lazy-loaded photographs altogether.
       await reverse(page);
       await edgeJets(page);
+      await relight(page);
       await landing(page);
       await resize(page, { width: 1390, height: 840 });
       await seek(page, 1);
@@ -257,6 +307,7 @@ try {
       await seek(page, .46);
       await resize(page, phone);
       await edgeJets(page);
+      await relight(page);
       await landing(page);
       await seek(page, 1);
       await live(page);

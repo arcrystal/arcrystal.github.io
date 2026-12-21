@@ -156,6 +156,7 @@ export function createOpening(gl, programs, renderPane) {
         const {p:shader,U}=programs[name];
         gl.useProgram(shader);
         gl.uniform1f(U.P,p);
+        gl.uniform1f(U.uNight,f.night || 0);
         gl.uniform2f(U.uView,w,h);
         gl.uniform4fv(U.uLens,lens);
         gl.uniform4fv(U.uAim,aim);
@@ -166,7 +167,7 @@ export function createOpening(gl, programs, renderPane) {
         return U;
       };
       const U=use('pictureReel');
-      gl.uniform1f(U.uNight,f.night || 0);
+      gl.uniform1i(U.uPaths,4);
       gl.uniform1i(U.uFilm,1);
       gl.uniform4fv(U.uReel,reelView(p,w,h,dial));
       gl.uniform2f(U.uChoice,s.hover ?? -1,fill);

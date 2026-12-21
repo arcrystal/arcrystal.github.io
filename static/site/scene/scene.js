@@ -16,7 +16,7 @@ export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkr
 const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uNight', 'uOrbitSeconds', 'uStorm', 'uFormation', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
   'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On',
-  'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uEasel'];
+  'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uEasel', 'uFieldView'];
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
 const EFFECT_PX = 6e6;
@@ -147,8 +147,7 @@ function createScene() {
   addEventListener('blur', () => { ptrTarget = 0; });
 
   // ---- drawing --------------------------------------------------------------------------------
-  let dewSeam = false;
-  function resize(opening) {
+  function resize(opening, wetGlass, mountains) {
     const w = vpW, h = vpH;
     let d = Math.min(devicePixelRatio || 1, w < 900 ? 1.25 : 1.5) * scale;
     // Limit the silk close-up on large displays. Keep the still reel,
@@ -157,8 +156,15 @@ function createScene() {
       d = Math.min(d,scale*Math.sqrt(OPENING_PX/Math.max(1,w*h)));
     // A click's transition is all motion: on big screens it draws at no more than about 6 megapixels.
     if (effect) d = Math.min(d, Math.sqrt(EFFECT_PX / Math.max(1, w * h)));
-    // Very large screens (over 2.5 M CSS px) a little lower still: the dew is right at a frame there.
-    if (dewSeam) d = Math.min(d, Math.sqrt((w * h > 2.5e6 ? DEW_PX_BIG : DEW_PX) / Math.max(1, w * h)));
+    if (wetGlass || mountains) {
+      // Scattering in the valley is evaluated on every terrain ray.
+      // Trim only excess supersampling on this flight. Keep at least
+      // the native grid where it already fits the wet-glass budget.
+      const area = Math.max(1, w * h);
+      let budget = area > 2.5e6 ? DEW_PX_BIG : DEW_PX;
+      if (mountains) budget = Math.min(budget, Math.max(area, DEW_PX_BIG));
+      d = Math.min(d, Math.sqrt(budget / area));
+    }
     if (w === cssW && h === cssH && d === dpr) return;
     still = null;
     cssW = w; cssH = h; dpr = d;
@@ -224,6 +230,8 @@ function createScene() {
     if (s.storm) {
       gl.uniform4fv(U.uStorm, s.storm.wave);
       gl.uniform4fv(U.uFormation, s.storm.formation);
+      const { centre, size, dock } = s.storm.pose;
+      gl.uniform4f(U.uFieldView, centre[0], centre[1], size, dock);
     }
     if (iceEffect) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -292,10 +300,11 @@ function createScene() {
     }
     if (effect) effect.step(dt);
     if (!ready || gl.isContextLost()) return;
-    // Racing's dew is held to its pixel budget whether scrolled through or clicked into.
-    // (So does the White Mountains' seam, Racing → Outdoors: a raymarch at every point.)
-    dewSeam = effect ? !!effect.racing : states.some(s => s.mode === 6 && s.p > 0 && s.p < 1 && ((s.a === STYLE_ID.cosmos && s.b === STYLE_ID.glass) || (s.a === STYLE_ID.glass && s.b === STYLE_ID.folio)));
-    resize(!effect && states[0]?.opening);
+    const seam = !effect && states.find(s => s.mode === 6 && s.p > 0 && s.p < 1 &&
+      (s.a === STYLE_ID.glass || s.b === STYLE_ID.glass));
+    const wetGlass = effect ? effect.racing : seam?.a === STYLE_ID.cosmos && seam.b === STYLE_ID.glass;
+    const mountains = seam?.a === STYLE_ID.glass && seam.b === STYLE_ID.folio;
+    resize(!effect && states[0]?.opening, wetGlass, mountains);
     const front = effect?.front ? effect.state() : null;
     const behind = !front && effect?.behind ? effect.state() : null;
     // (A reveal under the page it uncovers keeps clear the text that page's host keeps: the host draws

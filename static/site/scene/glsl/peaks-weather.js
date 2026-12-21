@@ -54,10 +54,32 @@ void pkWeather(float P) {
   pkMist = mix(vec3(.72, .61, .53), vec3(.34, .49, .76), pkFreeze);
   pkMist = mix(pkMist, vec3(.536, .472, .654), pkThaw);
   pkMist = mix(pkMist, vec3(.34, .482, .656), pkSummer);
+  if (uNight > .5) {
+    // Blue hour. Leave the flight, wind and sun azimuth alone. An
+    // attenuated direct beam still gilds the last exposed facets while
+    // the sky lights the shaded trees and the high winter snow.
+    pkDay = mix(vec3(1.12,.49,.135), vec3(.26,.44,.81), pkFreeze);
+    pkDay = mix(pkDay,vec3(1.01,.66,.353),pkThaw);
+    pkDay = mix(pkDay,vec3(.58,.58,.34),pkSummer);
+    pkAmbient = mix(vec3(.064,.103,.204),vec3(.041,.086,.197),pkWinter);
+    pkAmbient = mix(pkAmbient,vec3(.047,.133,.194),pkSummer);
+    pkMist = mix(vec3(.18,.131,.19),vec3(.068,.147,.305),pkFreeze);
+    pkMist = mix(pkMist,vec3(.08,.145,.256),pkThaw);
+    pkMist = mix(pkMist,vec3(.044,.099,.176),pkSummer);
+  } else {
+    pkDay+=vec3(.42,.19,.016)*pkWinter;
+  }
 }
 
 vec3 pkHorizon(vec3 rd) {
   float facing = max(0.0, dot(rd, PK_SUN));
+  if (uNight > .5) {
+    // A thin break on the horizon. Its cool reflection in the stream
+    // and its warm side on the far range share a direction in space.
+    float breakLight=.14 + .24*pkSpring + .175*pkSummer;
+    return pkMist + vec3(.78,.34,.185)*breakLight*(1.-.78*pkWinter)
+      *exp(-abs(rd.y)*26.) + vec3(.49,.317,.176)*pow(facing,7.);
+  }
   vec3 light = mix(vec3(1.25, .75, .34), vec3(.85, .91, .99), pkFreeze);
   return pkMist + light * (.17 - .14 * pkWinter - .105 * pkSummer + .66 * pow(facing, 4.0))
        + vec3(.36, .168, .064) * pkSpring;
@@ -105,6 +127,10 @@ vec3 pkCumulus(vec3 sky, vec3 rd, vec3 origin) {
   lit = clamp(lit+.34*billow-.11*mass,.0,1.);
   vec3 cloud = mix(vec3(.185, .251, .391), vec3(1.44, 1.42, 1.355), lit);
   cloud += vec3(.82, .81, .724) * rim * smoothstep(.0, .65, q.y);
+  if (uNight > .5) {
+    cloud = mix(vec3(.024,.048,.095),vec3(.173,.19,.276),lit);
+    cloud += vec3(.44,.206,.071)*rim*rim*smoothstep(.0,.65,q.y);
+  }
   float opacity = smoothstep(-.19, .245, mass) * (1. - smoothstep(3.22, 4.43, abs(q.x)));
   return mix(sky, cloud, opacity * (left ? .76 : .92) * pkSummer);
 }
@@ -114,6 +140,7 @@ vec3 pkSky(vec3 rd, vec3 origin) {
   vec3 zenith = mix(vec3(.039, .135, .34), vec3(.035, .078, .155), pkWinter);
   zenith = mix(zenith, vec3(.058, .179, .41), pkThaw);
   zenith = mix(zenith, vec3(.026, .113, .271), pkSummer);
+  zenith = mix(zenith,vec3(.008,.024,.078),uNight);
   vec3 sky = mix(horizon, zenith, 1.0 - exp(-(7.65 + 6.8 * pkSummer) * h));
   if (h > .004) {
     vec2 plane = rd.xz / (h + .042);
@@ -122,7 +149,7 @@ vec3 pkSky(vec3 rd, vec3 origin) {
     vec2 cloud = plane * 2.5 + origin.xz;
     float high = pkVapour(plane * vec2(.067, .145) - pkWind() * .019);
     cloud += vec2(high, pkVapour(plane * .043)) * .49;
-    sky += vec3(.54, .56, .62) * smoothstep(.07, .52, high) * smoothstep(.0, .22, h) * (1. - .63 * pkWinter - .94 * pkSummer);
+    sky += mix(vec3(.54,.56,.62),vec3(.051,.09,.18),uNight) * smoothstep(.07, .52, high) * smoothstep(.0, .22, h) * (1. - .63 * pkWinter - .94 * pkSummer);
     float n = pkDeck(cloud);
     float cover = .19 - .42 * pkWinter - .105 * pkSpring + .058 * pkSummer;
     float c = smoothstep(cover - .09, cover + .165, n);
@@ -132,6 +159,11 @@ vec3 pkSky(vec3 rd, vec3 origin) {
     pearl += vec3(.54, .1, .045) * pkSpring;
     vec3 shade = mix(vec3(.48, .45, .49), vec3(.27, .37, .52), pkFreeze);
     shade *= 1. - .42 * pkWinter;
+    if (uNight > .5) {
+      shade=vec3(.012,.028,.071);
+      pearl=mix(vec3(.31,.182,.123),vec3(.162,.283,.55),pkFreeze);
+      pearl+=vec3(.25,.06,.014)*pkSpring;
+    }
     vec3 bank = mix(shade, pearl, clamp(.72 + .63 * rim - .88 * n - .49 * pkWinter, .08, 1.0));
     bank += pearl * (.32 + .7 * pow(s, 6.0)) * rim;
     sky = mix(sky, bank, c * smoothstep(.012, .095, h) * (.89 - .72 * pkSummer));
@@ -144,7 +176,7 @@ vec3 pkSky(vec3 rd, vec3 origin) {
   sky*=mix(vec3(1.),vec3(.24,.39,.66),storm);
   float west=smoothstep(.01,.74,rd.z);
   sky*=mix(vec3(1.),vec3(.76,.85,1.),light*(1.-west));
-  sky+=vec3(1.36,.79,.19)*glow*light*(.16+.84*west);
+  sky+=mix(vec3(1.36,.79,.19)*glow,vec3(.83,.421,.173)*glow*glow,uNight)*light*(.16+.84*west);
   return sky;
 }
 
@@ -213,6 +245,10 @@ vec3 pkSea(vec3 land,vec3 ro,vec3 rd,float distanceToLand){
   if(leave<=enter)return land;
   vec3 sky=mix(vec3(.19,.38,.66),vec3(.36,.39,.56),pkBreak);
   vec3 pearl=mix(vec3(1.04,1.18,1.32),vec3(1.31,.97,.71),smoothstep(.535,.62,pkP));
+  if(uNight>.5){
+    sky=vec3(.032,.079,.23);
+    pearl=mix(vec3(.226,.41,.70),vec3(.45,.288,.285),smoothstep(.535,.62,pkP));
+  }
   vec3 light=vec3(0.);
   float stepKm=.146*inv,trans=1.;
   vec2 sun=normalize(PK_SUN.xz);
@@ -260,7 +296,7 @@ vec3 pkSpindrift(vec3 col,vec3 ro,vec3 rd,float depth){
     vec2 streak=vec2(dot(p.xz,flow)-wind,dy+.045*wind);
     float n=pkVapour(streak/vec2(2.54,.38))+.36*pkVapour(streak/vec2(.57,.107));
     float mist=above*smoothstep(-.17,.43,n)*smoothstep(s,s+.19,depth);
-    col=mix(col,vec3(.88,1.08,1.33),mist*gust*.35);
+    col=mix(col,mix(vec3(1.26,1.16,1.05),vec3(.405,.72,1.29),uNight),mist*gust*.35);
   }
   return col;
 }
@@ -314,22 +350,22 @@ vec3 pkAtmosphere(vec3 col, vec3 ro, vec3 rd, vec3 p, float t) {
     float far = smoothstep(13., 26., t);
     float pearl = middle * valley * smoothstep(-.32, .31, wisps);
     fog *= 1. - pkMelt * (.52*near + .25*middle + .16*far);
-    air += pkMelt * (vec3(.34,.12,.025)*pearl + vec3(-.106,.008,.146)*far);
+    air += pkMelt * (vec3(.34,.12,.025)*pearl + vec3(-.106,.008,.146)*far)*(1.-.68*uNight);
   }
   if (t > 1. && pkP < .83) {
     vec2 s = PK_SUN.xz / PK_SUN.y;
     vec2 a = ro.xz + s * (3.4 - ro.y) - pkWind();
     vec2 b = (rd.xz - rd.y * s) * min(11., t);
     float rays = pkVapour((a + b * .25) / 27.) + pkVapour((a + b * .53) / 27.) + pkVapour((a + b * .79) / 27.);
-    air += vec3(1.15, .92, .54) * smoothstep(.17, .92, rays) * smoothstep(1., 5., t)
+    air += mix(vec3(1.15,.92,.54),vec3(.16,.193,.256),uNight) * smoothstep(.17, .92, rays) * smoothstep(1., 5., t)
          * (1. - .76 * pkSpring * smoothstep(1.05, 1.94, p.y))
          * (1. - smoothstep(.77, .83, pkP)) * (1. - .7 * pkWinter - .61 * pkSummer);
-    air += vec3(.66, .23, .05) * (1. - pkFreeze) * valley;
+    air += vec3(.66, .23, .05) * (1. - pkFreeze) * valley * (1.-.82*uNight);
   }
   // Clear between the observer and the low bank. Keep the cool far
   // ranges visible behind the illuminated edge of the cloud.
   fog*=1.-pkInversion*(.64-.37*smoothstep(9.,25.,t));
-  air=mix(air,vec3(.107,.24,.47),pkInversion*.51);
+  air=mix(air,mix(vec3(.107,.24,.47),vec3(.028,.082,.209),uNight),pkInversion*.51);
   vec3 view=mix(col,air,pkAir*(1.-exp(-fog)));
   // Wind breaks up the light that streams past the far lip. Three depths
   // in the same tilted column let the nearer ridge interrupt the shafts.
@@ -347,7 +383,7 @@ vec3 pkAtmosphere(vec3 col, vec3 ro, vec3 rd, vec3 p, float t) {
     }
     float gap=smoothstep(.29,.7,rd.z+.27*rd.y);
     float sunlight=window*gap*exp(-abs(rd.y+.084)*5.)*smoothstep(2.,9.,t);
-    view+=vec3(1.,.65,.245)*sunlight*(.065+.086*shaft);
+    view+=mix(vec3(1.,.65,.245),vec3(.47,.294,.186),uNight)*sunlight*(.065+.086*shaft);
   }
   return view;
 }
@@ -405,6 +441,7 @@ vec3 pkGust(vec3 col, vec2 uv, float focal, float t) {
       float fold = abs(l.x + .09 * sin(4. * l.y));
       vec3 silk = mix(vec3(.81, .046, .124), vec3(1.78, 1.05, .96), smoothstep(-.73, .84, l.y + .71 * fold));
       silk *= .81 + .22 * sin(a) + .34 * smoothstep(-.18, .11, l.x);
+      silk*=mix(vec3(1.),mix(vec3(.28,.22,.29),vec3(1.,.77,.72),smoothstep(.19,.65,l.y+.84*fold)),uNight);
       if (whole) silk = mix(vec3(1.3, .51, .015), silk, smoothstep(.06, .24, centre));
       float blur = edge + .045 + .19 * (depth - 1.);
       col = mix(col, silk, .94 * gust * (1. - smoothstep(-blur, blur, petal)));

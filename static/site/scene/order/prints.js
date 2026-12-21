@@ -50,7 +50,7 @@ function ellipse(c, x, y, a, b, color) {
 // A light probe for the curved surface of a stream. Each row is a
 // meridian tilt, each column an angle around it. Bake the room once so
 // a single light catches the throat, belly and lip of every moving bead.
-function safelight() {
+function safelight(night) {
   const probe = new Uint8ClampedArray(2 * 128 * 256 * 4);
   const sq = x => x * x;
   const glow = (d, w) => 1 / sq(1 + sq(d / w));
@@ -63,26 +63,26 @@ function safelight() {
       const rim = (1 - z) ** 2.8;
       // The long amber window at left, paper reflected from the right,
       // and the trough of warm light beneath the falling paint.
-      const amber = glow(x + .79, .28) * glow(y + .1, .85);
+      const amber = glow(x + .79, night ? .19 : .38) * glow(y + .1, .85);
       const soft = glow(x - .48, .42) * glow(y + .29, .76);
       const side = glow(x - .88, .16) * glow(y - .15, .75);
       const tray = glow(y - .53 - .2 * x * x, .18) * z;
-      const slit = glow(x + .7 - .18 * y, .046) * glow(y + .03, .39);
+      const slit = glow(x + .7 - .18 * y, night ? .042 : .103) * glow(y + .03, .39);
       const lamp = glow(x + .48, .17) * glow(y + .36, .17);
       const spec = .76 * slit + lamp + .49 * side * glow(x - .85, .053) +
         .42 * glow(y - .47, .041) * glow(x - .38, .34);
-      const warm = 43 * amber + 41 * side + 35 * tray + 128 * rim;
-      const cool = 28 * soft + 15 * glow(x - .42, .086) * glow(y, .32);
+      const warm = 54 * amber + 41 * side + 42 * tray + 128 * rim;
+      const cool = (night ? 13 : 32) * soft + 18 * glow(x - .42, .086) * glow(y, .32);
       const shade = 74 * (.44 + .32 * x + .28 * y) + 39 * tray + 29 * rim +
         46 * glow(x + .74, .34) + 68 * glow(x - .58, .26) + 11 * glow(y - .25, .21);
       const light = 16 * amber + 16 * side + 81 * rim + 121 * spec;
       const p = (256 * j + i) * 4, q = p + 128 * 256 * 4;
       probe[p] = 6 + warm + .68 * cool + 249 * spec;
-      probe[p + 1] = 7 + .61 * warm + .86 * cool + 221 * spec;
-      probe[p + 2] = 12 + .48 * warm + cool + 192 * spec;
-      probe[q] = 255 - .57 * shade + .68 * light;
-      probe[q + 1] = 251 - .84 * shade + .86 * light;
-      probe[q + 2] = 236 - .97 * shade + 1.05 * light;
+      probe[p + 1] = 7 + (night ? .24 : .72) * warm + .86 * cool + 221 * spec;
+      probe[p + 2] = 12 + (night ? .25 : .63) * warm + cool + (night ? 218 : 192) * spec;
+      probe[q] = 255 - (night ? .94 : .57) * shade + .68 * light + (night ? 65 * amber : 0);
+      probe[q + 1] = 251 - (night ? 1.08 : .84) * shade + .86 * light;
+      probe[q + 2] = 236 - (night ? .86 : .97) * shade + 1.05 * light;
     }
   }
   return probe;
@@ -177,7 +177,7 @@ function fall(ink, probe, d, top, line, { x, y, shear, r, length, pale, phase, p
 // carries the original fractures of the snow through the light and
 // leaves the deep rock nearly untouched. Follow the central gully down
 // to the existing ivory bead on the edge, before the paper washes out.
-function snowLight(c, width, height, t, feed) {
+function snowLight(c, width, height, t, feed, night) {
   if (t <= 0 || t >= .63) return;
   const u = smooth(.014, .61, t);
   c.save();
@@ -186,18 +186,19 @@ function snowLight(c, width, height, t, feed) {
   c.clip();
   c.translate(width * mix(.56, feed, u), height * (.17 + .91 * u));
   c.rotate(.235 * (1 - u));
-  c.scale(width * (.51 - .31 * u), height * (.147 - .049 * u));
+  c.scale(width * (.51 - .31 * u), height * ((night ? .123 : .20) - .049 * u));
   c.globalCompositeOperation = 'multiply';
   c.globalAlpha = smooth(0, .147, t) * (1 - smooth(.51, .63, t));
   c.fillStyle = ramp(c.createRadialGradient(0, 0, 0, 0, 0, 1),
-    ['#ff9657', '#ff5725c8', '#ff48189e', '#ff5e3433', '#ff724000']);
+    night ? ['#ff9657', '#ff5725c8', '#ff48189e', '#ff5e3433', '#ff724000']
+      : ['#ffd293', '#ff9464ca', '#ff8f629e', '#ff7b5a44', '#ff724000']);
   c.fillRect(-1, -1, 2, 2);
   c.restore();
 }
 
 // An emulsion collecting unevenly along the lower paper edge. The image remains
 // registered to the paper while the edge grows into a pool feeding the falls.
-function print(c, p, x, y, zoom, t, pale, feed) {
+function print(c, p, x, y, zoom, t, pale, feed, night) {
   const { width, height, tilt, border } = p;
   const age = t - .1 * (1 + sin(1.7 * p.id));
   const wash = smooth(.2, 1.59, age), pool = smooth(0, .71, age);
@@ -206,8 +207,26 @@ function print(c, p, x, y, zoom, t, pale, feed) {
   c.rotate(tilt);
   c.scale(zoom, zoom);
   c.translate(-width / 2, -height);
+  // Carry the drying-line shadow down to the tray. The reflection reads
+  // it from this same plate, so its footprint follows the paper on both sides.
+  const stretch = smooth(.02, 1.29, t);
+  c.globalAlpha = 1 - .87 * stretch;
+  c.drawImage(p.shadow, -40, -40, width + 80, (height + 92) * (1 + .24 * stretch));
+  c.globalAlpha = 1;
   c.fillStyle = '#f2eee6';
   c.fillRect(-border, -border, width + 2 * border, height + 2 * border);
+  // The two proofreader's marks leave with the gallery caption.
+  if (p.mark && t < .3) {
+    c.save();
+    c.translate(width * .28 + p.mark * .5, height + 9);
+    c.rotate(-7 * PI / 180);
+    c.scale(p.mark / 100, .1);
+    c.translate(-50, -50);
+    c.globalAlpha = 1 - smooth(0, .3, t);
+    c.fillStyle = '#ffaf7c';
+    c.fill(p.stroke);
+    c.restore();
+  }
   if (p.crop) {
     const [left, top, cw, ch] = p.crop;
     // Emulsion accelerates down the existing image. Adjacent strips
@@ -226,7 +245,7 @@ function print(c, p, x, y, zoom, t, pale, feed) {
       c.drawImage(p.sheet, left + u * cw, top, cw / count + overlap * cw / width, ch / stretch,
         width * u, 0, inc + overlap, height);
     }
-    if (p.id === MOUNTAIN) snowLight(c, width, height, t, feed);
+    if (p.id === MOUNTAIN) snowLight(c, width, height, t, feed, night);
     if (wash > 0) {
       // As colour drains the small details go first. The broad tones
       // come from the same crop, softened to the scale of the pools.
@@ -331,13 +350,14 @@ function impact(c, x, y, unit, age, pale) {
   c.restore();
 }
 
-function reflection(c, plate, w, h, t, line) {
+function reflection(c, plate, w, h, t, line, night) {
   const d = plate.height / h;
   const strength = smooth(.02, .5, t);
   c.save();
   c.globalAlpha = strength * (1 - smooth(1.18, 1.88, t));
   const depth = min(line, h * .3);
-  c.fillStyle = ramp(c.createLinearGradient(0, line - 2, 0, line + h * .41), ['#46272999', '#c68b6988', '#93646600']);
+  c.fillStyle = ramp(c.createLinearGradient(0, line - 2, 0, line + h * .41),
+    night ? ['#713033aa', '#782d344d', '#58293300'] : ['#ffd9bd9e', '#f8ad9873', '#dc9e9700']);
   c.fillRect(0, line - 2, w, h - line + 2);
   // Read the painted side in oscillating horizontal bands. Near the meniscus the
   // bands become almost still, joining the falling drop exactly to its reflection.
@@ -362,7 +382,9 @@ function reflection(c, plate, w, h, t, line) {
     ellipse(c, x, y, min(w, h) * (.004 + .05 * sin(5 * i) ** 4), .3 + .5 * cos(i + t) ** 2, i % 3 ? '#fff0cd' : '#180b0b');
   }
   c.globalAlpha = strength;
-  c.fillStyle = ramp(c.createLinearGradient(0, -4, 0, 4), ['#4d3d3800', '#543a3f', '#f9e8cc', '#efd6bd22', '#d0825700']);
+  c.fillStyle = ramp(c.createLinearGradient(0, -4, 0, 4), night
+    ? ['#4d3d3800', '#543a3f', '#f9e8cc', '#efd6bd22', '#d0825700']
+    : ['#8f787700', '#a9767573', '#fff7e0', '#ffe1c85b', '#f8a87e00']);
   c.fillRect(0, -4, w, 8);
   c.restore();
 }
@@ -373,7 +395,8 @@ export function createPrints(canvas, frames) {
   const back = plate.getContext('2d');
   const gloss = document.createElement('canvas');
   const raster = gloss.getContext('2d');
-  const probe = safelight();
+  const probes = [safelight(false), safelight(true)];
+  const stroke = new Path2D('M0 68 L80 10 100 29 35 65 86 55 50 90 Z');
   let ink;
   let prints = [], lead, neighbor;
 
@@ -383,6 +406,7 @@ export function createPrints(canvas, frames) {
   const sheet = document.createElement('canvas');
   const tones = sheet.getContext('2d');
   function measure(layout, decoded) {
+    const mark = min(43, max(23, innerWidth * .0255));
     prints = frames.map((el, id) => {
       const img = el.querySelector('img');
       const { rect, tilt } = layout?.[id] ?? {
@@ -391,6 +415,7 @@ export function createPrints(canvas, frames) {
       };
       const [left, top, width, height] = rect;
       return { id, img, tilt, width, height, x: left + width / 2, y: top + height,
+        stroke, mark: el.matches('[data-frame="t-mount-fuji"],[data-frame="p10"]') ? mark : 0,
         border: max(2, min(5, min(width, height) * .034)) };
     });
     if (decoded) {
@@ -402,6 +427,17 @@ export function createPrints(canvas, frames) {
       sheet.height = (ch + 14) * Math.ceil(prints.length / cols);
       for (const p of prints) {
         const { img, width, height } = p;
+        // Bake the gallery's 0 12px 26px -6px shadow at layout time.
+        // Cast from outside the texture so the falling lip can stretch it.
+        const shadow = p.shadow = document.createElement('canvas');
+        shadow.width = Math.ceil(width + 80);
+        shadow.height = Math.ceil(height + 92);
+        const ctx = shadow.getContext('2d');
+        ctx.shadowColor = '#070306b3';
+        ctx.shadowBlur = 26;
+        ctx.shadowOffsetY = 12;
+        ctx.shadowOffsetX = shadow.width;
+        ctx.fillRect(46 - shadow.width, 46, width - 12, height - 12);
         if (!img.naturalWidth || !width || !height) continue;
         const scale = min(img.naturalWidth / width, img.naturalHeight / height);
         const w = scale * width, h = scale * height;
@@ -425,15 +461,17 @@ export function createPrints(canvas, frames) {
     if (!cw || !ch || (ink && canvas.width === cw && canvas.height === ch)) return;
     gloss.width = plate.width = canvas.width = cw;
     gloss.height = plate.height = canvas.height = ch;
+    back.imageSmoothingQuality = 'medium';
     ink = raster.createImageData(cw, ch);
   }
 
-  function draw(t, w, h) {
+  function draw(t, w, h, night) {
     if (t < 0 || t >= CROSSING || !lead?.width) {
       c.clearRect(0, 0, canvas.width, canvas.height);
       return;
     }
     resize(w, h);
+    const probe = probes[+night];
     const { width: cw, height: ch } = canvas;
     for (const ctx of [c, back]) {
       ctx.setTransform(cw / w, 0, 0, ch / h, 0, 0);
@@ -460,7 +498,7 @@ export function createPrints(canvas, frames) {
       const [impact, impactTime] = leads[main ? 0 : 1];
       const aim = mix(x, w * impact, smooth(0, impactTime, t));
       const feed = .5 + (main || ivory ? max(-.3, min(.3, (aim - x) / u)) : .065 * sin(19 * p.id));
-      if (y > -u * .15) print(back, p, x, y, scale, t, pale, feed);
+      if (y > -u * .15) print(back, p, x, y, scale, t, pale, feed, night);
       const lower = Math.abs(p.y - lead.y) < .62 * p.height;
       for (let j = main || ivory ? 3 : 2 + p.id % 4; j >= 0; j--) {
         const primary = (main || ivory) && j === 0;
@@ -507,7 +545,7 @@ export function createPrints(canvas, frames) {
     }
     back.restore();
     c.drawImage(plate, 0, 0, w, h);
-    reflection(c, plate, w, h, t, line);
+    reflection(c, plate, w, h, t, line, night);
     for (const args of hits) impact(c, ...args);
   }
   function dispose() {

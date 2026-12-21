@@ -6,7 +6,7 @@ import { DURATION, CROSSING, IMPACT } from './passage.js';
 export function passage(archive, frames, scope) {
   const body = archive.querySelector('.band-body');
   let layer, sea, prints, shot, layout, preparing;
-  let previous, previousBox, ready = false, failed = false, decoded = false;
+  let previous, previousBox, previousNight, ready = false, failed = false, decoded = false;
   function hide() {
     if (!layer || layer.hidden) return;
     layer.hidden = true;
@@ -55,7 +55,11 @@ export function passage(archive, frames, scope) {
     const gl = sea.getContext('webgl2', { alpha: true, antialias: true });
     if (!gl) throw Error('WebGL2 unavailable');
     scope.on(sea, 'webglcontextlost', fallback);
-    shot = ocean(gl, wash);
+    shot = await ocean(gl, wash, () => scope.disposed || failed);
+    if (!shot || scope.disposed || failed) {
+      shot?.dispose();
+      return;
+    }
     prints = createPrints(canvas(), frames);
     prints.measure(layout, decoded);
     ready = true;
@@ -74,7 +78,11 @@ export function passage(archive, frames, scope) {
     // A cold seek to the first two seconds can beat the photo decodes.
     // Leave the gallery in place until the contact sheet is available.
     if (!decoded && p * DURATION < CROSSING) return hide();
-    if (previous === p && box.every((v, i) => v === previousBox[i])) return;
+    // Both canvases can be at rest during a theme change. Relight the same
+    // frame together, keeping the lens and the current's history in place.
+    const night = document.documentElement.dataset.theme === 'dark';
+    if (previous === p && previousNight === night && box.every((v, i) => v === previousBox[i])) return;
+    previousNight = night;
     previousBox = box;
     // Filter only small wheel steps. Big seeks are absolute, and the
     // built-in player already advances at the display refresh rate.
@@ -89,7 +97,7 @@ export function passage(archive, frames, scope) {
     if (sea.height !== height) sea.height = height;
     layer.hidden = false;
     if (t < CROSSING || prints.visible) {
-      prints.draw(t, w, h);
+      prints.draw(t, w, h, night);
       prints.visible = t < CROSSING;
     }
     body.style.visibility = 'hidden';
@@ -97,7 +105,7 @@ export function passage(archive, frames, scope) {
     // The live game underneath carries the very same settled crests.
     const s = Math.max(0, Math.min(1, (t - IMPACT - .86) / .88));
     layer.style.opacity = String(1 - s * s * (3 - 2 * s));
-    if (s < 1) shot.render(t, w, h, box);
+    if (s < 1) shot.render(t, w, h, box, t, night);
   }
   scope.add(() => {
     hide();

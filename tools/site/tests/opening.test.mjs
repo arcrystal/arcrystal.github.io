@@ -144,6 +144,8 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
   test(view + ' the underline becomes the rail before the copy arrives', () => {
     const poses = Array.from({length:1001}, (_, i) => poseAt(length*(1-i/1000)));
     const at = phase => poses.find(pose => pose.phase >= phase);
+    assert.equal(at(.077).night,0);
+    assert.equal(at(.122).night,1);
     assert.equal(at(.775).sketch,0);
     assert.equal(at(.84).night,1);
     assert.equal(at(.84).shade,1);

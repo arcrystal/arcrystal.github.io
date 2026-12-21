@@ -117,6 +117,7 @@ try{
     // Compare against an independent decode of the real image, and
     // check each light still fits within the closing aperture at .355.
     const {RIBBON_VS}=await import(scene+'glsl/reel.js');
+    const {ROOM}=await import(scene+'glsl/reflex.js');
     const stock=RIBBON_VS.slice(0,RIBBON_VS.indexOf('void main()'));
     let mismatch=0,drift=0,offset=0;
     for(const size of [[390,844],[1440,900],[900,390]]){
@@ -161,6 +162,23 @@ try{
         if(Math.max(Math.abs(x),Math.abs(y))>.5)throw Error('Tracked star left the frame at '+phase);
         if(phase===.49 && row[4][2]-Math.max(row[0][2],row[8][2])<.05)throw Error('Flat negative');
         if(phase===.594 && samples.some(p=>p[3]>1e-6))throw Error('Film slipped on return');
+      }
+
+      // The upper frames lift first, the final strip stays in shade
+      // until the return reaches it. Probe the moving row centers.
+      const rows=size[0]<size[1]?3:2;
+      for(const phase of [.78,.85,.94]){
+        const frame=siderealMotion(phase,size[0]/size[1]);
+        const coverage=probe(ROOM+`
+          out vec4 testPoint;
+          void main(){
+            vec2 q=lane(float(gl_VertexID),.5).xy;
+            testPoint=vec4(roomCoverage(q),q,1.);
+            gl_Position=vec4(0.,0.,0.,1.);
+          }`,rows,{clock:[phase],uPixels:size,uSky:frame.sky,uPeel:[frame.peel]});
+        if(phase===.78 && coverage.some(p=>p[0]<.999))throw Error('Gallery visible through unpeeled stock');
+        if(phase===.85 && coverage[rows-1][0]-coverage[0][0]<.45)throw Error('Room revealed globally');
+        if(phase===.94 && coverage.some(p=>p[0]>.001))throw Error('Studio still visible under prints');
       }
     }
     return {seams:silk.length,clearance,maxSeam:peak(1),maxSlip:peak(2),beforeContact:peak(3),sourcePixels:mismatch,uvDrift:drift,pupilRadius:offset};

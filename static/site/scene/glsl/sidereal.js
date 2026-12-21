@@ -4,6 +4,7 @@ precision highp float;
 precision highp int;
 uniform vec2 uPixels;
 uniform float clock;
+uniform float uNight;
 uniform vec4 uSky,uLens;
 #define t clock
 const float pi=3.14159265, tau=6.28318531, arc=.523598776;
@@ -149,7 +150,8 @@ float ridge(float x){
 void main(){
  vec2 land=vLand.xy;
  float depth=1./gl_FragCoord.w;
- float h=heightAt(land);
+ vec3 ground=textureLod(uHeight,land/74.,0.).rgb;
+ float h=ground.r;
  vec2 e=vec2(max(.054,length(fwidth(land))*.53),0.);
  vec2 g=vec2(heightAt(land+e)-heightAt(land-e),heightAt(land+e.yx)-heightAt(land-e.yx))/(2.*e.x);
  float grain=noise(land*32.);
@@ -165,14 +167,20 @@ void main(){
  vec3 glass=texture(uWindow,vPane).rgb;
  float pane=exp(-distanceToPane*1.12);
  glass*=1.-vec3(.92,.52,.22)*pane*at(.0,.023);
+ // A travelling return from the lead around the chosen pane. The
+ // map and the first ridges project from exactly the same coordinates.
+ float lead=length(fwidth(glass))*exp(-abs(wave)*.69)*at(.0,.012);
+ vec3 reflected=mix(vec3(.78,.99,.83),vec3(.98,.61,.16),uNight);
+ glass+=reflected*lead;
  float night=at(.052,.167);
  float shadow=dot(N,normalize(vec3(-.44,.98,.125)));
  float slope=max(0.,shadow);
  float up=smoothstep(.6,1.55,h);
  float lines=ridge(h*12.)*.47+ridge(h*4.)*.54;
  float north=smoothstep(-.35,.70,shadow+.12*(n-.93));
- vec3 ink=mix(vec3(.024,.064,.094),vec3(.08,.21,.224),north);
- ink+=pow(slope,2.7)*vec3(.29,.433,.48)*(.39+.53*up);
+ vec3 ink=mix(vec3(.064,.146,.175),vec3(.24,.438,.352),north);
+ ink=mix(ink,mix(vec3(.012,.037,.074),vec3(.045,.161,.22),north),uNight);
+ ink+=pow(slope,2.7)*mix(vec3(.59,.633,.49),vec3(.19,.425,.505),uNight)*(.39+.53*up);
  vec3 relief=ink+.027*n+.073*up;
  relief+=lines*mix(vec3(.153,.45,.587),pearl,.53*up+.28*slope)*(.19+.35*up);
  vec3 basalt=mix(vec3(.012,.024,.048),vec3(.13,.209,.294),north)*(.5+.5*up);
@@ -180,15 +188,23 @@ void main(){
  basalt+=vec3(.583,.692,.791)*ice*(.23+.75*slope)*(.68+.57*grain);
  basalt+=vec3(.046,.116,.141)*pow(slope,2.1);
  basalt+=(n-.88)*.035;
+ // The water carries a last patch of sky. Use the flight's actual
+ // standing levels and stream channels, including on the shaded side.
+ float water=max(smoothstep(.0009,.003,ground.g-h),smoothstep(.78,.99,ground.b)*.72);
+ vec3 lake=mix(vec3(.63,.852,.831),vec3(.089,.397,.536),uNight);
+ relief=mix(relief,lake,water);
+ basalt*=mix(vec3(1.18,1.33,1.21),vec3(.66,.76,.93),uNight);
+ basalt=mix(basalt,lake*(.67+.21*grain),water*(1.-at(.091,.18)));
  float valley=exp(-1.57*max(0.,h-.386));
  float fog=1.-exp(-max(0.,depth-4.)*.05);
  float vapor=noise(land*.56+vec2(clock*7.,0.))+.42*noise(land*1.12)+.24*noise(land*3.);
  float mist=smoothstep(.32,.98,.94-h+.51*(vapor-.57));
  vec3 haze=mix(vec3(.207,.313,.48),vec3(.105,.145,.32),at(.126,.267));
+ haze+=mix(vec3(.113,.161,.072),-vec3(.052,.107,.119),uNight)*(1.-at(.171,.258));
  basalt=mix(basalt,haze,sat(fog*(.76+.24*valley)+.39*mist));
  basalt+=vec3(.162,.237,.327)*mist*.37;
  vec3 col=mix(mix(glass,relief,wake),basalt,night);
- col+=rim*(.043+lines*.44)*mix(iceBlue,pearl,.37)*(1.-night);
+ col+=rim*(.077+lines*.49)*mix(reflected,mint,uNight)*(1.-night);
  col+=wake*(1.-night)*vec3(.026,.109,.183)*north*up;
  col*=.78+.22*exp(-length((gl_FragCoord.xy-.5*uPixels)/uPixels.y)*2.)+.06*night;
  col=mix(glass,col,at(0.,.034));
@@ -224,12 +240,20 @@ void main(){
  float layer=exp(-max(0.,h-.013)*6.5);
  vec3 glow=mix(vec3(.174,.277,.437),vec3(.08,.16,.34),at(.114,.261));
  // The last warm band stays low enough for each peak to cut into it.
- glow+=mix(vec3(.41,.173,.093),vec3(.064,.111,.17),at(.147,.246))*exp(-abs(h-.028)*16.);
+ vec3 rim=mix(vec3(.561,.603,.309),vec3(.399,.181,.084),uNight);
+ glow+=mix(vec3(.17,.227,.129),vec3(-.108,-.086,-.164),uNight)*(1.-at(.134,.246));
+ glow+=mix(rim,vec3(.064,.111,.17),at(.147,.246))*exp(-abs(h-.028)*mix(11.,29.,uNight));
  glow+=vec3(.166,.119,.249)*bands;
  glow=mix(glow,vec3(.133,.223,.325)+.059*bands,1.-smoothstep(-.13,.012,h));
  col=mix(col,glow,layer*air);
  col+=vec3(.068,.136,.168)*air*exp(-sq((h-.15)/.23))*bands;
  col+=vec3(.104,.093,.147)*air*smoothstep(.48,.79,bands)*exp(-8.*abs(h-.127));
+ // A reflection held by the outer glass, well clear of the four stars.
+ vec2 edge=(q-skyCenter())/vec2(max(.61,aspect()*.64),.7);
+ float radius=length(edge);
+ float arcGlow=smoothstep(.42,.91,radius)*exp(-sq((radius-.83)/mix(.41,.092,uNight)));
+ col+=mix(vec3(.132,.281,.392),vec3(.036,.098,.163),uNight)*arcGlow
+      *smoothstep(-.96,.6,edge.y-edge.x)*at(.151,.244)*(1.-at(.282,.358));
  o=vec4(col*(1.-.21*smoothstep(.45,1.26,length(q))),1.);
 }`;
 

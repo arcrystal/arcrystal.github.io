@@ -75,6 +75,7 @@ uniform float uPlateOn;
 // The last low sun through the glass (glsl/fire.js): gSun, how far it has come up at this point. What
 // fgShade found here, for the fire that follows: the glass's tint and how near the came is (px).
 float gSun = 0.0, gFgNear = 1e3;
+float gFgLit = 0., gFgRuby = 0.;
 vec3 gFgTint = vec3(1.0);
 // The lens (glsl/lens.js): gNight, how far night has fallen on the glass; gLamp, the lantern on the
 // lens's path (xy px, z its gain) and how far it has been handed to it (w); gGlint, how much of the
@@ -235,6 +236,7 @@ vec3 fgShade(vec2 px, vec2 xz, float sd[FG_NB], float solder, float lead, float 
   // turns the light.
   float near = edge / kpx;
   gFgTint = tint; gFgNear = near;
+  gFgLit = lit; gFgRuby = glow;
   // The last low sun comes level through the glass: strongest in the amber, the gold and the ruby, and
   // gathering along each pane's edge, so the ridges and the forest seem lit from within.
   if (gSun > 0.0) {

@@ -139,12 +139,21 @@ float cosmosField(vec2 px, out vec2 grad) {
   return F;
 }
 
-// Liquid metal with a given surface slope: the space it reflects, a thin-film fringe, a highlight.
+// Only the expanding remnants in the scroll illuminate this horizon.
+// Its default is zero in the live diagram, snapshots and click sequence.
+float gHorizon = 0.;
 vec3 cosmosMetal(vec3 n) {
   vec3 r = reflect(vec3(0.0, 0.0, -1.0), n);
   float fres = pow(1.0 - n.z, 1.6);
-  return spaceEnv(r) * 1.1 + cosFilm(fres * 1.2 + n.x * 0.4 + T * 0.02) * fres * 0.95
+  vec3 surface = spaceEnv(r) * 1.1 + cosFilm(fres * 1.2 + n.x * 0.4 + T * 0.02) * fres * 0.95
     + pow(max(dot(r, normalize(vec3(-0.4, -0.7, 0.6))), 0.0), 40.0) * 0.9;
+  if(gHorizon>0.){
+    float altitude=r.y+.15*r.x+.36;
+    float strip=exp(-mix(11.,42.,uNight)*altitude*altitude);
+    vec3 reflected=mix(vec3(.53,.74,.93),vec3(.86,.34,.064),uNight);
+    surface+=gHorizon*(reflected*strip*(.51+.36*r.z)-surface*vec3(.09,.11,.14));
+  }
+  return surface;
 }
 
 // Science's drops over a background: chrome, or water once the cold has turned them (gDrop).

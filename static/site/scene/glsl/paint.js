@@ -35,7 +35,10 @@ vec4 ptGrid(vec2 xz) {
 // Wet paint picks up colour from the same October canopy the camera will
 // dive through. Leave the individual crowns unresolved at brush scale.
 vec3 ptLand(vec2 xz, vec4 t, vec2 g, float fp) {
-  if (pkCover(t) == 0) return mix(${pigment('shoal')}, ${pigment('deep')}, smoothstep(.002, .012, t.g - t.r));
+  if (pkCover(t) == 0) {
+    vec3 water = mix(${pigment('shoal')}, ${pigment('deep')}, smoothstep(.002, .012, t.g - t.r));
+    return water + mix(vec3(.093,.182,.22),vec3(.008,.067,.19),uNight);
+  }
   vec3 n = normalize(vec3(-g.x, 1., -g.y)), unused;
   vec3 forest = pkLand(xz, n, t, max(.036, fp), false, unused);
   // Scattered warm light in the lowlands and slate-coloured bounce
@@ -139,8 +142,8 @@ void ptPaint(vec2 xz, float P, float fp, float ft, float wet, vec3 land, inout v
         float light = max(dot(nd, PT_L), .0);
         float shine = max(dot(nd, normalize(PT_L + vec3(.0, .0, 1.))), .0);
         float rim = pow(1. - nd.z, 3.) * (.08 + .3 * light);
-        vec3 drop = C.rgb * (.27 + 1.04 * light) + vec3(1., .96, .8) *
-                    (pow(shine, 86.) * 1.46 + pow(shine, 11.) * .18 + rim);
+        vec3 drop = C.rgb * (.27 + 1.04 * light) + mix(vec3(1., .96, .8),vec3(1.34,.84,.37),uNight) *
+                    (pow(shine, mix(48.,112.,uNight)) * 1.46 + pow(shine, 11.) * .18 + rim);
         col = mix(col, drop, cover);
         h = mix(h, .4, cover);
         shadow *= 1. - cover;
@@ -254,8 +257,22 @@ vec2 ptSlope(float h, float weave, float P) {
                  (1. - smoothstep(.14, .38, P));
   return vec2(dFdx(relief), dFdy(relief));
 }
-vec3 ptGloss(float sheen, float gloss) {
-  return vec3(1., .97, .90) * gloss * (.96 * pow(sheen, 46.) + .21 * pow(sheen, 9.));
+vec3 ptLight(vec3 paint, vec2 xz, float diffuse, float sheen, float gloss) {
+  // The woven sheet and its lifting terrain see the same light in map
+  // coordinates. The wet meniscus returns a tighter image of the lamp.
+  vec2 p=(xz/PK_SIZE-.5)*vec2(1.,1.23);
+  if(uNight>.5){
+    vec2 d=p+vec2(.122,-.09);
+    float lamp=.25+.75/(1.+12.*dot(d,d));
+    vec3 fill=vec3(.048,.088,.19);
+    vec3 key=vec3(.82,.51,.29)*lamp*diffuse;
+    return paint*(fill+key)+vec3(1.23,.61,.205)*gloss*lamp*
+      (1.48*pow(sheen,62.)+.34*pow(sheen,6.));
+  }
+  vec2 window=abs(vec2(p.x-.34*p.y+.145,p.y+.24*p.x-.038));
+  float bars=smoothstep(.0,.055,window.x)*smoothstep(.0,.046,window.y);
+  return paint*(.2+.88*diffuse)+vec3(.93,.975,1.)*gloss*(.46+.54*bars)*
+    (1.19*pow(sheen,27.)+.31*pow(sheen,6.));
 }
 // The painting at map point xz, lit in the studio (the top view, before it rises): colour (linear).
 // pitch: the canvas's thread; fp: the projected footprint of a pixel in km.
@@ -270,6 +287,6 @@ vec3 ptStudio(vec2 xz, float P, float fp, float pitch, vec4 t) {
   vec3 n = normalize(vec3(-ptSlope(h, hw, P), 1.0));
   float dif = max(dot(n, PT_L), 0.0) / PT_L.z;
   float sheen = max(.0, reflect(-PT_L, n).z);
-  return col * (.2 + .88 * dif) * (1.0 - shadow) + ptGloss(sheen, gloss);
+  return ptLight(col*(1.-shadow), xz, dif, sheen, gloss);
 }
 `;
