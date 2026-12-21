@@ -79,9 +79,9 @@
   --c-accent-3: light-dark(#913825, #e18a60);
 }
 [data-style="darkroom"] {
-  --c-bg: light-dark(#fbe4dc, #0b0a09);
-  --c-wash: light-dark(#f7cfc2, #301613);
-  --c-surface: light-dark(#fff4ec, #171513);
+  --c-bg: light-dark(#fce3e0, #0b0a09);
+  --c-wash: light-dark(#f8cdc9, #301515);
+  --c-surface: light-dark(#fff3f0, #171513);
   --c-fg: light-dark(#411b18, #f2eee6);
   --c-fg-mute: light-dark(#794e46, #b1a79d);
   --c-accent: light-dark(#a02d20, #f77970);

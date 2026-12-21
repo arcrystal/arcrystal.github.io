@@ -120,10 +120,10 @@ html:not(.gl) .sx-chart { display: none; }
 }
 [data-theme="light"] .art--cosmos .art-stars { fill: white; }
 [data-theme="light"] .art--darkroom {
-  background: linear-gradient(138deg, #ffd8ca, #ffa498 68%, #f67566);
+  background: linear-gradient(138deg, #ffd5d1, #ff9c99 68%, #f86c68);
 }
 [data-theme="light"] .art--darkroom .art-safelight {
-  background: radial-gradient(64% 60% at 52% 0, #ffefce8c, transparent);
+  background: radial-gradient(64% 60% at 52% 0, #fff1e98c, transparent);
 }
 [data-theme="light"] .art--darkroom .art-tray { opacity: .25; }
 [data-theme="light"] .art--folio {

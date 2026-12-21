@@ -15,10 +15,10 @@
 
 /* ---- Art without WebGL: the safelight and the tray ------------------------------------------ */
 .art--darkroom { background: #0B0A09; overflow: hidden; }
-.art--darkroom .art-safelight { position: absolute; inset: 0; background: radial-gradient(60% 46% at 50% -6%, rgb(199 48 42 / 0.42), rgb(199 48 42 / 0.1) 55%, transparent 75%); }
+.art--darkroom .art-safelight { position: absolute; inset: 0; background: radial-gradient(60% 46% at 50% -6%, rgb(204 43 43 / 0.42), rgb(204 43 43 / 0.1) 55%, transparent 75%); }
 .art--darkroom .art-tray {
   position: absolute; left: 8%; right: 8%; bottom: -30%; height: 60%; border-radius: 50%;
-  background: repeating-radial-gradient(ellipse at 50% 40%, rgb(199 48 42 / 0.1) 0 2px, transparent 2px 22px), radial-gradient(ellipse at 50% 30%, rgb(60 20 18 / 0.7), transparent 70%);
+  background: repeating-radial-gradient(ellipse at 50% 40%, rgb(204 43 43 / 0.1) 0 2px, transparent 2px 22px), radial-gradient(ellipse at 50% 30%, rgb(60 18 18 / 0.7), transparent 70%);
 }
 .js:not(.motion-paused) .art--darkroom .art-tray { animation: darkroom-rock 9s var(--ease-in-out) infinite alternate; }
 @keyframes darkroom-rock { to { translate: 0 -1.5%; scale: 1.02; } }
