@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Chess } from '../../../static/vendor/chess/chess.js';
 import { guide, lessonStart, follow, truncate } from '../../../chess/page/lib/repertoire-guide.js';
@@ -10,6 +11,39 @@ function after(moves) {
   for (const san of moves.split(' ')) chess.move(san);
   return chess.fen();
 }
+
+test('the published course plays through the French c4 lesson and keeps the colors on each side', () => {
+  const source = new URL('../../../chess/page/repertoire.json', import.meta.url);
+  const book = guide(JSON.parse(readFileSync(source, 'utf8')));
+  function play(side, start, steps) {
+    let path = line(start);
+    const chess = new Chess(after(start));
+    let ply = path.moves.length;
+    for (const [san, kind] of steps) {
+      const choice = book.replies(chess.fen(), side, true, path).find(o => o.san === san);
+      assert.equal(choice?.kind, kind, start + ' → ' + san);
+      path = follow(path, ply, choice.entry);
+      assert.equal(path.moves[ply++], san);
+      chess.move(san);
+    }
+    return path;
+  }
+  for (const start of ['e4 e6 d4 d5', 'd4 e6 e4 d5']) {
+    const path = play('black', start + ' e5 Bd7 Nf3 a6', [
+      ['c4', 'mistake'], ['dxc4', 'course'], ['Bxc4', 'reply'], ['Bc6', 'course'],
+    ]);
+    assert.equal(path.moves.join(' '), start + ' e5 Bd7 Nf3 a6 c4 dxc4 Bxc4 Bc6');
+    assert.deepEqual(path.mistakes, [9]);
+    for (const ply of [9, 10, 11, 12]) assert.match(path.notes[ply], /\[French Attack PDF · p\. 5\]$/);
+  }
+  play('black', 'd4 e6 c4 f5 g3 Nf6 Bg2 d5 Nf3 c6 O-O Bd6', [
+    ['Bf4', 'mistake'], ['Bxf4', 'course'], ['gxf4', 'reply'],
+  ]);
+  play('white', 'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nxd4 Qxd4', [['Nf6', 'mistake'], ['e5', 'course']]);
+  play('white', 'e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3', [
+    ['e5', 'mistake'], ['dxe5', 'course'], ['Nxe5', 'reply'], ['Qe2', 'course'], ['Qe7', 'reply'],
+  ]);
+});
 
 test('the repertoire distinguishes taught moves, regular replies, mistakes, warnings and personal lines', () => {
   const training = {source: 'BlackMood'};

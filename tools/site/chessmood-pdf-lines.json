@@ -1,0 +1,189 @@
+{
+  "Black": {
+    "French Attack PDF · p. 5": [
+      "e4 e6 d4 d5 e5 Bd7 Nf3 a6 c4 | dxc4 Bxc4 Bc6",
+      "e4 e6 d4 d5 e5 Bd7 Nf3 a6 a4 | c5"
+    ],
+    "French Attack PDF · p. 6": [
+      "e4 e6 d4 d5 e5 Bd7 | c3 a6 Ne2 Ne7 Ng3 Bb5"
+    ],
+    "French Attack PDF · p. 7": [
+      "e4 e6 d4 d5 e5 Bd7 f4 | Nh6"
+    ],
+    "French Attack PDF · p. 8": [
+      "e4 e6 d4 d5 exd5 exd5 Nf3 Nc6 Be2 Bd6 O-O Nge7 Kh1 Bg4 | h3 Bf5",
+      "e4 e6 d4 d5 exd5 exd5 Nf3 Nc6 Be2 Bg4 | h3 Bf5",
+      "e4 e6 d4 d5 exd5 exd5 Nf3 Bg4 | h3 Bf5"
+    ],
+    "French Attack PDF · p. 9": [
+      "e4 e6 d4 d5 exd5 exd5 c4 Nf6 Nf3 Be7 Be2 dxc4 | Bxc4 O-O O-O",
+      "e4 e6 d4 d5 exd5 exd5 c4 Nf6 Nf3 Be7 | Bd3 dxc4 Bxc4 O-O O-O"
+    ],
+    "French Attack PDF · p. 10": [
+      "e4 e6 d4 d5 exd5 exd5 c4 Nf6 Nf3 Be7 c5 b6 b4 | a5"
+    ],
+    "French Attack PDF · p. 14": [
+      "e4 e6 d4 d5 Nc3 Nf6 e5 Ng8 | Bd3 c5"
+    ],
+    "French Attack PDF · p. 15": [
+      "e4 e6 d4 d5 Nc3 Nf6 e5 Ng8 Nf3 c5 dxc5 Bxc5 Bd3 Nc6 O-O | a6"
+    ],
+    "French Attack PDF · p. 20": [
+      "e4 e6 d4 d5 Nd2 Nc6 Ngf3 Nf6 e5 Nd7 Be2 f6 exf6 Qxf6 | O-O Bd6"
+    ],
+    "French Attack PDF · p. 27": [
+      "e4 e6 c4 d5 cxd5 exd5 exd5 | Nf6"
+    ],
+    "Dutch Attack PDF · p. 1": [
+      "d4 e6 | e4 d5"
+    ],
+    "Dutch Attack PDF · p. 3": [
+      "d4 e6 Nf3 f5 Bf4 Nf6 | e3"
+    ],
+    "Dutch Attack PDF · p. 4": [
+      "d4 e6 Bf4 f5 e3 Nf6 Nf3 b6 | h3 Bb7 Be2"
+    ],
+    "Dutch Attack PDF · p. 7": [
+      "d4 e6 c4 f5 Nf3 Nf6 Nc3 Bb4 e3 Bxc3+ | bxc3"
+    ],
+    "Dutch Attack PDF · p. 10": [
+      "d4 e6 | g3 f5"
+    ],
+    "Dutch Attack PDF · p. 12": [
+      "d4 e6 c4 f5 g3 Nf6 Bg2 d5 Nf3 Bd6 | c5",
+      "d4 e6 c4 f5 g3 Nf6 Bg2 d5 Nf3 c6 O-O Bd6 cxd5 | exd5",
+      "d4 e6 c4 f5 g3 Nf6 Bg2 d5 Nf3 c6 O-O Bd6 | Nc3 O-O cxd5 exd5"
+    ],
+    "Dutch Attack PDF · p. 13": [
+      "d4 e6 c4 f5 g3 Nf6 Bg2 d5 Nf3 c6 O-O Bd6 Bf4 | Bxf4 gxf4"
+    ],
+    "Other moves PDF · p. 2": [
+      "c4 e6 e4 d5 exd5 exd5 cxd5 | Nf6"
+    ],
+    "Other moves PDF · p. 3": [
+      "g3 e6 | e4 d5"
+    ]
+  },
+  "White": {
+    "Unusual moves PDF · p. 1": [
+      "e4 | a5",
+      "e4 | h5",
+      "e4 | Na6",
+      "e4 | Nh6"
+    ],
+    "Scotch Game PDF · p. 3": [
+      "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nxd4 Qxd4 Nf6 | e5",
+      "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nxd4 Qxd4 c5 | Qe3"
+    ],
+    "Scotch Game PDF · p. 4": [
+      "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nxd4 Qxd4 Qf6 | Be3 Qxd4 Bxd4"
+    ],
+    "Scotch Game PDF · p. 5": [
+      "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Nb3 Bb6 Nc3 d6 | Qe2"
+    ],
+    "Scotch Game PDF · p. 7": [
+      "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 bxc6 e5 Qe7 Qe2 Nd5 | h4",
+      "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4 | Nb5"
+    ],
+    "Philidor Defense PDF · p. 4": [
+      "e4 e5 Nf3 d6 d4 Nd7 Bc4 c6 O-O Be7 dxe5 dxe5 Ng5 Nh6 | Ne6"
+    ],
+    "Philidor Defense PDF · p. 2": [
+      "e4 e5 Nf3 d6 d4 Nd7 Bc4 Ngf6 | dxe5 dxe5 Ng5",
+      "e4 e5 Nf3 d6 d4 Nd7 Bc4 Ngf6 | dxe5 Nxe5 Nxe5 dxe5 Bxf7+"
+    ],
+    "Philidor Defense PDF · p. 3": [
+      "e4 e5 Nf3 d6 d4 Nd7 Bc4 Be7 | dxe5 dxe5 Qd5",
+      "e4 e5 Nf3 d6 d4 Nd7 Bc4 Be7 | dxe5 Nxe5 Nxe5 dxe5 Qh5"
+    ],
+    "Philidor Defense PDF · p. 5": [
+      "e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 | Nf6 Qb3"
+    ],
+    "Petroff Defense PDF · p. 1": [
+      "e4 e5 Nf3 Nf6 Nxe5 Nxe4 | Qe2"
+    ],
+    "Sicilian Defense PDF · p. 5": [
+      "e4 c5 Nc3 e6 f4 d5 Nf3 dxe4 Nxe4 | a6 b3"
+    ],
+    "Sicilian Defense PDF · pp. 6, 7": [
+      "e4 c5 Nc3 e6 f4 d5 Nf3 d4 Bb5+ | Nc6 Bxc6+"
+    ],
+    "Scandinavian Defense PDF · p. 4": [
+      "e4 d5 exd5 Qxd5 Nf3 Nc6 Nc3 Qa5 Bb5 Bd7 a3 a6 b4 Nxb4 Bxd7+ Kxd7 axb4 Qxa1 | Nd4"
+    ],
+    "Scandinavian Defense PDF · p. 2": [
+      "e4 d5 exd5 Qxd5 Nf3 c5 Nc3 Qd8 | d4"
+    ],
+    "Scandinavian Defense PDF · p. 1": [
+      "e4 d5 exd5 Qxd5 Nf3 e5 Nc3 Qe6 | Bb5+"
+    ],
+    "Scandinavian Defense PDF · pp. 2, 3": [
+      "e4 d5 exd5 Qxd5 Nf3 | Nf6 d4",
+      "e4 d5 exd5 Qxd5 Nf3 | Qd8 d4",
+      "e4 d5 exd5 Qxd5 Nf3 | c6 d4"
+    ],
+    "Scandinavian Defense PDF · p. 6": [
+      "e4 d5 exd5 Qxd5 Nf3 | Qa5 Na3"
+    ],
+    "Scandinavian Defense PDF · p. 7": [
+      "e4 d5 exd5 Qxd5 Nf3 Bg4 Be2 | c6 h3"
+    ],
+    "French Defense PDF · p. 2": [
+      "e4 e6 d4 d5 Bd3 dxe4 Bxe4 Nf6 Bf3 c5 Ne2 Nc6 Be3 cxd4 Nxd4 Nxd4 | Qxd4",
+      "e4 e6 d4 d5 Bd3 dxe4 Bxe4 Nf6 Bf3 c5 Ne2 cxd4 | Qxd4",
+      "e4 e6 d4 d5 Bd3 dxe4 Bxe4 Nf6 Bf3 c5 Ne2 Nc6 Be3 cxd4 Nxd4 Ne5 Nc3 Be7 Qe2 | O-O O-O-O"
+    ],
+    "French Defense PDF · pp. 4, 5": [
+      "e4 e6 d4 d5 Bd3 Nf6 e5 Nfd7 Ne2 c5 c3 Nc6 | a3 Qb6 Bc2"
+    ],
+    "French Defense PDF · p. 4": [
+      "e4 e6 d4 d5 Bd3 Nf6 e5 Nfd7 Ne2 c5 c3 Nc6 | O-O Nb4"
+    ],
+    "French Defense PDF · p. 5": [
+      "e4 e6 d4 d5 Bd3 c5 exd5 exd5 | dxc5 Bxc5"
+    ],
+    "French Defense PDF · p. 6": [
+      "e4 e6 d4 d5 Bd3 c5 exd5 Qxd5 Nc3 Qxg2 | Be4"
+    ],
+    "French Defense PDF · p. 7": [
+      "e4 e6 d4 d5 Bd3 c5 exd5 Qxd5 Nc3 Qxd4 Nb5 Qd8 Bf4 Na6 | Qe2"
+    ],
+    "French Defense PDF · p. 8": [
+      "e4 e6 d4 d5 Bd3 c5 exd5 cxd4 | Bb5+ Bd7 dxe6 Bxb5 exf7+ Kxf7 Qh5+"
+    ],
+    "French Defense PDF · p. 9": [
+      "e4 e6 d4 d5 Bd3 Be7 | Ne2",
+      "e4 e6 d4 d5 Bd3 | a6 Ne2",
+      "e4 e6 d4 d5 Bd3 | h6 Ne2"
+    ],
+    "Caro-Kann PDF · p. 2": [
+      "e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 e5 | dxe5 Nxe5 Qe2 Qe7"
+    ],
+    "Caro-Kann PDF · pp. 3, 5": [
+      "e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 e6 Bf4 | Be7 Nf3 Nf6"
+    ],
+    "Owen Defense PDF · p. 2": [
+      "e4 b6 d4 Bb7 Bd3 f5 | exf5 Bxg2 Qh5+ g6 fxg6 Nf6 gxh7+ Nxh5 Bg6#",
+      "e4 b6 d4 Bb7 Bd3 c5 | d5"
+    ],
+    "Stafford Gambit PDF · p. 2": [
+      "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 d3 Bc5 Be2 h5 h3 Qd6 c3 Bb6 Nd2 Be6 Nf3 Qd7 Bg5 | O-O-O"
+    ],
+    "Elephant Gambit PDF · p. 2": [
+      "e4 e5 Nf3 d5 Nxe5 dxe4 Bc4 Nh6 | d4",
+      "e4 e5 Nf3 d5 Nxe5 dxe4 Bc4 Qd4 | Bxf7+ Ke7 f4",
+      "e4 e5 Nf3 d5 Nxe5 dxe4 Bc4 Qg5 | Bxf7+",
+      "e4 e5 Nf3 d5 Nxe5 dxe4 Bc4 Qg5 | d4"
+    ],
+    "Elephant Gambit PDF · p. 3": [
+      "e4 e5 Nf3 d5 Nxe5 Bd6 d4 dxe4 Bc4 Bxe5 | Qh5"
+    ],
+    "Albin–Blackburne Gambit PDF · pp. 1, 2": [
+      "e4 e5 Nf3 d6 d4 Bg4 dxe5 Nd7 exd6 Bxd6 Be2 Ngf6 Nc3 Qe7 | Nd4 Nxe4 Nxe4 Qxe4 f3",
+      "e4 e5 Nf3 d6 d4 Bg4 dxe5 Nd7 exd6 Bxd6 Be2 Ngf6 Nc3 Qe7 | Nd4 Bxe2 Qxe2"
+    ],
+    "Busch-Gass Gambit PDF · p. 2": [
+      "e4 e5 Nf3 Bc5 Nxe5 Nc6 Nxc6 dxc6 | d3"
+    ]
+  }
+}

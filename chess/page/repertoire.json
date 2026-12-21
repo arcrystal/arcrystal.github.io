@@ -23,6 +23,20 @@
           }
         },
         {
+          "name": "Advance · 3…Bd7 4.c3 a6 5.Ne2 Ne7 6.Ng3",
+          "moves": ["e4", "e6", "d4", "d5", "e5", "Bd7", "c3", "a6", "Ne2", "Ne7", "Ng3", "Bb5"],
+          "source": "BlackMood",
+          "notes": {
+            "4": "The French Attack starts with …e6 and …d5 against White’s e4–d4 center. [French Attack PDF · p. 1]",
+            "5": "Keep the dark-squared bishop, which White would like to trade. Seek an exchange of light-squared bishops and put pressure on the pawn chain. [French Attack PDF · p. 2]",
+            "6": "The recommended plan starts with the bishop. Use …a6 to support a bishop exchange on b5. In the c3 and Ne2 setup, bring a knight to f5 and follow with …c5. Exchange bishops once the e2 knight moves. [French Attack PDF · pp. 3, 6]",
+            "9": "White is trying to keep the light-squared bishops. [French Attack PDF · p. 6]",
+            "10": "The knight can go to f5 before Black plays …c5. [French Attack PDF · p. 6]",
+            "11": "The knight has moved off e2. The bishop exchange on b5 is available again. [French Attack PDF · p. 6]",
+            "12": "When the knight leaves e2, offer the bishop exchange on b5. [French Attack PDF · p. 6]"
+          }
+        },
+        {
           "name": "Advance · 3…Bd7 · 9.c3 c5",
           "moves": ["e4", "e6", "d4", "d5", "e5", "Bd7", "Nf3", "a6", "Bd3", "Bb5", "O-O", "Bxd3", "Qxd3", "Ne7", "Re1", "Nf5", "c3", "c5"],
           "source": "BlackMood",
@@ -77,14 +91,17 @@
           }
         },
         {
-          "name": "Advance · 3…Bd7 4.Nf3 a6 5.c4",
-          "moves": ["e4", "e6", "d4", "d5", "e5", "Bd7", "Nf3", "a6", "c4"],
+          "name": "Advance · 5.c4 dxc4 6.Bxc4 Bc6",
+          "moves": ["e4", "e6", "d4", "d5", "e5", "Bd7", "Nf3", "a6", "c4", "dxc4", "Bxc4", "Bc6"],
           "source": "BlackMood",
           "notes": {
             "4": "The French Attack starts with …e6 and …d5 against White’s e4–d4 center. [French Attack PDF · p. 1]",
             "5": "Keep the dark-squared bishop, which White would like to trade. Seek an exchange of light-squared bishops and put pressure on the pawn chain. [French Attack PDF · p. 2]",
             "6": "The recommended plan starts with the bishop. Use …a6 to support a bishop exchange on b5. In the c3 and Ne2 setup, bring a knight to f5 and follow with …c5. Exchange bishops once the e2 knight moves. [French Attack PDF · pp. 3, 6]",
-            "9": "Taking on c4 frees the French bishop. After …dxc4 and Bxc4, play …Bc6 on the long diagonal. The diagram shows pressure on d4 and queenside castling. [French Attack PDF · p. 5]"
+            "9": "White’s c-pawn gives Black a chance to free the French bishop. Take on c4. [French Attack PDF · p. 5]",
+            "10": "Taking on c4 clears d5 for the bishop on d7. [French Attack PDF · p. 5]",
+            "11": "With White’s bishop on c4, bring the French bishop to c6. [French Attack PDF · p. 5]",
+            "12": "The bishop now looks down the long diagonal toward h1. The model plan combines queenside castling with pressure on d4. [French Attack PDF · p. 5]"
           },
           "mistakes": [
             9
@@ -92,13 +109,14 @@
         },
         {
           "name": "Advance · 3…Bd7 4.Nf3 a6 5.a4",
-          "moves": ["e4", "e6", "d4", "d5", "e5", "Bd7", "Nf3", "a6", "a4"],
+          "moves": ["e4", "e6", "d4", "d5", "e5", "Bd7", "Nf3", "a6", "a4", "c5"],
           "source": "BlackMood",
           "notes": {
             "4": "The French Attack starts with …e6 and …d5 against White’s e4–d4 center. [French Attack PDF · p. 1]",
             "5": "Keep the dark-squared bishop, which White would like to trade. Seek an exchange of light-squared bishops and put pressure on the pawn chain. [French Attack PDF · p. 2]",
             "6": "The recommended plan starts with the bishop. Use …a6 to support a bishop exchange on b5. In the c3 and Ne2 setup, bring a knight to f5 and follow with …c5. Exchange bishops once the e2 knight moves. [French Attack PDF · pp. 3, 6]",
-            "9": "White has weakened b4. Switch to …c5 and pressure d4, or bring a knight to b4. [French Attack PDF · p. 5 / BlackMood PGN · note]"
+            "9": "White has weakened b4. Switch to …c5 and pressure d4, or bring a knight to b4. [French Attack PDF · p. 5 / BlackMood PGN · note]",
+            "10": "Attack the base of the pawn chain on d4. The other target in the diagram is the weakened b4 square. [French Attack PDF · p. 5]"
           },
           "mistakes": [
             9
@@ -122,13 +140,14 @@
         },
         {
           "name": "Advance · 3…Bd7 4.f4",
-          "moves": ["e4", "e6", "d4", "d5", "e5", "Bd7", "f4"],
+          "moves": ["e4", "e6", "d4", "d5", "e5", "Bd7", "f4", "Nh6"],
           "source": "BlackMood",
           "notes": {
             "4": "The French Attack starts with …e6 and …d5 against White’s e4–d4 center. [French Attack PDF · p. 1]",
             "5": "Keep the dark-squared bishop, which White would like to trade. Seek an exchange of light-squared bishops and put pressure on the pawn chain. [French Attack PDF · p. 2]",
             "6": "The recommended plan starts with the bishop. Use …a6 to support a bishop exchange on b5. In the c3 and Ne2 setup, bring a knight to f5 and follow with …c5. Exchange bishops once the e2 knight moves. [French Attack PDF · pp. 3, 6]",
-            "7": "White permits …Nh6 with a route to f5 and weakens the a7–g1 diagonal. Bring pressure to bear on d4. [French Attack PDF · p. 7 / BlackMood PGN · note]"
+            "7": "White permits …Nh6 with a route to f5 and weakens the a7–g1 diagonal. Bring pressure to bear on d4. [French Attack PDF · p. 7 / BlackMood PGN · note]",
+            "8": "The knight is headed for f5. The diagram also shows …c5 and pressure on d4. [French Attack PDF · p. 7]"
           },
           "mistakes": [
             7
@@ -170,13 +189,27 @@
           }
         },
         {
-          "name": "Exchange · 4.Nf3 Nc6 5.Be2 Bg4",
-          "moves": ["e4", "e6", "d4", "d5", "exd5", "exd5", "Nf3", "Nc6", "Be2", "Bg4"],
+          "name": "Exchange · 7…Bg4 8.h3 Bf5",
+          "moves": ["e4", "e6", "d4", "d5", "exd5", "exd5", "Nf3", "Nc6", "Be2", "Bd6", "O-O", "Nge7", "Kh1", "Bg4", "h3", "Bf5"],
           "source": "BlackMood",
           "notes": {
             "4": "The French Attack starts with …e6 and …d5 against White’s e4–d4 center. [French Attack PDF · p. 1]",
             "5": "The Exchange Variation is safe for Black. The course also shows how to play it aggressively. [French Attack PDF · p. 7]",
-            "6": "For an attack, develop with …Nc6, …Bd6, …Nge7 and …Bg4, then put the queen on d7 and castle long. [French Attack PDF · p. 8]"
+            "6": "For an attack, develop with …Nc6, …Bd6, …Nge7 and …Bg4, then put the queen on d7 and castle long. [French Attack PDF · p. 8]",
+            "12": "The repeated king moves illustrate Black’s setup with …Bg4, …Qd7 and queenside castling before the pawn advance. [BlackMood PGN]",
+            "14": "Meet h3 with …Bf5. The pawn on h3 gives Black a target for a later sacrifice or pawn advance. [French Attack PDF · p. 8]",
+            "16": "The bishop retreats to f5. The h3 pawn gives Black a target for a later pawn advance or sacrifice. [French Attack PDF · p. 8]"
+          }
+        },
+        {
+          "name": "Exchange · 4.Nf3 Nc6 5.Be2 Bg4",
+          "moves": ["e4", "e6", "d4", "d5", "exd5", "exd5", "Nf3", "Nc6", "Be2", "Bg4", "h3", "Bf5"],
+          "source": "BlackMood",
+          "notes": {
+            "4": "The French Attack starts with …e6 and …d5 against White’s e4–d4 center. [French Attack PDF · p. 1]",
+            "5": "The Exchange Variation is safe for Black. The course also shows how to play it aggressively. [French Attack PDF · p. 7]",
+            "6": "For an attack, develop with …Nc6, …Bd6, …Nge7 and …Bg4, then put the queen on d7 and castle long. [French Attack PDF · p. 8]",
+            "12": "The bishop retreats to f5. The h3 pawn gives Black a target for a later pawn advance or sacrifice. [French Attack PDF · p. 8]"
           }
         },
         {
@@ -191,24 +224,44 @@
         },
         {
           "name": "Exchange · 4.Nf3 Bg4",
-          "moves": ["e4", "e6", "d4", "d5", "exd5", "exd5", "Nf3", "Bg4"],
+          "moves": ["e4", "e6", "d4", "d5", "exd5", "exd5", "Nf3", "Bg4", "h3", "Bf5"],
           "source": "BlackMood",
           "notes": {
             "4": "The French Attack starts with …e6 and …d5 against White’s e4–d4 center. [French Attack PDF · p. 1]",
             "5": "The Exchange Variation is safe for Black. The course also shows how to play it aggressively. [French Attack PDF · p. 7]",
-            "6": "For an attack, develop with …Nc6, …Bd6, …Nge7 and …Bg4, then put the queen on d7 and castle long. [French Attack PDF · p. 8]"
+            "6": "For an attack, develop with …Nc6, …Bd6, …Nge7 and …Bg4, then put the queen on d7 and castle long. [French Attack PDF · p. 8]",
+            "10": "The bishop retreats to f5. The h3 pawn gives Black a target for a later pawn advance or sacrifice. [French Attack PDF · p. 8]"
           }
         },
         {
           "name": "Exchange · 4.c4 Nf6 5.Nf3 Be7 6.Be2 dxc4",
-          "moves": ["e4", "e6", "d4", "d5", "exd5", "exd5", "c4", "Nf6", "Nf3", "Be7", "Be2", "dxc4"],
+          "moves": ["e4", "e6", "d4", "d5", "exd5", "exd5", "c4", "Nf6", "Nf3", "Be7", "Be2", "dxc4", "Bxc4", "O-O", "O-O"],
           "source": "BlackMood",
           "notes": {
             "4": "The French Attack starts with …e6 and …d5 against White’s e4–d4 center. [French Attack PDF · p. 1]",
             "5": "The Exchange Variation is safe for Black. The course also shows how to play it aggressively. [French Attack PDF · p. 7]",
             "6": "For an attack, develop with …Nc6, …Bd6, …Nge7 and …Bg4, then put the queen on d7 and castle long. [French Attack PDF · p. 8]",
             "7": "The advance weakens d4. Start with 4…Nf6, wait for White’s light-squared bishop to develop and only then take on c4. [French Attack PDF · p. 9 / BlackMood PGN · note]",
-            "12": "The bishop loses a tempo taking back on c4. Play against the isolated d4 pawn. [French Attack PDF · p. 9]"
+            "12": "The bishop loses a tempo taking back on c4. Play against the isolated d4 pawn. [French Attack PDF · p. 9]",
+            "13": "White’s bishop has moved a second time to regain the pawn. [French Attack PDF · p. 9]",
+            "15": "After both kings castle, Black plays against the isolated pawn on d4. [French Attack PDF · p. 9]"
+          },
+          "mistakes": [
+            7
+          ]
+        },
+        {
+          "name": "Exchange · 5…Be7 6.Bd3 dxc4 7.Bxc4 O-O 8.O-O",
+          "moves": ["e4", "e6", "d4", "d5", "exd5", "exd5", "c4", "Nf6", "Nf3", "Be7", "Bd3", "dxc4", "Bxc4", "O-O", "O-O"],
+          "source": "BlackMood",
+          "notes": {
+            "4": "The French Attack starts with …e6 and …d5 against White’s e4–d4 center. [French Attack PDF · p. 1]",
+            "5": "The Exchange Variation is safe for Black. The course also shows how to play it aggressively. [French Attack PDF · p. 7]",
+            "6": "For an attack, develop with …Nc6, …Bd6, …Nge7 and …Bg4, then put the queen on d7 and castle long. [French Attack PDF · p. 8]",
+            "7": "The advance weakens d4. Start with 4…Nf6, wait for White’s light-squared bishop to develop and only then take on c4. [French Attack PDF · p. 9 / BlackMood PGN · note]",
+            "11": "White has developed the bishop. Now take on c4 to make it move again. [French Attack PDF · p. 9]",
+            "13": "White’s bishop has moved a second time to regain the pawn. [French Attack PDF · p. 9]",
+            "15": "After both kings castle, Black plays against the isolated pawn on d4. [French Attack PDF · p. 9]"
           },
           "mistakes": [
             7
@@ -231,7 +284,7 @@
         },
         {
           "name": "Exchange · 4.c4 · 6…b6 7.b4",
-          "moves": ["e4", "e6", "d4", "d5", "exd5", "exd5", "c4", "Nf6", "Nf3", "Be7", "c5", "b6", "b4"],
+          "moves": ["e4", "e6", "d4", "d5", "exd5", "exd5", "c4", "Nf6", "Nf3", "Be7", "c5", "b6", "b4", "a5"],
           "source": "BlackMood",
           "notes": {
             "4": "The French Attack starts with …e6 and …d5 against White’s e4–d4 center. [French Attack PDF · p. 1]",
@@ -240,7 +293,8 @@
             "7": "The advance weakens d4. Start with 4…Nf6, wait for White’s light-squared bishop to develop and only then take on c4. [French Attack PDF · p. 9 / BlackMood PGN · note]",
             "11": "White cannot hold the pawn chain intact. Start breaking it up with …b6. [French Attack PDF · p. 10]",
             "12": "The target is the pawn on c5. [BlackMood PGN]",
-            "13": "The diagram shows …a5 undermining b4 while c5 is still under attack. [French Attack PDF · p. 10]"
+            "13": "The diagram shows …a5 undermining b4 while c5 is still under attack. [French Attack PDF · p. 10]",
+            "14": "The a-pawn attacks b4 and the b-pawn attacks c5. [French Attack PDF · p. 10]"
           },
           "mistakes": [
             7,
@@ -280,6 +334,19 @@
           }
         },
         {
+          "name": "3.Nc3 · 4…Ng8 5.Bd3 c5",
+          "moves": ["e4", "e6", "d4", "d5", "Nc3", "Nf6", "e5", "Ng8", "Bd3", "c5"],
+          "source": "BlackMood",
+          "notes": {
+            "4": "The French Attack starts with …e6 and …d5 against White’s e4–d4 center. [French Attack PDF · p. 1]",
+            "5": "The course answers 3.Nc3 with …Nf6, putting more pressure on e4. [French Attack PDF · p. 10]",
+            "6": "White’s two main options here are 4.e5 and 4.Bg5. [French Attack PDF · p. 10]",
+            "7": "The course gives two knight retreats. The main one is …Nfd7 followed by a challenge to the center with …c5. [French Attack PDF · p. 11]",
+            "8": "The point of returning to g8 is to give the knight a route to f5. [French Attack PDF · p. 13]",
+            "10": "Against either Bd3 or Nf3, challenge White’s center with …c5. [French Attack PDF · p. 14]"
+          }
+        },
+        {
           "name": "3.Nc3 · 4.e5 Ng8 5.Nf3 c5",
           "moves": ["e4", "e6", "d4", "d5", "Nc3", "Nf6", "e5", "Ng8", "Nf3", "c5", "dxc5", "Bxc5", "Bd3", "Nc6", "O-O", "Nge7"],
           "source": "BlackMood",
@@ -297,6 +364,22 @@
           "mistakes": [
             16
           ]
+        },
+        {
+          "name": "3.Nc3 · 8.O-O a6",
+          "moves": ["e4", "e6", "d4", "d5", "Nc3", "Nf6", "e5", "Ng8", "Nf3", "c5", "dxc5", "Bxc5", "Bd3", "Nc6", "O-O", "a6"],
+          "source": "BlackMood",
+          "notes": {
+            "4": "The French Attack starts with …e6 and …d5 against White’s e4–d4 center. [French Attack PDF · p. 1]",
+            "5": "The course answers 3.Nc3 with …Nf6, putting more pressure on e4. [French Attack PDF · p. 10]",
+            "6": "White’s two main options here are 4.e5 and 4.Bg5. [French Attack PDF · p. 10]",
+            "7": "The course gives two knight retreats. The main one is …Nfd7 followed by a challenge to the center with …c5. [French Attack PDF · p. 11]",
+            "8": "The point of returning to g8 is to give the knight a route to f5. [French Attack PDF · p. 13]",
+            "9": "Against either Nf3 or Bd3, challenge the center with …c5. [French Attack PDF · p. 14]",
+            "12": "The attacking setup includes queenside castling, pressure on e5 and a kingside pawn advance. [French Attack PDF · p. 14]",
+            "15": "Before developing the g8 knight to e7, play …a6 to preserve the bishop’s a7–g1 diagonal. [French Attack PDF · p. 15]",
+            "16": "The bishop can now keep the a7–g1 diagonal if the knight attacks it from a4. [French Attack PDF · p. 15]"
+          }
         },
         {
           "name": "3.Nc3 · 4.e5 Ng8 5.Be3 Ne7",
@@ -426,7 +509,7 @@
         },
         {
           "name": "Tarrasch · 4.Ngf3 Nf6 5.e5 Nd7",
-          "moves": ["e4", "e6", "d4", "d5", "Nd2", "Nc6", "Ngf3", "Nf6", "e5", "Nd7", "Be2", "f6", "exf6", "Qxf6"],
+          "moves": ["e4", "e6", "d4", "d5", "Nd2", "Nc6", "Ngf3", "Nf6", "e5", "Nd7", "Be2", "f6", "exf6", "Qxf6", "O-O", "Bd6"],
           "source": "BlackMood",
           "notes": {
             "4": "The French Attack starts with …e6 and …d5 against White’s e4–d4 center. [French Attack PDF · p. 1]",
@@ -435,7 +518,8 @@
             "7": "Against Ngf3, play …Nf6 to attack e4. [French Attack PDF · p. 19]",
             "8": "Black’s knight is aimed at e4. [BlackMood PGN]",
             "9": "Retreat to d7 and attack e5 with …f6. [French Attack PDF · p. 20]",
-            "14": "Prepare …e5 to resolve the weak e-pawn and give the pieces room. [French Attack PDF · p. 20]"
+            "14": "Prepare …e5 to resolve the weak e-pawn and give the pieces room. [French Attack PDF · p. 20]",
+            "16": "The bishop supports the planned …e5 break that frees Black’s pieces. [French Attack PDF · p. 20]"
           }
         },
         {
@@ -613,12 +697,13 @@
         },
         {
           "name": "Second moves · 2.c4 d5",
-          "moves": ["e4", "e6", "c4", "d5", "cxd5", "exd5", "exd5"],
+          "moves": ["e4", "e6", "c4", "d5", "cxd5", "exd5", "exd5", "Nf6"],
           "source": "BlackMood",
           "notes": {
             "3": "The c-pawn does not prevent …d5. Black plans to recover the pawn with a knight. [French Attack PDF · p. 27]",
             "4": "The center is now the same as in the English move order with 1.c4 e6 2.e4 d5. [BlackMood PGN]",
-            "7": "The diagram shows …Nf6 followed by a knight capture on d5. [French Attack PDF · p. 27]"
+            "7": "The diagram shows …Nf6 followed by a knight capture on d5. [French Attack PDF · p. 27]",
+            "8": "The knight on f6 is ready to recover the pawn on d5. [French Attack PDF · p. 27]"
           }
         },
         {
@@ -674,6 +759,43 @@
             "11": "Compare the two setups starting with …Be7 and …d6. [BlackMood PGN]",
             "12": "The bishop can support the pawn advance from e7 while the king stays in the center. [Dutch Attack PDF · p. 3]",
             "14": "The knight on e4 prepares …g5. The course favors starting the attack quickly. [Dutch Attack PDF · p. 5]"
+          }
+        },
+        {
+          "name": "French · 2.e4 d5",
+          "moves": ["d4", "e6", "e4", "d5"],
+          "source": "BlackMood",
+          "notes": {
+            "1": "Starting with …e6 avoids several Dutch gambits. If White plays 2.e4, Black can switch to the French. [Dutch Attack PDF · p. 1]",
+            "2": "The usual Dutch plan is the Fianchetto Attack with …b6 and …Bb7. Against g3, switch to the Stonewall. [Dutch Attack PDF · p. 2]",
+            "4": "White’s 2.e4 takes this move order into the French Attack. [Dutch Attack PDF · p. 1]"
+          }
+        },
+        {
+          "name": "London · 4…b6 5.h3 Bb7 6.Be2",
+          "moves": ["d4", "e6", "Bf4", "f5", "e3", "Nf6", "Nf3", "b6", "h3", "Bb7", "Be2"],
+          "source": "BlackMood",
+          "notes": {
+            "1": "Starting with …e6 avoids several Dutch gambits. If White plays 2.e4, Black can switch to the French. [Dutch Attack PDF · p. 1]",
+            "2": "The usual Dutch plan is the Fianchetto Attack with …b6 and …Bb7. Against g3, switch to the Stonewall. [Dutch Attack PDF · p. 2]",
+            "3": "The London setup can start with Bf4 immediately or with Nf3 followed by Bf4. [Dutch Attack PDF · p. 2]",
+            "4": "Meet both London move orders the same way. The bishop on f4 lets Black attack with tempo using the g- and h-pawns. [Dutch Attack PDF · p. 3]",
+            "8": "Develop the bishop to b7 and keep castling flexible. The two model setups put either the queen or the bishop on e7. [Dutch Attack PDF · p. 3]",
+            "9": "White makes room on h2 for the bishop but gives Black a target on h3. [Dutch Attack PDF · p. 4]",
+            "11": "The bishop has a retreat to h2, but Black can attack the pawn on h3. [Dutch Attack PDF · p. 4]"
+          },
+          "mistakes": [
+            9
+          ]
+        },
+        {
+          "name": "Stonewall · 1…e6 2.g3 f5",
+          "moves": ["d4", "e6", "g3", "f5"],
+          "source": "BlackMood",
+          "notes": {
+            "1": "Starting with …e6 avoids several Dutch gambits. If White plays 2.e4, Black can switch to the French. [Dutch Attack PDF · p. 1]",
+            "2": "The usual Dutch plan is the Fianchetto Attack with …b6 and …Bb7. Against g3, switch to the Stonewall. [Dutch Attack PDF · p. 2]",
+            "4": "Choose the Stonewall against g3 even when White has left the c-pawn at home. [Dutch Attack PDF · p. 10]"
           }
         },
         {
@@ -778,14 +900,15 @@
         },
         {
           "name": "London · 2.Nf3 f5",
-          "moves": ["d4", "e6", "Nf3", "f5", "Bf4", "Nf6"],
+          "moves": ["d4", "e6", "Nf3", "f5", "Bf4", "Nf6", "e3"],
           "source": "BlackMood",
           "notes": {
             "1": "Starting with …e6 avoids several Dutch gambits. If White plays 2.e4, Black can switch to the French. [Dutch Attack PDF · p. 1]",
             "2": "The usual Dutch plan is the Fianchetto Attack with …b6 and …Bb7. Against g3, switch to the Stonewall. [Dutch Attack PDF · p. 2]",
             "4": "This move order reaches the Dutch. [BlackMood PGN]",
             "5": "The knight-first London reaches the same setup. Use …Nf6 and …b6 to bring the bishop to b7. [Dutch Attack PDF · p. 3]",
-            "6": "The position has transposed to the London line. The next idea shown is …b6. [BlackMood PGN]"
+            "6": "The position has transposed to the London line. The next idea shown is …b6. [BlackMood PGN]",
+            "7": "This reaches the same London position as playing Bf4 before Nf3. [Dutch Attack PDF · p. 3]"
           }
         },
         {
@@ -824,7 +947,7 @@
         },
         {
           "name": "Development · 3.Nf3 Nf6 4.Nc3 Bb4 5.e3 Bxc3+",
-          "moves": ["d4", "e6", "c4", "f5", "Nf3", "Nf6", "Nc3", "Bb4", "e3", "Bxc3+"],
+          "moves": ["d4", "e6", "c4", "f5", "Nf3", "Nf6", "Nc3", "Bb4", "e3", "Bxc3+", "bxc3"],
           "source": "BlackMood",
           "notes": {
             "1": "Starting with …e6 avoids several Dutch gambits. If White plays 2.e4, Black can switch to the French. [Dutch Attack PDF · p. 1]",
@@ -832,7 +955,8 @@
             "4": "Watch for White developing both knights and the dark-squared bishop, followed by e3 and short castling. [Dutch Attack PDF · p. 5]",
             "7": "Before playing …d6, use …Bb4 to offer an exchange of Black’s dark-squared bishop. [Dutch Attack PDF · p. 6]",
             "8": "If taking on c3 will double White’s pawns, take immediately. Black can then use the London attacking setup. [Dutch Attack PDF · p. 6]",
-            "10": "After the pawn recapture, Black can castle and lift the rook via f6 to h6. The diagram follows up with …g5–g4 and …Qh4 against h2. [Dutch Attack PDF · p. 7]"
+            "10": "After the pawn recapture, Black can castle and lift the rook via f6 to h6. The diagram follows up with …g5–g4 and …Qh4 against h2. [Dutch Attack PDF · p. 7]",
+            "11": "With the doubled c-pawns in place, Black can attack the king or put pressure on c4. [Dutch Attack PDF · p. 7]"
           }
         },
         {
@@ -933,6 +1057,21 @@
           }
         },
         {
+          "name": "Stonewall · 6…Bd6 7.Nc3 O-O 8.cxd5 exd5",
+          "moves": ["d4", "e6", "c4", "f5", "g3", "Nf6", "Bg2", "d5", "Nf3", "c6", "O-O", "Bd6", "Nc3", "O-O", "cxd5", "exd5"],
+          "source": "BlackMood",
+          "notes": {
+            "1": "Starting with …e6 avoids several Dutch gambits. If White plays 2.e4, Black can switch to the French. [Dutch Attack PDF · p. 1]",
+            "2": "The usual Dutch plan is the Fianchetto Attack with …b6 and …Bb7. Against g3, switch to the Stonewall. [Dutch Attack PDF · p. 2]",
+            "4": "Watch for White developing both knights and the dark-squared bishop, followed by e3 and short castling. [Dutch Attack PDF · p. 5]",
+            "5": "White’s g3 leaves too little time for Black to fianchetto. Use the Stonewall whether or not White has played c4. [Dutch Attack PDF · p. 10]",
+            "8": "The Stonewall controls e4 and restricts the g2 bishop. The tradeoff is a weak e5 square and a cramped bishop on c8. [Dutch Attack PDF · p. 11]",
+            "9": "Play …c6 before …Bd6 so that the bishop can retreat to c7 if White plays c5. [Dutch Attack PDF · p. 12]",
+            "12": "The dark-squared bishop is the important one in the Stonewall. In the Fianchetto Attack the light-squared bishop takes that role. [Dutch Attack PDF · p. 13]",
+            "16": "The diagram shows the same e-pawn recapture after Black has castled. [Dutch Attack PDF · p. 12]"
+          }
+        },
+        {
           "name": "Stonewall · 5.Nf3 · 7…Qe7 8.a4 a5",
           "moves": ["d4", "e6", "c4", "f5", "g3", "Nf6", "Bg2", "d5", "Nf3", "c6", "O-O", "Bd6", "b3", "Qe7", "a4", "a5"],
           "source": "BlackMood",
@@ -951,7 +1090,7 @@
         },
         {
           "name": "Stonewall · 5.Nf3 c6 6.O-O Bd6 7.Bf4",
-          "moves": ["d4", "e6", "c4", "f5", "g3", "Nf6", "Bg2", "d5", "Nf3", "c6", "O-O", "Bd6", "Bf4"],
+          "moves": ["d4", "e6", "c4", "f5", "g3", "Nf6", "Bg2", "d5", "Nf3", "c6", "O-O", "Bd6", "Bf4", "Bxf4", "gxf4"],
           "source": "BlackMood",
           "notes": {
             "1": "Starting with …e6 avoids several Dutch gambits. If White plays 2.e4, Black can switch to the French. [Dutch Attack PDF · p. 1]",
@@ -961,7 +1100,8 @@
             "8": "The Stonewall controls e4 and restricts the g2 bishop. The tradeoff is a weak e5 square and a cramped bishop on c8. [Dutch Attack PDF · p. 11]",
             "9": "Play …c6 before …Bd6 so that the bishop can retreat to c7 if White plays c5. [Dutch Attack PDF · p. 12]",
             "12": "The dark-squared bishop is the important one in the Stonewall. In the Fianchetto Attack the light-squared bishop takes that role. [Dutch Attack PDF · p. 13]",
-            "13": "With White’s knight on f3, play …Bxf4. The pawn recapture damages White’s structure and exposes the king. [Dutch Attack PDF · p. 13]"
+            "13": "With White’s knight on f3, play …Bxf4. The pawn recapture damages White’s structure and exposes the king. [Dutch Attack PDF · p. 13]",
+            "15": "Recapturing on f4 with the g-pawn leaves White’s king exposed. [Dutch Attack PDF · p. 13]"
           },
           "mistakes": [
             13
@@ -969,7 +1109,7 @@
         },
         {
           "name": "Stonewall · 5.Nf3 c6 6.O-O Bd6 7.cxd5",
-          "moves": ["d4", "e6", "c4", "f5", "g3", "Nf6", "Bg2", "d5", "Nf3", "c6", "O-O", "Bd6", "cxd5"],
+          "moves": ["d4", "e6", "c4", "f5", "g3", "Nf6", "Bg2", "d5", "Nf3", "c6", "O-O", "Bd6", "cxd5", "exd5"],
           "source": "BlackMood",
           "notes": {
             "1": "Starting with …e6 avoids several Dutch gambits. If White plays 2.e4, Black can switch to the French. [Dutch Attack PDF · p. 1]",
@@ -979,7 +1119,8 @@
             "8": "The Stonewall controls e4 and restricts the g2 bishop. The tradeoff is a weak e5 square and a cramped bishop on c8. [Dutch Attack PDF · p. 11]",
             "9": "Play …c6 before …Bd6 so that the bishop can retreat to c7 if White plays c5. [Dutch Attack PDF · p. 12]",
             "12": "The dark-squared bishop is the important one in the Stonewall. In the Fianchetto Attack the light-squared bishop takes that role. [Dutch Attack PDF · p. 13]",
-            "13": "Recapture on d5 with the e-pawn. [Dutch Attack PDF · p. 12]"
+            "13": "Recapture on d5 with the e-pawn. [Dutch Attack PDF · p. 12]",
+            "14": "The e-pawn recaptures on d5 in the Stonewall. [Dutch Attack PDF · p. 12]"
           }
         },
         {
@@ -999,7 +1140,7 @@
         },
         {
           "name": "Stonewall · 5.Nf3 Bd6",
-          "moves": ["d4", "e6", "c4", "f5", "g3", "Nf6", "Bg2", "d5", "Nf3", "Bd6"],
+          "moves": ["d4", "e6", "c4", "f5", "g3", "Nf6", "Bg2", "d5", "Nf3", "Bd6", "c5"],
           "source": "BlackMood",
           "notes": {
             "1": "Starting with …e6 avoids several Dutch gambits. If White plays 2.e4, Black can switch to the French. [Dutch Attack PDF · p. 1]",
@@ -1008,7 +1149,8 @@
             "5": "White’s g3 leaves too little time for Black to fianchetto. Use the Stonewall whether or not White has played c4. [Dutch Attack PDF · p. 10]",
             "8": "The Stonewall controls e4 and restricts the g2 bishop. The tradeoff is a weak e5 square and a cramped bishop on c8. [Dutch Attack PDF · p. 11]",
             "9": "Play …c6 before …Bd6 so that the bishop can retreat to c7 if White plays c5. [Dutch Attack PDF · p. 12]",
-            "10": "The bishop needs c7 available if White advances c5. Play …c6 first. [Dutch Attack PDF · p. 12 / BlackMood PGN · ?]"
+            "10": "The bishop needs c7 available if White advances c5. Play …c6 first. [Dutch Attack PDF · p. 12 / BlackMood PGN · ?]",
+            "11": "This is why the course plays …c6 first. The bishop on d6 cannot retreat to c7. [Dutch Attack PDF · p. 12]"
           },
           "mistakes": [
             10
@@ -1214,13 +1356,14 @@
       "lines": [
         {
           "name": "1.c4 e6 2.e4 d5",
-          "moves": ["c4", "e6", "e4", "d5", "exd5", "exd5", "cxd5"],
+          "moves": ["c4", "e6", "e4", "d5", "exd5", "exd5", "cxd5", "Nf6"],
           "source": "BlackMood",
           "notes": {
             "1": "Answer the English with …e6, keeping both the French and the Dutch available. [Other moves PDF · p. 1]",
             "2": "After 2.e4 play …d5. Otherwise play …f5, then choose between the queenside fianchetto and the Stonewall. [Other moves PDF · p. 2]",
             "4": "The center is now the same as in the English move order with 1.c4 e6 2.e4 d5. [BlackMood PGN]",
-            "7": "The diagram shows …Nf6 to recover the pawn on d5 with the knight. [Other moves PDF · p. 2]"
+            "7": "The diagram shows …Nf6 to recover the pawn on d5 with the knight. [Other moves PDF · p. 2]",
+            "8": "Bring the knight to f6 to win back the d5 pawn. [Other moves PDF · p. 2]"
           }
         },
         {
@@ -1297,6 +1440,15 @@
           "mistakes": [
             5
           ]
+        },
+        {
+          "name": "1.g3 e6 2.e4 d5",
+          "moves": ["g3", "e6", "e4", "d5"],
+          "source": "BlackMood",
+          "notes": {
+            "1": "The same move order works against g3. Start with …e6 and choose …d5 if White plays e4, otherwise …f5. [Other moves PDF · p. 3]",
+            "4": "After 2.e4 the course switches to a French setup with …d5. [Other moves PDF · p. 3]"
+          }
         },
         {
           "name": "1.g3 e6 2.d4 f5",
@@ -1376,6 +1528,54 @@
           "notes": {
             "1": "Against unusual replies that ignore the center, such as …a5, …h5, …Na6 or …Nh6, aim for pawns on d4, e4 and f4, knights on c3 and f3, Bd3, Qe2 and short castling. Look for e5 or f5. Against an unfamiliar move, first ask what weakness it leaves. Look for a way to exploit that drawback. [Unusual moves PDF · pp. 1, 2]"
           }
+        },
+        {
+          "name": "1.e4 a5",
+          "moves": ["e4", "a5"],
+          "source": "WhiteMood",
+          "notes": {
+            "1": "Against unusual replies that ignore the center, such as …a5, …h5, …Na6 or …Nh6, aim for pawns on d4, e4 and f4, knights on c3 and f3, Bd3, Qe2 and short castling. Look for e5 or f5. Against an unfamiliar move, first ask what weakness it leaves. Look for a way to exploit that drawback. [Unusual moves PDF · pp. 1, 2]",
+            "2": "This reply leaves the center uncontested. The model setup puts White’s pawns on d4, e4 and f4, with e5 or f5 to follow. [Unusual moves PDF · p. 1]"
+          },
+          "mistakes": [
+            2
+          ]
+        },
+        {
+          "name": "1.e4 h5",
+          "moves": ["e4", "h5"],
+          "source": "WhiteMood",
+          "notes": {
+            "1": "Against unusual replies that ignore the center, such as …a5, …h5, …Na6 or …Nh6, aim for pawns on d4, e4 and f4, knights on c3 and f3, Bd3, Qe2 and short castling. Look for e5 or f5. Against an unfamiliar move, first ask what weakness it leaves. Look for a way to exploit that drawback. [Unusual moves PDF · pp. 1, 2]",
+            "2": "This reply leaves the center uncontested. The model setup puts White’s pawns on d4, e4 and f4, with e5 or f5 to follow. [Unusual moves PDF · p. 1]"
+          },
+          "mistakes": [
+            2
+          ]
+        },
+        {
+          "name": "1.e4 Na6",
+          "moves": ["e4", "Na6"],
+          "source": "WhiteMood",
+          "notes": {
+            "1": "Against unusual replies that ignore the center, such as …a5, …h5, …Na6 or …Nh6, aim for pawns on d4, e4 and f4, knights on c3 and f3, Bd3, Qe2 and short castling. Look for e5 or f5. Against an unfamiliar move, first ask what weakness it leaves. Look for a way to exploit that drawback. [Unusual moves PDF · pp. 1, 2]",
+            "2": "This reply leaves the center uncontested. The model setup puts White’s pawns on d4, e4 and f4, with e5 or f5 to follow. [Unusual moves PDF · p. 1]"
+          },
+          "mistakes": [
+            2
+          ]
+        },
+        {
+          "name": "1.e4 Nh6",
+          "moves": ["e4", "Nh6"],
+          "source": "WhiteMood",
+          "notes": {
+            "1": "Against unusual replies that ignore the center, such as …a5, …h5, …Na6 or …Nh6, aim for pawns on d4, e4 and f4, knights on c3 and f3, Bd3, Qe2 and short castling. Look for e5 or f5. Against an unfamiliar move, first ask what weakness it leaves. Look for a way to exploit that drawback. [Unusual moves PDF · pp. 1, 2]",
+            "2": "This reply leaves the center uncontested. The model setup puts White’s pawns on d4, e4 and f4, with e5 or f5 to follow. [Unusual moves PDF · p. 1]"
+          },
+          "mistakes": [
+            2
+          ]
         }
       ]
     },
@@ -1387,14 +1587,15 @@
       "lines": [
         {
           "name": "3…exd4 4.Nxd4 Nxd4 5.Qxd4 Nf6",
-          "moves": ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Nxd4", "Qxd4", "Nf6"],
+          "moves": ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Nxd4", "Qxd4", "Nf6", "e5"],
           "source": "WhiteMood",
           "notes": {
             "5": "Use 3.d4 to fight for the center. The main line starts with 3…exd4 4.Nxd4. [Scotch Game PDF · p. 1]",
             "7": "The Scotch setup brings the other knight to c3, the bishop to f4 and the queen to d2 before queenside castling. [Scotch Game PDF · p. 1]",
             "8": "The course singles out this exchange as a common mistake below 1500. Recapture with 5.Qxd4 and keep the plan of castling long and attacking. [Scotch Game PDF · p. 2]",
             "9": "Bring the knight to c3 and the bishop to f4. After castling long, the diagram shows f3 with g4 and h4 to follow. [Scotch Game PDF · p. 2]",
-            "10": "Black has played …Nf6 without first playing …d6. Push 6.e5 against the knight. [Scotch Game PDF · p. 3 / WhiteMood PGN · note]"
+            "10": "Black has played …Nf6 without first playing …d6. Push 6.e5 against the knight. [Scotch Game PDF · p. 3 / WhiteMood PGN · note]",
+            "11": "The e-pawn advances with an attack on the knight on f6. [Scotch Game PDF · p. 3]"
           },
           "mistakes": [
             8,
@@ -1403,14 +1604,15 @@
         },
         {
           "name": "3…exd4 4.Nxd4 Nxd4 5.Qxd4 Qf6",
-          "moves": ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Nxd4", "Qxd4", "Qf6"],
+          "moves": ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Nxd4", "Qxd4", "Qf6", "Be3", "Qxd4", "Bxd4"],
           "source": "WhiteMood",
           "notes": {
             "5": "Use 3.d4 to fight for the center. The main line starts with 3…exd4 4.Nxd4. [Scotch Game PDF · p. 1]",
             "7": "The Scotch setup brings the other knight to c3, the bishop to f4 and the queen to d2 before queenside castling. [Scotch Game PDF · p. 1]",
             "8": "The course singles out this exchange as a common mistake below 1500. Recapture with 5.Qxd4 and keep the plan of castling long and attacking. [Scotch Game PDF · p. 2]",
             "9": "Bring the knight to c3 and the bishop to f4. After castling long, the diagram shows f3 with g4 and h4 to follow. [Scotch Game PDF · p. 2]",
-            "10": "Play 6.Be3. A queen exchange gives White a favorable endgame with a central bishop and a possible target on c7. [Scotch Game PDF · p. 4]"
+            "10": "Play 6.Be3. A queen exchange gives White a favorable endgame with a central bishop and a possible target on c7. [Scotch Game PDF · p. 4]",
+            "13": "The exchange leaves a centralized bishop and c7 as a possible target. [Scotch Game PDF · p. 4]"
           },
           "mistakes": [
             8
@@ -1433,14 +1635,15 @@
         },
         {
           "name": "3…exd4 4.Nxd4 Nxd4 5.Qxd4 c5",
-          "moves": ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Nxd4", "Qxd4", "c5"],
+          "moves": ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Nxd4", "Qxd4", "c5", "Qe3"],
           "source": "WhiteMood",
           "notes": {
             "5": "Use 3.d4 to fight for the center. The main line starts with 3…exd4 4.Nxd4. [Scotch Game PDF · p. 1]",
             "7": "The Scotch setup brings the other knight to c3, the bishop to f4 and the queen to d2 before queenside castling. [Scotch Game PDF · p. 1]",
             "8": "The course singles out this exchange as a common mistake below 1500. Recapture with 5.Qxd4 and keep the plan of castling long and attacking. [Scotch Game PDF · p. 2]",
             "9": "Bring the knight to c3 and the bishop to f4. After castling long, the diagram shows f3 with g4 and h4 to follow. [Scotch Game PDF · p. 2]",
-            "10": "The c-pawn advance weakens d5 and leaves a backward pawn. The diagram puts the queen on e3 and develops with Nc3, b3 and Bb2 before long castling. [Scotch Game PDF · p. 3]"
+            "10": "The c-pawn advance weakens d5 and leaves a backward pawn. The diagram puts the queen on e3 and develops with Nc3, b3 and Bb2 before long castling. [Scotch Game PDF · p. 3]",
+            "11": "The setup uses Nc3, b3 and Bb2 before castling long, with d5 weakened. [Scotch Game PDF · p. 3]"
           },
           "mistakes": [
             8,
@@ -1471,18 +1674,19 @@
         },
         {
           "name": "3…exd4 4.Nxd4 Bc5 5.Nb3",
-          "moves": ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Bc5", "Nb3", "Bb6", "Nc3", "d6"],
+          "moves": ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Bc5", "Nb3", "Bb6", "Nc3", "d6", "Qe2"],
           "source": "WhiteMood",
           "notes": {
             "5": "Use 3.d4 to fight for the center. The main line starts with 3…exd4 4.Nxd4. [Scotch Game PDF · p. 1]",
             "7": "The Scotch setup brings the other knight to c3, the bishop to f4 and the queen to d2 before queenside castling. [Scotch Game PDF · p. 1]",
             "8": "Retreat with 5.Nb3 and develop the other knight to c3. [Scotch Game PDF · p. 5]",
-            "12": "Play 7.Qe2, then Be3 and O-O-O. The diagram shows the kingside pawns advancing with g4 and h4. [Scotch Game PDF · p. 5]"
+            "12": "Play 7.Qe2, then Be3 and O-O-O. The diagram shows the kingside pawns advancing with g4 and h4. [Scotch Game PDF · p. 5]",
+            "13": "The plan is Be3 and queenside castling, followed by a kingside pawn advance. [Scotch Game PDF · p. 5]"
           }
         },
         {
           "name": "3…exd4 · 6.e5 Qe7 7.Qe2",
-          "moves": ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Nf6", "Nxc6", "bxc6", "e5", "Qe7", "Qe2", "Nd5"],
+          "moves": ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Nf6", "Nxc6", "bxc6", "e5", "Qe7", "Qe2", "Nd5", "h4"],
           "source": "WhiteMood",
           "notes": {
             "5": "Use 3.d4 to fight for the center. The main line starts with 3…exd4 4.Nxd4. [Scotch Game PDF · p. 1]",
@@ -1490,7 +1694,8 @@
             "8": "Exchange on c6. After 5…bxc6 advance the e-pawn to e5. [Scotch Game PDF · p. 6]",
             "10": "Push 6.e5 against the knight on f6. [Scotch Game PDF · p. 6]",
             "12": "The course gives this as Black’s best defense. After 7.Qe2 Nd5, the attacking idea is 8.h4. [Scotch Game PDF · p. 7]",
-            "14": "The move in the diagram is 8.h4. [Scotch Game PDF · p. 7]"
+            "14": "The move in the diagram is 8.h4. [Scotch Game PDF · p. 7]",
+            "15": "White begins the attack with the h-pawn. [Scotch Game PDF · p. 7]"
           }
         },
         {
@@ -1508,12 +1713,13 @@
         },
         {
           "name": "3…exd4 4.Nxd4 Qh4",
-          "moves": ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Qh4"],
+          "moves": ["e4", "e5", "Nf3", "Nc6", "d4", "exd4", "Nxd4", "Qh4", "Nb5"],
           "source": "WhiteMood",
           "notes": {
             "5": "Use 3.d4 to fight for the center. The main line starts with 3…exd4 4.Nxd4. [Scotch Game PDF · p. 1]",
             "7": "The Scotch setup brings the other knight to c3, the bishop to f4 and the queen to d2 before queenside castling. [Scotch Game PDF · p. 1]",
-            "8": "Offer the e4 pawn and play 5.Nb5 to exploit the weakness on c7. [Scotch Game PDF · p. 7 / WhiteMood PGN · note]"
+            "8": "Offer the e4 pawn and play 5.Nb5 to exploit the weakness on c7. [Scotch Game PDF · p. 7 / WhiteMood PGN · note]",
+            "9": "The knight targets c7 while White offers the e4 pawn. [Scotch Game PDF · p. 7]"
           },
           "mistakes": [
             8
@@ -1591,7 +1797,7 @@
       "lines": [
         {
           "name": "3…Nd7 · 7.Ng5 Nh6",
-          "moves": ["e4", "e5", "Nf3", "d6", "d4", "Nd7", "Bc4", "c6", "O-O", "Be7", "dxe5", "dxe5", "Ng5", "Nh6"],
+          "moves": ["e4", "e5", "Nf3", "d6", "d4", "Nd7", "Bc4", "c6", "O-O", "Be7", "dxe5", "dxe5", "Ng5", "Nh6", "Ne6"],
           "source": "WhiteMood",
           "notes": {
             "4": "Take the center with 3.d4. [Philidor Defense PDF · p. 1]",
@@ -1600,7 +1806,8 @@
             "8": "The course prefers this defense for Black. Covering d5 keeps White’s queen out of that square. [Philidor Defense PDF · p. 3]",
             "10": "Take on e5 and follow …dxe5 with Ng5. [Philidor Defense PDF · p. 4]",
             "13": "The two diagrams show a decisive attack after …Nh6 and a way to win the bishop pair after …Bxg5. [Philidor Defense PDF · p. 4]",
-            "14": "The winning move shown here is 8.Ne6. [Philidor Defense PDF · p. 4]"
+            "14": "The winning move shown here is 8.Ne6. [Philidor Defense PDF · p. 4]",
+            "15": "The knight on e6 completes the winning attack shown in the diagram. [Philidor Defense PDF · p. 4]"
           },
           "mistakes": [
             14
@@ -1624,28 +1831,60 @@
           ]
         },
         {
-          "name": "3…Nd7 4.Bc4 Ngf6",
-          "moves": ["e4", "e5", "Nf3", "d6", "d4", "Nd7", "Bc4", "Ngf6"],
+          "name": "4…Ngf6 5.dxe5 dxe5 6.Ng5",
+          "moves": ["e4", "e5", "Nf3", "d6", "d4", "Nd7", "Bc4", "Ngf6", "dxe5", "dxe5", "Ng5"],
           "source": "WhiteMood",
           "notes": {
             "4": "Take the center with 3.d4. [Philidor Defense PDF · p. 1]",
             "5": "An exchange on d4 leads to the Scotch setup. Meet …Nd7 with Bc4 against f7, or …Nc6 with Nc3 and Bb5. [Philidor Defense PDF · p. 1]",
             "6": "Develop with 4.Bc4 and aim for a quick attack on f7. [Philidor Defense PDF · p. 2]",
-            "8": "The course gives 5.dxe5 as decisive. Its diagrams show the knight coming to g5 and the bishop attacking f7. [Philidor Defense PDF · p. 2 / WhiteMood PGN · ?]"
+            "8": "The course gives 5.dxe5 as decisive. Its diagrams show the knight coming to g5 and the bishop attacking f7. [Philidor Defense PDF · p. 2 / WhiteMood PGN · ?]",
+            "11": "The knight joins the bishop in attacking f7. [Philidor Defense PDF · p. 2]"
           },
           "mistakes": [
             8
           ]
         },
         {
-          "name": "3…Nd7 4.Bc4 Be7",
-          "moves": ["e4", "e5", "Nf3", "d6", "d4", "Nd7", "Bc4", "Be7"],
+          "name": "4…Ngf6 5.dxe5 Nxe5 6.Nxe5 dxe5 7.Bxf7+",
+          "moves": ["e4", "e5", "Nf3", "d6", "d4", "Nd7", "Bc4", "Ngf6", "dxe5", "Nxe5", "Nxe5", "dxe5", "Bxf7+"],
           "source": "WhiteMood",
           "notes": {
             "4": "Take the center with 3.d4. [Philidor Defense PDF · p. 1]",
             "5": "An exchange on d4 leads to the Scotch setup. Meet …Nd7 with Bc4 against f7, or …Nc6 with Nc3 and Bb5. [Philidor Defense PDF · p. 1]",
             "6": "Develop with 4.Bc4 and aim for a quick attack on f7. [Philidor Defense PDF · p. 2]",
-            "8": "Again play 5.dxe5. Look for Qd5 or a queen on h5 attacking both e5 and f7, depending on how Black recaptures. [Philidor Defense PDF · p. 3]"
+            "8": "The course gives 5.dxe5 as decisive. Its diagrams show the knight coming to g5 and the bishop attacking f7. [Philidor Defense PDF · p. 2 / WhiteMood PGN · ?]",
+            "13": "After the knights come off, the bishop takes on f7 with check. [Philidor Defense PDF · p. 2]"
+          },
+          "mistakes": [
+            8
+          ]
+        },
+        {
+          "name": "4…Be7 5.dxe5 dxe5 6.Qd5",
+          "moves": ["e4", "e5", "Nf3", "d6", "d4", "Nd7", "Bc4", "Be7", "dxe5", "dxe5", "Qd5"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "Take the center with 3.d4. [Philidor Defense PDF · p. 1]",
+            "5": "An exchange on d4 leads to the Scotch setup. Meet …Nd7 with Bc4 against f7, or …Nc6 with Nc3 and Bb5. [Philidor Defense PDF · p. 1]",
+            "6": "Develop with 4.Bc4 and aim for a quick attack on f7. [Philidor Defense PDF · p. 2]",
+            "8": "Again play 5.dxe5. Look for Qd5 or a queen on h5 attacking both e5 and f7, depending on how Black recaptures. [Philidor Defense PDF · p. 3]",
+            "11": "White brings the queen to d5 while Black has yet to play …c6. [Philidor Defense PDF · p. 3]"
+          },
+          "mistakes": [
+            8
+          ]
+        },
+        {
+          "name": "4…Be7 5.dxe5 Nxe5 6.Nxe5 dxe5 7.Qh5",
+          "moves": ["e4", "e5", "Nf3", "d6", "d4", "Nd7", "Bc4", "Be7", "dxe5", "Nxe5", "Nxe5", "dxe5", "Qh5"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "Take the center with 3.d4. [Philidor Defense PDF · p. 1]",
+            "5": "An exchange on d4 leads to the Scotch setup. Meet …Nd7 with Bc4 against f7, or …Nc6 with Nc3 and Bb5. [Philidor Defense PDF · p. 1]",
+            "6": "Develop with 4.Bc4 and aim for a quick attack on f7. [Philidor Defense PDF · p. 2]",
+            "8": "Again play 5.dxe5. Look for Qd5 or a queen on h5 attacking both e5 and f7, depending on how Black recaptures. [Philidor Defense PDF · p. 3]",
+            "13": "The queen attacks both e5 and f7. [Philidor Defense PDF · p. 3]"
           },
           "mistakes": [
             8
@@ -1676,13 +1915,14 @@
         },
         {
           "name": "3…Bg4 4.dxe5",
-          "moves": ["e4", "e5", "Nf3", "d6", "d4", "Bg4", "dxe5", "Bxf3", "Qxf3", "dxe5", "Bc4"],
+          "moves": ["e4", "e5", "Nf3", "d6", "d4", "Bg4", "dxe5", "Bxf3", "Qxf3", "dxe5", "Bc4", "Nf6", "Qb3"],
           "source": "WhiteMood",
           "notes": {
             "4": "Take the center with 3.d4. [Philidor Defense PDF · p. 1]",
             "5": "An exchange on d4 leads to the Scotch setup. Meet …Nd7 with Bc4 against f7, or …Nc6 with Nc3 and Bb5. [Philidor Defense PDF · p. 1]",
             "6": "The course marks the pin as a mistake. Take on e5. [Philidor Defense PDF · p. 5 / WhiteMood PGN · ?]",
-            "11": "The diagram shows the follow-up against …Nf6. Move the queen from f3 to b3 to target b7 and f7. [Philidor Defense PDF · p. 5]"
+            "11": "The diagram shows the follow-up against …Nf6. Move the queen from f3 to b3 to target b7 and f7. [Philidor Defense PDF · p. 5]",
+            "13": "From b3 the queen attacks b7 and f7. [Philidor Defense PDF · p. 5]"
           },
           "mistakes": [
             6
@@ -1770,11 +2010,12 @@
         },
         {
           "name": "3…Nxe4",
-          "moves": ["e4", "e5", "Nf3", "Nf6", "Nxe5", "Nxe4"],
+          "moves": ["e4", "e5", "Nf3", "Nf6", "Nxe5", "Nxe4", "Qe2"],
           "source": "WhiteMood",
           "notes": {
             "4": "Take the e5 pawn with the knight. [Petroff Defense PDF · p. 1]",
-            "6": "The immediate knight capture is marked as a mistake. Play 4.Qe2, lining up the queen with the king on e8. [Petroff Defense PDF · p. 1 / WhiteMood PGN · ?]"
+            "6": "The immediate knight capture is marked as a mistake. Play 4.Qe2, lining up the queen with the king on e8. [Petroff Defense PDF · p. 1 / WhiteMood PGN · ?]",
+            "7": "The queen lines up with the king on e8. [Petroff Defense PDF · p. 1]"
           },
           "mistakes": [
             6
@@ -1868,6 +2109,18 @@
           ]
         },
         {
+          "name": "5.Nxe4 a6 6.b3",
+          "moves": ["e4", "c5", "Nc3", "e6", "f4", "d5", "Nf3", "dxe4", "Nxe4", "a6", "b3"],
+          "source": "WhiteMood",
+          "notes": {
+            "2": "The Grand Prix setup uses Nc3, f4, Nf3, Bc4, d3 and short castling, with the queen heading to h4 via e1. [Sicilian Defense PDF · p. 1]",
+            "4": "Play f4 and Nf3 before choosing a square for the light-squared bishop. [Sicilian Defense PDF · p. 4]",
+            "8": "Recapture with 5.Nxe4. Look for a chance to trade the light-squared bishop, depending on Black’s reply. [Sicilian Defense PDF · p. 4]",
+            "9": "If Black plays …a6 here, leave the bishop on f1. The model attack uses b3, Bb2, Qe2, long castling and a g-pawn advance. [Sicilian Defense PDF · p. 5]",
+            "11": "The plan is Bb2, Qe2 and long castling. The bishop on f1 stays home. [Sicilian Defense PDF · p. 5]"
+          }
+        },
+        {
           "name": "2…e6 3.f4 d5 4.Nf3 d4 5.Bb5+",
           "moves": ["e4", "c5", "Nc3", "e6", "f4", "d5", "Nf3", "d4", "Bb5+", "Bd7", "Bxd7+", "Nxd7", "Ne2", "Ngf6", "d3", "Be7", "O-O", "O-O", "Ng3"],
           "source": "WhiteMood",
@@ -1878,6 +2131,18 @@
             "9": "If …Nc6 gives White the chance to damage the pawns, take on c6 immediately. Against …Bd7, exchange on d7. [Sicilian Defense PDF · p. 7]",
             "12": "Bring the c3 knight to g3 via e2, then attack on the kingside. [Sicilian Defense PDF · p. 7]",
             "19": "The next setup puts the queen on e2 and advances the e- and f-pawns. [Sicilian Defense PDF · p. 7]"
+          }
+        },
+        {
+          "name": "5.Bb5+ Nc6 6.Bxc6+",
+          "moves": ["e4", "c5", "Nc3", "e6", "f4", "d5", "Nf3", "d4", "Bb5+", "Nc6", "Bxc6+"],
+          "source": "WhiteMood",
+          "notes": {
+            "2": "The Grand Prix setup uses Nc3, f4, Nf3, Bc4, d3 and short castling, with the queen heading to h4 via e1. [Sicilian Defense PDF · p. 1]",
+            "4": "Play f4 and Nf3 before choosing a square for the light-squared bishop. [Sicilian Defense PDF · p. 4]",
+            "8": "Use 5.Bb5+ to trade the light-squared bishop. [Sicilian Defense PDF · p. 6]",
+            "9": "If …Nc6 gives White the chance to damage the pawns, take on c6 immediately. Against …Bd7, exchange on d7. [Sicilian Defense PDF · p. 7]",
+            "11": "The bishop takes on c6 at once to damage Black’s pawn structure. [Sicilian Defense PDF · pp. 6, 7]"
           }
         },
         {
@@ -1991,7 +2256,7 @@
       "lines": [
         {
           "name": "2…Qxd5 · 7.b4 Nxb4 8.Bxd7+",
-          "moves": ["e4", "d5", "exd5", "Qxd5", "Nf3", "Nc6", "Nc3", "Qa5", "Bb5", "Bd7", "a3", "a6", "b4", "Nxb4", "Bxd7+", "Kxd7", "axb4", "Qxa1"],
+          "moves": ["e4", "d5", "exd5", "Qxd5", "Nf3", "Nc6", "Nc3", "Qa5", "Bb5", "Bd7", "a3", "a6", "b4", "Nxb4", "Bxd7+", "Kxd7", "axb4", "Qxa1", "Nd4"],
           "source": "WhiteMood",
           "notes": {
             "4": "Play 3.Nf3 to keep the central pawn advances in reserve. White wants d4 and c4. [Scandinavian Defense PDF · p. 1]",
@@ -2000,12 +2265,53 @@
             "7": "The knight attacks the queen on d5. [WhiteMood PGN]",
             "8": "Choose between advancing the d-pawn to d4 and d5 or playing Bb5 with a3 and b4 to follow. [Scandinavian Defense PDF · p. 4]",
             "9": "Watch for the exchange on c6. [WhiteMood PGN]",
-            "18": "Taking the rook walks into the queen trap. The diagram shows the f3 knight heading to d4 and then b3. [Scandinavian Defense PDF · p. 4 / WhiteMood PGN · note]"
+            "18": "Taking the rook walks into the queen trap. The diagram shows the f3 knight heading to d4 and then b3. [Scandinavian Defense PDF · p. 4 / WhiteMood PGN · note]",
+            "19": "The knight heads for b3 to trap the queen on a1. [Scandinavian Defense PDF · p. 4]"
           },
           "mistakes": [
             6,
             18
           ]
+        },
+        {
+          "name": "3.Nf3 Nf6 4.d4",
+          "moves": ["e4", "d5", "exd5", "Qxd5", "Nf3", "Nf6", "d4"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "Play 3.Nf3 to keep the central pawn advances in reserve. White wants d4 and c4. [Scandinavian Defense PDF · p. 1]",
+            "5": "If Black leaves d4 uncontested, for example with …Nf6, …Qd8 or …c6, take the center with d4 and c4. Against an immediate 3…Qa5, the diagram shows the b1 knight heading to a3 and then c4, with the d-pawn on d4. [Scandinavian Defense PDF · pp. 2, 6]",
+            "7": "Black has left d4 uncontested. The plan is to take the center with d4 and c4. [Scandinavian Defense PDF · pp. 2, 3]"
+          }
+        },
+        {
+          "name": "3.Nf3 Qd8 4.d4",
+          "moves": ["e4", "d5", "exd5", "Qxd5", "Nf3", "Qd8", "d4"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "Play 3.Nf3 to keep the central pawn advances in reserve. White wants d4 and c4. [Scandinavian Defense PDF · p. 1]",
+            "5": "If Black leaves d4 uncontested, for example with …Nf6, …Qd8 or …c6, take the center with d4 and c4. Against an immediate 3…Qa5, the diagram shows the b1 knight heading to a3 and then c4, with the d-pawn on d4. [Scandinavian Defense PDF · pp. 2, 6]",
+            "7": "Black has left d4 uncontested. The plan is to take the center with d4 and c4. [Scandinavian Defense PDF · pp. 2, 3]"
+          }
+        },
+        {
+          "name": "3.Nf3 c6 4.d4",
+          "moves": ["e4", "d5", "exd5", "Qxd5", "Nf3", "c6", "d4"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "Play 3.Nf3 to keep the central pawn advances in reserve. White wants d4 and c4. [Scandinavian Defense PDF · p. 1]",
+            "5": "If Black leaves d4 uncontested, for example with …Nf6, …Qd8 or …c6, take the center with d4 and c4. Against an immediate 3…Qa5, the diagram shows the b1 knight heading to a3 and then c4, with the d-pawn on d4. [Scandinavian Defense PDF · pp. 2, 6]",
+            "7": "Black has left d4 uncontested. The plan is to take the center with d4 and c4. [Scandinavian Defense PDF · pp. 2, 3]"
+          }
+        },
+        {
+          "name": "3.Nf3 Qa5 4.Na3",
+          "moves": ["e4", "d5", "exd5", "Qxd5", "Nf3", "Qa5", "Na3"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "Play 3.Nf3 to keep the central pawn advances in reserve. White wants d4 and c4. [Scandinavian Defense PDF · p. 1]",
+            "5": "If Black leaves d4 uncontested, for example with …Nf6, …Qd8 or …c6, take the center with d4 and c4. Against an immediate 3…Qa5, the diagram shows the b1 knight heading to a3 and then c4, with the d-pawn on d4. [Scandinavian Defense PDF · pp. 2, 6]",
+            "7": "The knight heads for c4, with d4 part of the same setup. [Scandinavian Defense PDF · p. 6]"
+          }
         },
         {
           "name": "2…Qxd5 · 7.b4 Qb6",
@@ -2058,24 +2364,26 @@
         },
         {
           "name": "2…Qxd5 3.Nf3 c5 4.Nc3",
-          "moves": ["e4", "d5", "exd5", "Qxd5", "Nf3", "c5", "Nc3", "Qd8"],
+          "moves": ["e4", "d5", "exd5", "Qxd5", "Nf3", "c5", "Nc3", "Qd8", "d4"],
           "source": "WhiteMood",
           "notes": {
             "4": "Play 3.Nf3 to keep the central pawn advances in reserve. White wants d4 and c4. [Scandinavian Defense PDF · p. 1]",
             "5": "If Black leaves d4 uncontested, for example with …Nf6, …Qd8 or …c6, take the center with d4 and c4. Against an immediate 3…Qa5, the diagram shows the b1 knight heading to a3 and then c4, with the d-pawn on d4. [Scandinavian Defense PDF · pp. 2, 6]",
             "6": "Develop the knight to c3 and open the center with d4 to exploit the time Black spent moving the queen. [Scandinavian Defense PDF · p. 2]",
-            "8": "Play 5.d4 to open the center. [Scandinavian Defense PDF · p. 2]"
+            "8": "Play 5.d4 to open the center. [Scandinavian Defense PDF · p. 2]",
+            "9": "Open the center after Black has spent time moving the queen. [Scandinavian Defense PDF · p. 2]"
           }
         },
         {
           "name": "2…Qxd5 3.Nf3 e5 4.Nc3 Qe6",
-          "moves": ["e4", "d5", "exd5", "Qxd5", "Nf3", "e5", "Nc3", "Qe6"],
+          "moves": ["e4", "d5", "exd5", "Qxd5", "Nf3", "e5", "Nc3", "Qe6", "Bb5+"],
           "source": "WhiteMood",
           "notes": {
             "4": "Play 3.Nf3 to keep the central pawn advances in reserve. White wants d4 and c4. [Scandinavian Defense PDF · p. 1]",
             "5": "If Black leaves d4 uncontested, for example with …Nf6, …Qd8 or …c6, take the center with d4 and c4. Against an immediate 3…Qa5, the diagram shows the b1 knight heading to a3 and then c4, with the d-pawn on d4. [Scandinavian Defense PDF · pp. 2, 6]",
             "6": "White’s lead in development creates tactical opportunities on the e-file. [Scandinavian Defense PDF · p. 1 / WhiteMood PGN · ?]",
-            "8": "The diagram shows Bb5+, castling, d4 and a rook on e1 facing the queen and king. [Scandinavian Defense PDF · p. 1]"
+            "8": "The diagram shows Bb5+, castling, d4 and a rook on e1 facing the queen and king. [Scandinavian Defense PDF · p. 1]",
+            "9": "The plan is to castle, play d4 and bring a rook to the e-file. [Scandinavian Defense PDF · p. 1]"
           },
           "mistakes": [
             6
@@ -2111,6 +2419,17 @@
           "mistakes": [
             16
           ]
+        },
+        {
+          "name": "4.Be2 c6 5.h3",
+          "moves": ["e4", "d5", "exd5", "Qxd5", "Nf3", "Bg4", "Be2", "c6", "h3"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "Play 3.Nf3 to keep the central pawn advances in reserve. White wants d4 and c4. [Scandinavian Defense PDF · p. 1]",
+            "5": "If Black leaves d4 uncontested, for example with …Nf6, …Qd8 or …c6, take the center with d4 and c4. Against an immediate 3…Qa5, the diagram shows the b1 knight heading to a3 and then c4, with the d-pawn on d4. [Scandinavian Defense PDF · pp. 2, 6]",
+            "6": "Start with 4.Be2 and include 5.h3 before advancing the center pawns. [Scandinavian Defense PDF · p. 5]",
+            "9": "With the white bishop on e2, h3 asks Black to decide where the bishop on g4 belongs. [Scandinavian Defense PDF · p. 7]"
+          }
         },
         {
           "name": "2…Qxd5 · 7.c4 Qf5 8.g4",
@@ -2179,42 +2498,78 @@
           }
         },
         {
-          "name": "3…dxe4 · 8.Nxd4 Nxd4",
-          "moves": ["e4", "e6", "d4", "d5", "Bd3", "dxe4", "Bxe4", "Nf6", "Bf3", "c5", "Ne2", "Nc6", "Be3", "cxd4", "Nxd4", "Nxd4"],
+          "name": "10.Qe2 O-O 11.O-O-O",
+          "moves": ["e4", "e6", "d4", "d5", "Bd3", "dxe4", "Bxe4", "Nf6", "Bf3", "c5", "Ne2", "Nc6", "Be3", "cxd4", "Nxd4", "Ne5", "Nc3", "Be7", "Qe2", "O-O", "O-O-O"],
           "source": "WhiteMood",
           "notes": {
             "4": "Try 3.Bd3 against the French. [French Defense PDF · p. 1]",
             "5": "The three main replies to prepare for are …dxe4, …Nf6 and …c5. The exercise asks which route to give the g1 knight, f3 or e2. [French Defense PDF · p. 1 / WhiteMood PGN · plan]",
             "6": "Recapture with the bishop. After …Nf6, bring it back to f3. [French Defense PDF · p. 1]",
             "9": "Moving this bishop again costs time, but Black’s light-squared bishop on c8 remains a long-term problem. [French Defense PDF · p. 1]",
-            "16": "Choose 9.Qxd4. A queen exchange suits White in this structure. [French Defense PDF · p. 2]"
+            "16": "Watch the knight’s route from b8 through c6 and e5 towards f3. With a lead in development White can castle long and attack. [French Defense PDF · p. 2]",
+            "21": "With the kings on opposite wings, advance the g-pawn toward Black’s king. [French Defense PDF · p. 2]"
+          }
+        },
+        {
+          "name": "3.Bd3 a6 4.Ne2",
+          "moves": ["e4", "e6", "d4", "d5", "Bd3", "a6", "Ne2"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "Try 3.Bd3 against the French. [French Defense PDF · p. 1]",
+            "5": "The three main replies to prepare for are …dxe4, …Nf6 and …c5. The exercise asks which route to give the g1 knight, f3 or e2. [French Defense PDF · p. 1 / WhiteMood PGN · plan]",
+            "7": "Develop the knight to e2 and leave f3 for the bishop. [French Defense PDF · p. 9]"
+          }
+        },
+        {
+          "name": "3.Bd3 h6 4.Ne2",
+          "moves": ["e4", "e6", "d4", "d5", "Bd3", "h6", "Ne2"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "Try 3.Bd3 against the French. [French Defense PDF · p. 1]",
+            "5": "The three main replies to prepare for are …dxe4, …Nf6 and …c5. The exercise asks which route to give the g1 knight, f3 or e2. [French Defense PDF · p. 1 / WhiteMood PGN · plan]",
+            "7": "Develop the knight to e2 and leave f3 for the bishop. [French Defense PDF · p. 9]"
+          }
+        },
+        {
+          "name": "3…dxe4 · 8.Nxd4 Nxd4",
+          "moves": ["e4", "e6", "d4", "d5", "Bd3", "dxe4", "Bxe4", "Nf6", "Bf3", "c5", "Ne2", "Nc6", "Be3", "cxd4", "Nxd4", "Nxd4", "Qxd4"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "Try 3.Bd3 against the French. [French Defense PDF · p. 1]",
+            "5": "The three main replies to prepare for are …dxe4, …Nf6 and …c5. The exercise asks which route to give the g1 knight, f3 or e2. [French Defense PDF · p. 1 / WhiteMood PGN · plan]",
+            "6": "Recapture with the bishop. After …Nf6, bring it back to f3. [French Defense PDF · p. 1]",
+            "9": "Moving this bishop again costs time, but Black’s light-squared bishop on c8 remains a long-term problem. [French Defense PDF · p. 1]",
+            "16": "Choose 9.Qxd4. A queen exchange suits White in this structure. [French Defense PDF · p. 2]",
+            "17": "White welcomes a queen trade and the resulting endgame. [French Defense PDF · p. 2]"
           }
         },
         {
           "name": "3…dxe4 4.Bxe4 Nf6 5.Bf3 c5 6.Ne2 cxd4",
-          "moves": ["e4", "e6", "d4", "d5", "Bd3", "dxe4", "Bxe4", "Nf6", "Bf3", "c5", "Ne2", "cxd4"],
+          "moves": ["e4", "e6", "d4", "d5", "Bd3", "dxe4", "Bxe4", "Nf6", "Bf3", "c5", "Ne2", "cxd4", "Qxd4"],
           "source": "WhiteMood",
           "notes": {
             "4": "Try 3.Bd3 against the French. [French Defense PDF · p. 1]",
             "5": "The three main replies to prepare for are …dxe4, …Nf6 and …c5. The exercise asks which route to give the g1 knight, f3 or e2. [French Defense PDF · p. 1 / WhiteMood PGN · plan]",
             "6": "Recapture with the bishop. After …Nf6, bring it back to f3. [French Defense PDF · p. 1]",
             "9": "Moving this bishop again costs time, but Black’s light-squared bishop on c8 remains a long-term problem. [French Defense PDF · p. 1]",
-            "12": "Recapture on d4 with the queen. White is happy to trade down to an endgame here. [French Defense PDF · p. 2]"
+            "12": "Recapture on d4 with the queen. White is happy to trade down to an endgame here. [French Defense PDF · p. 2]",
+            "13": "The queen recaptures on d4. White is ready for an endgame. [French Defense PDF · p. 2]"
           }
         },
         {
           "name": "3…Be7",
-          "moves": ["e4", "e6", "d4", "d5", "Bd3", "Be7"],
+          "moves": ["e4", "e6", "d4", "d5", "Bd3", "Be7", "Ne2"],
           "source": "WhiteMood",
           "notes": {
             "4": "Try 3.Bd3 against the French. [French Defense PDF · p. 1]",
             "5": "The three main replies to prepare for are …dxe4, …Nf6 and …c5. The exercise asks which route to give the g1 knight, f3 or e2. [French Defense PDF · p. 1 / WhiteMood PGN · plan]",
-            "6": "Play 4.Ne2 and castle short, keeping f3 free for the bishop. Use the same setup against …a6 or …h6. [French Defense PDF · p. 9]"
+            "6": "Play 4.Ne2 and castle short, keeping f3 free for the bishop. Use the same setup against …a6 or …h6. [French Defense PDF · p. 9]",
+            "7": "Prepare to castle short and keep f3 available for the bishop. [French Defense PDF · p. 9]"
           }
         },
         {
-          "name": "3…Nf6 4.e5",
-          "moves": ["e4", "e6", "d4", "d5", "Bd3", "Nf6", "e5", "Nfd7", "Ne2", "c5", "c3", "Nc6"],
+          "name": "6…Nc6 7.a3 Qb6 8.Bc2",
+          "moves": ["e4", "e6", "d4", "d5", "Bd3", "Nf6", "e5", "Nfd7", "Ne2", "c5", "c3", "Nc6", "a3", "Qb6", "Bc2"],
           "source": "WhiteMood",
           "notes": {
             "4": "Try 3.Bd3 against the French. [French Defense PDF · p. 1]",
@@ -2222,12 +2577,32 @@
             "6": "Meet …Nf6 with 4.e5. After …Nfd7, the g1 knight belongs on e2. [French Defense PDF · p. 3]",
             "9": "Two attacks are available after castling short. Push the f-pawn towards f5 with the rook behind it, or bring the knight through g3 to h5 and the queen to g4. [French Defense PDF · p. 3]",
             "10": "Answer …c5 with 6.c3 to hold the chain from c3 through d4 to e5. [French Defense PDF · p. 4]",
-            "12": "Play 7.a3 to keep the knight off b4. Letting it come to b4 could cost White the light-squared bishop. Later the bishop can drop to c2 and the queen can take d3 to form a battery. The a3 pawn also supports a future b4 to gain queenside space. [French Defense PDF · pp. 4, 5]"
+            "12": "Play 7.a3 to keep the knight off b4. Letting it come to b4 could cost White the light-squared bishop. Later the bishop can drop to c2 and the queen can take d3 to form a battery. The a3 pawn also supports a future b4 to gain queenside space. [French Defense PDF · pp. 4, 5]",
+            "13": "This pawn guards b4 so White can keep the light-squared bishop. [French Defense PDF · p. 4]",
+            "15": "The bishop makes room for Qd3. The a3 pawn covers b4 and supports a later queenside advance. [French Defense PDF · pp. 4, 5]"
           }
         },
         {
+          "name": "6…Nc6 7.O-O Nb4",
+          "moves": ["e4", "e6", "d4", "d5", "Bd3", "Nf6", "e5", "Nfd7", "Ne2", "c5", "c3", "Nc6", "O-O", "Nb4"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "Try 3.Bd3 against the French. [French Defense PDF · p. 1]",
+            "5": "The three main replies to prepare for are …dxe4, …Nf6 and …c5. The exercise asks which route to give the g1 knight, f3 or e2. [French Defense PDF · p. 1 / WhiteMood PGN · plan]",
+            "6": "Meet …Nf6 with 4.e5. After …Nfd7, the g1 knight belongs on e2. [French Defense PDF · p. 3]",
+            "9": "Two attacks are available after castling short. Push the f-pawn towards f5 with the rook behind it, or bring the knight through g3 to h5 and the queen to g4. [French Defense PDF · p. 3]",
+            "10": "Answer …c5 with 6.c3 to hold the chain from c3 through d4 to e5. [French Defense PDF · p. 4]",
+            "12": "Play 7.a3 to keep the knight off b4. Letting it come to b4 could cost White the light-squared bishop. Later the bishop can drop to c2 and the queen can take d3 to form a battery. The a3 pawn also supports a future b4 to gain queenside space. [French Defense PDF · pp. 4, 5]",
+            "13": "Castling before a3 allows …Nb4, putting the bishop on d3 at risk. [French Defense PDF · p. 4]",
+            "14": "The knight attacks the light-squared bishop. The lesson shows 7.a3 to keep the knight off b4. [French Defense PDF · p. 4]"
+          },
+          "mistakes": [
+            13
+          ]
+        },
+        {
           "name": "3…c5 · 6.Nb5 Qd8 7.Bf4",
-          "moves": ["e4", "e6", "d4", "d5", "Bd3", "c5", "exd5", "Qxd5", "Nc3", "Qxd4", "Nb5", "Qd8", "Bf4", "Na6"],
+          "moves": ["e4", "e6", "d4", "d5", "Bd3", "c5", "exd5", "Qxd5", "Nc3", "Qxd4", "Nb5", "Qd8", "Bf4", "Na6", "Qe2"],
           "source": "WhiteMood",
           "notes": {
             "4": "Try 3.Bd3 against the French. [French Defense PDF · p. 1]",
@@ -2235,7 +2610,8 @@
             "6": "This is the line where White exchanges on d5. If Black recaptures with the e-pawn, an exchange on c5 can leave Black with an isolated d-pawn. [French Defense PDF · p. 5]",
             "8": "Punish the queen recapture by developing the knight to c3 with an attack on the queen. [French Defense PDF · p. 6]",
             "10": "Attack the queen with 6.Nb5 and threaten c7. After …Qd8, add a second attack on c7 with 7.Bf4. [French Defense PDF · p. 7]",
-            "14": "Use the lead in development to attack. Aim for Qe2 and queenside castling, with the rook on the d-file and the queen on the e-file. [French Defense PDF · p. 7]"
+            "14": "Use the lead in development to attack. Aim for Qe2 and queenside castling, with the rook on the d-file and the queen on the e-file. [French Defense PDF · p. 7]",
+            "15": "Prepare to castle long. The queen and rook will face Black’s king and queen on the central files. [French Defense PDF · p. 7]"
           },
           "mistakes": [
             8,
@@ -2260,14 +2636,15 @@
         },
         {
           "name": "3…c5 4.exd5 Qxd5 5.Nc3 Qxg2",
-          "moves": ["e4", "e6", "d4", "d5", "Bd3", "c5", "exd5", "Qxd5", "Nc3", "Qxg2"],
+          "moves": ["e4", "e6", "d4", "d5", "Bd3", "c5", "exd5", "Qxd5", "Nc3", "Qxg2", "Be4"],
           "source": "WhiteMood",
           "notes": {
             "4": "Try 3.Bd3 against the French. [French Defense PDF · p. 1]",
             "5": "The three main replies to prepare for are …dxe4, …Nf6 and …c5. The exercise asks which route to give the g1 knight, f3 or e2. [French Defense PDF · p. 1 / WhiteMood PGN · plan]",
             "6": "This is the line where White exchanges on d5. If Black recaptures with the e-pawn, an exchange on c5 can leave Black with an isolated d-pawn. [French Defense PDF · p. 5]",
             "8": "Punish the queen recapture by developing the knight to c3 with an attack on the queen. [French Defense PDF · p. 6]",
-            "10": "Trap the queen with 6.Be4. [French Defense PDF · p. 6 / WhiteMood PGN · ??]"
+            "10": "Trap the queen with 6.Be4. [French Defense PDF · p. 6 / WhiteMood PGN · ??]",
+            "11": "The bishop traps the queen on g2. [French Defense PDF · p. 6]"
           },
           "mistakes": [
             8,
@@ -2276,13 +2653,16 @@
         },
         {
           "name": "3…c5 4.exd5 cxd4",
-          "moves": ["e4", "e6", "d4", "d5", "Bd3", "c5", "exd5", "cxd4"],
+          "moves": ["e4", "e6", "d4", "d5", "Bd3", "c5", "exd5", "cxd4", "Bb5+", "Bd7", "dxe6", "Bxb5", "exf7+", "Kxf7", "Qh5+"],
           "source": "WhiteMood",
           "notes": {
             "4": "Try 3.Bd3 against the French. [French Defense PDF · p. 1]",
             "5": "The three main replies to prepare for are …dxe4, …Nf6 and …c5. The exercise asks which route to give the g1 knight, f3 or e2. [French Defense PDF · p. 1 / WhiteMood PGN · plan]",
             "6": "This is the line where White exchanges on d5. If Black recaptures with the e-pawn, an exchange on c5 can leave Black with an isolated d-pawn. [French Defense PDF · p. 5]",
-            "8": "Check with 5.Bb5+. After …Bd7, the tactic is 6.dxe6. If …Bxb5, then 7.exf7+ Kxf7 8.Qh5+ checks the king and attacks the bishop on b5. [French Defense PDF · p. 8]"
+            "8": "Check with 5.Bb5+. After …Bd7, the tactic is 6.dxe6. If …Bxb5, then 7.exf7+ Kxf7 8.Qh5+ checks the king and attacks the bishop on b5. [French Defense PDF · p. 8]",
+            "10": "Take on e6 while the bishop on b5 is attacked. [French Defense PDF · p. 8]",
+            "12": "The check on f7 draws the king out to meet Qh5+. [French Defense PDF · p. 8]",
+            "15": "The queen checks the king and attacks the bishop on b5. [French Defense PDF · p. 8]"
           },
           "mistakes": [
             8
@@ -2290,13 +2670,14 @@
         },
         {
           "name": "3…c5 4.exd5 exd5",
-          "moves": ["e4", "e6", "d4", "d5", "Bd3", "c5", "exd5", "exd5"],
+          "moves": ["e4", "e6", "d4", "d5", "Bd3", "c5", "exd5", "exd5", "dxc5", "Bxc5"],
           "source": "WhiteMood",
           "notes": {
             "4": "Try 3.Bd3 against the French. [French Defense PDF · p. 1]",
             "5": "The three main replies to prepare for are …dxe4, …Nf6 and …c5. The exercise asks which route to give the g1 knight, f3 or e2. [French Defense PDF · p. 1 / WhiteMood PGN · plan]",
             "6": "This is the line where White exchanges on d5. If Black recaptures with the e-pawn, an exchange on c5 can leave Black with an isolated d-pawn. [French Defense PDF · p. 5]",
-            "8": "The lesson illustrates 5.dxc5 Bxc5, leaving Black with an isolated pawn on d5. [French Defense PDF · p. 5]"
+            "8": "The lesson illustrates 5.dxc5 Bxc5, leaving Black with an isolated pawn on d5. [French Defense PDF · p. 5]",
+            "10": "The d5 pawn is now isolated. [French Defense PDF · p. 5]"
           }
         },
         {
@@ -2334,6 +2715,21 @@
           }
         },
         {
+          "name": "6.Bf4 Be7 7.Nf3 Nf6",
+          "moves": ["e4", "c6", "d4", "d5", "exd5", "cxd5", "Bd3", "Nc6", "c3", "e6", "Bf4", "Be7", "Nf3", "Nf6"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "Choose the Exchange Variation with 3.exd5. [Caro-Kann PDF · p. 1]",
+            "6": "Put the light-squared bishop on d3 first. [Caro-Kann PDF · p. 1]",
+            "7": "The course emphasizes this move order. Develop the bishop to d3 before playing c3. [WhiteMood PGN]",
+            "8": "Play 5.c3. The pawn reinforces d4 and covers b4 so the bishop can stay on d3. [Caro-Kann PDF · p. 2]",
+            "9": "Support the bishop on d3 by taking b4 away from the knight. [WhiteMood PGN]",
+            "10": "Play 6.Bf4 and see how Black develops the dark-squared bishop. White has attacking plans against both …Bd6 and …Be7. [Caro-Kann PDF · p. 3]",
+            "11": "The bishop on f4 challenges Black’s dark-squared bishop. [WhiteMood PGN]",
+            "14": "This move order reaches the same position as developing Black’s knight before the bishop. [Caro-Kann PDF · pp. 3, 5]"
+          }
+        },
+        {
           "name": "4.Bd3 · 6.Bf4 Nf6 7.Nf3",
           "moves": ["e4", "c6", "d4", "d5", "exd5", "cxd5", "Bd3", "Nc6", "c3", "e6", "Bf4", "Nf6", "Nf3", "Be7", "Qe2", "O-O", "Nbd2"],
           "source": "WhiteMood",
@@ -2364,7 +2760,7 @@
         },
         {
           "name": "4.Bd3 Nc6 5.c3 e5",
-          "moves": ["e4", "c6", "d4", "d5", "exd5", "cxd5", "Bd3", "Nc6", "c3", "e5"],
+          "moves": ["e4", "c6", "d4", "d5", "exd5", "cxd5", "Bd3", "Nc6", "c3", "e5", "dxe5", "Nxe5", "Qe2", "Qe7"],
           "source": "WhiteMood",
           "notes": {
             "4": "Choose the Exchange Variation with 3.exd5. [Caro-Kann PDF · p. 1]",
@@ -2372,7 +2768,9 @@
             "7": "The course emphasizes this move order. Develop the bishop to d3 before playing c3. [WhiteMood PGN]",
             "8": "Play 5.c3. The pawn reinforces d4 and covers b4 so the bishop can stay on d3. [Caro-Kann PDF · p. 2]",
             "9": "Support the bishop on d3 by taking b4 away from the knight. [WhiteMood PGN]",
-            "10": "Take on e5 and play against the isolated d-pawn. After …Nxe5, Qe2 pins the knight and ties Black’s queen to e7, restricting the dark-squared bishop. [Caro-Kann PDF · p. 2]"
+            "10": "Take on e5 and play against the isolated d-pawn. After …Nxe5, Qe2 pins the knight and ties Black’s queen to e7, restricting the dark-squared bishop. [Caro-Kann PDF · p. 2]",
+            "12": "Pin the knight on e5 with the queen. [Caro-Kann PDF · p. 2]",
+            "14": "The queen is tied to e7 by the pin on the knight. Black’s dark-squared bishop is restricted. [Caro-Kann PDF · p. 2]"
           },
           "mistakes": [
             10
@@ -2679,12 +3077,16 @@
         },
         {
           "name": "3…f5",
-          "moves": ["e4", "b6", "d4", "Bb7", "Bd3", "f5"],
+          "moves": ["e4", "b6", "d4", "Bb7", "Bd3", "f5", "exf5", "Bxg2", "Qh5+", "g6", "fxg6", "Nf6", "gxh7+", "Nxh5", "Bg6#"],
           "source": "WhiteMood",
           "notes": {
             "4": "Play 3.Bd3 and delay Nc3 to avoid the pin with …Bb4. [Owen Defense PDF · p. 1]",
             "5": "The model setup uses Qe2, f4, Nf3 and short castling. Look for a chance to advance e5 or f5. [Owen Defense PDF · p. 1 / WhiteMood PGN · plan]",
-            "6": "Capture with 4.exf5. If Black takes on g2, check with Qh5+. The lesson’s queen sacrifice ends in mate with Bg6. [Owen Defense PDF · p. 2 / WhiteMood PGN · ?]"
+            "6": "Capture with 4.exf5. If Black takes on g2, check with Qh5+. The lesson’s queen sacrifice ends in mate with Bg6. [Owen Defense PDF · p. 2 / WhiteMood PGN · ?]",
+            "8": "Give check with the queen on h5. [Owen Defense PDF · p. 2]",
+            "12": "Offer the queen by taking on h7 with check. [Owen Defense PDF · p. 2]",
+            "14": "The bishop on d3 delivers the mate. [Owen Defense PDF · p. 2]",
+            "15": "The queen sacrifice clears the way for the bishop to deliver mate on g6. [Owen Defense PDF · p. 2]"
           },
           "mistakes": [
             6
@@ -2692,12 +3094,13 @@
         },
         {
           "name": "3…c5",
-          "moves": ["e4", "b6", "d4", "Bb7", "Bd3", "c5"],
+          "moves": ["e4", "b6", "d4", "Bb7", "Bd3", "c5", "d5"],
           "source": "WhiteMood",
           "notes": {
             "4": "Play 3.Bd3 and delay Nc3 to avoid the pin with …Bb4. [Owen Defense PDF · p. 1]",
             "5": "The model setup uses Qe2, f4, Nf3 and short castling. Look for a chance to advance e5 or f5. [Owen Defense PDF · p. 1 / WhiteMood PGN · plan]",
-            "6": "Close the bishop’s diagonal with 4.d5. White keeps a pawn on e4 behind it. [Owen Defense PDF · p. 2]"
+            "6": "Close the bishop’s diagonal with 4.d5. White keeps a pawn on e4 behind it. [Owen Defense PDF · p. 2]",
+            "7": "The pawn on d5 cuts off the bishop on b7. [Owen Defense PDF · p. 2]"
           }
         },
         {
@@ -2740,7 +3143,7 @@
       "lines": [
         {
           "name": "3…Nc6 · 10…Qd7 11.Bg5",
-          "moves": ["e4", "e5", "Nf3", "Nf6", "Nxe5", "Nc6", "Nxc6", "dxc6", "d3", "Bc5", "Be2", "h5", "h3", "Qd6", "c3", "Bb6", "Nd2", "Be6", "Nf3", "Qd7", "Bg5"],
+          "moves": ["e4", "e5", "Nf3", "Nf6", "Nxe5", "Nc6", "Nxc6", "dxc6", "d3", "Bc5", "Be2", "h5", "h3", "Qd6", "c3", "Bb6", "Nd2", "Be6", "Nf3", "Qd7", "Bg5", "O-O-O"],
           "source": "WhiteMood",
           "notes": {
             "4": "Take the e5 pawn with the knight. [Petroff Defense PDF · p. 1]",
@@ -2749,7 +3152,8 @@
             "12": "Push 7.h3 to keep Black’s knight out of g4. [Stafford Gambit PDF · p. 1]",
             "14": "Play 8.c3 to prepare d4. The lesson also highlights an e5 advance against the queen on d6. [Stafford Gambit PDF · p. 1]",
             "16": "Develop the b1 knight to d2. From there it has a choice between c4 and f3. [Stafford Gambit PDF · p. 2]",
-            "21": "The model position has the queen on c2, the king castled long and the pawns on d4 and e4. [Stafford Gambit PDF · p. 2]"
+            "21": "The model position has the queen on c2, the king castled long and the pawns on d4 and e4. [Stafford Gambit PDF · p. 2]",
+            "22": "The diagram shows both kings castled long, White’s queen on c2 and pawns on d4 and e4. [Stafford Gambit PDF · p. 2]"
           },
           "mistakes": [
             6
@@ -2963,14 +3367,15 @@
       "lines": [
         {
           "name": "3.Nxe5 Bd6 4.d4",
-          "moves": ["e4", "e5", "Nf3", "d5", "Nxe5", "Bd6", "d4", "dxe4", "Bc4", "Bxe5"],
+          "moves": ["e4", "e5", "Nf3", "d5", "Nxe5", "Bd6", "d4", "dxe4", "Bc4", "Bxe5", "Qh5"],
           "source": "WhiteMood",
           "notes": {
             "4": "The lesson’s simplest refutation of the Elephant Gambit starts with 3.Nxe5. Focus on f7. [Elephant Gambit PDF · p. 1]",
             "6": "Defend the knight on e5 with 4.d4. [Elephant Gambit PDF · p. 3]",
             "8": "Bring the bishop to c4 to attack f7 alongside the knight. [Elephant Gambit PDF · p. 3]",
             "9": "The bishop targets f7. [WhiteMood PGN]",
-            "10": "Insert 6.Qh5 before recapturing. The queen attacks the bishop and f7. The lesson shows a favorable endgame with the b1 knight heading through c3 to b5 or d5. [Elephant Gambit PDF · p. 3]"
+            "10": "Insert 6.Qh5 before recapturing. The queen attacks the bishop and f7. The lesson shows a favorable endgame with the b1 knight heading through c3 to b5 or d5. [Elephant Gambit PDF · p. 3]",
+            "11": "The queen targets f7 and the bishop on e5. The lesson follows this move with a diagram of a favorable endgame. [Elephant Gambit PDF · p. 3]"
           },
           "mistakes": [
             4,
@@ -2979,13 +3384,14 @@
         },
         {
           "name": "3.Nxe5 dxe4 4.Bc4 Qd4",
-          "moves": ["e4", "e5", "Nf3", "d5", "Nxe5", "dxe4", "Bc4", "Qd4"],
+          "moves": ["e4", "e5", "Nf3", "d5", "Nxe5", "dxe4", "Bc4", "Qd4", "Bxf7+", "Ke7", "f4"],
           "source": "WhiteMood",
           "notes": {
             "4": "The lesson’s simplest refutation of the Elephant Gambit starts with 3.Nxe5. Focus on f7. [Elephant Gambit PDF · p. 1]",
             "6": "Play 4.Bc4. Black immediately has trouble defending f7 against the bishop and knight. [Elephant Gambit PDF · p. 1]",
             "7": "The bishop targets f7. [WhiteMood PGN]",
-            "8": "The lesson shows 5.Bxf7+ and, if the king goes to e7, 6.f4. [Elephant Gambit PDF · p. 2 / WhiteMood PGN · note]"
+            "8": "The lesson shows 5.Bxf7+ and, if the king goes to e7, 6.f4. [Elephant Gambit PDF · p. 2 / WhiteMood PGN · note]",
+            "11": "After the king moves to e7, advance the f-pawn. [Elephant Gambit PDF · p. 2]"
           },
           "mistakes": [
             4,
@@ -2994,14 +3400,32 @@
           ]
         },
         {
-          "name": "3.Nxe5 dxe4 4.Bc4 Qg5",
-          "moves": ["e4", "e5", "Nf3", "d5", "Nxe5", "dxe4", "Bc4", "Qg5"],
+          "name": "4…Qg5 5.Bxf7+",
+          "moves": ["e4", "e5", "Nf3", "d5", "Nxe5", "dxe4", "Bc4", "Qg5", "Bxf7+"],
           "source": "WhiteMood",
           "notes": {
             "4": "The lesson’s simplest refutation of the Elephant Gambit starts with 3.Nxe5. Focus on f7. [Elephant Gambit PDF · p. 1]",
             "6": "Play 4.Bc4. Black immediately has trouble defending f7 against the bishop and knight. [Elephant Gambit PDF · p. 1]",
             "7": "The bishop targets f7. [WhiteMood PGN]",
-            "8": "Both Bxf7+ and the central push d4 feature in the lesson’s response to …Qg5. [Elephant Gambit PDF · p. 2 / WhiteMood PGN · note]"
+            "8": "The diagram marks both Bxf7+ and d4. It gives no move order or intervening reply. [Elephant Gambit PDF · p. 2 / WhiteMood PGN · note]",
+            "9": "The diagram highlights this check and the d4 push without giving a further sequence. [Elephant Gambit PDF · p. 2]"
+          },
+          "mistakes": [
+            4,
+            6,
+            8
+          ]
+        },
+        {
+          "name": "4…Qg5 5.d4",
+          "moves": ["e4", "e5", "Nf3", "d5", "Nxe5", "dxe4", "Bc4", "Qg5", "d4"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "The lesson’s simplest refutation of the Elephant Gambit starts with 3.Nxe5. Focus on f7. [Elephant Gambit PDF · p. 1]",
+            "6": "Play 4.Bc4. Black immediately has trouble defending f7 against the bishop and knight. [Elephant Gambit PDF · p. 1]",
+            "7": "The bishop targets f7. [WhiteMood PGN]",
+            "8": "The diagram marks both Bxf7+ and d4. It gives no move order or intervening reply. [Elephant Gambit PDF · p. 2 / WhiteMood PGN · note]",
+            "9": "The diagram highlights this pawn push and the check on f7 without giving a further sequence. [Elephant Gambit PDF · p. 2]"
           },
           "mistakes": [
             4,
@@ -3011,13 +3435,14 @@
         },
         {
           "name": "3.Nxe5 dxe4 4.Bc4 Nh6",
-          "moves": ["e4", "e5", "Nf3", "d5", "Nxe5", "dxe4", "Bc4", "Nh6"],
+          "moves": ["e4", "e5", "Nf3", "d5", "Nxe5", "dxe4", "Bc4", "Nh6", "d4"],
           "source": "WhiteMood",
           "notes": {
             "4": "The lesson’s simplest refutation of the Elephant Gambit starts with 3.Nxe5. Focus on f7. [Elephant Gambit PDF · p. 1]",
             "6": "Play 4.Bc4. Black immediately has trouble defending f7 against the bishop and knight. [Elephant Gambit PDF · p. 1]",
             "7": "The bishop targets f7. [WhiteMood PGN]",
-            "8": "Play 5.d4. The bishop on c1 now has the knight on h6 in its sights. [Elephant Gambit PDF · p. 2]"
+            "8": "Play 5.d4. The bishop on c1 now has the knight on h6 in its sights. [Elephant Gambit PDF · p. 2]",
+            "9": "The pawn move opens the c1 bishop’s diagonal toward h6. [Elephant Gambit PDF · p. 2]"
           },
           "mistakes": [
             4,
@@ -3045,15 +3470,37 @@
       "description": "WhiteMood · Albin–Blackburne Gambit · 1.e4 e5 2.Nf3 d6",
       "lines": [
         {
-          "name": "4…Nd7 5.exd6",
-          "moves": ["e4", "e5", "Nf3", "d6", "d4", "Bg4", "dxe5", "Nd7", "exd6", "Bxd6", "Be2", "Ngf6", "Nc3", "Qe7"],
+          "name": "4…Nd7 · 8.Nd4 Nxe4 9.Nxe4 Qxe4 10.f3",
+          "moves": ["e4", "e5", "Nf3", "d6", "d4", "Bg4", "dxe5", "Nd7", "exd6", "Bxd6", "Be2", "Ngf6", "Nc3", "Qe7", "Nd4", "Nxe4", "Nxe4", "Qxe4", "f3"],
           "source": "WhiteMood",
           "notes": {
             "4": "Take the center with 3.d4. [Philidor Defense PDF · p. 1]",
             "5": "An exchange on d4 leads to the Scotch setup. Meet …Nd7 with Bc4 against f7, or …Nc6 with Nc3 and Bb5. [Philidor Defense PDF · p. 1]",
             "6": "The course marks the pin as a mistake. Take on e5. [Philidor Defense PDF · p. 5 / WhiteMood PGN · ?]",
             "8": "The course refutes this gambit by defending e4 tactically and trading pieces. Watch for the knight move to d4. [Albin–Blackburne Gambit PDF · p. 1]",
-            "14": "The key is 8.Nd4. White can offer the e4 pawn while inviting exchanges. If exchanges on e4 bring the queen there, f3 forks the queen and bishop. If Black trades bishops on e2, White keeps an extra pawn and can aim for Nf5. [Albin–Blackburne Gambit PDF · pp. 1, 2]"
+            "14": "The key is 8.Nd4. White can offer the e4 pawn while inviting exchanges. If exchanges on e4 bring the queen there, f3 forks the queen and bishop. If Black trades bishops on e2, White keeps an extra pawn and can aim for Nf5. [Albin–Blackburne Gambit PDF · pp. 1, 2]",
+            "15": "White defends e4 tactically and invites an exchange of pieces. [Albin–Blackburne Gambit PDF · p. 1]",
+            "16": "The capture allows White to draw the queen onto e4 and fork it with the bishop on g4. [Albin–Blackburne Gambit PDF · p. 2]",
+            "19": "The f-pawn forks the queen on e4 and the bishop on g4. [Albin–Blackburne Gambit PDF · pp. 1, 2]"
+          },
+          "mistakes": [
+            6,
+            8,
+            16
+          ]
+        },
+        {
+          "name": "4…Nd7 · 8.Nd4 Bxe2 9.Qxe2",
+          "moves": ["e4", "e5", "Nf3", "d6", "d4", "Bg4", "dxe5", "Nd7", "exd6", "Bxd6", "Be2", "Ngf6", "Nc3", "Qe7", "Nd4", "Bxe2", "Qxe2"],
+          "source": "WhiteMood",
+          "notes": {
+            "4": "Take the center with 3.d4. [Philidor Defense PDF · p. 1]",
+            "5": "An exchange on d4 leads to the Scotch setup. Meet …Nd7 with Bc4 against f7, or …Nc6 with Nc3 and Bb5. [Philidor Defense PDF · p. 1]",
+            "6": "The course marks the pin as a mistake. Take on e5. [Philidor Defense PDF · p. 5 / WhiteMood PGN · ?]",
+            "8": "The course refutes this gambit by defending e4 tactically and trading pieces. Watch for the knight move to d4. [Albin–Blackburne Gambit PDF · p. 1]",
+            "14": "The key is 8.Nd4. White can offer the e4 pawn while inviting exchanges. If exchanges on e4 bring the queen there, f3 forks the queen and bishop. If Black trades bishops on e2, White keeps an extra pawn and can aim for Nf5. [Albin–Blackburne Gambit PDF · pp. 1, 2]",
+            "15": "White defends e4 tactically and invites an exchange of pieces. [Albin–Blackburne Gambit PDF · p. 1]",
+            "17": "White keeps the extra pawn and can aim for Nf5. [Albin–Blackburne Gambit PDF · pp. 1, 2]"
           },
           "mistakes": [
             6,
@@ -3178,13 +3625,14 @@
       "lines": [
         {
           "name": "3…Nc6 4.Nxc6",
-          "moves": ["e4", "e5", "Nf3", "Bc5", "Nxe5", "Nc6", "Nxc6", "dxc6"],
+          "moves": ["e4", "e5", "Nf3", "Bc5", "Nxe5", "Nc6", "Nxc6", "dxc6", "d3"],
           "source": "WhiteMood",
           "notes": {
             "4": "Black has offered the central pawn, often by accident. Take it with 3.Nxe5 and look for d4. [Busch-Gass Gambit PDF · p. 1 / WhiteMood PGN · ?]",
             "5": "The next move in the lesson is d4. [WhiteMood PGN]",
             "6": "The lesson gives this as Black’s best try. Take the knight on c6 and return to the Stafford setup. [Busch-Gass Gambit PDF · p. 2]",
-            "8": "Use the Stafford plan with d3 and Be2, preparing c3 and d4. [Busch-Gass Gambit PDF · p. 2]"
+            "8": "Use the Stafford plan with d3 and Be2, preparing c3 and d4. [Busch-Gass Gambit PDF · p. 2]",
+            "9": "Use the Stafford setup. Develop the bishop to e2 and prepare d4 with c3. [Busch-Gass Gambit PDF · p. 2]"
           },
           "mistakes": [
             4

@@ -8,6 +8,7 @@ from pathlib import Path
 import chess.pgn
 
 ROOT = Path(__file__).resolve().parents[2] / "chess"
+PDF_LINES = Path(__file__).with_name("chessmood-pdf-lines.json")
 MISTAKES = {chess.pgn.NAG_MISTAKE, chess.pgn.NAG_BLUNDER, chess.pgn.NAG_DUBIOUS_MOVE}
 
 
@@ -50,8 +51,31 @@ def source_lines(side):
     return expected, marked
 
 
+def add_pdf_lines(side, expected):
+    """Join reviewed diagram sequences to their exact PGN move orders."""
+    pages = json.loads(PDF_LINES.read_text(encoding="utf-8"))[side]
+    prefixes = {path[:i] for path in expected for i in range(1, len(path))}
+    pgn_paths = prefixes.union(expected)
+    citations = {}
+    for citation, lines in pages.items():
+        for line in lines:
+            before, after = line.split(" | ")
+            start = tuple(before.split())
+            path = (*start, *after.split())
+            if start not in pgn_paths or path[:len(start) + 1] in pgn_paths or path in citations:
+                raise SystemExit(f"Invalid or duplicate PDF continuation in {side}: {line}")
+            # Replace a terminal exercise with its solution. Preserve separate
+            # introductions (e.g. 1.e4) that also begin other PGN chapters.
+            if start not in prefixes:
+                expected.pop(start, None)
+            expected[path] += 1
+            citations[path] = citation
+    return citations
+
+
 def check(side, openings):
     expected, required = source_lines(side)
+    pdf_lines = add_pdf_lines(side, expected)
     paths = Counter()
     flags = {}
     for opening in openings:
@@ -62,6 +86,10 @@ def check(side, openings):
                 raise SystemExit(f"Non-course line in {opening['name']}: {line['name']}")
             path = tuple(line["moves"])
             paths[path] += 1
+            if path in pdf_lines:
+                last_note = line.get("notes", {}).get(str(len(path)), "")
+                if not last_note.endswith(f"[{pdf_lines[path]}]"):
+                    raise SystemExit(f"Expected {pdf_lines[path]} for {side}: {' '.join(path)}")
             board = chess.Board()
             for ply, san in enumerate(path, 1):
                 key = (*board.fen().split()[:4], san)
@@ -78,7 +106,8 @@ def check(side, openings):
     if paths != expected:
         raise SystemExit(f"{side} paths differ. Missing {expected - paths}. Extra {paths - expected}.")
     red = sum(mark for key, mark in flags.items() if key[1] != side[0].lower())
-    print(f"{side} · {sum(paths.values())} variations · {len(flags)} distinct moves · {red} red replies")
+    print(f"{side} · {sum(paths.values())} variations · {len(pdf_lines)} PDF continuations · "
+          f"{len(flags)} distinct moves · {red} red replies")
 
 
 if __name__ == "__main__":

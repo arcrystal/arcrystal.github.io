@@ -81,11 +81,11 @@ The editor binds to 127.0.0.1. If another tab changes the file, use **Download J
 a copy of the work in your tab before reloading. The public reader has no save endpoint.
 
 The [WhiteMood](https://chessmood.com/course/whitemood-openings) and
-[BlackMood](https://chessmood.com/course/blackmood-openings) studies use the move orders
-in the supplied PGNs. The raw files under `chess/opening-repertoire/White/` and
-`chess/opening-repertoire/Black/` stay local. The accompanying PDFs provide teaching notes
-and identify problems with specific moves. PDF continuations beyond the end of a PGN
-and practice plans that skip turns appear as text at the last playable position.
+[BlackMood](https://chessmood.com/course/blackmood-openings) studies combine the supplied
+PGNs with playable continuations from the lesson text and diagrams. The raw files under
+`chess/opening-repertoire/White/` and `chess/opening-repertoire/Black/` stay local.
+Extend an exercise in place when the PDF gives its solution. Add a branch for a different
+reply. Keep setups that skip turns in the notes. Never invent an opponent's move.
 
 Each lesson note ends with a bracketed source that the reader displays below the note.
 Keep it with the explanation when editing. A PGN question mark, a comment identifying a
@@ -97,8 +97,10 @@ of the Scotch PDF identify White's recapture as the course move and Black's as t
 To check a course-only book against the local originals, run
 `python3 tools/site/check_chessmood.py` with the `chess` Python package installed.
 It compares complete variation paths, checks PGN mistake symbols and checks that
-marked moves have a source and agree across move orders. Checking a PDF explanation
-against the cited diagram still requires human review.
+marked moves have a source and agree across move orders. The reviewed continuations in
+[chessmood-pdf-lines.json](chessmood-pdf-lines.json) are grouped by the source cited
+in their final position note. The `|` separates the longest matching PGN prefix from
+the moves added from the PDF. Check the cited pages before updating this list.
 
 The public reader starts with Black. **Flip** switches to the other repertoire and remembers
 each side's position. Pick an opening from its title menu, click a continuation, drag a piece
