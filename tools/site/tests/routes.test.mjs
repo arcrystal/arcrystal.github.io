@@ -22,7 +22,7 @@ export const REGISTRY = {
     { key: 'chess', page: 'chess', url: '/chess/chess.html', nav: 'Chess' },
     { key: 'coding', page: 'projects', url: '/coding%20projects/projects.html', nav: 'Coding' },
     { key: 'hub', page: 'about', view: 'about', url: '/about/', nav: 'About' },
-    { key: 'hub', page: 'resume', view: 'resume', url: '/resume/resume.html', nav: 'Résumé' },
+    { key: 'hub', page: 'notes', view: 'notes', url: '/notes/index-notes.html', nav: 'Notes' },
   ],
 };
 
@@ -62,9 +62,9 @@ test('/about and /about/ and /about/index.html are the about view of the hub', (
     assert.deepEqual(pick(routes.routeOf(spelling, `${ORIGIN}/chess/chess.html`)),
       { key: 'about', region: 'hub', page: 'about', view: 'about', url: '/about/', path: '/about/', hash: '' }, spelling);
   }
-  assert.deepEqual(pick(routes.routeOf('/resume/resume.html#experience', HOME)), {
-    key: 'resume', region: 'hub', page: 'resume', view: 'resume',
-    url: '/resume/resume.html#experience', path: '/resume/resume.html', hash: '#experience',
+  assert.deepEqual(pick(routes.routeOf('/notes/index-notes.html#experience', HOME)), {
+    key: 'notes', region: 'hub', page: 'notes', view: 'notes',
+    url: '/notes/index-notes.html#experience', path: '/notes/index-notes.html', hash: '#experience',
   });
   assert.equal(routes.routeOf('/athletics/athletics.html#calculator', HOME).hash, '#calculator');
   assert.equal(routes.routeOf('/chess/chess.html', HOME).region, 'chess');
@@ -85,7 +85,7 @@ test('retired projects, unknown paths and files are not routable', () => {
   for (const url of ['/ai-timeline/', '/ai-timeline', '/ai-timeline/index.html', '/ai-timeline/?q=x#y',
     '/coding%20projects/BirkieAnalysis/birkie.html', '/coding projects/BirkieAnalysis/', 'BirkieAnalysis/birkie.html',
     '/work/', '/work/index.html', '/chess/', '/CHESS/chess.html', '/image%20portfolio/', '/athletics/calculator.js',
-    '/resume/resume.pdf', '/static/app.apk', '/design/world/plan.md', '/static/world/regions.json',
+    '/notes/notes.pdf', '/static/app.apk', '/design/world/plan.md', '/static/world/regions.json',
     '/static/world/posters/mountains.webp', '/404.html']) {
     assert.equal(routes.routeOf(url, PROJECTS), null, url);
   }
@@ -104,7 +104,7 @@ test('malformed input never throws', () => {
 test('isRoutable, hasPage and places', () => {
   assert.equal(routes.isRoutable('/chess/chess.html', HOME), true);
   assert.equal(routes.isRoutable('/chess/chess.htm', HOME), false);
-  assert.deepEqual(routes.places.map(p => p.page), ['home', 'gallery', 'athletics', 'chess', 'projects', 'about', 'resume']);
+  assert.deepEqual(routes.places.map(p => p.page), ['home', 'gallery', 'athletics', 'chess', 'projects', 'about', 'notes']);
   assert.ok(routes.places.every(p => routes.hasPage(p.page)));
   assert.equal(routes.hasPage('work'), false);
   assert.equal(routes.routeOf('/', HOME).place, REGISTRY.places[0]);
@@ -154,7 +154,7 @@ test('absolutizeSrcset rewrites each candidate and keeps descriptors', () => {
 test('the site registry routes every page to itself', () => {
   const registry = JSON.parse(readFileSync(`${ROOT}static/site/destinations.json`, 'utf8'));
   const real = createRoutes(registry);
-  assert.deepEqual(real.places.map(p => p.page), ['home', 'about', 'science', 'racing', 'outdoors', 'photography', 'chess', 'resume']);
+  assert.deepEqual(real.places.map(p => p.page), ['home', 'about', 'science', 'racing', 'outdoors', 'photography', 'chess']);
   for (const place of real.places) {
     const route = real.routeOf(place.url, HOME);
     assert.ok(route, place.url);
@@ -167,9 +167,10 @@ test('the site registry routes every page to itself', () => {
       }
     }
   }
-  for (const url of ['/ai-timeline/', '/coding%20projects/BirkieAnalysis/birkie.html']) {
+  const documents = real.places.map(({ url }) => decodeURIComponent(url).slice(1) + (url.endsWith('/') ? 'index.html' : ''));
+  for (const url of ['/ai-timeline/', '/coding%20projects/BirkieAnalysis/birkie.html', '/resume/resume.html', '/resume/Alex-Crystal-Resume.pdf']) {
     assert.equal(real.routeOf(url, HOME), null);
-    for (const file of ['index.html', 'about/index.html', 'athletics/athletics.html', 'sitemap.xml']) {
+    for (const file of [...documents, 'sitemap.xml']) {
       assert.ok(!readFileSync(ROOT + file, 'utf8').includes(url), file + ' still links to ' + url);
     }
   }
@@ -187,7 +188,7 @@ test('the destination numbers, Next links and primary navigation loop from Chess
   const registry = JSON.parse(readFileSync(`${ROOT}static/site/destinations.json`, 'utf8'));
   const ids = ['about', 'science', 'racing', 'outdoors', 'photography', 'chess'];
   assert.deepEqual(registry.destinations.map(d => d.id), ids);
-  assert.deepEqual(registry.nav, [...ids, 'resume', 'contact']);
+  assert.deepEqual(registry.nav, [...ids, 'contact']);
   for (const [i, d] of registry.destinations.entries()) {
     assert.equal(d.number, String(i + 1).padStart(2, '0'));
     assert.equal(d.next, ids[(i + 1) % ids.length]);

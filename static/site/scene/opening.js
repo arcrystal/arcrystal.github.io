@@ -166,6 +166,7 @@ export function createOpening(gl, programs, renderPane) {
         return U;
       };
       const U=use('pictureReel');
+      gl.uniform1f(U.uNight,f.night || 0);
       gl.uniform1i(U.uFilm,1);
       gl.uniform4fv(U.uReel,reelView(p,w,h,dial));
       gl.uniform2f(U.uChoice,s.hover ?? -1,fill);

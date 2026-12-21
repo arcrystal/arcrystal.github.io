@@ -621,6 +621,9 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const ts = (K.id === 'dew' ? (w > 1800 ? 0.36 : coarse ? 0.45 : 0.5) : coarse || w > 1800 ? 0.5 : 0.6) * Math.max(0.5, f.scale);
       const tw = Math.max(1, Math.round(w * ts)), th = Math.max(1, Math.round(h * ts));
       const snap = snapFor(K, tw, th);
+      // A held transition may reuse both faces for several seconds.
+      // Relight both on the same frame, even with the scroll stationary.
+      if (snap.night !== f.night) { snap.night = f.night; snap.fresh = true; }
       snap.used = f.now;
       if (K.id === 'dew' && (snap.planMode === undefined || (!snap.planMode && (s.p <= 0 || s.p >= 1)))) snap.planMode = dew.ready(w, h);
       // Which snapshots this frame rendered: both when fresh, else the one whose turn it is.
@@ -788,8 +791,9 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const snap = snapFor({ id: 'click' }, tw, th);
       snap.used = f.now;
       // The world moves: refreshed every other frame.
-      if (snap.fresh || (snap.flip ^= 1)) renderWorld(3, snap.fb[1], tw, th, [0, 0, w, h], 0);
+      if (snap.fresh || snap.night !== f.night || (snap.flip ^= 1)) renderWorld(3, snap.fb[1], tw, th, [0, 0, w, h], 0);
       snap.fresh = false;
+      snap.night = f.night;
       s.grid = grid('clickCubes', w, h, f);
       return true;
     },

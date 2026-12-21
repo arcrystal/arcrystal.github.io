@@ -1,11 +1,9 @@
-/* Chess page, in Ink & Mist (static/site/styles/ink.css): warm paper, ink and one indigo. Everything
-   is scoped under [data-destination="chess"] and uses the shared tokens. */
+/* Wisteria ink around the two playing surfaces. */
 [data-destination="chess"] {
   --chess-line: var(--c-rule);
-  --chess-card: rgb(251 248 241 / 0.75);
   --chess-link: var(--c-link);
   --chess-radius: 0px;
-  --chess-hover: rgb(28 26 23 / 0.06);
+  --chess-hover: color-mix(in srgb, var(--c-accent) 10%, transparent);
 }
 
 [data-destination="chess"] .chess-section { padding-block: var(--section-gap); border-top: 1px solid var(--chess-line); }
@@ -13,7 +11,7 @@
 
 /* ---- section heads ---- */
 [data-destination="chess"] .section-head { margin-bottom: clamp(32px, 4vw, 64px); }
-[data-destination="chess"] .section-head .label { margin: 0 0 var(--s-4, 16px); }
+[data-destination="chess"] .section-head .label { color: var(--c-accent); margin: 0 0 var(--s-4, 16px); }
 [data-destination="chess"] .section-head h2 {
   margin: 0;
   font-size: var(--t-h2);
@@ -30,10 +28,24 @@
   text-wrap: pretty;
 }
 [data-destination="chess"] h3 { margin: 0; font-size: var(--t-h3); font-weight: var(--w-medium); line-height: var(--lh-heading); letter-spacing: var(--tracking-heading); }
-[data-destination="chess"] a { color: var(--chess-link); text-underline-offset: 0.18em; }
-[data-destination="chess"] a:hover { color: var(--c-fg); }
+main[data-destination="chess"] .d-content a { text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); }
+[data-destination="chess"] :where(.d-content) a { color: var(--chess-link); text-underline-offset: 0.18em; }
+[data-destination="chess"] :where(.d-content) a:hover { color: var(--c-fg); }
 [data-destination="chess"] .data-note { margin: var(--s-4, 16px) 0 0; font-size: var(--t-small); line-height: 1.5; color: var(--c-fg-mute); max-width: var(--measure); }
 [data-destination="chess"] .data-note a { color: var(--chess-link); }
+
+@media (min-width: 900px) {
+  [data-destination="chess"] :is(#current-form, #uscf-ratings) .section-head {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--gap);
+    align-items: end;
+  }
+  [data-destination="chess"] :is(#current-form, #uscf-ratings) .lede {
+    grid-area: 1 / 2 / 3;
+    margin: 0;
+  }
+}
 
 /* ---- buttons and chips ---- */
 [data-destination="chess"] .link-button {
@@ -46,7 +58,7 @@
   border: 1px solid var(--chess-line); border-radius: 999px; padding: 0 16px; min-height: 44px;
   transition: background var(--d-short, 250ms) var(--ease-out, ease), border-color var(--d-short, 250ms) var(--ease-out, ease);
 }
-[data-destination="chess"] .chip:hover { background: var(--chess-hover); border-color: rgb(28 26 23 / 0.4); }
+[data-destination="chess"] .chip:hover { background: var(--chess-hover); border-color: var(--c-line); }
 [data-destination="chess"] .chip[aria-pressed="true"] { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); }
 [data-destination="chess"] button:focus-visible, [data-destination="chess"] a:focus-visible, [data-destination="chess"] summary:focus-visible,
 [data-destination="chess"] .replay-board:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 3px; }
@@ -62,7 +74,7 @@
 [data-destination="chess"] .badge[data-state="live"] { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); }
 [data-destination="chess"] .badge[data-state="saved"] { border-color: var(--c-accent-2); color: var(--c-accent-2); }
 [data-destination="chess"] .badge[data-state="saved"]::before { border-radius: 2px; }
-[data-destination="chess"] .badge[data-state="unavailable"] { border-color: #9A4A12; color: #9A4A12; }
+[data-destination="chess"] .badge[data-state="unavailable"] { border-color: var(--c-accent-2); color: var(--c-accent-2); }
 [data-destination="chess"] .badge[data-state="unavailable"]::before { background: none; border: 2px solid currentColor; }
 [data-destination="chess"] .badge[data-state="empty"], [data-destination="chess"] .badge[data-state="static"], [data-destination="chess"] .badge[data-state="loading"] { color: var(--c-fg-mute); }
 [data-destination="chess"] .badge[data-state="empty"]::before, [data-destination="chess"] .badge[data-state="static"]::before { background: none; border: 1px solid currentColor; }
@@ -81,7 +93,7 @@
 [data-destination="chess"] .rb-shadow::before, [data-destination="chess"] .rb-shadow::after { content: ""; position: absolute; border-radius: 4px; }
 [data-destination="chess"] .rb-shadow::before { inset: 6% 5% -1.5%; background: rgb(28 26 23 / 0.34); filter: blur(22px); }
 [data-destination="chess"] .rb-shadow::after { inset: 1.8% 1.8% 0.7%; background: rgb(28 26 23 / 0.3); filter: blur(2.5px); }
-[data-destination="chess"] .rb-sheet { position: absolute; inset: 0; transform-origin: 50% 50%; }
+[data-destination="chess"] .rb-sheet { --c-fg-mute: #6b645a; --c-accent: #2f4a6b; position: absolute; inset: 0; transform-origin: 50% 50%; }
 [data-destination="chess"] .rb-paper { position: absolute; inset: 0; background-position: center; background-size: 100% 100%; background-repeat: no-repeat; }
 [data-destination="chess"] .rb-sheet.is-flipped .rb-paper { transform: rotate(180deg); }
 [data-destination="chess"] .rb-coords { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -118,10 +130,10 @@
    is), played ticks in ink. A transparent range input on top takes drags, clicks and keys. */
 [data-destination="chess"] .rb-scrub { position: relative; height: 52px; margin-top: 10px; container-type: inline-size; }
 [data-destination="chess"] .rb-ticks { position: absolute; left: 10px; top: 6px; width: calc(100% - 20px); height: calc(100% - 12px); overflow: visible; pointer-events: none; }
-[data-destination="chess"] .rb-base { fill: rgb(28 26 23 / 0.2); }
-[data-destination="chess"] .rb-base.is-past { fill: #1C1A17; }
-[data-destination="chess"] .rb-tick { fill: none; stroke: rgb(28 26 23 / 0.32); stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-width: clamp(1px, calc(55cqi / var(--plies, 40)), 3px); }
-[data-destination="chess"] .rb-tick.is-past { stroke: #1C1A17; }
+[data-destination="chess"] .rb-base { fill: var(--c-rule); }
+[data-destination="chess"] .rb-base.is-past { fill: var(--c-fg); }
+[data-destination="chess"] .rb-tick { fill: none; stroke: var(--c-line); stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-width: clamp(1px, calc(55cqi / var(--plies, 40)), 3px); }
+[data-destination="chess"] .rb-tick.is-past { stroke: var(--c-fg); }
 [data-destination="chess"] .rb-marker { stroke: var(--c-accent); stroke-width: 3px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 [data-destination="chess"] .rb-range {
   position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border-radius: 4px;
@@ -144,15 +156,15 @@
 [data-destination="chess"] .rb-btn, [data-destination="chess"] .rb-chip {
   appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px; padding: 0;
   font: inherit; font-size: var(--t-small); color: var(--c-fg); background: transparent; cursor: pointer;
-  border: 1px solid rgb(28 26 23 / 0.3); border-radius: 999px;
+  border: 1px solid var(--c-line); border-radius: 999px;
   transition: background-color var(--d-short, 250ms) var(--ease-out, ease), border-color var(--d-short, 250ms) var(--ease-out, ease), color var(--d-short, 250ms) var(--ease-out, ease);
 }
 [data-destination="chess"] .rb-chip { padding: 0 16px 0 12px; white-space: nowrap; }
-[data-destination="chess"] .rb-btn:hover, [data-destination="chess"] .rb-chip:hover { background: var(--chess-hover); border-color: rgb(28 26 23 / 0.55); }
-[data-destination="chess"] .rb-play { width: 48px; height: 48px; color: #FBF8F1; background: #1C1A17; border-color: #1C1A17; }
+[data-destination="chess"] .rb-btn:hover, [data-destination="chess"] .rb-chip:hover { background: var(--chess-hover); border-color: var(--c-accent); }
+[data-destination="chess"] .rb-play { width: 48px; height: 48px; color: var(--c-bg); background: var(--c-fg); border-color: var(--c-fg); }
 [data-destination="chess"] .rb-play:hover { background: var(--c-accent); border-color: var(--c-accent); }
 [data-destination="chess"] .rb-btn[aria-pressed="true"], [data-destination="chess"] .rb-chip[aria-pressed="true"] { color: var(--c-on-accent); background: var(--c-accent); border-color: var(--c-accent); }
-[data-destination="chess"] .rb-btn[aria-pressed="true"]:hover, [data-destination="chess"] .rb-chip[aria-pressed="true"]:hover { background: #253C58; }
+[data-destination="chess"] .rb-btn[aria-pressed="true"]:hover, [data-destination="chess"] .rb-chip[aria-pressed="true"]:hover { background: var(--c-fg); }
 [data-destination="chess"] .replay-caption { margin: 0; min-height: 3em; font-size: var(--t-small); line-height: 1.5; color: var(--c-fg-mute); text-wrap: pretty; }
 [data-destination="chess"] .replay-caption strong { margin-right: 0.3em; font-family: var(--font-display); font-weight: 800; font-size: 1.1em; color: var(--c-fg); font-variant-numeric: tabular-nums; }
 
@@ -189,17 +201,23 @@
 @media (min-width: 900px) { [data-destination="chess"] .demo-static:not(.replay) { grid-template-columns: minmax(0, 595px) minmax(0, 1fr); gap: var(--s-7, 40px); } }
 
 /* ---- current form ---- */
-[data-destination="chess"] .form-grid { display: grid; gap: var(--gap); grid-template-columns: 1fr; }
+[data-destination="chess"] .form-grid { display: grid; gap: 1px; background: var(--chess-line); grid-template-columns: 1fr; }
 @media (min-width: 720px) { [data-destination="chess"] .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 [data-destination="chess"] .rating {
   container: rating / inline-size;
-  padding: clamp(20px, 2.4vw, 32px); border: 1px solid var(--chess-line); border-radius: var(--chess-radius);
-  background: var(--chess-card); display: grid; gap: var(--s-4, 16px); align-content: start;
+  padding: clamp(20px, 2.4vw, 32px);
+  background: var(--c-surface); display: grid; gap: var(--s-4, 16px); align-content: start;
 }
 [data-destination="chess"] .rating[data-state="none"] .rating-value { color: var(--c-fg-mute); }
 [data-destination="chess"] .rating h3 { margin: 0; font-size: var(--t-label); font-weight: var(--w-medium); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-fg-mute); }
-[data-destination="chess"] .rating-value { margin: 0; font-size: clamp(3.25rem, 2rem + 4vw, 6.5rem); font-weight: var(--w-medium); line-height: 1; letter-spacing: var(--tracking-display); font-variant-numeric: tabular-nums; }
-[data-destination="chess"] .rating-facts { margin: 0; display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: var(--gap); font-size: var(--t-small); }
+[data-destination="chess"] .rating:nth-child(even) { background: color-mix(in srgb, var(--c-surface) 55%, var(--c-wash)); }
+[data-destination="chess"] .rating h3::after {
+  content: ""; float: right;
+  width: 28px; height: 14px;
+  background: conic-gradient(var(--c-accent-3) 25%, transparent 0 50%, var(--c-accent-3) 0 75%, transparent 0) 0 0 / 14px 14px;
+}
+[data-destination="chess"] .rating-value { color: var(--c-accent); margin: 0; font-size: clamp(3.25rem, 25cqi, 6.5rem); font-weight: var(--w-medium); line-height: 1; letter-spacing: var(--tracking-display); font-variant-numeric: tabular-nums; }
+[data-destination="chess"] .rating-facts { margin: 0; display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: .6rem; font-size: var(--t-small); }
 [data-destination="chess"] .rating-facts dt { color: var(--c-fg-mute); font-size: var(--t-label); letter-spacing: var(--tracking-label); text-transform: uppercase; }
 [data-destination="chess"] .rating-facts dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
 @container rating (max-width: 20rem) {
@@ -265,7 +283,7 @@
   grid-template-columns: 6.5rem 3.6rem minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline;
 }
 [data-destination="chess"] button.game-row:hover { background: var(--chess-hover); }
-[data-destination="chess"] .game-row[aria-current="true"] { background: rgb(47 74 107 / 0.1); box-shadow: inset 3px 0 0 var(--c-accent); }
+[data-destination="chess"] .game-row[aria-current="true"] { background: var(--c-wash); box-shadow: inset 3px 0 0 var(--c-accent); }
 [data-destination="chess"] .g-date { color: var(--c-fg-mute); font-variant-numeric: tabular-nums; }
 [data-destination="chess"] .g-res { font-weight: var(--w-bold); }
 [data-destination="chess"] .g-res[data-result="loss"] { color: var(--c-fg-mute); }

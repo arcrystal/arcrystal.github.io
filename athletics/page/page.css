@@ -1,20 +1,21 @@
-/* Racing page, in Glacier Glass (static/site/styles/glass.css). Every rule is scoped under
-   main[data-destination="racing"] and uses the shared tokens. A light scheme of ice and frosted glass,
-   with one night band for the featured race: polar navy under an aurora. */
+/* Each result lives on the chapter's paper. The live timing displays and
+   route share a petrol plate, just like the clock at the finish line. */
 main[data-destination="racing"] {
-  --r-vermilion: var(--c-accent);         /* glacier blue: bars, rules, the current row */
-  --r-ice: #EAF3F9;                       /* text on the night band */
-  --r-forest: #0B2236;                    /* the night band */
-  --r-link: #1767C2;                      /* links on ice: 4.9:1 */
-  --r-link-dark: #8FD0FF;                 /* links and the official time on the night band: 9.8:1 */
-  --r-card: rgb(255 255 255 / 0.55);
-  --r-radius: var(--radius-media, 16px);
+  --r-vermilion: var(--c-accent);
+  --r-link: var(--c-link);
+  --r-card: var(--c-panel);
+  --r-radius: 8px;
   --r-gap: clamp(16px, 2.2vw, 32px);
+  --r-petrol: #10353d;
+  --r-trace: #ffd795;
+  --r-display: #fff4d9;
+  --r-caption: #c2dad7;
 }
 
-main[data-destination="racing"] a:not(.intro *) { color: var(--r-link); text-underline-offset: 0.18em; }
-main[data-destination="racing"] a:not(.intro *):hover { color: var(--r-vermilion); }
-main[data-destination="racing"] :focus-visible:not(.intro *) { outline: 3px solid var(--r-vermilion); outline-offset: 3px; border-radius: 4px; }
+main[data-destination="racing"] .d-content { background: var(--c-bg); }
+main[data-destination="racing"] :where(.d-content) a { color: var(--r-link); text-underline-offset: 0.18em; }
+main[data-destination="racing"] :where(.d-content) a:hover { color: var(--c-fg); }
+main[data-destination="racing"] .d-content :focus-visible { outline: 2px solid var(--c-focus); outline-offset: 3px; border-radius: 4px; }
 
 /* ---- section heads ---- */
 main[data-destination="racing"] .r-head { margin-bottom: clamp(32px, 4.5vw, 72px); }
@@ -23,21 +24,25 @@ main[data-destination="racing"] .r-head h2 {
   margin: 0; font-size: var(--t-h2); font-weight: var(--w-medium); line-height: var(--lh-heading);
   letter-spacing: var(--tracking-heading); text-wrap: balance;
 }
-main[data-destination="racing"] .r-head .lede { margin: var(--s-5, 24px) 0 0; font-size: var(--t-lede); line-height: 1.4; color: var(--c-fg-mute); }
+main[data-destination="racing"] .r-head .lede { margin: var(--s-5, 24px) 0 0; font-size: clamp(1.1rem, .96rem + .55vw, 1.38rem); line-height: 1.5; letter-spacing: -.017em; color: var(--c-fg-mute); }
 main[data-destination="racing"] section[id] { scroll-margin-top: calc(var(--header-h, 64px) + 16px); }
 main[data-destination="racing"] [id] { scroll-margin-top: calc(var(--header-h, 64px) + 16px); }
 main[data-destination="racing"] .r-subhead { margin: 0 0 var(--s-4, 16px); font-size: var(--t-h3); font-weight: var(--w-medium); line-height: 1.15; letter-spacing: var(--tracking-heading); }
 main[data-destination="racing"] .source-note { margin: var(--s-6, 32px) 0 0; font-size: var(--t-small); color: var(--c-fg-mute); max-width: var(--measure); }
 
-/* ---- 01 featured race (dark band) ---- */
+@media (min-width: 960px) {
+  main[data-destination="racing"] .r-head:has(.lede) {
+    display: grid; grid-template-columns: 7fr 6fr; align-items: baseline; column-gap: 6vw;
+  }
+  main[data-destination="racing"] .r-head .label { grid-column: 1 / -1; }
+  main[data-destination="racing"] .r-head .lede { margin-top: 0; }
+}
+
+/* ---- 01 featured race ---- */
 main[data-destination="racing"] .r-feature {
-  --c-fg: var(--r-ice); --c-fg-mute: #A7BACB; --c-rule: rgb(234 243 249 / 0.16);
-  --r-link: var(--r-link-dark);
-  background: radial-gradient(70% 60% at 88% 0%, rgb(43 217 168 / 0.2), transparent 62%), radial-gradient(70% 70% at 0% 100%, rgb(23 103 194 / 0.38), transparent 62%), var(--r-forest);
-  color: var(--c-fg);
+  border-block: 1px solid var(--c-rule); background: var(--c-wash);
   padding-block: var(--section-gap);
 }
-main[data-destination="racing"] .r-feature a:hover { color: #fff; }
 main[data-destination="racing"] .r-figure { margin: 0; }
 main[data-destination="racing"] .r-figure img { display: block; width: 100%; height: auto; }
 main[data-destination="racing"] .r-figure figcaption { margin-top: var(--s-3, 12px); font-size: var(--t-small); color: var(--c-fg-mute); max-width: var(--measure); }
@@ -52,26 +57,61 @@ main[data-destination="racing"] .r-feature-body {
 main[data-destination="racing"] .r-story p { margin: 0 0 1.1em; font-size: var(--t-body); line-height: var(--lh-body); }
 main[data-destination="racing"] .r-card {
   border: 1px solid var(--c-rule); border-radius: var(--r-radius); padding: clamp(20px, 2.6vw, 36px);
-  background: var(--r-card); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 24px 60px -36px rgb(10 42 68 / 0.4);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  background: var(--r-card);
 }
-main[data-destination="racing"] .r-feature .r-card { background: rgb(255 255 255 / 0.07); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18); }
+main[data-destination="racing"] .r-times {
+  padding: clamp(18px, 2.4vw, 36px) 0; border: 0; border-radius: 0; border-top: 1px solid var(--r-link);
+  border-bottom: 1px solid var(--c-line); background: transparent;
+}
 main[data-destination="racing"] .r-figure--route {
-  margin-top: clamp(40px, 6vw, 96px); display: grid; justify-items: center; gap: var(--s-4, 16px);
-  padding: clamp(24px, 4vw, 56px); border: 1px solid rgb(234 243 249 / 0.16); border-radius: var(--r-radius);
-  background: linear-gradient(150deg, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.02));
+  --c-fg-mute: var(--r-caption); --c-focus: var(--r-trace);
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: center;
+  color: var(--r-display); background: var(--r-petrol);
+  padding: 0 clamp(16px, 3vw, 44px) 24px; border-radius: var(--r-radius);
+  position: relative; overflow: hidden; isolation: isolate;
 }
-main[data-destination="racing"] .r-route-svg { display: block; width: 100%; max-width: 360px; height: auto; max-height: 52vh; overflow: visible; }
-main[data-destination="racing"] .r-feature .rt-line { stroke: #8FD0FF; }
-main[data-destination="racing"] .r-feature .rt-glow { stroke: #2BD9A8; stroke-opacity: 0.3; }
-main[data-destination="racing"] .r-feature .rt-start, main[data-destination="racing"] .r-feature .rt-end { stroke: var(--r-forest); }
+/* The course grid fades at the edge of the running clock. */
+main[data-destination="racing"] .r-figure--route::before {
+  content: ""; grid-area: 1 / 1; width: 160%; height: 100%; z-index: -1;
+  --mesh: rgb(175 237 213 / .085);
+  background:
+    linear-gradient(var(--mesh) 1px, transparent 1px) center / 36px 36px,
+    linear-gradient(90deg, var(--mesh) 1px, transparent 1px) center / 36px 36px,
+    radial-gradient(ellipse 44% 68% at 55% 33%, #236068, transparent);
+  mask-image: linear-gradient(#000 70%, transparent);
+}
+main[data-destination="racing"] .r-route-svg {
+  grid-area: 1 / 1; display: block; width: 100%; max-width: 420px; height: auto;
+  max-height: 51svh; padding-block: clamp(18px, 2vw, 36px); overflow: visible;
+}
+main[data-destination="racing"] .r-feature .rt-line { stroke: var(--r-trace); stroke-width: 2.4; }
+main[data-destination="racing"] .r-feature .rt-glow { stroke: var(--r-trace); stroke-opacity: .18; }
+main[data-destination="racing"] .r-feature :is(.rt-start, .rt-end) { stroke: var(--r-petrol); }
+main[data-destination="racing"] .r-feature .rt-start { fill: #87e1c7; }
+main[data-destination="racing"] .r-feature .rt-end { fill: #ff7250; }
+main[data-destination="racing"] .r-feature .rt-dot { stroke: var(--r-trace); fill: var(--r-petrol); }
+main[data-destination="racing"] .r-figure--route figcaption {
+  font-size: .875rem; line-height: 1.5; max-width: none; width: 100%; text-wrap: pretty;
+}
+main[data-destination="racing"] .r-pace {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px;
+  width: 100%; padding-top: 14px; position: relative; font-variant-numeric: tabular-nums;
+}
+main[data-destination="racing"] .r-pace::before, main[data-destination="racing"] .r-pace::after {
+  content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: #c2dad74a;
+}
+main[data-destination="racing"] .r-pace::after {
+  transform-origin: left; transform: scaleX(var(--pace, 1)); background: var(--r-trace);
+}
+main[data-destination="racing"] .r-pace-clock { font: 500 clamp(1.6rem, 3.2vw, 3.25rem)/1.15 var(--font); letter-spacing: -.04em; color: var(--r-trace); font-variant-numeric: tabular-nums; }
+main[data-destination="racing"] .r-pace-km { font: 460 .8rem/1.4 var(--font-mono); color: var(--r-caption); }
 main[data-destination="racing"] .r-times .label { margin: 0 0 var(--s-5, 24px); color: var(--c-fg-mute); }
 main[data-destination="racing"] .r-time { padding-bottom: var(--s-5, 24px); margin-bottom: var(--s-5, 24px); border-bottom: 1px solid var(--c-rule); }
 main[data-destination="racing"] .r-time strong, main[data-destination="racing"] .r-time b {
   display: block; font-size: clamp(2.5rem, 1.4rem + 3.4vw, 4.5rem); line-height: 1; letter-spacing: -0.03em; font-weight: var(--w-medium);
   font-variant-numeric: tabular-nums;
 }
-main[data-destination="racing"] .r-time--official strong { color: var(--r-link-dark); }
+main[data-destination="racing"] .r-time--official strong { color: var(--r-link); }
 main[data-destination="racing"] .r-time-label { display: block; margin-top: var(--s-2, 8px); font-size: var(--t-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-fg-mute); }
 main[data-destination="racing"] .r-facts { margin: 0; }
 main[data-destination="racing"] .r-facts > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-block: var(--s-3, 12px); border-top: 1px solid var(--c-rule); }
@@ -80,13 +120,13 @@ main[data-destination="racing"] .r-facts dt { font-size: var(--t-label); letter-
 main[data-destination="racing"] .r-facts dd { margin: 0; font-size: var(--t-body); font-variant-numeric: tabular-nums; }
 main[data-destination="racing"] .r-figure--map { margin-top: clamp(40px, 6vw, 96px); }
 main[data-destination="racing"] .r-figure--map > a { display: block; max-width: 1035px; }
-main[data-destination="racing"] .r-figure--map img { border-radius: 12px; background: #e9efe9; }
+main[data-destination="racing"] .r-figure--map img { border-radius: var(--r-radius); background: #e9efe9; }
 
 /* ---- 02 selected results ---- */
 main[data-destination="racing"] .r-results-section { padding-block: var(--section-gap); }
 main[data-destination="racing"] .r-groups { display: grid; gap: clamp(40px, 5vw, 80px); }
 main[data-destination="racing"] .r-group h3 { margin: 0 0 var(--s-4, 16px); font-size: var(--t-h3); font-weight: var(--w-medium); letter-spacing: var(--tracking-heading); }
-main[data-destination="racing"] .r-table { border-top: 2px solid var(--c-fg); }
+main[data-destination="racing"] .r-table { border-top: 1px solid var(--c-line); }
 main[data-destination="racing"] .r-tr {
   display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.1fr) minmax(0, 1.5fr) minmax(0, 0.8fr) minmax(0, 1.5fr);
   gap: var(--s-4, 16px); align-items: start; padding: var(--s-4, 16px) var(--s-3, 12px); border-bottom: 1px solid var(--c-rule);
@@ -109,17 +149,17 @@ main[data-destination="racing"] .r-cell--time .r-time--official b { color: var(-
 main[data-destination="racing"] .time-label { display: block; font-size: var(--t-label); letter-spacing: 0.02em; color: var(--c-fg-mute); font-weight: var(--w-regular); }
 
 /* ---- 03 training and approach ---- */
-main[data-destination="racing"] .r-training { padding-block: var(--section-gap); background: var(--r-card); }
+main[data-destination="racing"] .r-training { padding-block: var(--section-gap); background: var(--c-wash); border-block: 1px solid var(--c-rule); }
 main[data-destination="racing"] .r-tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--r-gap); margin: 0; padding: 0; list-style: none; }
-main[data-destination="racing"] .r-tiles li { padding-top: var(--s-5, 24px); border-top: 2px solid var(--c-fg); }
-main[data-destination="racing"] .r-num { margin: 0 0 var(--s-3, 12px); font-size: clamp(3rem, 1.6rem + 4.2vw, 5.5rem); line-height: 1; letter-spacing: -0.04em; font-weight: var(--w-medium); color: var(--r-link); font-variant-numeric: tabular-nums; }
+main[data-destination="racing"] .r-tiles li { padding-top: var(--s-5, 24px); border-top: 1px solid var(--c-line); }
+main[data-destination="racing"] .r-num { margin: 0 0 var(--s-3, 12px); font-size: clamp(2.875rem, 5.25vw, 5.5rem); line-height: 1; letter-spacing: -0.04em; font-weight: var(--w-medium); color: var(--r-link); font-variant-numeric: tabular-nums; }
 main[data-destination="racing"] .r-num span { font-size: 0.4em; letter-spacing: 0; color: var(--c-fg-mute); }
 main[data-destination="racing"] .r-tiles h3 { margin: 0 0 var(--s-2, 8px); font-size: var(--t-h3); font-weight: var(--w-medium); line-height: 1.15; }
 main[data-destination="racing"] .r-tiles p:not(.r-num) { margin: 0; font-size: var(--t-body); line-height: var(--lh-body); color: var(--c-fg-mute); }
 main[data-destination="racing"] .r-routes { margin-top: clamp(48px, 6vw, 96px); }
 main[data-destination="racing"] .r-route-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--r-gap); margin: 0; padding: 0; list-style: none; }
 main[data-destination="racing"] .r-route-list a { display: block; color: var(--c-fg); text-decoration: none; }
-main[data-destination="racing"] .r-route-list img { display: block; width: 100%; height: auto; border-radius: 12px; background: #e9efe9; border: 1px solid var(--c-rule); }
+main[data-destination="racing"] .r-route-list img { display: block; width: 100%; height: auto; border-radius: var(--r-radius); background: #e9efe9; border: 1px solid var(--c-rule); }
 main[data-destination="racing"] .r-route-list span { display: block; margin-top: var(--s-2, 8px); font-size: var(--t-small); }
 main[data-destination="racing"] .r-route-list a:hover span { text-decoration: underline; }
 main[data-destination="racing"] .r-hikes { margin-top: clamp(56px, 7vw, 112px); padding-top: var(--s-7, 48px); border-top: 1px solid var(--c-rule); }
@@ -147,10 +187,10 @@ main[data-destination="racing"] .r-card--log p { margin: 0; }
 main[data-destination="racing"] .r-note { font-size: var(--t-small) !important; color: var(--c-fg-mute); margin-bottom: 0 !important; }
 main[data-destination="racing"] a.r-button {
   display: inline-flex; align-items: center; gap: 0.6em; min-height: 48px; padding: 0 22px; border-radius: 999px;
-  background: var(--r-vermilion); color: #FFFFFF; font-weight: var(--w-medium); text-decoration: none; font-size: var(--t-body);
+  background: var(--r-vermilion); color: var(--c-on-accent); font-weight: var(--w-medium); text-decoration: none; font-size: var(--t-body);
   transition: transform var(--d-short, 250ms) var(--ease-out, ease-out), background var(--d-short, 250ms);
 }
-main[data-destination="racing"] a.r-button:hover { background: #0F55A6; color: #FFFFFF; transform: translateY(-1px); }
+main[data-destination="racing"] a.r-button:hover { background: var(--c-fg); color: var(--c-bg); transform: translateY(-1px); }
 main[data-destination="racing"] a.r-button--quiet { background: transparent; color: var(--c-fg); border: 1px solid var(--c-fg); }
 main[data-destination="racing"] a.r-button--quiet:hover { background: var(--c-fg); color: var(--c-bg); }
 
@@ -174,10 +214,10 @@ main[data-destination="racing"] .r-disclosure > summary:hover > span { color: va
 main[data-destination="racing"] .r-disclosure .r-disclosure { border-top: 0; }
 main[data-destination="racing"] .r-disclosure .r-disclosure > summary > span { font-size: var(--t-body); }
 main[data-destination="racing"] .r-calc { margin-top: var(--r-gap); }
-main[data-destination="racing"] .r-calc-body { display: grid; gap: var(--s-8, 64px); padding: var(--s-4, 16px) 0 var(--s-8, 64px); }
+main[data-destination="racing"] .r-calc-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-8, 64px); padding: var(--s-4, 16px) 0 var(--s-8, 64px); }
 
 /* ---- calculator ---- */
-main[data-destination="racing"] .r-form { display: grid; gap: var(--s-6, 32px); }
+main[data-destination="racing"] .r-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6, 32px); }
 main[data-destination="racing"] .r-form-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-4, 16px); }
 main[data-destination="racing"] .r-form-head .label { margin: 0 0 var(--s-2, 8px); color: var(--r-link); }
 main[data-destination="racing"] .r-form-head h3 { margin: 0; font-size: var(--t-h3); font-weight: var(--w-medium); }
@@ -188,24 +228,37 @@ main[data-destination="racing"] .r-field { margin: 0; padding: 0; border: 0; min
 main[data-destination="racing"] .r-field legend { padding: 0; margin-bottom: var(--s-2, 8px); font-size: var(--t-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-fg-mute); }
 main[data-destination="racing"] .r-flabel, main[data-destination="racing"] .r-time-inputs span { font-size: var(--t-small); color: var(--c-fg-mute); }
 main[data-destination="racing"] .r-form select, main[data-destination="racing"] .r-form input {
-  width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--c-rule); border-radius: 10px; background: var(--c-bg); color: var(--c-fg);
+  width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--c-rule); border-radius: 6px; background: var(--c-surface); color: var(--c-fg);
   font: inherit; font-size: var(--t-body); font-variant-numeric: tabular-nums;
 }
-main[data-destination="racing"] .r-form select:hover, main[data-destination="racing"] .r-form input:hover { border-color: var(--c-mute); }
+main[data-destination="racing"] .r-form select:hover, main[data-destination="racing"] .r-form input:hover { border-color: var(--c-fg-mute); }
 main[data-destination="racing"] .r-time-inputs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3, 12px); }
 main[data-destination="racing"] .r-time-inputs label { display: grid; gap: 6px; }
 main[data-destination="racing"] .r-custom { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-3, 12px); }
 main[data-destination="racing"] .r-custom[hidden] { display: none; }
-main[data-destination="racing"] .r-readout { display: grid; align-content: start; gap: 4px; padding: var(--s-5, 24px); border-radius: var(--r-radius); background: var(--r-forest); color: var(--r-ice); }
-main[data-destination="racing"] .r-readout .label { margin: 0; color: #A7BACB; }
-main[data-destination="racing"] .r-readout strong { font-size: clamp(2rem, 1.2rem + 2.4vw, 3.5rem); line-height: 1; letter-spacing: -0.03em; font-weight: var(--w-medium); font-variant-numeric: tabular-nums; }
-main[data-destination="racing"] .r-readout span { color: #A7BACB; font-variant-numeric: tabular-nums; }
+main[data-destination="racing"] .r-readout { container-type: inline-size; display: grid; align-content: start; gap: 4px; padding: var(--s-5, 24px); border-radius: var(--r-radius); background: var(--r-petrol); color: var(--r-trace); }
+main[data-destination="racing"] .r-readout .label { margin: 0; color: var(--r-caption); }
+main[data-destination="racing"] .r-readout strong { font-size: clamp(1.35rem, 24cqi, 3.5rem); line-height: 1; letter-spacing: -0.03em; font-weight: var(--w-medium); font-variant-numeric: tabular-nums; }
+main[data-destination="racing"] .r-readout span { color: var(--r-caption); font-variant-numeric: tabular-nums; }
 main[data-destination="racing"] .r-table-wrap { overflow-x: auto; }
 main[data-destination="racing"] .r-projection { width: 100%; min-width: 520px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 main[data-destination="racing"] .r-projection th, main[data-destination="racing"] .r-projection td { padding: 12px 8px; text-align: left; border-bottom: 1px solid var(--c-rule); font-weight: var(--w-regular); }
 main[data-destination="racing"] .r-projection thead th { font-size: var(--t-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-fg-mute); vertical-align: bottom; }
 main[data-destination="racing"] .r-projection thead small { display: block; text-transform: none; letter-spacing: 0; font-size: var(--t-label); margin-top: 2px; }
 main[data-destination="racing"] .r-projection tbody th { font-weight: var(--w-medium); }
+
+@media (max-width: 600px) {
+  main[data-destination="racing"] .r-projection { min-width: 0; font-size: .875rem; }
+  main[data-destination="racing"] .r-projection :is(th, td) { padding-inline: 4px; }
+  main[data-destination="racing"] .r-projection thead th { font-size: .75rem; letter-spacing: .02em; }
+  main[data-destination="racing"] .r-projection thead small { font-size: .75rem; line-height: 1.3; }
+}
+
+@media (max-width: 360px) {
+  main[data-destination="racing"] .r-projection { font-size: .81rem; }
+  main[data-destination="racing"] .r-projection :is(th, td) { padding-inline: 1px; }
+  main[data-destination="racing"] .r-projection thead th { font-size: .72rem; letter-spacing: 0; }
+}
 
 /* ---- archive ---- */
 main[data-destination="racing"] .r-archive { padding-block: var(--section-gap); background: var(--r-card); }
@@ -216,7 +269,7 @@ main[data-destination="racing"] .race-group > summary::-webkit-details-marker { 
 main[data-destination="racing"] .race-group > summary b { display: block; font-size: var(--t-body); font-weight: var(--w-medium); }
 main[data-destination="racing"] .race-group > summary small { display: block; font-size: var(--t-small); color: var(--c-fg-mute); }
 main[data-destination="racing"] .race-group > summary em { font-style: normal; font-variant-numeric: tabular-nums; font-size: var(--t-small); min-width: 2em; text-align: center; padding: 2px 10px; border-radius: 999px; background: var(--c-bg); border: 1px solid var(--c-rule); }
-main[data-destination="racing"] .race-group[open] > summary em { background: var(--r-vermilion); border-color: var(--r-vermilion); color: #FFFFFF; }
+main[data-destination="racing"] .race-group[open] > summary em { background: var(--r-vermilion); border-color: var(--r-vermilion); color: var(--c-on-accent); }
 main[data-destination="racing"] .race-row {
   display: grid; grid-template-columns: 8.5em minmax(0, 1.8fr) minmax(0, 1fr) minmax(7em, auto); gap: var(--s-4, 16px); align-items: center;
   padding: var(--s-3, 12px) 0; border-top: 1px solid var(--c-rule);
@@ -268,6 +321,8 @@ main[data-destination="racing"] a.palace-card:hover { border-color: var(--c-fg);
 @media (min-width: 720px) {
   main[data-destination="racing"] .r-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   main[data-destination="racing"] .r-route-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 900px) {
   main[data-destination="racing"] .r-bench { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 0.9fr); align-items: start; }
   main[data-destination="racing"] .r-exact { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.9fr); align-items: start; }
 }
@@ -301,45 +356,44 @@ html.motion-paused main[data-destination="racing"].r-motion .r-bar:not(.is-in) {
 html.motion-paused main[data-destination="racing"] .r-bar, html.motion-paused main[data-destination="racing"] a.r-button { transition: none; }
 html.motion-paused main[data-destination="racing"].r-motion .r-bar:not(.is-in) { transform: none; }
 
-/* ---- v3: the Birkie at race pace, every race, the move notice ---------------------------------- */
+/* ---- every race and pace controls ---- */
 @media (min-width: 1000px) { main[data-destination="racing"] .r-feature-body { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); align-items: center; } }
-main[data-destination="racing"] .r-feature-body .r-figure--route { margin-top: 0; }
 main[data-destination="racing"] .r-feature .r-story { margin-top: clamp(32px, 4vw, 56px); }
-main[data-destination="racing"] .r-route-svg { max-width: 420px; }
-main[data-destination="racing"] .r-pace { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; width: 100%; max-width: 420px; margin: 0; font-variant-numeric: tabular-nums; }
-main[data-destination="racing"] .r-pace-clock { font-size: clamp(2.2rem, 1.4rem + 2.4vw, 3.6rem); font-weight: 700; letter-spacing: -0.04em; color: var(--r-link-dark); }
-main[data-destination="racing"] .r-pace-km { font-size: var(--t-label); letter-spacing: 0.12em; text-transform: uppercase; color: var(--c-fg-mute); }
-main[data-destination="racing"] .r-feature .rt-dot { stroke: #8FD0FF; fill: var(--r-forest); }
-main[data-destination="racing"] .r-replay { margin-left: 8px; padding: 2px 12px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-size: var(--t-label); cursor: pointer; }
+main[data-destination="racing"] .r-replay { margin: 4px 0 0 8px; padding: 4px 12px; color: var(--r-trace); border: 1px solid currentColor; border-radius: 999px; background: none; font: inherit; font-size: var(--t-label); cursor: pointer; }
+main[data-destination="racing"] .r-replay:hover { background: var(--r-trace); color: var(--r-petrol); }
 main[data-destination="racing"] .r-replay[hidden] { display: none; }
 main[data-destination="racing"] .r-note { max-width: 60ch; }
 
 main[data-destination="racing"] .r-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--s-5, 24px); }
 main[data-destination="racing"] .r-filters[hidden] { display: none; }
-main[data-destination="racing"] .r-chip { display: inline-flex; align-items: baseline; gap: 8px; min-height: 40px; padding: 0 16px; border: 1px solid var(--c-rule); border-radius: 999px; background: var(--r-card); color: var(--c-fg); font: inherit; font-size: var(--t-small); cursor: pointer; }
+main[data-destination="racing"] .r-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 1px solid var(--c-rule); border-radius: 999px; background: var(--r-card); color: var(--c-fg); font: inherit; font-size: var(--t-small); cursor: pointer; }
 main[data-destination="racing"] .r-chip small { color: var(--c-fg-mute); font-variant-numeric: tabular-nums; }
-main[data-destination="racing"] .r-chip[aria-pressed="true"] { background: var(--c-fg); color: var(--c-bg); border-color: var(--c-fg); }
-main[data-destination="racing"] .r-chip[aria-pressed="true"] small { color: inherit; opacity: 0.7; }
-main[data-destination="racing"] .r-race-list { margin: 0; padding: 0; list-style: none; border-top: 2px solid var(--c-fg); }
+main[data-destination="racing"] .r-chip:hover { border-color: var(--c-fg-mute); }
+main[data-destination="racing"] .r-chip[aria-pressed="true"] { background: var(--c-accent); color: var(--c-on-accent); border-color: var(--c-accent); }
+main[data-destination="racing"] .r-chip[aria-pressed="true"] small { color: inherit; }
+main[data-destination="racing"] .r-race-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--c-line); }
 main[data-destination="racing"] .r-race { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; padding: 14px 0; border-bottom: 1px solid var(--c-rule); align-items: baseline; }
 main[data-destination="racing"] .r-race[hidden] { display: none; }
+main[data-destination="racing"] .r-race:is(:hover,:focus-within) { background: var(--r-card); }
 @media (min-width: 820px) { main[data-destination="racing"] .r-race { grid-template-columns: 8.5rem minmax(0, 1fr) minmax(0, 15rem) 9rem; } }
-main[data-destination="racing"] .r-race time { font-size: var(--t-small); color: var(--c-fg-mute); font-variant-numeric: tabular-nums; }
+main[data-destination="racing"] .r-race time { font: 450 .82rem/1.5 var(--font-mono); color: var(--c-fg-mute); font-variant-numeric: tabular-nums; }
 main[data-destination="racing"] .r-race-title { font-weight: var(--w-medium); }
 main[data-destination="racing"] .r-race-sub { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-top: 2px; font-size: var(--t-small); color: var(--c-fg-mute); }
 main[data-destination="racing"] .r-race-dist { font-size: var(--t-small); color: var(--c-fg-mute); font-variant-numeric: tabular-nums; }
 main[data-destination="racing"] .r-race-time { text-align: right; font-variant-numeric: tabular-nums; }
-main[data-destination="racing"] .r-race-time strong { font-size: 1.05rem; }
+main[data-destination="racing"] .r-race-time strong { color: var(--c-accent-2); font: 580 1rem/1.35 var(--font-mono); letter-spacing: -.025em; }
 main[data-destination="racing"] .r-race-time small { display: block; font-size: var(--t-label); color: var(--c-fg-mute); }
 @media (max-width: 819px) { main[data-destination="racing"] .r-race time, main[data-destination="racing"] .r-race-dist { grid-column: 1; } main[data-destination="racing"] .r-race-time { grid-column: 2; grid-row: 1 / 3; } }
-main[data-destination="racing"] .r-moved { margin-top: clamp(48px, 6vw, 96px); padding: var(--s-5, 24px); border: 1px dashed var(--c-rule); border-radius: var(--r-radius); font-size: var(--t-body); }
+main[data-destination="racing"] .r-moved { margin-top: clamp(48px, 6vw, 96px); padding: var(--s-5, 24px); border-left: 2px solid var(--c-accent); background: var(--r-card); font-size: var(--t-body); }
 main[data-destination="racing"] .r-soccer-section { padding-block: var(--section-gap); }
 
 /* The same two dates now frame the course. */
 .r-days { margin-top: clamp(20px, 3vw, 42px); display: flex; align-items: center; gap: clamp(12px,2.6vw,36px); font-size: clamp(.95rem,1.3vw,1.22rem); }
 .r-days p { text-align: right; }
 .r-days a, .r-days p { flex: 0 1 auto; line-height: 1.4; margin: 0; }
-.r-days i { flex: 1 0 22px; height: 9px; border-inline: 1px solid currentColor; background: linear-gradient(currentColor,currentColor) center/100% 1px no-repeat; color: #70c1e3; }
-.r-days time { display: block; font: 500 .79rem/1.55 var(--font-mono); color: #abd0ee; letter-spacing: .05em; text-transform: uppercase; }
+.r-days i { flex: 1 0 22px; height: 9px; border-inline: 1px solid currentColor;
+  background: linear-gradient(currentColor,currentColor) center/100% 1px no-repeat,
+    repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 25%) center/100% 5px no-repeat; color: var(--r-link); }
+.r-days time { display: block; font: 500 .79rem/1.55 var(--font-mono); color: var(--c-fg-mute); letter-spacing: .05em; text-transform: uppercase; }
 main[data-destination="racing"] .r-days + .r-feature-body { margin-top: 24px; }
 main[data-destination="racing"] .r-times .r-time strong { font-size: clamp(2.3rem,4.4vw,4.5rem); }

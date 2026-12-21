@@ -13,7 +13,6 @@ Sources:
   <body>, <main>, <h1> or <script>). Markers in content.html are filled here (generated()): the
   Birkie route, the race list, the 48 skyline and its hikes, About's
   timeline (timeline.html) and the Science experiments that exist.
-- resume/content.html: the résumé body.
 
 Every page: head (title, description, canonical, social preview, stylesheets with content hashes,
 an import map that versions every module), the header, <main>, the contact section and footer.
@@ -42,7 +41,6 @@ SITE = 'https://arcrystal.github.io'
 EMAIL = 'crystal.a@northeastern.edu'
 GITHUB = 'https://github.com/arcrystal'
 LINKEDIN = 'https://linkedin.com/in/alex-crystal-326b5a175/'
-RESUME = '/resume/resume.html'
 SHELL = f'{SITE_DIR}/shell.js'
 COVER_LINE = 'I work on AI, race on foot and on skis, and take a camera into the mountains. Here are a few things I keep coming back to.'
 HOME_DESCRIPTION = 'Alex Crystal — I work on AI, race on foot and on skis, and take a camera into the mountains.'
@@ -61,6 +59,7 @@ DESTS = REG['destinations']
 BY_ID = {d['id']: d for d in DESTS}
 IDS = [d['id'] for d in DESTS]
 STYLE_SHEETS = [f'{SITE_DIR}/tokens.css', f'{SITE_DIR}/site.css'] + [f'{SITE_DIR}/styles/{s}.css' for s in STYLES['order']]
+STYLE_SHEETS += [f'{SITE_DIR}/palette.css', f'{SITE_DIR}/chapters.css']
 FORBIDDEN = re.compile(r'<\s*(html|head|body|main|h1|script)\b', re.I)
 
 
@@ -134,7 +133,7 @@ def import_map():
                  and not path.startswith(f'{SITE_DIR}/scene/glsl/afterimage')]
         for d in DESTS:
             files += js_files(os.path.join(d['dir'], 'page'))
-        files += ['athletics/calculator.js', 'resume/resume.js', 'static/vendor/chess/chess.js']
+        files += ['athletics/calculator.js', 'static/vendor/chess/chess.js']
         # The ink atlas and its shader must use the same channels.
         files.append(f'{SITE_DIR}/scene/order/wash.webp')
         # Both layouts use the same Atacama exposure, right down to the star trails.
@@ -156,9 +155,11 @@ def boot_script():
     visitor paused it: motion is on by default, whatever the system setting). If the shell
     never reports html.app-ready, html.js is dropped after 6 s so JavaScript-only states cannot
     hide content."""
-    return ("(function(){var d=document.documentElement;d.classList.add('js');try{"
+    return ("(function(){var d=document.documentElement,t;d.classList.add('js');try{"
+            "t=localStorage.getItem('ac-theme');"
             "if(localStorage.getItem('ac-motion')==='paused')d.classList.add('motion-paused');"
             "}catch(e){}"
+            "d.dataset.theme=(t==='dark'||t==='light')?t:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');"
             "setTimeout(function(){if(!d.classList.contains('app-ready'))d.classList.remove('js')},6000)})()")
 
 
@@ -196,7 +197,7 @@ class Package:
 
 # ---- shared template ----------------------------------------------------------------------------
 
-_NAV_EXTRA = {'resume': ('Résumé', RESUME), 'contact': ('Contact', '#contact')}
+_NAV_EXTRA = {'contact': ('Contact', '#contact')}
 NAV = [(k, BY_ID[k]['title'], BY_ID[k]['url']) if k in BY_ID else (k, *_NAV_EXTRA[k]) for k in REG['nav']]
 
 
@@ -244,19 +245,27 @@ def head(title, description, canonical, theme_color, styles, preload=(), extra='
 
 def header(current):
     items = []
+    numbers = {d['id']: d['number'] for d in DESTS}
     for key, label, href in NAV:
         cur = ' aria-current="page"' if key == current else ''
-        items.append(f'      <li><a href="{href}" data-nav="{key}"{cur}>{esc(label)}</a></li>')
+        number = f'<span class="nav-no" aria-hidden="true">{numbers[key]}</span>' if key in numbers else ''
+        items.append(f'      <li><a href="{href}" data-nav="{key}"{cur}>{number}{esc(label)}</a></li>')
     nl = '\n'
     home_cur = ' aria-current="page"' if current == 'home' else ''
     return f'''<header class="site-header" id="site-header">
-  <a class="brand" href="/" data-nav="home"{home_cur}><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">Alex Crystal</span></a>
+  <a class="brand" href="/" data-nav="home"{home_cur}><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="16" cy="16" r="14"/><path d="M2 16q7-6 14 0t14 0M3 21q6-6 13 0t13 0"/><circle cx="19" cy="9.5" r="3.1" stroke="none" fill="currentColor"/></svg><span class="brand-name">Alex Crystal</span></a>
   <nav class="site-nav" id="site-nav" aria-label="Primary">
     <ul role="list">
 {nl.join(items)}
     </ul>
   </nav>
   <div class="site-controls">
+    <button type="button" class="control theme-toggle" data-theme-toggle aria-pressed="false" aria-label="Dark mode" hidden>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path class="night" d="M20.7 14.5A9 9 0 0 1 9.5 3.3a9 9 0 1 0 11.2 11.2Z"/>
+        <g class="day"><circle cx="12" cy="12" r="4.25"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></g>
+      </svg>
+    </button>
     <button type="button" class="control motion-toggle" data-motion-toggle aria-pressed="true" hidden><span class="motion-dot" aria-hidden="true"></span>Motion</button>
     <button type="button" class="control menu-toggle" data-menu-toggle aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
   </div>
@@ -274,7 +283,6 @@ def contact():
       <li><a href="mailto:{EMAIL}"><span class="label">Email</span><span class="contact-value">{EMAIL} <i aria-hidden="true">↗</i></span></a></li>
       <li><a href="{GITHUB}" target="_blank" rel="noreferrer"><span class="contact-value">GitHub <span aria-hidden="true">↗</span></span></a></li>
       <li><a href="{LINKEDIN}" target="_blank" rel="noreferrer"><span class="contact-value">LinkedIn <span aria-hidden="true">↗</span></span></a></li>
-      <li><a href="{RESUME}"><span class="label">Résumé</span><span class="contact-value">Read the résumé <span aria-hidden="true">→</span></span></a></li>
     </ul>
   </div>
 </section>'''
@@ -848,6 +856,17 @@ def algorithms_list():
     return f'<div class="sx-algos">{"".join(out)}</div>'
 
 
+def reel_marks(current=None):
+    """The six windows on the cover, in the same order as the reel's links."""
+    frames = ''.join('<i class="is-on"></i>' if d['id'] == current else '<i></i>' for d in DESTS)
+    return f'<span class="reel-marks" aria-hidden="true">{frames}</span>'
+
+
+def chapter_number(reg):
+    return (f'{reel_marks(reg["id"])}<span class="d-n">{reg["number"]}</span>'
+            f'<span class="sr-only"> of </span><span class="d-style" aria-hidden="true">/</span> {len(DESTS):02d}')
+
+
 def band(pkg):
     reg = pkg.reg
     if pkg.id == 'about':
@@ -867,7 +886,7 @@ def band(pkg):
   {band_algorithms(pkg)}
   <div class="wrap band-inner">
     <header class="band-head">
-      <p class="band-n">{reg['number']} <span aria-hidden="true">/</span> {len(DESTS):02d}</p>
+      <p class="band-n">{chapter_number(reg)}</p>
       <h2 class="band-title" id="band-{pkg.id}-title"><a href="{reg['url']}">{esc(reg['title'])}</a></h2>
       <p class="band-line">{esc(preview['observation'])}</p>
       <p class="band-cta"><a href="{esc(target)}">{esc(action)} <span aria-hidden="true">→</span></a>{more}</p>
@@ -891,7 +910,7 @@ def band_about(pkg):
   {band_algorithms(pkg)}
   <div class="wrap band-inner">
     <header class="band-head">
-      <p class="band-n">{pkg.reg['number']} <span aria-hidden="true">/</span> {len(DESTS):02d}</p>
+      <p class="band-n">{chapter_number(pkg.reg)}</p>
       <h2 class="band-title" id="band-about-title"><a href="{url}">{esc(pkg.reg['title'])}</a></h2>
       <p class="ab-band-role">{esc(p['role'])}</p>
       <p class="ab-band-interest">{esc(p['interest'])}</p>
@@ -910,7 +929,7 @@ def band_science(pkg):
   {band_algorithms(pkg)}
   <div class="wrap band-inner">
     <header class="band-head">
-      <p class="band-n">{pkg.reg['number']} <span aria-hidden="true">/</span> {len(DESTS):02d}</p>
+      <p class="band-n">{chapter_number(pkg.reg)}</p>
       <h2 class="band-title" id="band-science-title"><a href="{pkg.reg['url']}">Science</a></h2>
       <p class="band-line">{esc(pkg.meta['preview']['observation'])}</p>
     </header>
@@ -1015,7 +1034,9 @@ def home_page(packages):
         f'<span class="sr-only">{esc(d["title"])}</span></a>' for i, d in enumerate(DESTS))
     bands = sims_ready('\n'.join(band(packages[d['id']]) for d in DESTS))
     main_html = f'''<section class="hero" aria-labelledby="home-title" data-home-hero>
+  <div class="spring-frame" aria-hidden="true">{read('static/site/spring.svg').strip()}</div>
   <div class="wrap hero-inner">
+    {reel_marks()}
     <h1 class="cover-name" id="home-title">Alex Crystal</h1>
     <p class="hero-sentence">{esc(COVER_LINE)}</p>
   </div>
@@ -1060,8 +1081,8 @@ def person_ld():
 
 
 def sitemap():
-    """Every page of the site, for search engines: the homepage, the destinations and the résumé. Redirects are left out."""
-    urls = ['/'] + [d['url'] for d in DESTS] + ['/resume/resume.html']
+    """List the homepage and destinations for search engines. Redirects are left out."""
+    urls = ['/'] + [d['url'] for d in DESTS]
     rows = ''.join(f'  <url><loc>{SITE}{u}</loc></url>\n' for u in urls)
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{rows}</urlset>\n'
 
@@ -1129,16 +1150,29 @@ def art_of(style):
 
 def hero(pkg):
     reg = pkg.reg
-    index = ''.join(f'<li><a href="{esc(h)}">{esc(t)}</a></li>' for h, t in pkg.meta['index'])
+    index = []
+    for i, (href, title) in enumerate(pkg.meta['index'], 1):
+        icon = ''
+        if pkg.id == 'science':
+            icon = f'<span class="sx-icon" aria-hidden="true">{read("science/page/"+href[1:]+".svg")}</span>'
+        index.append(f'<li><a href="{esc(href)}">{icon}<span class="d-entry-no" aria-hidden="true">{i:02d}</span>'
+                     f'<span>{esc(title)}</span><span class="d-arrow" aria-hidden="true"></span></a></li>')
+    plate = crystal = film = bookmarks = ''
+    illustration = ''
+    if pkg.id == 'about':
+        illustration = transit_sketch('#hills')
+    elif pkg.id == 'racing':
+        illustration = read('athletics/page/track.svg').strip()
+    elif pkg.id == 'chess':
+        illustration = read('chess/page/knight.svg').strip()
+    elif pkg.id == 'outdoors':
+        illustration = read('outdoors/page/highlands.svg').strip()
     if pkg.id == 'science':
-        index = ''.join(f'<li><a href="{esc(h)}"><span class="sx-icon" aria-hidden="true">{read("science/page/"+h[1:]+".svg")}</span>'
-                        f'<span class="sx-no">0{i}</span>{esc(t)} <span aria-hidden="true">↓</span></a></li>'
-                        for i, (h,t) in enumerate(pkg.meta['index'], 1))
-    crystal = film = ''
-    if pkg.id == 'science':
+        plate = read('science/page/chart.svg').strip()
         # Retired bookmarks lead to the three current experiments, also without JS.
-        film = with_aliases('<span id="experiments"></span>', pkg.meta['fragments'])
+        bookmarks = with_aliases('<span class="frag-alias" id="experiments"></span>', pkg.meta['fragments'])
     if pkg.id == 'photography':
+        plate = read('image portfolio/page/aperture.svg').strip()
         film = ('<a class="watch-film" href="/static/headwaters/flight.mp4" data-watch>'
                 '<span aria-hidden="true">▶</span> Watch Headwaters <time datetime="PT1M">1 min</time></a>')
     if pkg.meta.get('heroPrint'):
@@ -1147,11 +1181,11 @@ def hero(pkg):
                    f'alt="{esc(alt)}" decoding="async" fetchpriority="high"><figcaption>{esc(cap)}</figcaption></figure>')
     return f'''<header class="d-hero" data-hero>
   <div class="art art--{pkg.style} d-hero-art" aria-hidden="true">{art_of(pkg.style)}</div>
-  {crystal}<div class="wrap d-hero-inner">
-    <p class="d-kicker"><span class="d-n">{reg['number']}</span><span class="d-style">of {len(DESTS):02d}</span></p>
+  {plate}{crystal}<div class="wrap d-hero-inner">
+    <p class="d-kicker">{chapter_number(reg)}</p>
     <h1 class="d-title">{letters(reg['title'])}</h1>
     <p class="d-lede">{esc(pkg.meta['lede'])}</p>
-    {film}<nav class="d-index" aria-label="On this page"><ol role="list">{index}</ol></nav>{transit_sketch('#hills') if pkg.id == 'about' else ''}
+    {film}<nav class="d-index" aria-label="On this page">{bookmarks}<ol role="list">{''.join(index)}</ol></nav>{illustration}
   </div>
 </header>'''
 
@@ -1162,12 +1196,11 @@ def next_card(pkg, packages):
     return f'''<nav class="d-next" data-style="{nxt.style}" data-faces aria-label="Next page">
   <div class="art art--{nxt.style} d-next-art" aria-hidden="true">{art_of(nxt.style)}</div>
   <div class="wrap d-next-inner">
-    <p class="label d-next-label">Next</p>
     <a class="d-next-card" href="{reg['url']}">
-      <span class="d-next-n">{reg['number']}</span>
+      <span class="d-next-n"><span class="d-next-label">Next</span>{chapter_number(reg)}</span>
       <span class="d-next-title">{esc(reg['title'])}</span>
       <span class="d-next-line">{esc(nxt.meta['line'])}</span>
-      <span class="d-next-arrow" aria-hidden="true">→</span>
+      <span class="d-next-arrow d-arrow" aria-hidden="true"></span>
     </a>
   </div>
 </nav>'''
@@ -1190,24 +1223,6 @@ def destination_page(pkg, packages):
     return page(title=pkg.meta['docTitle'], description=pkg.meta['description'], canonical=pkg.reg['url'],
                 style=pkg.style, styles=pkg.styles, current=pkg.id, page_id=pkg.id, main_attrs=module,
                 main_html=main_html, preload=preload)
-
-
-def resume_page():
-    body = read('resume/content.html')
-    main_html = f'''<header class="d-hero d-hero--plain">
-  <div class="wrap d-hero-inner">
-    <p class="d-kicker"><span class="d-n">CV</span><span class="d-style">Generative AI · Engineering · Education</span></p>
-    <h1 class="d-title">Résumé</h1>
-    <p class="d-lede">I’m a generative AI engineer at MITRE. During an earlier internship there, I trained a model to compare writing samples for clues to their authorship.</p>
-  </div>
-</header>
-<div class="d-content resume" id="content">
-{body.strip()}
-</div>'''
-    return page(title='Résumé — Alex Crystal, Generative AI Engineer',
-                description='Alex Crystal — generative AI engineer working across language systems, knowledge graphs, forecasting, and applied machine learning.',
-                canonical=RESUME, style='house', styles=['resume/resume.css'], current='resume', page_id='resume',
-                main_attrs=' data-module="/resume/resume.js"', main_html=main_html)
 
 
 def redirect(to, title):
@@ -1255,11 +1270,12 @@ def write(rel, text, check, changed):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Build the site pages (see the module docstring).')
-    ap.add_argument('--only', help='comma list of: ' + ', '.join(IDS + ['home', 'resume']))
+    pages = IDS + ['home']
+    ap.add_argument('--only', help='comma list of: ' + ', '.join(pages))
     ap.add_argument('--check', action='store_true', help='build in memory; exit 1 when a page would change')
     args = ap.parse_args(argv)
-    only = [s.strip() for s in args.only.split(',')] if args.only else IDS + ['home', 'resume']
-    unknown = [s for s in only if s not in IDS + ['home', 'resume']]
+    only = [s.strip() for s in args.only.split(',')] if args.only else pages
+    unknown = [s for s in only if s not in pages]
     if unknown:
         raise SystemExit(f'unknown page(s): {", ".join(unknown)}')
     try:
@@ -1278,8 +1294,6 @@ def main(argv=None):
             write('index.html', home_page(packages), args.check, changed)
             write('sitemap.xml', sitemap(), args.check, changed)
             write('robots.txt', robots(), args.check, changed)
-        if 'resume' in only:
-            write('resume/resume.html', resume_page(), args.check, changed)
             for r in REG.get('redirects', []):
                 write(file_of(r['from']), redirect(r['to'], r['title']), args.check, changed)
     except BuildError as e:

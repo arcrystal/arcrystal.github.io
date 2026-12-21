@@ -1,11 +1,14 @@
+import { STOCK } from './house.js';
 import { BASE } from './opening-flight.js';
 
 export const PRINT=BASE+/* glsl */ `
 // DIAL_OPENING
 uniform highp sampler2DArray uFilm;
+uniform float uNight;
+${STOCK}
 vec3 paper(vec2 px) {
   float g=noise(px*.9)*.6+noise(px*.23)*.4;
-  return vec3(.957,.949,.933)*(.988+.024*(g-.5));
+  return seaGlass(px/uView,g);
 }
 vec3 photograph(float index,vec2 uv,float lod) {
   return textureLod(uFilm,vec3(clamp(uv,0.,1.),index),lod).rgb;
@@ -83,8 +86,10 @@ vec3 sheet(vec2 q, vec3 night, vec2 px) {
   float comb=bell(4.*sin(567.*wet+19.*cloud+x*41.));
   vec3 edge=mix(night,cool,heat*.76)+dye*heat*(.187+.31*cloud+.16*comb+.071*fibre);
   edge+=vec3(1.,.759,.414)*bell(wet*28.)*(.32+.35*tooth);
-  vec3 stock=paper(px)+vec3(.039,.015,-.082)*heat;
-  return mix(night,mix(edge,stock,light),t);
+  vec3 stock=aboutPaper(px);
+  vec3 wetPaper=stock+mix(vec3(.018,.012,-.06),vec3(.144,.078,.009),uNight)*heat;
+  // The last travelling glint leaves the same dry sheet used by the band.
+  return mix(mix(night,mix(edge,wetPaper,light),t),stock,ramp(.901,.918));
 }
 
 void main(){
@@ -132,7 +137,7 @@ void main(){
       c=mix(c,desk,stage);
       if(P>.76) c=sheet(q,c,px);
     }
-  } else if(P>=.918) c=paper(px);
+  } else if(P>=.918) c=aboutPaper(px);
   float light=ramp(.123,.209)*(1.-ramp(.322,.405));
   vec2 pt=rot(.35)*(q+vec2(.29,-.2));
   c+=light*vec3(.138,.065,.036)*bell(length(pt)*2.23);

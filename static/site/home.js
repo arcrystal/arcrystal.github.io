@@ -28,6 +28,7 @@ export function mount(main, ctx) {
   const header = document.getElementById('site-header');
   const hero = main.querySelector('[data-home-hero]');
   const windows = [...main.querySelectorAll('.ph')];
+  const marks = hero.querySelectorAll('.reel-marks i');
   const bands = [...main.querySelectorAll('.band')];
   const cover = createCover(hero, bands[0], header, scope);
   const fact = main.querySelector('.hero-fact');
@@ -146,6 +147,14 @@ export function mount(main, ctx) {
   // (A seam's darkroom is the Photography band's, above or below it: its heading's box.)
   const darkKeep = (a, c) => keepAt(c.style === 'darkroom' ? c : a.style === 'darkroom' ? a : null);
   let headerY;
+  // Read each palette on appearance changes, never during the scroll.
+  const labels = {};
+  function sampleInks() {
+    for (const b of bands) labels[b.dataset.style] = getComputedStyle(b).color;
+    headerY = undefined;
+  }
+  sampleInks();
+  scope.on(document, 'themechange', sampleInks);
   function measure() {
     // The bands and fixed canvas both fit the page's content box. On systems
     // with a reserved scrollbar gutter this can be narrower than clientWidth
@@ -347,6 +356,7 @@ export function mount(main, ctx) {
     fill = Math.min(fill, 0.2);
     const ph = windows[k] || null;
     windows.forEach(p => p.classList.toggle('is-on', p === ph));
+    marks.forEach((mark, i) => mark.classList.toggle('is-on', i === k));
     setFact(ph);
   }
   windows.forEach((p, k) => {
@@ -445,10 +455,12 @@ export function mount(main, ctx) {
   let headInk = null, wetEdge = false, submergedHeader = 0, scienceShade = null, dawnShade = 0, studioShade = 0;
   function headerInk(sy) {
     const y = sy + headH / 2;
+    let onCover = true, eclipse = false;
     let style = 'house', filterOverhead = false, submerged = 0, shade = null, dawn = 0, studio = 0;
     for (let i = 0; i < sections.length; i++) {
       const s = sections[i];
       if (y >= s.top && y < s.top + s.h) {
+        onCover = false;
         style = s.style;
         const next = sections[i + 1];
         if (style === 'cosmos') shade = 100;
@@ -473,6 +485,7 @@ export function mount(main, ctx) {
       }
       // In a hold, the world that has more of the screen.
       if (s.hold && y >= s.hold.top && y < s.hold.top + s.hold.h) {
+        onCover = false;
         const { raw, target } = holdState(s.hold);
         const P = transitP(target);
         if (s.style === 'cosmos') {
@@ -485,6 +498,7 @@ export function mount(main, ctx) {
           filterOverhead=P>1.017 && P<1.111;
           dawn=filterOverhead?smoothstep((P-1.017)/.046):0;
           style=P<1.111?'cosmos':'glass';
+          eclipse=P>.06 && P<1.111;
         }else if(s.style==='folio'){
           // Keep the mast, clamp and darker paint clear of the navigation.
           const start = vh < 600 ? -.12 : .004;
@@ -505,7 +519,9 @@ export function mount(main, ctx) {
         break;
       }
     }
-    const ink = inks[style] || null;
+    // The eclipse, lens and submerged frames still pass into darkness.
+    const inShadow = eclipse || (filterOverhead && dawn > .45) || submerged > .35;
+    const ink = onCover ? null : inShadow ? inks[style] : labels[style];
     if (studio !== studioShade) {
       studioShade = studio;
       if (studio) header?.style.setProperty('--studio', studio.toFixed(3));
@@ -535,7 +551,9 @@ export function mount(main, ctx) {
     }
     if (ink === headInk) return;
     headInk = ink;
-    if (style === 'house') header?.style.removeProperty('--l-ink'); else header?.style.setProperty('--l-ink', ink);
+    header?.toggleAttribute('data-safelight', style === 'darkroom');
+    header?.toggleAttribute('data-glacier', style === 'glass');
+    if (ink) header?.style.setProperty('--l-ink', ink); else header?.style.removeProperty('--l-ink');
   }
   scope.add(() => {
     header?.style.removeProperty('--l-ink');
@@ -543,6 +561,8 @@ export function mount(main, ctx) {
     header?.style.removeProperty('--studio');
     header?.removeAttribute('data-studio');
     header?.removeAttribute('data-wet-filter');
+    header?.removeAttribute('data-safelight');
+    header?.removeAttribute('data-glacier');
     header?.style.removeProperty('--immersion');
     header?.removeAttribute('data-immersed');
     header?.removeAttribute('data-cosmos');
@@ -903,7 +923,10 @@ export function mount(main, ctx) {
   });
 
   return {
-    unmount() { clearTimeout(swapTimer); windows.forEach(p => p.classList.remove('is-on')); },
+    unmount() {
+      clearTimeout(swapTimer);
+      for (const frame of [...windows, ...marks]) frame.classList.remove('is-on');
+    },
     setMotion(paused) { setHolds(wantHolds()); apis.forEach(api => api?.setMotion?.(paused)); },
   };
 }

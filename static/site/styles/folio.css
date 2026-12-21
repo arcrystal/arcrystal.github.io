@@ -42,26 +42,35 @@ main[data-style="folio"] .d-title .ch {
   translate: 0 calc(sin(var(--i) * 1.3rad) * (1 - var(--ci)) * 0.2em + var(--co) * 0.18em);
 }
 
-
 /* ---- Destination hero: an engraved plate in a brass frame ------------------------------------ */
+main[data-style="folio"] .d-hero { align-items: center; }
+main[data-style="folio"] .d-hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, rgb(8 18 12 / .67), rgb(8 18 12 / .56) 40%, transparent 72%);
+}
+main[data-style="folio"] .d-hero-inner { padding-inline: max(var(--gutter), 4.75vw); }
+@media (max-width: 899px) {
+  main[data-style="folio"] .d-hero-inner { padding-inline: max(var(--gutter), 34px); }
+  main[data-style="folio"] .d-hero::before {
+    background: linear-gradient(to bottom, transparent, rgb(8 18 12 / .72) 35% 78%, transparent);
+  }
+}
 main[data-style="folio"] .d-hero::after {
   content: ""; position: absolute; inset: calc(var(--header-h) + 10px) 14px 14px; pointer-events: none;
   border: 1px solid rgb(205 165 98 / 0.55); outline: 1px solid rgb(205 165 98 / 0.22); outline-offset: -9px;
 }
 main[data-style="folio"] .d-title { font-style: italic; font-size: clamp(3.6rem, 1rem + 10vw, 11rem); }
 main[data-style="folio"] .d-title::after { content: ""; display: block; width: min(320px, 60%); height: 18px; margin-top: 20px; background: var(--flourish) left center / contain no-repeat; }
-main[data-style="folio"] .d-kicker { color: #CDA562; font-style: italic; text-transform: none; letter-spacing: 0.08em; font-size: 1.1rem; }
-main[data-style="folio"] .d-lede { font-size: var(--t-lede); }
-main[data-style="folio"] .d-index a { border-radius: 0; border-color: rgb(205 165 98 / 0.45); font-family: 'Cormorant', serif; font-size: 1.05rem; font-weight: 600; font-variant: small-caps; letter-spacing: 0.08em; }
-main[data-style="folio"] .d-index a:hover { background: rgb(205 165 98 / 0.12); }
+@container (max-width: 34rem) {
+  main[data-style="folio"] .d-index ol { grid-template-columns: 1fr; }
+  main[data-style="folio"] .d-index a { grid-template-columns: auto 1fr auto; }
+  main[data-style="folio"] .d-entry-no { display: block; }
+}
 
 main[data-style="folio"] .d-content { font-family: 'Cormorant', Georgia, serif; font-size: 1.22rem; }
 main[data-style="folio"] .d-content h2 { font-family: var(--font-display); font-style: italic; font-weight: 500; }
 
-.d-next[data-style="folio"] .d-next-card { background: #EEE4CE; color: #2A2318; border: 7px solid #A7834A; border-radius: 0; outline: 1px solid #A7834A; outline-offset: -16px; box-shadow: 0 40px 90px -40px #000; }
 .d-next[data-style="folio"] .d-next-title { font-style: italic; }
-.d-next[data-style="folio"] .d-next-n, .d-next[data-style="folio"] .d-next-line { color: #5E5440; }
-.d-next[data-style="folio"] .d-next-arrow { color: #8E3A2E; }
 
 /* ---- Expand without WebGL: the folio plate ----------------------------------------------------------------- */
 .xp-frame { border: 6px solid #A7834A; outline: 1px solid rgb(167 131 74 / 0.9); outline-offset: -14px; background: rgb(15 25 19 / 0); }

@@ -1,34 +1,73 @@
 /* Three instruments, each on a full-width spread. */
 [data-destination="science"] .d-hero { min-height: 84svh; align-items: center; }
 [data-destination="science"] .d-hero-inner { gap: 16px; }
-main[data-destination="science"][data-style="cosmos"] .d-index ol { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5%; margin-top: clamp(20px,5vh,72px); }
-main[data-destination="science"][data-style="cosmos"] .d-index a {
-  text-transform: none; font: 500 clamp(.95rem,1.45vw,1.4rem)/1.35 var(--font); letter-spacing: normal;
-  display: grid; grid-template-columns: auto 1fr auto; gap: .8em; align-items: center;
-  background: transparent; border: none; border-top: 1px solid var(--c-rule); padding: 0; clip-path: none;
+[data-destination="science"] .d-hero-art .art-drop--2 { top: 39%; }
+[data-destination="science"] .d-hero-art .art-drop--3 { left: 55%; bottom: 65%; }
+[data-destination="science"] .d-index {
+  max-width: none; margin-top: clamp(52px, 12svh, 140px);
+  background: linear-gradient(180deg, rgb(4 8 15 / .12), rgb(4 8 15 / .66));
 }
-main[data-destination="science"][data-style="cosmos"] .d-index a:is(:hover,:focus-visible) { border-color: var(--c-accent); color: var(--c-accent); }
+[data-theme="light"] [data-destination="science"] .d-index {
+  color-scheme: dark; color: #f6fcff;
+  background: linear-gradient(150deg, #124379a8, #083666cc 63%, #0e4287dc);
+}
+[data-destination="science"] .d-index ol { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+[data-destination="science"] .d-index a {
+  padding: .5em 1.1em 1.2em; gap: .8em; font-size: clamp(.96rem, 1.38vw, 1.28rem);
+  border-bottom: 1px solid var(--c-rule);
+}
+[data-destination="science"] .d-index li + li { border-left: 1px solid var(--c-rule); }
+[data-destination="science"] .d-entry-no { color: var(--c-accent-2); display: block; }
 .sx-icon { grid-column: 1/-1; display: grid; place-items: center; height: clamp(128px,20vh,216px); }
 .sx-icon svg { height: 100%; width: 100%; max-height: 23svh; transition: scale .5s; }
-@media (prefers-reduced-motion:no-preference) { .d-index a:hover .sx-icon svg { scale: 1.09; } }
+@media (prefers-reduced-motion:no-preference) { html:not(.motion-paused) .d-index a:hover .sx-icon svg { scale: 1.055; } }
 .sx-experiments { display: flex; flex-wrap: wrap; gap: 12px 22px; padding-top: 24px; justify-content: end; }
 .sx-experiments a { color: var(--c-fg-mute); font: 440 var(--t-label)/1.5 var(--font-label); text-decoration: none; }
 .sx-experiments a:first-child { color: var(--c-accent); }
-.sx-experiments a:hover { color: white; }
+.sx-experiments a:hover { color: var(--c-fg); }
+.sx-experiments a:focus-visible { outline-offset: 5px; }
 .sx-chapter { padding-block: clamp(42px,6vw,96px); scroll-margin-top: 8px; }
 .sx-chapter + .sx-chapter { border-top: 1px solid var(--c-rule); }
 .sx-head { display: grid; grid-template-columns: 1.2fr 1fr; column-gap: 6%; align-items: end; }
 .sx-head .label { display: flex; gap: 12px; grid-column: 1/-1; color: var(--c-accent); font-family: var(--font-label); }
-.sx-n { color: var(--c-accent-2); }
+.sx-n { color: var(--c-accent-2); padding-right: 12px; border-right: 1px solid var(--c-line); }
 .sx-head h2 { margin: 14px 0 0; font-size: clamp(2rem,4.4vw,4.25rem); line-height: 1.09; text-wrap: balance; }
-.sx-text { max-width: 52ch; font-size: clamp(1rem,1.3vw,1.28rem); line-height: 1.56; color: var(--c-fg-soft); }
-.sx-sim { position: relative; margin: clamp(22px,4vw,56px) auto; max-width: 1120px; }
+.sx-text { max-width: 52ch; font-size: clamp(1rem,1.3vw,1.28rem); line-height: 1.56; color: var(--sx-text); text-wrap: pretty; }
+.sx-chapter {
+  --sx-text: color-mix(in oklab, var(--c-fg) 72%, var(--c-fg-mute));
+  --lens: #092336;
+  --beam: #3fdcd2;
+}
+#interference { --lens: #160f27; --beam: #c1afff; --c-accent: light-dark(#563699, var(--beam)); }
+#imaging { --lens: #0a2227; --beam: #79ebd7; }
+/* Blue paper in daylight. At night each field of light spills out across the page. */
+.sx-chapter:has(.sx-sim) {
+  --glow: light-dark(color-mix(in srgb, var(--beam) 27%, var(--c-wash)), var(--lens));
+  background: radial-gradient(ellipse at 50% 55%, var(--glow), transparent 74%);
+}
+
+/* Keep the simulated light and its readings on the same dark ground in both modes. */
+.sx-chapter .sx-sim {
+  position: relative; margin: clamp(22px,4vw,56px) auto; max-width: 1120px;
+  --c-fg-soft: #c2d4d6; --c-accent: var(--beam); --c-accent-3: #f1dcae;
+  --c-rule: rgb(178 212 229 / .25); --c-focus: var(--beam); color-scheme: dark;
+  color: #eaf3f3; padding-block: clamp(12px, 2vw, 26px);
+}
+html:not([data-theme="dark"]) .sx-chapter .sx-sim {
+  background: radial-gradient(ellipse at 50% 45%, var(--lens), #040b17 86%);
+  box-shadow: 0 32px 65px -44px rgb(0 35 80 / .45);
+}
+.sx-sim figcaption {
+  box-sizing: content-box; padding-inline: clamp(12px, 3vw, 36px);
+}
+.sx-sim::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(90deg, var(--beam) 0 1px, transparent 1px 12px) top left / 100% 6px no-repeat;
+  mask-image: linear-gradient(90deg, #0009, transparent 26% 74%, #0009);
+}
 .sx-chapter details { margin: auto; max-width: 1120px; border-top: 1px solid var(--c-rule); }
 .sx-chapter summary { cursor: pointer; width: fit-content; padding: 18px 0; color: var(--c-accent); font-weight: 500; }
-.sx-chapter details p { max-width: 68ch; margin-bottom: 1em; color: var(--c-fg-soft); line-height: 1.66; }
-#interference { background: radial-gradient(ellipse at 50% 55%, #160f27, transparent 70%); --c-accent: #c1afff; }
-#imaging { background: radial-gradient(ellipse at 50% 50%,#0a2227, transparent 72%); }
-#pulsar { background: radial-gradient(ellipse at 50% 50%, #092336, transparent 68%); }
+.sx-chapter details p { max-width: 68ch; margin-bottom: 1em; color: var(--sx-text); line-height: 1.66; }
 #pulsar .sx-pulsar-stage { height: clamp(316px, min(69vw,56svh), 680px); }
 #pulsar .sx-trace { max-width: 720px; margin: auto; }
 #pulsar .sx-sim { margin-top: 26px; }
@@ -49,14 +88,17 @@ main[data-destination="science"][data-style="cosmos"] .d-index a:is(:hover,:focu
 .sx-transport .sx-reading { margin-right: auto; }
 .sx-instruction { max-width: 62ch; margin: 14px auto 22px; color: var(--c-fg-soft); text-align: center; line-height: 1.5; }
 @media (max-width: 780px) {
+  [data-destination="science"] .d-hero-art .art-drop--1 { right: 6%; }
+  [data-destination="science"] .d-hero-art .art-drop--3 { display: none; }
   .sx-head { grid-template-columns: 1fr; gap: 13px; }
   .sx-head h2 { margin-top: 0; }
   .sx-experiments { gap: 12px 16px; }
   .sx-experiments a:last-child { margin-left: 0; }
   [data-destination="science"] .d-hero { min-height: auto; padding-block: calc(var(--header-h) + 42px) 36px; }
-  main[data-destination="science"][data-style="cosmos"] .d-index ol { grid-template-columns: 1fr; gap: 0; }
-  main[data-destination="science"][data-style="cosmos"] .d-index a { grid-template-columns: 28% auto 1fr auto; min-height: 90px; gap: .56em; }
-  .sx-icon { grid-column: 1; height: 100%; margin: 0 -6% 0 -15%; }
+  [data-destination="science"] .d-index ol { grid-template-columns: 1fr; }
+  [data-destination="science"] .d-index li + li { border-left: none; }
+  [data-destination="science"] .d-index a { padding: 0; border-bottom: none; grid-template-columns: 26% auto 1fr auto; min-height: 90px; gap: .56em; }
+  .sx-icon { grid-column: 1; height: 100%; margin-right: -4%; }
   .sx-icon svg { max-height: 100px; }
   .sx-panel { flex-direction: column; gap: 0; }
   .sx-angle { width: 100%; }
@@ -71,13 +113,17 @@ main[data-destination="science"][data-style="cosmos"] .d-index a:is(:hover,:focu
 [data-destination="science"] .sx-source-list a:hover { color: var(--c-fg); }
 
 /* The algorithms behind the site: by field, a card each (build_pages.py algorithms_list). */
-[data-destination="science"] .sx-algorithms .sx-head { max-width: 46rem; }
+[data-destination="science"] .sx-algorithms .sx-head { align-items: center; }
 [data-destination="science"] .sx-i { display: inline-grid; place-items: center; inline-size: 1.4em; block-size: 1.4em; border: 1px solid currentColor; border-radius: 50%; font: italic 600 0.8em/1 Georgia, serif; vertical-align: 0.1em; }
 [data-destination="science"] .sx-algos { display: grid; gap: clamp(40px, 5vw, 72px); margin-top: clamp(32px, 4vw, 56px); }
 [data-destination="science"] .sx-algo-field h3 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 var(--s-4); padding-bottom: 10px; border-bottom: 1px solid var(--c-rule); font-family: var(--font-label); font-size: var(--t-label); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--c-accent); }
 [data-destination="science"] .sx-algo-field h3 span { color: var(--c-fg-mute); font-variant-numeric: tabular-nums; }
-[data-destination="science"] .sx-algo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--s-4); margin: 0; padding: 0; list-style: none; }
-[data-destination="science"] .sx-algo-list li { padding: var(--s-4) var(--s-5) var(--s-5); border: 1px solid var(--c-rule); background: color-mix(in srgb, var(--c-surface) 55%, transparent); scroll-margin-top: calc(var(--header-h) + 24px); }
+[data-destination="science"] .sx-algo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); margin: 0; padding: 0; list-style: none; }
+[data-destination="science"] .sx-algo-list li {
+  display: flex; flex-direction: column; padding: var(--s-5); border: 1px solid var(--c-rule);
+  margin: 0 -1px -1px 0; background: var(--c-panel); scroll-margin-top: calc(var(--header-h) + 24px);
+}
+[data-destination="science"] .sx-algo-list li:target { background: var(--c-wash); box-shadow: inset 3px 0 var(--c-accent); }
 [data-destination="science"] .sx-algo-list h4 { margin: 0 0 6px; font-size: 1.05rem; font-weight: var(--w-medium); line-height: 1.3; }
 [data-destination="science"] .sx-algo-list p { margin: 0; font-size: var(--t-small); line-height: 1.55; color: var(--c-fg-mute); }
-[data-destination="science"] .sx-algo-list .sx-algo-where { margin-top: 8px; font-family: var(--font-label); font-size: var(--t-label); letter-spacing: 0.06em; color: var(--c-accent); }
+[data-destination="science"] .sx-algo-list .sx-algo-where { margin-top: auto; padding-top: 15px; font-family: var(--font-label); font-size: var(--t-label); letter-spacing: 0.035em; color: var(--c-accent); }

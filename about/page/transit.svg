@@ -70,8 +70,23 @@
     <g id="ab-ripple" stroke-width="1.4">
       <path d="M0 0h64m9 -1h22m-78 6h32m11 0h67m-111 6h73m-44 5h32m11 0h13m-99 4h12m9 0h31m11 5h35m-79 3h9m4 3h16m42 5h39m-117 4h9m5 -2h17"/>
     </g>
+    <linearGradient id="ab-sunset" x1="0" x2=".22" y2="1">
+      <stop stop-color="#fc9b31"/><stop offset=".73" stop-color="#ffe272"/><stop offset="1" stop-color="#fff3bf"/>
+    </linearGradient>
+    <radialGradient id="ab-air">
+      <stop stop-color="#fcd384" stop-opacity=".42"/><stop offset="1" stop-color="#ffdc54" stop-opacity="0"/>
+    </radialGradient>
   </defs>
   <g class="ab-sky">
+    <g stroke="none">
+      <ellipse cx="530" cy="241" rx="466" ry="230" fill="url(#ab-air)"/>
+      <g stroke="var(--c-accent)" opacity=".46">
+        <circle cx="596" cy="206" r="168" stroke-width="1.2"/>
+        <circle cx="596" cy="206" r="180" stroke-dasharray="1 9" stroke-width="3"/>
+      </g>
+      <circle cx="596" cy="206" r="140" fill="url(#ab-sunset)"/>
+      <path stroke="#ffefd1" d="M480 154h244m-64-8h81m-247-17h100m42-8h61"/>
+    </g>
     <g stroke="#a3a7a1" stroke-width="1.3">
       <path d="M58 237h112m-67 -9h57m-24 -6h69m-41 15h56M521 89h90m-50 -8h104m-35 8h49m-74 -14h31m42 78h131m-42 7h72m-36 9h31M265 121h43m13 -6h88m-137 12h81"/>
       <path d="M224 139h138m-49 -6h76m-27 -51h27m83 140h86m-437 51h34M793 210h93m-58 -6h23m-203 -34h64m-207 -24h63"/>
@@ -109,7 +124,8 @@
     <path d="M44 332q102 -16 156 -11t101 -9l108 2 45 -8 115 6 122 -2 99 2 82 -6 85 33v67H56Z" fill="#e5e2d6" stroke="none"/>
     <path d="M139 177q8 -2 14 4 3 -8 14 -8m9 20q8 -1 12 3 4 -7 12 -7m-16 -32q7 -2 12 3 2 -7 11 -8m535 -47q8 0 13 5 6 -8 15 -7m-44 22q4 0 8 4 1 -5 8 -6" stroke-width="2.5"/>
   </g>
-  <g class="ab-water" stroke="#64777b">
+  <g class="ab-water" stroke="var(--c-fg-mute)">
+    <path d="M469 469h236m-149 7h129m-159 7h73m18 2h55m-144 7h108m-79 9h44m7 2h46m-95 9h71m-95 10h72m-31 15h28m-42 8h42" stroke="#f39955" stroke-width="3"/>
     <path d="M37 455h928M10 463h94m7 -1h136m159 1h290m8 0h183m52 -1h58M32 475h156m244 1h98m289 9h134m-732 9h140m91 24h59m59 -24h91m-551 0h53m-66 30h95m69 12h163m162 4h85m-186 3h34m52 -26h79m129 -4h73m-33 15h66m-657 30h63m68 -4h28m-51 14h114m67 -9h58m-110 22h22"/>
     <use href="#ab-ripple" x="62" y="466"/><use href="#ab-ripple" x="203" y="470"/>
     <use href="#ab-ripple" x="341" y="467"/><use href="#ab-ripple" x="458" y="472"/>

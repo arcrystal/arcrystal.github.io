@@ -10,12 +10,11 @@
     { "id": "chess", "title": "Chess", "dir": "chess", "url": "/chess/chess.html", "style": "ink", "number": "06", "next": "about" }
   ],
   "pages": [
-    { "id": "home", "title": "Alex Crystal", "url": "/", "style": "house" },
-    { "id": "resume", "title": "Résumé", "url": "/resume/resume.html", "style": "house" }
+    { "id": "home", "title": "Alex Crystal", "url": "/", "style": "house" }
   ],
   "redirects": [
     { "from": "/work/", "to": "/about/", "title": "About Me" },
     { "from": "/coding%20projects/projects.html", "to": "/about/#interests", "title": "About Me" }
   ],
-  "nav": ["about", "science", "racing", "outdoors", "photography", "chess", "resume", "contact"]
+  "nav": ["about", "science", "racing", "outdoors", "photography", "chess", "contact"]
 }

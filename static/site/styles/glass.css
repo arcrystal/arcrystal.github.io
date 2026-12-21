@@ -38,33 +38,45 @@ main[data-style="glass"] .d-title .ch {
   opacity: calc(clamp(0, var(--ci) * 2, 1) * (1 - var(--co)));
 }
 
- }
-
 .js:not(.motion-paused) .r-route-svg.is-drawn .rt-line { animation: route-draw 1800ms 200ms var(--ease-in-out) both; }
 @keyframes route-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 
-/* ---- Destination hero: a frosted pane -------------------------------------------------- */
-main[data-style="glass"] .d-hero-inner {
-  width: auto; max-width: 1040px; padding: clamp(28px, 4vw, 64px);
-  margin-left: max(var(--gutter), calc((100vw - var(--wrap)) / 2 + var(--gutter))); margin-right: var(--gutter);
-  background: rgb(255 255 255 / 0.42); border: 1px solid rgb(255 255 255 / 0.9); border-radius: 36px;
-  -webkit-backdrop-filter: blur(26px) saturate(1.5); backdrop-filter: blur(26px) saturate(1.5);
-  box-shadow: inset 0 1px 0 #fff, 0 40px 90px -40px rgb(10 42 68 / 0.35);
+/* Keep the frost on the track index so the light moves freely behind the title. */
+main[data-style="glass"] .d-hero { align-items: center; }
+main[data-style="glass"] .d-title { font-size: clamp(3.75rem, 1rem + 9vw, 10.5rem); }
+main[data-style="glass"] .d-lede { max-width: 37ch; }
+main[data-style="glass"] .d-index { max-width: none; }
+.r-plan { width: 100%; align-self: center; grid-area: 1 / 2 / 4 / 3; }
+@media (prefers-reduced-motion: no-preference) {
+  .js .is-in .r-plan-trail { animation: race-lap 12s linear infinite; }
+  .js .is-in .r-plan-point { animation: race-lap 12s -1.8s linear infinite; }
 }
-main[data-style="glass"] .d-kicker { color: #1767C2; }
-main[data-style="glass"] .d-title { font-size: clamp(3.4rem, 1rem + 9vw, 10.5rem); }
-main[data-style="glass"] .d-index a { background: rgb(255 255 255 / 0.55); border-color: rgb(255 255 255 / 0.95); box-shadow: 0 6px 16px -10px rgb(10 42 68 / 0.4); }
-main[data-style="glass"] .d-index a:hover { background: #fff; }
+@keyframes race-lap { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }
+main[data-style="glass"] .d-index ol {
+  background: color-mix(in srgb, var(--c-surface) 53%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4);
+  border-bottom: 1px solid var(--c-rule);
+}
+main[data-style="glass"] .d-index a { padding-inline: 1.1em; }
+@media (min-width: 900px) {
+  main[data-style="glass"] .d-hero-inner { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); column-gap: 4vw; }
+  main[data-style="glass"] .d-kicker { align-self: end; }
+  main[data-style="glass"] .d-index { grid-column: 1 / -1; margin-top: clamp(32px, 6vh, 70px); }
+  main[data-style="glass"] .d-index ol { grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 0; }
+  main[data-style="glass"] .d-index a { gap: .65em; padding: 1.25em clamp(12px, 1.6vw, 28px); }
+  main[data-style="glass"] .d-index li + li { border-left: 1px solid var(--c-rule); }
+}
+@media (max-width: 899px) {
+  .r-plan { grid-area: 1 / 1; width: min(100%, 37svh); justify-self: center; }
+  main[data-style="glass"] .d-hero { padding-top: calc(var(--header-h) + 28px); }
+  main[data-style="glass"] .d-index ol { column-gap: 0; }
+  main[data-style="glass"] .d-index li:first-child { grid-column: 1/-1; }
+  main[data-style="glass"] .d-hero-inner { max-width: 680px; }
+}
 .js:not(.motion-paused) main[data-style="glass"] [data-hero].is-in .d-hero-inner { animation: glass-pane 1100ms var(--ease-spring) both; }
 @keyframes glass-pane { from { opacity: 0; scale: 0.96; translate: 0 30px; } to { opacity: 1; scale: 1; translate: 0 0; } }
 
-body[data-style="glass"] { background: radial-gradient(90vmax 60vmax at 0% 0%, rgb(160 205 245 / 0.5), transparent 60%), radial-gradient(80vmax 60vmax at 100% 60%, rgb(150 240 210 / 0.32), transparent 60%), #E8F0F6; background-attachment: fixed; }
 main[data-style="glass"] .d-content h2 { font-weight: 720; letter-spacing: -0.04em; }
-
-.d-next[data-style="glass"] .d-next-card {
-  background: rgb(255 255 255 / 0.5); border: 1px solid rgb(255 255 255 / 0.95); border-radius: 32px;
-  -webkit-backdrop-filter: blur(24px) saturate(1.5); backdrop-filter: blur(24px) saturate(1.5); box-shadow: inset 0 1px 0 #fff, 0 40px 90px -40px rgb(10 42 68 / 0.35);
-}
 
 /* ---- Expand: a fresh pane ------------------------------------------------------------------ */
 .xp-pane { inset: 0; background: rgb(240 246 250 / 0.6); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5); overflow: hidden; }

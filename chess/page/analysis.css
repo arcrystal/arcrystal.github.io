@@ -19,7 +19,7 @@
 .engine-status { margin-left: auto; font-variant-numeric: tabular-nums; }
 .engine-on .engine-toggle { order: 1; font-size: .83rem; }
 .engine-on .engine-toggle::before { display: none; }
-.engine-output { display: flex; gap: 10px; align-items: baseline; font: 540 .9rem/1.6 var(--font-mono); color: #1c1a17; }
+.engine-output { display: flex; gap: 10px; align-items: baseline; font: 540 .9rem/1.6 var(--font-mono); color: var(--c-fg, #1c1a17); }
 .engine-output strong {
   flex: none; font-size: .84rem; background: var(--shade); color: var(--leaf);
   padding: 3px 7px; border-radius: 4px;

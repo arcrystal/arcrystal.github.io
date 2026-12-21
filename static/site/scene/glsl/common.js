@@ -7,6 +7,7 @@ precision highp sampler2D;
 uniform vec2 uRes;        // drawing buffer, device px
 uniform float uDpr;       // device px per CSS px
 uniform float uTime;
+uniform float uNight;
 uniform int uMode;        // 0 scene, 2 cover, 3 reveal, 4 fade in, 5 plain crossfade, 6 seam, 7 the homepage hero,
                           // 8 a transit's ground (transit.js)
 uniform int uA;           // style ids: 0 house, 1 ink, 2 glacier, 3 cosmos, 4 folio, 5 darkroom

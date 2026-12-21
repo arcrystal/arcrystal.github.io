@@ -208,6 +208,15 @@ vec3 sceneCosmos(vec2 px) {
   float sy = mod(T * 60.0, R.y * 1.6) - R.y * 0.3;
   col += COS_ACCENT * exp(-pow((px.y - sy) / 30.0, 2.0)) * 0.03;
   vec2 uv = px / R;
-  return mix(quiet,col,gChrome) * (1.0 - 0.3 * pow(length(uv - 0.5) * 1.2, 2.0));
+  vec3 sky = mix(quiet,col,gChrome);
+  float vignette = 1.0 - 0.3 * pow(length(uv - 0.5) * 1.2, 2.0);
+  // Sunlight scatters most strongly near the left horizon. Keep the
+  // nebula saturated and the metal drops reflective in the blue distance.
+  vec2 distanceToCloud = (uv-vec2(.79,.44))*vec2(1.38,1.26);
+  float deep = 1.-smoothstep(.04,.93,dot(distanceToCloud,distanceToCloud));
+  vec3 blue = mix(vec3(.75,.884,.995),vec3(.224,.553,.88),deep);
+  vec3 day = blue + (1.-blue) * (sky-.025) * vec3(1.36,1.4,1.1);
+  day = mix(day,sky,inside*gChrome);
+  return mix(day,sky*vignette,uNight);
 }
 `;

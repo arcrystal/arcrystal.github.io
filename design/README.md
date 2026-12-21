@@ -4,14 +4,35 @@ Each chapter ends on something the reader can use. The section title opens
 the full page from the top. A second link leads straight to the example.
 Scroll on and the illustration becomes the first frame of the next chapter.
 
-| # | Section | Style | Palette | Type | At rest |
-| --- | --- | --- | --- | --- | --- |
-| 01 | About Me | **House** | paper `#F4F2EE`, ink `#141416` | DM Sans | A red train on a Boston bridge. The caption links to the essay on rubber tires. |
-| 02 | Science | **Liquid Cosmos** | navy `#04080F`, teal `#3FDCD2`, gold `#F5B451` | Unbounded, JetBrains Mono | A rotating pulsar, its signal and three experiments with light. |
-| 03 | Racing | **Glacier** | ice `#E8F0F6`, blue `#1767C2`, mint `#2BD9A8` | DM Sans | An eight-lane track and two dates, Tuesday’s training race and Saturday’s Birkebeiner. |
-| 04 | Outdoors | **Naturalist’s Folio** | forest `#0F1913`, parchment `#EEE4CE`, brass `#CDA562` | Cormorant | A selectable skyline in climbing order over a geographic map in stained glass. |
-| 05 | Photography | **Darkroom** | black `#0B0A09`, paper `#F2EEE6`, safelight `#E5483F` | DM Sans 300, JetBrains Mono | Twelve numbered prints. A photograph of Mount Fuji and one of a deer lead into Japan. |
-| 06 | Chess | **Ink & Mist** | paper `#F3EEE3`, ink `#1C1A17`, indigo `#2F4A6B` | Shippori Mincho | The Scotch Game stops after 3. d4. The reader can play Black’s reply or replay the opening. |
+| # | Section | Reading paper | Day | Night | Type | At rest |
+| --- | --- | --- | --- | --- | --- | --- |
+| 01 | About Me | Butter yellow | `#FFF3B8` | `#241D09` | DM Sans | A red train on a Boston bridge. The caption links to the essay on rubber tires. |
+| 02 | Science | Blue | `#DCECFB` | `#04080F` | Unbounded, JetBrains Mono | A rotating pulsar, its signal and three experiments with light. |
+| 03 | Racing | Apricot | `#FFEBCE` | `#261911` | DM Sans | An eight-lane track and two dates, Tuesday’s training race and Saturday’s Birkebeiner. |
+| 04 | Outdoors | Fern | `#E2EFDB` | `#0F1913` | Cormorant | A selectable skyline in climbing order over a geographic map in stained glass. |
+| 05 | Photography | Safelight | `#FBE4DC` | `#0B0A09` | DM Sans 300, JetBrains Mono | Twelve numbered prints. A photograph of Mount Fuji and one of a deer lead into Japan. |
+| 06 | Chess | Wisteria | `#EEE9FC` | `#19152C` | Shippori Mincho | The Scotch Game stops after 3. d4. The reader can play Black’s reply or replay the opening. |
+
+## Daylight and night
+
+The cover stays sea glass. A pool of yellow light behind the Boston skyline
+introduces About Me, becoming deep gold at night. The six marks above each
+title follow the physical order of the reel. The raised mark shows the current
+chapter. The circle and its fine graduations recur at different scales,
+from the sun behind the Boston skyline to the shutter under the glacier print.
+
+The moon or sun beside Motion switches the whole site. First visits follow
+the device. The small script in `tools/site/build_pages.py` reads the saved
+choice before first paint. The persistent header in `static/site/chrome.js`
+keeps it through page turns and listens for changes from another tab.
+
+`static/site/palette.css` sets both reading palettes. In daylight the
+Science sky, Outdoors glass and Photography paper carry dark lettering on
+sky blue, spring green and coral. At night pale lettering returns over
+the deep sky, forest and safelight. The Science instruments keep a dark
+ground for faint points of light. The homepage signal changes ink with the
+sky. The shader uniform `uNight` also reaches the reel and underwater sand, so
+a change of light leaves the camera and the scroll position in place.
 
 ## The picture reel
 
@@ -370,7 +391,7 @@ emptied. The flow is a deterministic visual approximation.
 | 6.80–8.64 s | Descend past the f1 bishop and d8 queen. Their plumes draw into the split mitre and fluted crown as the c7 pawn comes into view. |
 | 8.64–10.67 s | The e1 king and c8 bishop rise together. The camera swings right around the king, climbing again as it turns to look back. |
 | 10.67–14.36 s | The pieces converge above the lower layer of squares. The last folds shrink into the ranks. A thin layer of pigment settles along the sand. |
-| 14.36–16 s | The frame strikes the bed. An outward wave lifts grains and gathers the remaining black and white ink into four grey dunes. The ridges stay in place behind the live Scotch Game. |
+| 14.36–16 s | The frame strikes the bed. An outward wave lifts grains and gathers the remaining black and white ink into four dunes shaded by a violet sky. The ridges stay in place behind the live Scotch Game. |
 
 In `passage.js`, `route` describes the path in board squares. The climb and
 descent each span nearly four squares vertically. At startup `dolly` measures

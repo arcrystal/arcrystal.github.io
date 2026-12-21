@@ -9,6 +9,42 @@ export function mountChrome({ scope }) {
   const header = document.getElementById('site-header');
   const toggle = document.querySelector('[data-motion-toggle]');
   const menuBtn = document.querySelector('[data-menu-toggle]');
+  const themeBtn = header.querySelector('[data-theme-toggle]');
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  let choice;
+  try { choice = localStorage.getItem('ac-theme'); } catch {}
+  // The header survives in-page navigation. Keep browser chrome in step
+  // when the router installs a different chapter's metadata.
+  const tint = () => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = getComputedStyle(document.body).backgroundColor;
+  };
+  const syncTheme = () => {
+    const dark = choice === 'dark' || (choice !== 'light' && system.matches);
+    root.dataset.theme = dark ? 'dark' : 'light';
+    themeBtn.setAttribute('aria-pressed', String(dark));
+    themeBtn.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    tint();
+    document.dispatchEvent(new Event('themechange'));
+  };
+  if (themeBtn) {
+    const changes = new MutationObserver(tint);
+    changes.observe(document.body, { attributeFilter: ['data-page'] });
+    scope.add(() => changes.disconnect());
+    themeBtn.hidden = false;
+    scope.on(themeBtn, 'click', () => {
+      choice = root.dataset.theme === 'light' ? 'dark' : 'light';
+      try { localStorage.setItem('ac-theme', choice); } catch {}
+      syncTheme();
+    });
+    scope.on(system, 'change', syncTheme);
+    scope.on(window, 'storage', event => {
+      if (event.key !== 'ac-theme' && event.key !== null) return;
+      choice = event.newValue;
+      syncTheme();
+    });
+    syncTheme();
+  }
 
   // Motion: aria-pressed true = motion on. The choice is remembered and overrides the operating
   // system preference either way.

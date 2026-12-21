@@ -167,12 +167,20 @@ in vec2 delta;
 flat in int kind;
 uniform vec4 lens, birth;
 uniform vec2 aperture;
+uniform bool daylight;
 out vec4 color;
 void main(){
   vec2 edge=abs(delta)/aperture;
   float frame=1.-lens.w*smoothstep(.36,.498,max(edge.x,edge.y));
   float r=length(uv);
   if(kind==6){
+    // Over a light sky, fade the shadow radially before the edges of the
+    // telescope are visible. Use the same aperture throughout the landing.
+    if(daylight){
+      float shade=lens.w*birth.x*(1.-smoothstep(.03,.51,length(edge)));
+      color=vec4(.013,.088,.231,1.)*(.85*shade);
+      return;
+    }
     float shade=.9*frame*birth.x*lens.w*(1.-smoothstep(.19,.98,r));
     color=vec4(.008,.028,.054,1.)*shade;
   }else if(kind==0){
@@ -209,9 +217,10 @@ export function fieldPose(gl, U, pose) {
   gl.uniform4f(U.birth,birth,open,close,spark);
   if(U.aperture)gl.uniform2fv(U.aperture,bounds);
 }
-export function drawField(gl, {p,U}, pose, w, h, low = false) {
+export function drawField(gl, {p,U}, pose, w, h, low = false, daylight = false) {
   gl.useProgram(p);
   gl.uniform2f(U.viewport,w,h);
+  gl.uniform1i(U.daylight,daylight);
   fieldPose(gl,U,pose);
   function draw(kind,steps,n) {
     gl.uniform1i(U.family,kind);

@@ -1,0 +1,90 @@
+/* The scene shaders retain their physical materials. These are the two
+   exposures of the paper and inks surrounding them, day first, night second.
+   light-dark() follows system appearance even before the scripts run. */
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+[data-style] {
+  color-scheme: inherit;
+  --c-rule: color-mix(in srgb, var(--c-fg) 17%, transparent);
+  --c-line: color-mix(in srgb, var(--c-fg) 32%, transparent);
+  --c-panel: color-mix(in srgb, var(--c-surface) 78%, transparent);
+  --c-link: var(--c-accent);
+  --c-focus: var(--c-accent);
+  --c-on-accent: var(--c-surface);
+  --c-fg-soft: color-mix(in srgb, var(--c-fg) 75%, var(--c-fg-mute));
+  --c-mute: var(--c-fg-mute);
+}
+[data-style="house"] {
+  --c-bg: light-dark(#e0f3ee, #081f24);
+  --c-wash: light-dark(#cbece4, #103138);
+  --c-surface: light-dark(#f3fbf6, #14383c);
+  --c-fg: light-dark(#082f35, #e4faf4);
+  --c-fg-mute: light-dark(#395e5e, #aad0c9);
+  --c-accent: light-dark(#00675d, #67e5cb);
+  --c-accent-2: light-dark(#ae3a22, #ff9979);
+  --c-accent-3: light-dark(#d6aa46, #f1ce73);
+}
+/* The yellow paper is shared by the Boston landing, article and next
+   chapter preview. The reel itself keeps its sea glass ground. */
+.d-next[data-style="house"], [data-band="about"], [data-page="about"] {
+  --c-bg: light-dark(#fff3b8, #241d09);
+  --c-wash: light-dark(#ffe274, #47370b);
+  --c-surface: light-dark(#fffbe2, #392c0b);
+  --c-fg: light-dark(#30250b, #fff2af);
+  --c-fg-mute: light-dark(#635022, #e6d393);
+  --c-accent: light-dark(#705002, #ffda54);
+  --c-accent-2: light-dark(#8e370b, #ffc656);
+  --c-accent-3: light-dark(#ac7607, #ffe99b);
+}
+[data-style="glass"] {
+  --c-bg: light-dark(#ffebce, #261911);
+  --c-wash: light-dark(#ffddad, #412619);
+  --c-surface: light-dark(#fff7e9, #362319);
+  --c-fg: light-dark(#352019, #fff1dc);
+  --c-fg-mute: light-dark(#755038, #dabfa4);
+  --c-accent: light-dark(#a83711, #ff9761);
+  --c-accent-2: light-dark(#006367, #75dedb);
+  --c-accent-3: light-dark(#d45019, #ffbe53);
+}
+[data-style="ink"] {
+  --c-bg: light-dark(#eee9fc, #19152c);
+  --c-wash: light-dark(#dfd8f6, #30264b);
+  --c-surface: light-dark(#faf8ff, #272040);
+  --c-fg: light-dark(#291c45, #f5efff);
+  --c-fg-mute: light-dark(#605376, #c8bddd);
+  --c-accent: light-dark(#634098, #c3a8ff);
+  --c-accent-2: light-dark(#87355e, #ffacd0);
+  --c-accent-3: light-dark(#9775d6, #a497f2);
+}
+[data-style="cosmos"] {
+  --c-bg: light-dark(#dcecfb, #04080f);
+  --c-wash: light-dark(#c3e0f8, #0b1f32);
+  --c-surface: light-dark(#f1f8ff, #0b1621);
+  --c-fg: light-dark(#07294b, #eaf3f3);
+  --c-fg-mute: light-dark(#385977, #95abb2);
+  --c-accent: light-dark(#075398, #3fdcd2);
+  --c-accent-2: light-dark(#8d4c04, #f5b451);
+  --c-accent-3: light-dark(#08626c, #f1dcae);
+}
+[data-style="folio"] {
+  --c-bg: light-dark(#e2efdb, #0f1913);
+  --c-wash: light-dark(#cbe2c2, #243625);
+  --c-surface: light-dark(#f4f7e8, #17251c);
+  --c-fg: light-dark(#123b28, #ece2cc);
+  --c-fg-mute: light-dark(#455e47, #b2ad95);
+  --c-accent: light-dark(#206040, #cda562);
+  --c-link: light-dark(#1e593c, #d9b676);
+  --c-accent-2: light-dark(#84520d, #a9c18c);
+  --c-accent-3: light-dark(#913825, #e18a60);
+}
+[data-style="darkroom"] {
+  --c-bg: light-dark(#fbe4dc, #0b0a09);
+  --c-wash: light-dark(#f7cfc2, #301613);
+  --c-surface: light-dark(#fff4ec, #171513);
+  --c-fg: light-dark(#411b18, #f2eee6);
+  --c-fg-mute: light-dark(#794e46, #b1a79d);
+  --c-accent: light-dark(#a02d20, #f77970);
+  --c-accent-2: light-dark(#883825, #f59a77);
+  --c-accent-3: light-dark(#774632, #d8b98a);
+}

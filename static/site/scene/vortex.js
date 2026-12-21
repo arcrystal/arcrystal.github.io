@@ -182,7 +182,7 @@ export function createVortex(gl, programs, coarse) {
 
       if(P>IGNITION.start&&P<IGNITION.end&&programs.stormEjecta)
         draw('stormEjecta',soft?1100:phone?2300:4900,6,3);
-      if(P>.249&&P<1.19999)drawField(gl,programs.magnetosphere,pose,w,h,soft||phone);
+      if(P>.249&&P<1.19999)drawField(gl,programs.magnetosphere,pose,w,h,soft||phone,!f.night);
       gl.disable(gl.BLEND);
       gl.bindFramebuffer(gl.FRAMEBUFFER,light.fb);
       gl.viewport(0,0,light.w,light.h);

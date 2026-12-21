@@ -1,5 +1,5 @@
-/* House — the neutral frame between the rooms: warm paper and near-black ink, DM Sans. The
-   homepage hero, contact, footer and the résumé. */
+/* House — default inks and typography for the
+   homepage hero, contact and footer. */
 
 [data-style="house"] {
   --c-bg: #F4F2EE; --c-surface: #FFFFFF; --c-fg: #141416; --c-fg-mute: #5C5C63;

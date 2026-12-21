@@ -107,6 +107,16 @@ vec3 drCompose(vec2 px, vec3 light, float glow, float eR, float gD) {
     float lit = smoothstep(0.12, 0.5, drCrest(cg)) * (0.55 + 0.45 * hash(ig + 3.3));
     col += DR_CREST * clamp((rg - dg) / 0.6 + 0.5, 0.0, 1.0) * lit * tg * (0.4 + drGlow(cg)) * 0.5 * drKeep(cg, rg) * gD;
   }
+  // The paper catches daylight as the shutter opens. Preserve the lamp,
+  // grain and tray in the reflection, with deeper coral on the right.
+  if (uNight < .5 && eR > 0.) {
+    vec3 emulsion = col + (hash(px + fract(T) * 13.0) - 0.5) * 0.018;
+    float edge = smoothstep(.07, 1.13, .68*uv.x + .44*uv.y);
+    vec3 paper = mix(vec3(1.,.824,.772), vec3(.962,.435,.396), edge);
+    paper += (emulsion - DR_BG) * vec3(.24,.65,.65) + vec3(0.,.18,.12)*glow;
+    float vignette = 1.0 - 0.35 * pow(abs(uv.x - 0.5) * 1.6, 2.0);
+    return mix(emulsion * vignette, paper, eR);
+  }
 #else
   // Dust in the beam.
   float gl = glow * gD;

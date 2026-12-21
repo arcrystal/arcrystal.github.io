@@ -7,13 +7,13 @@ Google Chrome already on the machine over the DevTools protocol.
 | --- | --- |
 | `build_pages.py` | writes every page from `static/site/*.json` and the destination packages: `python3 tools/site/build_pages.py [--only chess] [--check]` |
 | `check_pages.py` | structural checks of the generated pages (one `h1`, metadata, every local link resolves, no retired media) |
-| `contrast.mjs` | WCAG contrast of every text pair in `static/site/styles.json` |
+| `contrast.mjs` | Checks text contrast in `static/site/styles.json` and on both sets of paper colors in `static/site/palette.css` |
 | `headwaters.sh` | Rebuild Photography’s on-demand media with FFmpeg. Run `bash tools/site/headwaters.sh /path/to/HeadwatersII` with the master, score and rendered SLR in place. The seven timestamps choose the prints. |
+| `appearance_check.mjs` | Test system appearance, keyboard switching, persistence, navigation and browser colors at desktop and phone sizes. |
 | `chapter_check.mjs` | Test page turns, the observer, position fix and optics links, race days, summit and photo links on both layouts. Pass `--keyboard` to check Tab order through the live holds and verify that the full Sidereal camera is active. |
 | `scotch_check.mjs` | Check the offline Scotch line, reply, replay and Back. Add `gpu` to rewind through the underwater board handoff. |
 | `contours.mjs` | Generate the Presidential Range contour drawing from the flight’s local elevation data. Pass `--check` to verify it. |
 | `headwaters_check.mjs` | Run `node tools/site/headwaters_check.mjs` for an end-to-end check of the camera, flight controls, reel, history, reduced motion and media failures. Starts its own local server. |
-| `resume_pdf.mjs` | prints the résumé page to `resume/Alex-Crystal-Resume.pdf` (US Letter, the page's print styles); run it after editing `resume/content.html`: `node tools/site/resume_pdf.mjs` |
 | `og_cards.mjs` | the share cards, `static/og/<page>.jpg`, each drawn by `og/card.html` in its page's style; run it after changing a page's name or line: `node tools/site/og_cards.mjs [id ...]` |
 | `perf.mjs` | wheels down the homepage past the last band and reports frame times, style recalculation and layout, on the GPU, with the CPU throttled 4× and on SwiftShader: `node tools/site/perf.mjs [--strict]` |
 | `preparation_check.mjs` | Compare the worker buffers on first load, reload and with storage disabled. Check that the stationary cover stops drawing and wakes up on scroll. |

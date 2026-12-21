@@ -28,7 +28,7 @@ main[data-style="ink"] .d-title .tt {
 }
 
 main[data-style="ink"] .d-title::after {
-  content: ""; display: block; width: min(68%, 360px); height: 0.2em; margin-top: 0.12em; background: var(--brush) left / 100% 100% no-repeat;
+  content: ""; display: block; width: min(68%, 360px); height: 0.2em; margin-top: 0.12em; background: var(--c-accent); mask: var(--brush) left / 100% 100% no-repeat;
   clip-path: inset(0 calc((1 - clamp(0, var(--in) * 2 - 1, 1)) * 100%) 0 0);
   opacity: calc(1 - var(--out));
 }
@@ -55,20 +55,26 @@ main[data-style="ink"] .d-title::after {
 
 /* ---- Destination hero ---------------------------------------------------------------------- */
 main[data-style="ink"] .d-title { font-size: clamp(3.6rem, 1rem + 9vw, 10rem); }
-/* The ridges can rise behind the hero's lines: a halo of paper keeps them legible. */
-main[data-style="ink"] .d-lede, main[data-style="ink"] .d-kicker { text-shadow: 0 0 14px #F3EEE3, 0 0 4px #F3EEE3, 0 0 28px #F3EEE3; }
-main[data-style="ink"] .d-hero .art-mist { height: 46%; }
-main[data-style="ink"] .d-kicker::before { content: ""; width: 22px; height: 2px; background: currentColor; align-self: center; }
-main[data-style="ink"] .d-index a { border-radius: 2px; border-color: rgb(28 26 23 / 0.45); background: rgb(251 248 241 / 0.78); }
-main[data-style="ink"] .d-index a:hover { background: #1C1A17; color: #FBF8F1; }
+/* Leave the ridges at full density on the right and across the foot of the page. */
+main[data-style="ink"] .d-hero { align-items: center; }
+main[data-style="ink"] .d-hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  min-width: 78rem;
+  background: radial-gradient(ellipse 80% 68% at 14% 53%, var(--c-bg) 22%, color-mix(in srgb, var(--c-bg) 87%, transparent) 53%, transparent 86%);
+}
+@media (max-width: 899px) {
+  main[data-style="ink"] .d-hero::before {
+    background: linear-gradient(to bottom, transparent 6%, var(--c-bg) 38% 74%, transparent 96%);
+  }
+}
+main[data-style="ink"] .d-hero .art-mist {
+  height: 46%; mask-image: linear-gradient(transparent, #000 21%);
+}
 
 /* ---- Content ----------------------------------------------------------------------------- */
 main[data-style="ink"] .d-content h2 { font-family: var(--font-display); font-weight: 800; letter-spacing: 0; }
 main[data-style="ink"] .d-content h3 { font-family: var(--font-display); font-weight: 800; }
 main[data-style="ink"] .d-content a { text-decoration-color: rgb(47 74 107 / 0.55); }
-
-.d-next[data-style="ink"] .d-next-card { background: #FBF8F1; border: 1px solid rgb(28 26 23 / 0.18); border-radius: 2px; box-shadow: 0 34px 70px -40px rgb(28 26 23 / 0.5); }
-.d-next[data-style="ink"] .d-next-arrow { color: #2F4A6B; }
 
 /* ---- Expand without WebGL: one sweep of ink, then it lifts --------------------------------- */
 .xp-inkwash { inset: 0; width: 100%; height: 100%; }

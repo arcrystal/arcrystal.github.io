@@ -1147,16 +1147,15 @@ export function webglInfo(page) {
   });
 }
 
-// The routed pages: static/cinema/destinations.json (home, the five destinations, the résumé), or
-// the fixed table. → [{ page, region, url }] in navigation order, one per URL.
+// Fall back to the homepage and six destinations if static/site/destinations.json is unavailable.
 export const ROUTES = [
   { page: 'home', region: 'home', url: '/' },
-  { page: 'chess', region: 'chess', url: '/chess/chess.html' },
-  { page: 'racing', region: 'racing', url: '/athletics/athletics.html' },
-  { page: 'coding', region: 'coding', url: '/coding%20projects/projects.html' },
-  { page: 'mountains', region: 'mountains', url: '/image%20portfolio/gallery.html' },
   { page: 'about', region: 'about', url: '/about/' },
-  { page: 'resume', region: 'resume', url: '/resume/resume.html' },
+  { page: 'science', region: 'science', url: '/science/' },
+  { page: 'racing', region: 'racing', url: '/athletics/athletics.html' },
+  { page: 'outdoors', region: 'outdoors', url: '/outdoors/' },
+  { page: 'photography', region: 'photography', url: '/image%20portfolio/gallery.html' },
+  { page: 'chess', region: 'chess', url: '/chess/chess.html' },
 ];
 
 export function siteRoutes(root = REPO_ROOT) {

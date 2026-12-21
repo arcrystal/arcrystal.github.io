@@ -1,14 +1,7 @@
 import { TRACK_GLSL } from '../track-plan.js';
 import { TRACK_SURFACE } from './track.js';
-// Glacier (Racing): high-key ice with moving caustics (sunlight through ice), light shafts, faint
-// contour lines and snow. The resting running track uses the finale's exact analytic surface.
+// Winter sun through ice. The resting running track uses the finale's exact analytic surface.
 export const GLACIER = TRACK_GLSL + TRACK_SURFACE + /* glsl */ `
-const vec3 ICE_TOP = vec3(0.957, 0.976, 0.988);
-const vec3 ICE_BOT = vec3(0.737, 0.851, 0.937);
-const vec3 ICE_BLUE = vec3(0.624, 0.847, 1.0);
-const vec3 ICE_DEEP = vec3(0.090, 0.404, 0.761);
-const vec3 ICE_MINT = vec3(0.169, 0.851, 0.659);
-
 // The classic water-caustic web: a few rounds of domain warping.
 float caustic(vec2 p, float t, float sharp) {
   vec2 i = p;
@@ -25,33 +18,43 @@ float caustic(vec2 p, float t, float sharp) {
 
 vec3 glacierAt(vec2 px, float soft) {
   vec2 uv = px / R;
-  vec3 col = mix(ICE_TOP, ICE_BOT, smoothstep(-0.1, 1.15, uv.y + 0.16 * (fbm3(px * 0.0016) - 0.5)));
+  // Low amber light enters from the track side. The snow beneath the type
+  // stays close to the paper, even when the light follows the pointer.
+  vec3 paper = mix(vec3(1., .922, .808), vec3(.149, .098, .067), uNight);
+  vec3 amber = mix(vec3(.997, .624, .286), vec3(.40, .166, .064), uNight);
+  vec3 line = mix(vec3(.66, .22, .07), vec3(1., .65, .27), uNight);
+  float side = smoothstep(.13, .98, mix(uv.y, uv.x, smoothstep(.7, 1.25, R.x / R.y)));
+  float depth = smoothstep(-.11, 1.12, uv.y + .16 * (fbm3(px * .0016) - .5));
+  float lit = .67 * side + .33 * depth * depth;
+  vec3 col = mix(paper, amber, lit);
   vec2 p = px / R.y * 3.1 - 250.0;
   float t = T * 0.26 + 23.0;
   float sharp = mix(7.0, 2.4, soft);
   float c = caustic(p, t, sharp) * 0.6 + caustic(p * 1.6 + 3.0, t * 1.25, sharp) * 0.3;
   float glow = uPtrOn * exp(-pow(length(px - PTR) / 300.0, 2.0));
-  float k = c * (0.5 + 0.5 * smoothstep(1.05, 0.15, uv.y)) * (1.0 + 0.7 * glow);
-  col = mix(col, col * vec3(0.9, 0.95, 1.0), 0.5 * fbm3(px * 0.0012 + T * 0.01));
-  col += mix(ICE_BLUE, vec3(1.0), 0.35) * k * mix(1.15, 0.4, soft);
-  col -= ICE_DEEP * 0.05 * (1.0 - k) * smoothstep(0.2, 1.0, uv.y) * (1.0 - soft);
-  col += ICE_MINT * 0.07 * smoothstep(0.55, 1.0, uv.y) * (0.5 + 0.5 * sin(px.x * 0.0035 + T * 0.2));
+  float k = c * (1.0 - 0.5 * smoothstep(.15, 1.05, uv.y)) * (1.0 + 0.7 * glow);
+  // Roll off the hottest intersections of the caustics before adding
+  // the brighter shafts and snow. The web stays visible in both lights.
+  float web = k / (.36 + k) * (.24 + .76 * lit) * mix(1., .55, soft);
+  vec3 sun = mix(vec3(.11, .34, .53), vec3(.43, .27, .12), uNight);
+  col += sun * web;
+  col += vec3(.018, .033, .036) * depth * sin(px.x * .0035 + T * .2);
   if (soft < 0.5) {
-    // A faint aurora along the top: two mint curtains that ripple slowly.
+    // Cool ice in the upper reflections.
     float ax = px.x / R.y;
     float curtain = smoothstep(0.32, 0.0, uv.y - 0.06 - 0.05 * sin(ax * 2.3 + T * 0.15) - 0.03 * sin(ax * 5.1 - T * 0.11));
     float rays = 0.6 + 0.4 * sin(ax * 40.0 + 3.0 * fbm3(vec2(ax * 3.0, T * 0.05)));
-    col = mix(col, col * 0.9 + ICE_MINT * 0.32 + ICE_BLUE * 0.1, curtain * rays * 0.4);
+    col += vec3(.015, .10, .127) * curtain * rays * (.34 + side);
     float shaft = pow(max(0.0, sin((px.x * 0.55 + px.y) * 0.0032 - T * 0.05 + 1.4 * fbm3(px * 0.0018))), 12.0);
-    col += shaft * 0.11;
+    col += shaft * vec3(.084, .078, .075) * (.28 + lit);
     float iso = abs(fract(fbm3(px * 0.0021 + 4.0) * 13.0) - 0.5);
-    col = mix(col, ICE_DEEP, 0.08 * smoothstep(0.035, 0.0, iso) * smoothstep(0.55, 1.0, uv.y));
+    col = mix(col, line, .126 * (1. - smoothstep(.0, .035, iso)) * smoothstep(.33, .98, uv.y));
     vec2 g = px / 96.0 + vec2(T * 0.04, -T * 0.22 - uVel * 0.35);
     vec2 id = floor(g);
     float d = length(fract(g) - hash2(id)) * 96.0;
-    col += smoothstep(2.4, 0.6, d) * step(0.74, hash(id + 9.1)) * 0.75;
+    col += (1. - smoothstep(.6, 2.4, d)) * step(.74, hash(id + 9.1)) * (.35 + .4 * lit);
   }
-  return col;
+  return min(col, vec3(1.));
 }
 
 vec3 sceneGlacier(vec2 px) {

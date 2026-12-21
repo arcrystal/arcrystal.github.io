@@ -1,0 +1,19 @@
+<svg class="mt-aperture" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" fill="none" stroke="#ffbda5" aria-hidden="true">
+  <defs>
+    <path id="mt-iris-leaf" d="M355 262Q484 169 728 111M355 262Q445 212 544 227"/>
+  </defs>
+  <g stroke-width="1.25">
+    <circle cx="500" cy="500" r="453" opacity=".8"/>
+    <circle cx="500" cy="500" r="471" stroke-width="10" stroke-dasharray="1.6 8.265"/>
+    <circle cx="500" cy="500" r="480" stroke-width="21" stroke-dasharray="2 81.78"/>
+    <circle cx="500" cy="500" r="408" opacity=".45"/>
+    <use href="#mt-iris-leaf"/><use href="#mt-iris-leaf" transform="rotate(40 500 500)"/>
+    <use href="#mt-iris-leaf" transform="rotate(80 500 500)"/><use href="#mt-iris-leaf" transform="rotate(120 500 500)"/>
+    <use href="#mt-iris-leaf" transform="rotate(160 500 500)"/><use href="#mt-iris-leaf" transform="rotate(200 500 500)"/>
+    <use href="#mt-iris-leaf" transform="rotate(240 500 500)"/><use href="#mt-iris-leaf" transform="rotate(280 500 500)"/>
+    <use href="#mt-iris-leaf" transform="rotate(320 500 500)"/>
+    <path d="M500 0V132M500 868V1000M0 500H132M868 500H1000"/>
+    <circle cx="727" cy="107" r="6" fill="#ff8965"/>
+    <circle cx="273" cy="107" r="6" fill="#ff8965"/>
+  </g>
+</svg>

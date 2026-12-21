@@ -185,6 +185,7 @@ export function ocean(gl, image) {
     gl.bindVertexArray(null);
     use(sky);
     gl.uniform2f(sky.uniform.sheetSize, w, h);
+    gl.uniform1f(sky.uniform.uNight,document.documentElement.dataset.theme === 'dark' ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const groups = { S: [], flat: [] },

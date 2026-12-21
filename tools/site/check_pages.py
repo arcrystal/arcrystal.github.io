@@ -17,7 +17,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 REG = json.load(open(os.path.join(ROOT, 'static/site/destinations.json'), encoding='utf-8'))
 STYLES = json.load(open(os.path.join(ROOT, 'static/site/styles.json'), encoding='utf-8'))['styles']
-PAGES = ['index.html', 'resume/resume.html'] + [
+PAGES = ['index.html'] + [
     unquote(urlsplit(d['url']).path).lstrip('/') + ('index.html' if d['url'].endswith('/') else '') for d in REG['destinations']]
 FORBIDDEN = re.compile(r'<video\b|/media/|\.mp4\b|\.webm\b|static/film|static/worlds|static/world/|static/cinema|/cinema/|posters/', re.I)
 

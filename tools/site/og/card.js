@@ -33,7 +33,6 @@ const PROCESS = {
 
 const PAGES = {
   home: { title: 'Alex Crystal', style: 'house', art: 'crystal', kicker: 'arcrystal.github.io' },
-  resume: { title: 'Résumé', style: 'house', art: 'maze', url: '/resume/resume.html', pick: d => d.querySelector('.d-lede')?.textContent },
 };
 for (const d of reg.destinations) PAGES[d.id] = { title: d.title, style: d.style, art: d.style === 'house' ? 'maze' : d.style, dir: d.dir };
 
@@ -43,7 +42,6 @@ const S = styles[P.style], C = S.colors, T = TYPE[P.style], COL = C, C_INK = C.i
 
 let line;
 if (P.dir) line = (await json(`/${encodeURI(P.dir)}/page/meta.json`)).line;
-else if (P.url) line = P.pick(await html(P.url));
 else {
   const d = (await html('/')).querySelector('meta[name="description"]').content.replace(/^Alex Crystal\s*—\s*/, '');
   line = d[0].toUpperCase() + d.slice(1);
@@ -61,11 +59,11 @@ const fade = (from = 520, to = 780) => `<linearGradient id="fadeG" x1="${from}" 
 // ---- the processes ----
 const ART = {};
 
-// About Me, Résumé: a maze carved by depth-first backtracking (lerp.js carveMaze, as the transition
+// About Me uses a maze carved by depth-first backtracking (lerp.js carveMaze, as the transition
 // uses). Each corridor is drawn from the cell it was carved from; the earliest are darkest.
 ART.maze = () => {
   const cell = 27, cols = 25, rows = 24, x0 = W - cols * cell + 8, y0 = (H - rows * cell) / 2;
-  const { order, from } = carveMaze(cols, rows, [cols - 1, rows >> 1], id === 'resume' ? 23 : 7);
+  const { order, from } = carveMaze(cols, rows, [cols - 1, rows >> 1], 7);
   const N = cols * rows, back = { 1: [-1, 0], 2: [1, 0], 3: [0, -1], 4: [0, 1] };
   const cx = c => x0 + (c + 0.5) * cell, cy = r => y0 + (r + 0.5) * cell;
   let paths = '', head = 0;

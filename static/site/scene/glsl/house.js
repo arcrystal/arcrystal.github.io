@@ -1,10 +1,37 @@
 // House paper and live destination previews for the dial.
+// The opening and the scene both sample the cover and the About sheet.
+export const STOCK = /* glsl */ `
+vec3 seaGlass(vec2 uv, float grain) {
+  float pool = smoothstep(.05, 1.04, .45*uv.x+.53*uv.y+.15*sin(4.*uv.x-1.9*uv.y));
+  float glow = max(0.,1.-2.4*dot(uv-vec2(.77,.38),uv-vec2(.77,.38)));
+  vec3 day = mix(vec3(.958,.992,.953), vec3(.58,.885,.831), pool);
+  vec3 night = mix(vec3(.016,.091,.128),vec3(.027,.229,.248),pool);
+  return mix(day,night,uNight) + glow*glow*vec3(.02,.095,.077) + .022*(grain-.5);
+}
+
+// Keep the broadest patch of gold behind the skyline. On a narrow view
+// the bridge sits below the introduction, so the light falls down the page.
+vec3 aboutPaper(vec2 px) {
+  vec2 uv = px / uView;
+  float wide = smoothstep(.76, 1.21, uView.x / uView.y);
+  float wash = smoothstep(.07, .96, mix(uv.y, uv.x, wide));
+  vec2 skyline = mix(vec2(.51, .63), vec2(.755, .45), wide);
+  vec2 d = (uv - skyline) / mix(vec2(.82, .39), vec2(.43, .68), wide);
+  float sun = 1. - smoothstep(.0, 1., dot(d,d));
+  vec3 paper = mix(vec3(255.,243.,184.), vec3(36.,29.,9.), uNight);
+  vec3 yellow = mix(vec3(255.,226.,116.), vec3(71.,55.,11.), uNight);
+  vec3 gold = mix(vec3(255.,208.,65.), vec3(116.,82.,18.), uNight);
+  vec3 stock = mix(mix(paper, yellow, wash), gold, .72 * sun * sun);
+  float grain = noise(px * .9) * .6 + noise(px * .23) * .4;
+  return stock / 255. + .022 * (grain - .5);
+}
+`;
 export const HOUSE = /* glsl */ `
-const vec3 PAPER = vec3(0.957, 0.949, 0.933);
+${STOCK}
 
 vec3 housePaper(vec2 px) {
   float g = noise(px * 0.9) * 0.6 + noise(px * 0.23) * 0.4;
-  return PAPER * (0.988 + 0.024 * (g - 0.5));
+  return seaGlass(px/R, g);
 }
 
 // A thumbnail of the river crossing. The reel maps its square preview
@@ -12,7 +39,8 @@ vec3 housePaper(vec2 px) {
 vec3 aboutWorld(vec2 px) {
   vec2 q=(px-R*vec2(.5,.6))/R.y*vec2(218./163.,1.);
   q.y+=.0035*(noise(px*.073)-.5);
-  vec3 ink=vec3(.122,.176,.202), paper=housePaper(px);
+  vec3 ink=mix(vec3(.122,.176,.202),vec3(1.,.923,.631),uNight);
+  vec3 paper=aboutPaper(px);
   vec3 red=vec3(192.,57.,46.)/255.;
   // A pale wash for the far bank and broken reflections on the water.
   float roof=hash(vec2(floor(27.*q.x),4.));
@@ -68,7 +96,7 @@ vec2 roomFocus(int k) {
   return R * vec2(0.62, 0.6);
 }
 
-vec3 sceneHouse(vec2 px) { return housePaper(px); }
+vec3 sceneHouse(vec2 px) { return aboutPaper(px); }
 
 // Mode 7 also draws the plain paper behind the static SVG fallback.
 vec3 heroScene(vec2 px) {

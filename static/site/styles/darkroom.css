@@ -28,22 +28,13 @@
 main[data-style="darkroom"] .d-title .ch {
   opacity: clamp(0, var(--ci) * 1.4, 1);
   filter: blur(calc((1 - var(--ci)) * 10px));
-  color: color-mix(in oklab, #F2EEE6 calc(var(--ci) * 100%), #C7302A);
+  color: color-mix(in oklab, var(--c-fg) calc(var(--ci) * 100%), #C7302A);
 }
 
 /* ---- Destination hero and content ------------------------------------------------------------ */
-main[data-style="darkroom"] .d-title { font-size: clamp(3.2rem, 0.8rem + 9vw, 10.5rem); }
-main[data-style="darkroom"] .d-kicker { font-family: var(--font-label); color: #E5483F; }
-main[data-style="darkroom"] .d-kicker::before { content: "▸"; }
-main[data-style="darkroom"] .d-index a { border-radius: 0; border-color: rgb(242 238 230 / 0.25); background: rgb(11 10 9 / 0.6); font-family: var(--font-label); font-size: var(--t-label); letter-spacing: 0.08em; text-transform: uppercase; }
-main[data-style="darkroom"] .d-index a:hover { border-color: #E5483F; color: #fff; }
+main[data-style="darkroom"] .d-hero { align-items: center; }
+main[data-style="darkroom"] .d-title { font-size: min(15vw, 6.75rem); }
 main[data-style="darkroom"] .d-content h2 { font-weight: 300; letter-spacing: -0.04em; }
-.band[data-style="darkroom"] .band-n { color: #E5483F; }
-.band[data-style="darkroom"] .band-n::before { content: "▸ "; }
-
-.d-next[data-style="darkroom"] .d-next-card { background: #F2EEE6; color: #0B0A09; border: 0; border-radius: 0; box-shadow: 0 0 0 10px #F2EEE6, 0 40px 90px -30px rgb(0 0 0 / 0.9); }
-.d-next[data-style="darkroom"] .d-next-line, .d-next[data-style="darkroom"] .d-next-n { color: #5A544C; }
-.d-next[data-style="darkroom"] .d-next-arrow { color: #C7302A; }
 
 /* ---- Expand without WebGL: the safelight floods, then the print comes up ------------------------ */
 .xp-safelight { inset: 0; background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), #7A1C18 0, #2A0B09 45%, #0B0A09 80%); }
@@ -51,7 +42,7 @@ main[data-style="darkroom"] .d-content h2 { font-weight: 300; letter-spacing: -0
 /* ---- The hero print: it comes up in the tray as the hero arrives ------------------------------ */
 .d-hero-print { position: absolute; z-index: 0; right: max(var(--gutter), calc((100vw - var(--wrap)) / 2 + var(--gutter))); top: 54%; width: min(44vw, 640px); margin: 0; translate: 0 -50%; rotate: 1.2deg; }
 .d-hero-print img { display: block; width: 100%; height: auto; background: #F2EEE6; box-shadow: 0 0 0 10px #F2EEE6, 0 40px 90px -30px rgb(0 0 0 / 0.9); }
-.d-hero-print figcaption { margin-top: 20px; font-family: var(--font-label); font-size: var(--t-label); letter-spacing: 0.08em; color: var(--c-fg-mute); }
+.d-hero-print figcaption { margin-top: 20px; font-family: var(--font-label); font-size: var(--t-label); letter-spacing: 0.065em; color: #c7bdb1; }
 .d-hero-print figcaption::before { content: "▸ 01  "; color: #E5483F; white-space: pre; }
 .js:not(.motion-paused) [data-hero]:not(.is-in) .d-hero-print img { filter: brightness(2.4) contrast(0.2) sepia(0.7); }
 .js:not(.motion-paused) [data-hero].is-in .d-hero-print img { animation: darkroom-develop 3200ms 300ms cubic-bezier(0.3, 0, 0.2, 1) both; }
@@ -62,7 +53,11 @@ main[data-style="darkroom"] .d-content h2 { font-weight: 300; letter-spacing: -0
 }
 @media (max-width: 899px) { .d-hero-print { position: relative; right: auto; top: auto; translate: none; width: calc(100% - 2 * var(--gutter)); margin: 0 var(--gutter) var(--s-6); grid-row: 1; } }
 main[data-style="darkroom"] .d-hero-inner { position: relative; z-index: 1; }
-@media (min-width: 900px) { main[data-style="darkroom"] .d-hero-inner > * { max-width: min(46vw, 700px); } }
+@media (min-width: 900px) {
+  /* Keep the entire word and the index clear of the rotated print and its mat. */
+  main[data-style="darkroom"] .d-hero-inner { grid-template-columns: minmax(0, min(56vw - 2 * var(--gutter) - 3rem, 41rem)); }
+  main[data-style="darkroom"] .d-title { font-size: min(7.3vw, 7.45rem); }
+}
 
 /* Headwaters plays in the top layer over the album. */
 html:has(.headwaters[open]) { overflow: hidden; }
@@ -111,8 +106,8 @@ html:has(.headwaters[open]) { overflow: hidden; }
 .hw-audible .hw-off, .headwaters:not(.hw-audible) .hw-on { display: none; }
 
 .watch-film {
-  display: inline-flex; align-items: center; gap: .65rem; min-height: 44px; margin-top: .9rem;
-  border-bottom: 1px solid rgb(255 184 149 / .45); color: #fff4e4; text-decoration: none;
+  display: inline-flex; align-items: center; gap: .65rem; min-height: 44px; justify-self: start;
+  font-size: 1rem; border-bottom: 1px solid light-dark(#85202163,#ffb89573); color: light-dark(#411b18,#fff4e4); text-decoration: none;
 }
-.watch-film span, .watch-film time { color: #ffac90; font: .82rem var(--font-label); }
+.watch-film span, .watch-film time { color: light-dark(#792614,#ffac90); font: .82rem var(--font-label); }
 .watch-film:hover { border-color: currentColor; }

@@ -50,13 +50,16 @@ function fallback(ctx,pose) {
   g.addColorStop(0,'white');g.addColorStop(.18,'#52c9ff');g.addColorStop(1,'#045faf00');
   dot(ctx,0,0,.51,g);dot(ctx,0,0,.068,'white');ctx.restore();
 }
-function trace(ctx,w,h,v){
+function trace(ctx,w,h,v,daylight){
   const left=6, span=w-16, base=h*.8;
   ctx.clearRect(0,0,w,h);
-  ctx.fillStyle='#6899a47c';
+  ctx.fillStyle=daylight?'#0b396872':'#6899a47c';
   for(let i=0;i<=60;i++)ctx.fillRect(left+span*i/60,base+4,1,i%5===0?5:2);
   const gradient=ctx.createLinearGradient(0,0,w,0);
-  gradient.addColorStop(0,'#40d9d500');gradient.addColorStop(.55,'#40d9d5ac');gradient.addColorStop(1,ice);
+  const ink=daylight?'#083a75':'#40d9d5';
+  gradient.addColorStop(0,ink+'00');
+  gradient.addColorStop(.55,ink+(daylight?'ed':'ac'));
+  gradient.addColorStop(1,daylight?'#002449':ice);
   ctx.beginPath();
   let y;
   const points=Math.ceil(span);
@@ -137,6 +140,8 @@ export function mount(el,{compact=false,reducedMotion=false,motion}={}){
   const on=(node,type,f)=>node?.addEventListener(type,f,{signal:scope.signal});
   const preference=matchMedia('(prefers-reduced-motion: reduce)');
   const frozen=()=>preference.matches||(motion?.paused??reducedMotion);
+  // The full experiment has a permanently dark instrument panel.
+  const daySky=()=>compact && document.documentElement.dataset.theme==='light';
   const path=location.pathname;
   const saved=history.state?.pulsar || (!compact && location.hash==='#pulsar' && incoming);
   const v=el.pulsar={...DEFAULT_VIEW,...saved};
@@ -205,9 +210,9 @@ export function mount(el,{compact=false,reducedMotion=false,motion}={}){
       if(program){
         gl.viewport(0,0,field.width,field.height);
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-        drawField(gl,program,pose,W,H,W<600);
+        drawField(gl,program,pose,W,H,W<600,daySky());
       }else fallback(ctx,pose);
-      if(mode==='signal')trace(line,tw,th,v);
+      if(mode==='signal')trace(line,tw,th,v,daySky());
     }
     field.hidden=!program||!showStar;
     if(mode==='fold'||(zoom>0&&fromFold)){
@@ -257,10 +262,11 @@ export function mount(el,{compact=false,reducedMotion=false,motion}={}){
     refresh();
   }
   if (compact) {
+    on(document,'themechange',refresh);
     el.drawSignal=P=>{
       if(!tw||!th)return;
       const {phase,angle,tilt}=pulsarPose(P,W,H,undefined,v);
-      trace(line,tw,th,{phase,angle:angle*180/Math.PI,tilt:tilt*180/Math.PI});
+      trace(line,tw,th,{phase,angle:angle*180/Math.PI,tilt:tilt*180/Math.PI},daySky());
     };
     el.syncPulsar=()=>{
       // Draw the exact release frame inside the same animation callback.

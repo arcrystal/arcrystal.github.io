@@ -1,0 +1,52 @@
+<svg class="r-plan" viewBox="-600 -345 1200 700" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <!-- Eight ten-unit lanes and the .11 start line, on the same 1000-unit plan as the cover. -->
+  <defs>
+    <linearGradient id="rp-ice" x1="0" y1="1" x2=".95" y2="0">
+      <stop stop-color="#ce3120"/><stop offset=".52" stop-color="#fc6a29"/><stop offset="1" stop-color="#ffb52f"/>
+    </linearGradient>
+    <pattern id="rp-grid" width="50" height="50" patternUnits="userSpaceOnUse">
+      <path d="M50 0H0V50" stroke="var(--c-accent-2)" stroke-width="1.2" opacity=".42"/>
+    </pattern>
+    <path id="rp-lap" pathLength="100" d="M110 215H250a215 215 0 0 0 0-430H-250a215 215 0 0 0 0 430Z"/>
+    <g id="rp-plane">
+      <path d="M-250 -300V300M250 -300V300M-560 0H560M-325 250H325M-325 -250H325"/>
+      <circle cx="-250" r="170"/><circle cx="250" r="170"/>
+      <rect x="-500" y="-250" width="1000" height="500" rx="250"/>
+    </g>
+    <path id="rp-hash" d="M-250 -177V-171M-210 -187V-181M-166 -197V-191M-121 -207V-201M-75 -217V-211M-29 -227V-221M19 -237V-231M69 -247V-241"/>
+  </defs>
+  <g stroke="var(--c-accent)" stroke-width="1.5">
+    <circle cx="133" cy="-56" r="251" opacity=".27"/>
+    <circle cx="133" cy="-56" r="266" opacity=".35" stroke-dasharray="2 11.92"/>
+    <circle cx="133" cy="-56" r="224" fill="url(#rp-ice)" fill-opacity=".13" stroke="none"/>
+    <path d="M134 -346V210M-145 -56H425" opacity=".35"/>
+  </g>
+  <g transform="translate(0 45) skewY(-17) scale(.975 .64)">
+    <use href="#rp-plane" stroke="var(--c-accent-2)" stroke-width="1.5" stroke-dasharray="6 6" opacity=".48"/>
+    <rect x="-460" y="-210" width="920" height="420" rx="210" stroke="url(#rp-ice)" stroke-width="80" opacity=".12"/>
+    <path d="M-500 0V-125M500 0V-125M-250 -250V-375M250 -250V-375M-250 250V125M250 250V125" stroke="var(--c-accent-2)" stroke-width="1.5" stroke-dasharray="5 6" opacity=".65"/>
+    <g transform="translate(0 -125)">
+      <rect x="-500" y="-250" width="1000" height="500" rx="250" fill="url(#rp-grid)"/>
+      <use href="#rp-plane" stroke="var(--c-accent-2)" stroke-width="1.5" opacity=".5"/>
+      <rect x="-460" y="-210" width="920" height="420" rx="210" stroke="url(#rp-ice)" stroke-width="80" opacity=".94"/>
+      <g stroke="white" stroke-width="2">
+        <rect x="-490" y="-240" width="980" height="480" rx="240"/>
+        <rect x="-480" y="-230" width="960" height="460" rx="230"/>
+        <rect x="-470" y="-220" width="940" height="440" rx="220"/>
+        <rect x="-460" y="-210" width="920" height="420" rx="210"/>
+        <rect x="-450" y="-200" width="900" height="400" rx="200"/>
+        <rect x="-440" y="-190" width="880" height="380" rx="190"/>
+        <rect x="-430" y="-180" width="860" height="360" rx="180"/>
+        <path d="M110 170V250" stroke-width="5"/>
+      </g>
+      <g stroke="var(--c-accent)" stroke-width="2">
+        <rect x="-500" y="-250" width="1000" height="500" rx="250"/>
+        <rect x="-420" y="-170" width="840" height="340" rx="170"/>
+        <use href="#rp-hash"/><use href="#rp-hash" transform="rotate(180)"/>
+        <path d="M-267 0h34m-17 -17v34M233 0h34m-17 -17v34"/>
+      </g>
+      <use href="#rp-lap" stroke="#005450" stroke-width="6" stroke-dasharray="15 85" class="r-plan-trail"/>
+      <use href="#rp-lap" stroke="#002f34" stroke-width="19" stroke-linecap="round" stroke-dasharray=".01 99.99" stroke-dashoffset="-15" class="r-plan-point"/>
+    </g>
+  </g>
+</svg>

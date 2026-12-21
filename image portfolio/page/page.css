@@ -1,11 +1,11 @@
 /* Photography page, in the Darkroom style. Everything is scoped under [data-destination="photography"]
    and uses the shared tokens (static/site/tokens.css): calm reading layouts and large photographs on
-   darkroom black. */
+   warm paper by day and darkroom black at night. */
 [data-destination="photography"] {
   --mt-gap: clamp(12px, 1.6vw, 24px);
   --mt-block: clamp(32px, 5vw, 80px);
   --mt-cap: var(--c-fg-mute);
-  --mt-tile: color-mix(in srgb, var(--c-fg) 7%, var(--c-bg));
+  --mt-tile: var(--c-wash);
 }
 
 /* ---- section rhythm ------------------------------------------------------------------------------ */
@@ -21,7 +21,12 @@
 [data-destination="photography"] .mt-story::before,
 [data-destination="photography"] .mt-album::before,
 [data-destination="photography"] .mt-hiking::before {
-  content: ""; display: block; height: 1px; margin-bottom: var(--section-gap); background: var(--c-rule);
+  content: ""; display: block; height: 6px; margin-bottom: clamp(32px, 5vw, 72px);
+  background:
+    linear-gradient(var(--c-accent) 0 0) left center / 6px 6px,
+    linear-gradient(var(--c-accent) 0 0) right center / 6px 6px,
+    linear-gradient(var(--c-rule) 0 0) center / 100% 1px;
+  background-repeat: no-repeat;
 }
 [data-destination="photography"] .mt-hiking { padding-bottom: var(--section-gap); }
 
@@ -52,7 +57,7 @@
   row-gap: var(--s-5);
   align-items: start;
 }
-[data-destination="photography"] .mt-head .label { grid-column: 1 / -1; margin: 0; }
+[data-destination="photography"] .mt-head .label { grid-column: 1 / -1; margin: 0; color: var(--c-link); }
 [data-destination="photography"] .mt-open-grid > h2,
 [data-destination="photography"] .mt-head > h2,
 [data-destination="photography"] .mt-hiking-grid > h2,
@@ -76,7 +81,7 @@
 }
 [data-destination="photography"] .mt-places li::before {
   content: ""; display: inline-block; width: 6px; height: 6px; margin-right: var(--s-2);
-  border-radius: 50%; background: var(--c-accent-2); vertical-align: 0.12em;
+  background: var(--c-accent-2); vertical-align: 0.12em;
 }
 
 @media (min-width: 900px) {
@@ -92,23 +97,27 @@
 }
 
 /* ---- in-page links and text links ---------------------------------------------------------------- */
-[data-destination="photography"] .mt-jump ul { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
-[data-destination="photography"] .mt-jump a {
-  display: inline-block; padding: 9px 18px;
-  border: 1px solid var(--c-rule); border-radius: var(--radius-control);
-  color: var(--c-fg); font-size: var(--t-small); line-height: 1.2; text-decoration: none;
-  transition: border-color var(--d-short) var(--ease-out), background-color var(--d-short) var(--ease-out);
+[data-destination="photography"] .mt-jump ul {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6%;
+  margin: 0; padding: 0; list-style: none;
 }
-[data-destination="photography"] .mt-jump a:hover { border-color: var(--c-accent); background: color-mix(in srgb, var(--c-accent) 8%, transparent); }
+[data-destination="photography"] .mt-jump a {
+  display: flex; gap: 10px; justify-content: space-between; align-items: center; padding-block: 10px;
+  min-height: 46px; border-top: 1px solid var(--c-line);
+  color: var(--c-fg); font-size: var(--t-small); line-height: 1.35; text-decoration: none;
+  transition: border-color var(--d-short), color var(--d-short);
+}
+[data-destination="photography"] .mt-jump a::after { content: "↓" / ""; color: var(--c-accent); }
+[data-destination="photography"] .mt-jump a:is(:hover,:focus-visible) { border-color: var(--c-accent); color: var(--c-link); }
+@media (max-width: 359px) {
+  [data-destination="photography"] .mt-jump ul { grid-template-columns: 1fr; }
+}
 [data-destination="photography"] .mt-link { color: var(--c-accent); font-weight: var(--w-medium); text-underline-offset: 0.2em; }
 [data-destination="photography"] .mt-link:hover { text-decoration-thickness: 2px; }
 [data-destination="photography"] a:focus-visible,
 [data-destination="photography"] button:focus-visible { outline: 3px solid var(--c-focus); outline-offset: 3px; }
 
 /* ---- Picture Ranker ----------------------------------------------------------------------------- */
-[data-destination="photography"] .d-index a { padding-inline: 10px; }
-[data-destination="photography"] .d-index a[href="#picture-ranker"] { border-color: var(--c-accent); }
-[data-destination="photography"] .d-index a[href="#picture-ranker"]::before { content: "▸"; margin-right: 8px; color: var(--c-link); }
 .mt-rank { margin-block: clamp(44px, 7vw, 96px) var(--s-6); }
 .mt-rank-head, .mt-rank-foot, .mt-rank-foot > div:not([hidden]) {
   display: flex; align-items: center; flex-wrap: wrap; gap: 10px var(--s-4);
@@ -142,7 +151,7 @@
 }
 .mt-print-label b {
   padding: 4px 7px; font: 500 var(--t-label)/1 var(--font-label); color: var(--c-link);
-  border: 1px solid var(--c-rule);
+  border: 1px solid var(--c-line);
 }
 button.mt-print .mt-print-label::after { content: "♡"; margin-left: auto; font-size: 1.4rem; line-height: 1; }
 a.mt-print .mt-print-label::after { content: "↗"; margin-left: auto; }
@@ -151,7 +160,7 @@ a.mt-print .mt-print-label::after { content: "↗"; margin-left: auto; }
 .mt-rank-foot button {
   min-height: 44px; padding: 0; background: transparent; border: 0; color: var(--c-fg); cursor: pointer;
 }
-.mt-rank-foot button:disabled { cursor: default; color: var(--mt-cap); opacity: .7; }
+.mt-rank-foot button:disabled { cursor: default; color: var(--mt-cap); }
 .mt-rank-foot button[data-clear], .mt-rank-foot button:enabled:hover { color: var(--c-link); }
 @media (hover: hover) {
   .mt-print:hover { border-color: var(--c-accent); background: color-mix(in srgb, var(--c-accent) 10%, var(--c-surface)); }
@@ -201,10 +210,15 @@ a.mt-print .mt-print-label::after { content: "↗"; margin-left: auto; }
 [data-destination="photography"] .mt-photo {
   display: block; position: relative; overflow: hidden; line-height: 0;
   background: var(--mt-tile); cursor: zoom-in;
+  box-shadow: 0 18px 34px -26px light-dark(#55160566, #0009);
 }
 [data-destination="photography"] .mt-photo img { display: block; width: 100%; height: auto; }
 [data-destination="photography"] .mt-fig figcaption {
-  margin-top: var(--s-3); color: var(--mt-cap); font-size: var(--t-small); line-height: 1.4;
+  position: relative; margin-top: var(--s-3); padding-left: 16px;
+  color: var(--mt-cap); font-size: var(--t-small); line-height: 1.4;
+}
+[data-destination="photography"] .mt-fig figcaption::before {
+  content: ""; position: absolute; inset: .49em auto auto 0; width: 6px; height: 6px; background: var(--c-accent);
 }
 [data-destination="photography"] .mt-note { display: block; margin-top: 2px; }
 
@@ -224,7 +238,7 @@ a.mt-print .mt-print-label::after { content: "↗"; margin-left: auto; }
 [data-destination="photography"] .mt-tile img { display: block; width: 100%; height: auto; }
 [data-destination="photography"] .mt-tile-cap {
   position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 7px 10px;
-  background: rgb(14 17 20 / 0.72); color: #F3F3F5;
+  background: color-mix(in srgb, var(--c-surface) 95%, transparent); color: var(--c-fg);
   font-size: 0.8125rem; line-height: 1.3;
   opacity: 0; transition: opacity var(--d-short) var(--ease-out);
 }

@@ -1,0 +1,214 @@
+/* Shared chrome. The sun or moon shows which light is available next. */
+.site-controls { align-items: center; }
+.site-header .control.theme-toggle { width: 40px; height: 40px; padding: 0; justify-content: center; border: none; }
+.theme-toggle:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
+.theme-toggle .day, [data-theme="dark"] .theme-toggle .night { display: none; }
+[data-theme="dark"] .theme-toggle .day { display: inline; }
+@media(max-width: 540px) {
+  .site-controls { gap: 3px; }
+  .site-header .brand { gap: 6px; }
+  .site-header .control.theme-toggle { width: 36px; }
+}
+@media(max-width: 370px) {
+  .site-header .menu-toggle { width: 36px; font-size: 0; justify-content: center; gap: 0; padding: 0; }
+  .site-header .brand-name { font-size: .94rem; }
+}
+
+/* Each frame on the reel carries its own pigment. */
+.reel-marks i:nth-child(1) { color: #edb41c; }
+.reel-marks i:nth-child(2) { color: #488df5; }
+.reel-marks i:nth-child(3) { color: #fb8835; }
+.reel-marks i:nth-child(4) { color: #79ae53; }
+.reel-marks i:nth-child(5) { color: #f25f50; }
+.reel-marks i:nth-child(6) { color: #a78ae5; }
+.reel-marks i { border-radius: 1px; opacity: .52; }
+.reel-marks .is-on { opacity: 1; }
+:is(.band-n,.d-kicker,.d-next-n) .reel-marks .is-on { transform: scaleY(1.7); }
+.d-index li a { transition: color .24s, background-color .24s; }
+.d-index li a:is(:hover,:focus-visible) { background: color-mix(in srgb,var(--c-fg) 5%, transparent); }
+.d-next[data-style] .d-next-card {
+  background: color-mix(in srgb,var(--c-bg) 85%, transparent);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  color: var(--c-fg); border: 1px solid var(--c-line); border-radius: 3px;
+  box-shadow: 0 24px 70px -44px #070b213d;
+}
+
+
+/* Daylight through the panes. The brass leading stays visible behind
+   the compass while the left side reflects the lighter writing paper. */
+[data-theme="light"] main[data-style="folio"] .d-hero::before {
+  background: linear-gradient(90deg, #e5f7cced, #ccedb9c4 39%, transparent 78%);
+}
+[data-theme="light"] main[data-style="folio"] .d-hero::after {
+  border-color: #65742f9c; outline-color: #486a3657;
+}
+@media (max-width:899px) {
+  [data-theme="light"] main[data-style="folio"] .d-hero::before {
+    background: linear-gradient(180deg, #d0edb634 18%, #dbf0bede 48%, #d4edc4ca 80%, #bbdfad87);
+  }
+}
+[data-theme="dark"] .site-header[data-studio]::before { background: #152636ed; }
+[data-theme="dark"] .ch-controls [data-scotch-reply]::after { filter: brightness(0) invert(1); }
+.ch-band .pv-cap { color: var(--c-fg); }
+.ch-band .pv-moves { color: var(--c-fg-mute); }
+.art--ink { background: linear-gradient(145deg,var(--c-surface),var(--c-wash)); }
+.art--ink .art-mist stop { stop-color: var(--c-accent); }
+.art--glass { background: linear-gradient(160deg,var(--c-surface),var(--c-bg) 46%,var(--c-wash)); }
+.art--glass .art-orb--1 { background: radial-gradient(circle,#ee913366,transparent 62%); }
+.art--glass .art-orb--2 { background: radial-gradient(circle,#ea6d3533,transparent 62%); }
+.art--glass .art-orb--3 { background: radial-gradient(circle,var(--c-surface),transparent 62%); }
+[data-theme="dark"] .art--glass .art-streak { opacity: .09; }
+
+main:is([data-style="folio"],[data-style="ink"]) .d-hero-inner { row-gap: clamp(18px,1.7vw,26px); }
+:is(.highlands,.ch-knight) { width: 100%; height: auto; place-self: center; pointer-events: none; }
+@media(min-width: 900px) {
+  main:is([data-style="folio"],[data-style="ink"]) .d-hero-inner {
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap: 3vw;
+    grid-template-rows: 1fr auto auto 1fr;
+  }
+  main:is([data-style="folio"],[data-style="ink"]) .d-kicker { align-self: end; }
+  main:is([data-style="folio"],[data-style="ink"]) .d-index { align-self: start; }
+  .highlands,.ch-knight { grid-area: 1 / 2 / 5 / 3; max-width: 77svh; }
+}
+@media(max-width: 899px) {
+  main:is([data-style="folio"],[data-style="ink"]) .d-hero {
+    padding-block: calc(var(--header-h) + 35px) 48px;
+  }
+  .highlands,.ch-knight { grid-area: 1 / 1; width: min(85%,36svh); }
+  main[data-style="ink"] .d-hero::before { min-width: 0; }
+  main[data-style="folio"] .d-title::after { width: 45%; margin-top: 12px; }
+}
+
+.spring-frame { position: absolute; inset: 0; overflow: clip; pointer-events: none; color: var(--c-accent); opacity: var(--cover,1); }
+.spring { overflow: visible; }
+.hero-actions .hero-read {
+  background-color: color-mix(in srgb, var(--c-bg) 68%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.hero-actions .hero-read:hover { background: var(--c-surface); }
+html:not(.gl) .hero { background: linear-gradient(140deg, var(--c-surface),var(--c-bg) 36%,var(--c-wash)); }
+[data-theme="dark"] .spring { opacity: .77; }
+[data-theme="dark"] .ab-sky > path:last-child { stroke: #fff0a9; }
+@media(prefers-reduced-motion:no-preference) {
+  .js:not(.motion-paused) .hero:not(.departed) .sp-surface { animation: upwell 11s ease-in-out alternate infinite; }
+  @keyframes upwell { to { transform: translate(10px,-27px); } }
+}
+.d-next[data-style] .d-next-card .d-next-line { color: var(--c-fg-soft); }
+.d-next[data-style] .d-next-card :is(.d-next-arrow,.d-next-n) { color: var(--c-accent); }
+.d-next[data-style] .d-next-card:focus-visible { outline: 3px solid var(--c-focus); outline-offset: 6px; }
+
+/* A star chart and the nine shutter leaves use the same scale divisions
+   as the rim of the reel. Keep the rings clear of the working controls. */
+.sx-chart, .mt-aperture { position: absolute; z-index: -1; pointer-events: none; height: auto; }
+.sx-chart {
+  width: min(40vw, 602px, 43svh); top: calc(var(--header-h) + 3svh);
+  left: min(75%, 50% + 380px); translate: -50% 0;
+}
+.mt-aperture {
+  width: min(50vw, 735px); left: min(74.5%, 50% + 382px);
+  top: 52%; translate: -50% -50%; opacity: .4;
+  mask-image: linear-gradient(90deg, transparent, #000 11%);
+}
+@media(max-width: 899px) {
+  .mt-aperture { width: 106%; left: 50%; top: calc(var(--header-h) + 43vw); opacity: .34; mask-image: linear-gradient(transparent 3%,#000 14% 80%,transparent 88%); }
+  .sx-chart { left: 87%; width: 37vw; top: calc(var(--header-h) + 54px); opacity: .83; mask-image: linear-gradient(90deg,transparent 11%,#000 31%); }
+}
+html:not(.gl) .sx-chart { display: none; }
+[data-theme="light"] .art--cosmos {
+  background: radial-gradient(ellipse 44% 66% at 72% 32%, #80c5ff 16%,transparent),
+              linear-gradient(125deg, #d0eaff, #599de4);
+}
+[data-theme="light"] .art--cosmos .art-stars { fill: white; }
+[data-theme="light"] .art--darkroom {
+  background: linear-gradient(138deg, #ffd8ca, #ffa498 68%, #f67566);
+}
+[data-theme="light"] .art--darkroom .art-safelight {
+  background: radial-gradient(64% 60% at 52% 0, #ffefce8c, transparent);
+}
+[data-theme="light"] .art--darkroom .art-tray { opacity: .25; }
+[data-theme="light"] .art--folio {
+  background: radial-gradient(85% 75% at 70% 48%,#cae279,#99cc94 57%,#85b480);
+}
+[data-theme="light"] .art--folio .art-ferns { opacity: .13; }
+/* With scripts disabled the system still chooses the paper and lettering.
+   Let the light paper show through the static night illustrations. */
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) :is(.art--cosmos, .art--folio, .art--darkroom) { opacity: .14; }
+  html:not([data-theme]) main[data-style="folio"] .d-hero::before { background: none; }
+  html:not([data-theme]) :is(.band--outdoors, .band--science .band-head, .sx-choices a) { text-shadow: none; }
+  html:not([data-theme]) :is(.band--outdoors, .band--photography) { --c-accent: var(--c-fg); --c-fg-mute: var(--c-fg); }
+  html:not([data-theme]) .band--photography .band-cta a { color: var(--c-fg); }
+  html:not([data-theme]) [data-destination="science"] .d-index { background: #0b3968; color-scheme: dark; color: #f6fcff; }
+}
+.band[data-band="about"] {
+  background: linear-gradient(135deg,var(--c-bg),var(--c-wash));
+}
+html.gl .band--about[data-band] { background: transparent; }
+[data-theme="light"] :is(.site-header[data-cosmos], .site-header[data-science-paper]) {
+  --veil: color-mix(in srgb, #fff1b7dc, #b3dcffcf var(--storm-shade));
+}
+[data-theme="light"] .site-header[data-cosmos] { text-shadow: none; }
+[data-theme="dark"] :is(.site-header[data-cosmos], .site-header[data-science-paper]) {
+  --veil: color-mix(in srgb, #241d09db, #04080fd9 var(--storm-shade));
+}
+html[data-scrolled] body:not([data-page="home"]) .site-header {
+  background: color-mix(in srgb,var(--c-bg) 94%,transparent);
+}
+main .d-hero-print figcaption { color: light-dark(#5d1f17,#f1dfd5); text-shadow: 0 1px 4px light-dark(transparent,#321718); }
+main .d-hero-print figcaption::before { color: light-dark(#812912,#ff9884); }
+@media(max-width:1099px) {
+  html.js:not(.app-ready) .site-nav { visibility: hidden; }
+}
+
+/* Sheltered ink over the safelight and at the bright end of the glacier. */
+:is(.has-prints .band-n, [data-style="darkroom"] .d-kicker) { color: light-dark(#6e1e17,#fff7ec); }
+[data-theme="dark"] .r-stop time { color: #ffcf90; }
+html[data-theme="dark"].gl:not(.motion-paused) .site-header[data-safelight]:not([data-immersed]),
+html[data-theme="dark"].gl:not(.motion-paused) .site-header[data-glacier]:not([data-studio]),
+html[data-theme="dark"]:not([data-scrolled]) body[data-style="darkroom"] .site-header {
+  background: linear-gradient(to bottom, #160b194f, #1f0c1517); text-shadow: 0 1px 3px #170e0f99;
+}
+html:not([data-scrolled]) body[data-style="darkroom"] .site-header .site-nav a,
+.site-header[data-safelight] .site-nav a { opacity: 1; }
+html[data-theme="dark"] .site-header[data-studio] { color: #fff1dc; }
+.contact { position: relative; isolation: isolate; }
+.contact::after {
+  content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background: repeating-radial-gradient(ellipse at 83% 100%, currentColor 0 1px, transparent 1px 16px);
+  color: var(--c-accent); opacity: .19;
+  mask-image: radial-gradient(ellipse 70% 32% at 81% 105%, #000 10%, transparent);
+}
+.site-foot { border-top: 1px solid var(--c-rule); }
+
+/* Keep the sky bright around the observatory, with deep local blue
+   behind the tiny diagrams and the pulsar's fine trails. */
+[data-theme="light"] .sx-chart #sx-dec { stroke: #07467e; }
+[data-theme="light"] .sx-chart circle:first-of-type { stroke: #f7fdff; }
+[data-theme="light"] .sx-chart { filter: drop-shadow(0 1px 2px #0a56884d); }
+[data-theme="light"] .band--science :is(.band-head,.sx-choices a,.sx-band-sim) { text-shadow: none; }
+[data-theme="light"] .sx-band-sim .sx-pulsar-stage::before {
+  content: ""; pointer-events: none; position: absolute; inset: -18% 0 -10%;
+  background: radial-gradient(ellipse, #062b5bcd 0, #07387765 34%, transparent 68%);
+}
+[data-theme="light"] .sx-band-sim[data-flying] .sx-pulsar-stage::before { display: none; }
+[data-theme="light"] .sx-band-sim .sx-trace::before { background: none; }
+[data-theme="light"] .sx-band-sim figcaption::before {
+  inset: -64px 0 -9px;
+  background: radial-gradient(ellipse, #c9ecff91 10%, #b8deff57 45%, transparent 70%);
+}
+[data-theme="light"] .sx-band-sim figcaption { --c-fg-soft: #092641; --c-accent: #082e57; --c-accent-3: #132e46; }
+[data-theme="light"] .band.band--outdoors {
+  --c-accent: #144b2a; --c-fg-mute: #203f28; --c-focus: #173f26;
+  text-shadow: none;
+}
+html.gl[data-theme="light"] .band--outdoors::before {
+  background: radial-gradient(ellipse 60% 60% at 21% 50%,#ddf2c6ea,transparent),
+              radial-gradient(ellipse 54% 52% at 76% 56%,#c7e7adba,transparent);
+}
+[data-theme="light"] .band--outdoors [data-sk-step] { background: #f5ffe3a1; border-color: #3d6c4073; }
+[data-theme="light"] .band--outdoors [data-sk-step]:is(:hover,:focus-visible) { background: #f5ffe3; }
+[data-theme="light"] .mt-aperture { stroke: #ac3629; }
+[data-theme="light"] .band--photography { --ph-light: #6b1e13; }
+[data-theme="light"] .has-prints .band-head { color: var(--c-fg); text-shadow: none; }
+[data-theme="light"] .has-prints .band-line { color: #58221e; }
+[data-theme="light"] .band--photography .band-cta a { color: var(--ph-light); }

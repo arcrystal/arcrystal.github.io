@@ -72,6 +72,8 @@ try {
       const p = progs[k]; gl.useProgram(p);
       const u = n => gl.getUniformLocation(p, n);
       gl.uniform2f(u('uRes'), w, h); gl.uniform1f(u('uDpr'), dpr); gl.uniform2f(u('uView'), W, H); gl.uniform1f(u('uTime'), t);
+      // The historical reference is a night exposure.
+      gl.uniform1f(u('uNight'), 1);
       gl.uniform2f(u('uPointer'), ptr ? ptr[0] : 0, ptr ? ptr[1] : 0); gl.uniform1f(u('uPtrOn'), ptr ? 1 : 0);
     };
     const target = (internal, format, type) => {

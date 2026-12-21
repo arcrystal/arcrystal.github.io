@@ -13,7 +13,7 @@ import { EASEL, EASEL_WORDS, easelPose } from './easel-plan.js';
 import { startSlots } from './staunton.js';
 
 export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkroom: 5 };
-const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uOrbitSeconds', 'uStorm', 'uFormation', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
+const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uNight', 'uOrbitSeconds', 'uStorm', 'uFormation', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
   'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On',
   'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uEasel'];
@@ -277,7 +277,7 @@ function createScene() {
     gl.enable(gl.SCISSOR_TEST);
   }
 
-  let openingState = null, still = null;
+  let openingState = null, still = null, lastNight;
   function tick(dt) {
     const paused = motion.paused;
     if (!paused) time += dt;
@@ -307,6 +307,8 @@ function createScene() {
     // touch tour and cleanup while retaining the last presented frame.
     const hero = !effect && list.length === 1 && list[0].mode === 7 ? list[0] : null;
     const reel = hero?.opening;
+    const night = root.dataset.theme === 'dark' ? 1 : 0;
+    if (night !== lastNight) { still = null; lastNight = night; }
     const reusable = hero && (!reel || (!paused && (reel.phase >= .095 || hero.hover < 0))) &&
       transit.canHoldFrame();
     if (reusable && still === hero) {
@@ -329,13 +331,14 @@ function createScene() {
     else if (!paused) orbitSeconds += dt * (1 - smoothstep((orbitP - .86) / (RUBBER.brake - .86)));
     gl.uniform1f(U.uOrbitSeconds, orbitSeconds);
     gl.uniform1f(U.uTime, time);
+    gl.uniform1f(U.uNight, night);
     gl.uniform2f(U.uPointer, ptrX, ptrY);
     gl.uniform1f(U.uPtrOn, ptrOn);
     gl.uniform2f(U.uView, cssW, cssH);
     // Transits first refresh their snapshots off screen. With reduced motion the
     // seams stay the plain, still ones.
     const now = performance.now();
-    const info = transit && !paused ? { scale, now, time, orbitSeconds, vpW: cssW, vpH: cssH, ptr: { x: ptrX, y: ptrY, on: ptrOn } } : null;
+    const info = transit && !paused ? { scale, now, time, orbitSeconds, night, vpW: cssW, vpH: cssH, ptr: { x: ptrX, y: ptrY, on: ptrOn } } : null;
     if (info) {
       transit.inkBoard(inkBoardBox, cssW, cssH);
       transit.prepareChessMask(cssW, cssH);

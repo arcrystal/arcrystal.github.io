@@ -1,6 +1,7 @@
 /* ---- lightbox ------------------------------------------------------------------------------------ */
 html:has(.mt-lightbox[open]) { overflow: hidden; }
 .mt-lightbox {
+  color-scheme: dark;
   width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none;
   margin: 0; padding: 0; border: 0; color: #F3F3F5; background: #0B0E10;
 }

@@ -67,7 +67,13 @@ vec3 sandPrint(vec2 uv, float aspect, float age, float fleck, float cloud) {
     float ink = smoothstep(-aa,aa,h+(.001+.018*wet)*fleck);
     col = mix(col, vec3(grey)+vec3(.008,.004,0.),ink);
   }
-  return col;
+  // Silver sand takes on the colour of the sky. At night only the
+  // windward crests still catch the high pale light.
+  float depth = (.943-col.r);
+  vec3 dawn = vec3(.929,.903,.994) - depth*vec3(.84,.93,.63);
+  vec3 dusk = vec3(.102,.082,.183) + depth*vec3(.40,.24,.59)
+            + max(0.,-depth)*vec3(1.42,1.18,1.64);
+  return mix(dawn,dusk,uNight);
 }
 `;
 

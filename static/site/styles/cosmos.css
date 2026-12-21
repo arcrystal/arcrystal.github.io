@@ -53,21 +53,8 @@ main[data-style="cosmos"] .d-title .tt {
 
 /* ---- Destination hero and content ------------------------------------------------------------ */
 main[data-style="cosmos"] .d-title { font-size: clamp(2.8rem, 0.8rem + 8vw, 9rem); }
-main[data-style="cosmos"] .d-kicker { color: var(--c-accent); }
-main[data-style="cosmos"] .d-kicker::before { content: "◇"; color: var(--c-accent-2); }
-main[data-style="cosmos"] .d-lede { color: var(--c-fg-soft); }
-main[data-style="cosmos"] .d-index a {
-  border-radius: 0; border-color: color-mix(in srgb, var(--c-accent) 45%, transparent); background: color-mix(in srgb, var(--c-bg) 60%, transparent); font-family: var(--font-label); font-size: var(--t-label); text-transform: uppercase; letter-spacing: 0.08em;
-  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
-}
-main[data-style="cosmos"] .d-index a:hover { background: color-mix(in srgb, var(--c-accent) 14%, transparent); color: #fff; }
 main[data-style="cosmos"] .d-content h2 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.03em; }
 main[data-style="cosmos"] .d-content .label { font-family: var(--font-label); color: var(--c-accent); }
-.band[data-style="cosmos"] .band-n { color: var(--c-accent); }
-.band[data-style="cosmos"] .band-n::before { content: "◇ "; color: var(--c-accent-2); }
-
-.d-next[data-style="cosmos"] .d-next-card { background: color-mix(in srgb, var(--c-surface) 82%, transparent); border: 1px solid color-mix(in srgb, var(--c-accent) 55%, transparent); border-radius: 18px; box-shadow: 0 0 60px color-mix(in srgb, var(--c-haze) 45%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--c-accent-2) 22%, transparent); }
-.d-next[data-style="cosmos"] .d-next-n { color: var(--c-accent); }
 
 /* ---- Expand without WebGL: a chrome bloom, then a scan reveals ---------------------------------- */
 .xp-trace { inset: 0; width: 100%; height: 100%; fill: none; }

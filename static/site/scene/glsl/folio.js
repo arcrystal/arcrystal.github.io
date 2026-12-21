@@ -141,6 +141,11 @@ vec3 fgOutside(vec2 p) {
   vec3 col = mix(vec3(.046, .028, .016), vec3(.012, .028, .035), smoothstep(-.03, .14, hz - u.y));
   col = mix(col, vec3(.005, .013, .018), smoothstep(.2, .7, hz - u.y));
   col = mix(col, vec3(.011, .014, .011), smoothstep(.0, .1, u.y - hz));
+  // Daylight reflected by the canopy. This enters behind the trees so
+  // their silhouettes, the coloured glass and the lantern retain depth.
+  float sky = smoothstep(.0, .55, hz - u.y);
+  vec3 green = mix(vec3(.012, .093, .037), vec3(.006, .053, .042), sky);
+  col += green * (1. - uNight) * (.82 + .38 * u.x);
   // The far trees: soft dark masses along the glow.
   float trees = smoothstep(.42, .72, fbm3(vec2(p.x / 210.0, u.y * 3.2) + 4.0)) * smoothstep(.3, .0, abs(u.y - hz + .05));
   col *= 1.0 - .6 * trees;
@@ -270,12 +275,17 @@ vec3 fgShade(vec2 px, vec2 xz, float sd[FG_NB], float solder, float lead, float 
   }
   return col;
 }
-// Softly compress only the high lights beneath the writing. Keep the
-// dark forest and the leading continuous through the last moving frame.
+// Both the approaching mountain view and the still glass use the same
+// light. Let the canopy tint the paper between the brass leading.
 vec3 fgReadingLight(vec3 col,vec2 uv) {
   vec2 v=R.x<900.?(uv-vec2(.46,.39))/vec2(.67,.43):(uv-vec2(.24,.52))/vec2(.4,.56);
   float cover=1.-smoothstep(.18,1.,dot(v,v));
-  return col/(1.+4.5*max(col.r,max(col.g,col.b))*cover);
+  vec3 dusk = col/(1.+4.5*max(col.r,max(col.g,col.b))*cover);
+  float leaf = smoothstep(.002,.137,col.g);
+  vec3 sun = mix(vec3(.185,.364,.182), vec3(.527,.801,.418),leaf);
+  sun += vec3(.235,.125,.064) * smoothstep(.38,.82,uv.y);
+  sun += vec3(.32,.20,.21)*min(col,vec3(1.));
+  return mix(sun,dusk,uNight);
 }
 // The world, at rest: the window lit, every summit glowing. Linear, and as displayed.
 vec3 sceneFolioLin(vec2 px) {
