@@ -73,7 +73,7 @@
 [data-destination="chess"] .replay { container: replay / inline-size; }
 [data-destination="chess"] .replay-layout { display: grid; gap: var(--s-6, 32px); align-items: start; }
 [data-destination="chess"] .replay-layout[hidden], [data-destination="chess"] .replay-empty[hidden] { display: none; }
-[data-destination="chess"] .replay-stage { container: rb-stage / inline-size; display: grid; gap: 8px; width: 100%; max-width: min(560px, 78vh); min-width: 0; }
+[data-destination="chess"] .replay-stage { container: rb-stage / inline-size; display: grid; gap: 8px; width: 100%; max-width: min(635px, 80vh); min-width: 0; }
 [data-destination="chess"] .replay-board { position: relative; width: 100%; aspect-ratio: 1; border-radius: 3px; touch-action: manipulation; }
 [data-destination="chess"] .replay-board:focus-visible { outline-offset: 5px; }
 /* The lifted shadow: a wide soft fall-off below the sheet and a tight contact line at its edge. */
@@ -170,7 +170,7 @@
 [data-destination="chess"] .replay-summary, [data-destination="chess"] .replay-source { margin: 0; font-size: var(--t-small); line-height: 1.5; color: var(--c-fg-mute); }
 [data-destination="chess"] .replay-empty { margin: 0; padding: var(--s-6, 32px); border: 1px dashed var(--chess-line); border-radius: var(--chess-radius); color: var(--c-fg-mute); font-size: var(--t-small); }
 @container replay (min-width: 860px) {
-  [data-destination="chess"] .replay-layout { grid-template-columns: minmax(0, min(560px, 78vh)) minmax(0, 1fr); gap: var(--s-7, 40px) clamp(32px, 4vw, 64px); }
+  [data-destination="chess"] .replay-layout { grid-template-columns: minmax(0, min(62%, 635px, 80vh)) minmax(0, 1fr); gap: var(--s-7, 40px) clamp(32px, 4vw, 64px); }
 }
 
 /* Static (no-JavaScript) demonstration: a plain board and the moves as text. */
@@ -183,17 +183,17 @@
 [data-destination="chess"] .coord-on-light { fill: #6B645A; }
 [data-destination="chess"] .coord-on-dark { fill: #FBF8F1; }
 [data-destination="chess"] .demo-kicker { margin: 0 0 var(--s-4, 16px); }
-[data-destination="chess"] .demo-static:not(.replay) { display: grid; gap: var(--s-5, 24px); align-items: start; grid-template-columns: minmax(0, 520px); }
+[data-destination="chess"] .demo-static:not(.replay) { display: grid; gap: var(--s-5, 24px); align-items: start; grid-template-columns: minmax(0, 595px); }
 [data-destination="chess"] .demo-text .line { margin: 0 0 var(--s-3, 12px); font-size: var(--t-body); font-variant-numeric: tabular-nums; }
 [data-destination="chess"] .static-notes { margin: 0 0 var(--s-3, 12px); padding-left: 1.1em; font-size: var(--t-small); line-height: 1.5; color: var(--c-fg-mute); }
-@media (min-width: 900px) { [data-destination="chess"] .demo-static:not(.replay) { grid-template-columns: minmax(0, 520px) minmax(0, 1fr); gap: var(--s-7, 40px); } }
+@media (min-width: 900px) { [data-destination="chess"] .demo-static:not(.replay) { grid-template-columns: minmax(0, 595px) minmax(0, 1fr); gap: var(--s-7, 40px); } }
 
 /* ---- playing style: the featured board is the page's centrepiece ----
    The replay's own wrappers step aside (display: contents) so its board and side panel sit in this
    grid next to the heading and the selected games: side by side on wide and landscape screens,
    stacked on phones. */
 [data-destination="chess"] .featured {
-  --board: min(78vh, 680px);
+  --board: min(80vh, 740px);
   margin-top: var(--s-7);
   display: grid; gap: var(--s-6, 32px); grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "head" "board" "switch" "side" "foot";
@@ -282,7 +282,7 @@
 @media (min-width: 900px) {
   [data-destination="chess"] #opening-scotch .opening-head { grid-template-columns: 4fr 6fr; column-gap: var(--s-6); }
   [data-destination="chess"] #opening-scotch .scotch-note { grid-column: 2; grid-row: 1 / span 2; }
-  [data-destination="chess"] #opening-scotch .demo-static:not(.replay) { grid-template-columns: minmax(0, 520px) 1fr; }
+  [data-destination="chess"] #opening-scotch .demo-static:not(.replay) { grid-template-columns: minmax(0, 595px) 1fr; }
 }
 
 /* ---- selected games ---- */

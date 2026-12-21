@@ -3,3 +3,6 @@ scene-shots/
 .claude/
 __pycache__/
 *.pyc
+
+# Local source files for the opening book (PGNs, PDFs and archives)
+/chess/opening-repertoire/

@@ -1,9 +1,13 @@
 {
   "docTitle": "Chess — Alex Crystal",
   "description": "Chess by Alex Crystal: live Chess.com ratings, US Chess over-the-board ratings, the openings I play and recent games on a replay board.",
-  "line": "The Scotch Game and two other openings I play, with examples you can step through.",
-  "lede": "I like openings that give me a decision to make early. Try the Scotch with White, then step through the Réti and the O’Kelly Sicilian.",
+  "line": "My opening repertoire, the Scotch Game and recent games.",
+  "lede": "I like openings that give me a decision to make early. Play through my lines with Black or White, then see how they turn out in my games.",
   "index": [
+    [
+      "#repertoire",
+      "Opening repertoire"
+    ],
     [
       "#playing-style",
       "Playing style"
@@ -11,10 +15,6 @@
     [
       "#opening-scotch",
       "Scotch example"
-    ],
-    [
-      "#repertoire",
-      "Repertoire"
     ],
     [
       "#current-form",
@@ -27,7 +27,9 @@
   ],
   "module": "page.js",
   "styles": [
-    "page.css"
+    "page.css",
+    "study.css",
+    "analysis.css"
   ],
   "fragments": {
     "#recent": "#selected-games",

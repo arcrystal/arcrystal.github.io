@@ -75,12 +75,13 @@ test('a king in check is marked after the checking move', () => {
 test('keys map to actions; modified keys and other keys do nothing', () => {
   assert.equal(keyAction('ArrowLeft'), 'prev');
   assert.equal(keyAction('ArrowRight'), 'next');
+  assert.equal(keyAction('ArrowDown'), 'first');
+  assert.equal(keyAction('ArrowUp'), 'last');
   assert.equal(keyAction('Home'), 'first');
   assert.equal(keyAction('End'), 'last');
   assert.equal(keyAction('f'), 'flip');
   assert.equal(keyAction('F'), 'flip');
   assert.equal(keyAction('p'), 'play');
-  assert.equal(keyAction('ArrowDown'), null);
   assert.equal(keyAction('ArrowRight', { metaKey: true }), null);
   assert.equal(keyAction('Tab'), null);
   const m = new ReplayModel(line());

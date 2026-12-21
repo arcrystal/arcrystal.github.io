@@ -56,3 +56,75 @@ The registry, `static/site/destinations.json`, gives the order, URLs and the sty
 Racing’s gravitational finale: `node tools/site/accretion_check.mjs /tmp/accretion-numerics.json` runs production-size timestep refinement and accounting checks. `node tools/site/accretion_movie.mjs --size 1440x900 --out /tmp/accretion-movies` records slow forward/reverse sequences and a contact sheet. See [the physical and artistic model](../../design/accretion.md).
 
 `node tools/site/accretion_click_check.mjs` checks that a header visit bypasses the glass effect and the next-page card from Science still plays it.
+
+## Editing the Chess repertoire
+
+Double-click **Edit Chess Repertoire.command** in this folder on a Mac. On any platform run
+`node tools/site/repertoire.mjs --open` from the repository root. The terminal prints a
+local URL. Keep it running while you edit and press Control+C when you finish.
+
+1. Choose **New opening** or select an opening by name. The color sets the board orientation.
+   Both players’ moves are part of each line.
+2. Click two squares or drag a piece. To branch, click an earlier move and play a different
+   continuation. The original line stays intact. The new line inherits notes up to the fork.
+   Playing an existing continuation follows that line.
+3. **Edit line** renames a variation, makes it the first line, trims later moves or removes it.
+   **Import PGN or moves** accepts one line at a time from the normal starting position, including
+   move comments. Paste plain moves such as `1. e4 e5 2. Nf3 Nc6` or a single PGN without variations.
+   Enter an explanation in **Position note**. It applies to this position in the selected line.
+4. **Save changes** (Command+S or Control+S) validates the whole book and writes
+   [repertoire.json](../../chess/page/repertoire.json). **View saved book** opens the reader on
+   the local Chess page. Only that JSON file needs to be committed and pushed to publish future
+   repertoire edits. The reader loads it separately from the ratings and games.
+
+The editor binds to 127.0.0.1. If another tab changes the file, use **Download JSON** to keep
+a copy of the work in your tab before reloading. The public reader has no save endpoint.
+
+The [WhiteMood](https://chessmood.com/course/whitemood-openings) and
+[BlackMood](https://chessmood.com/course/blackmood-openings) studies use the move orders
+in the supplied PGNs. The raw files under `chess/opening-repertoire/White/` and
+`chess/opening-repertoire/Black/` stay local. The accompanying PDFs provide teaching notes
+and identify problems with specific moves. PDF continuations beyond the end of a PGN
+and practice plans that skip turns appear as text at the last playable position.
+
+Each lesson note ends with a bracketed source that the reader displays below the note.
+Keep it with the explanation when editing. A PGN question mark, a comment identifying a
+trap or disadvantage, or a PDF showing the specific mistake can support a red arrow.
+An engine score or an ordinary target square in a diagram is insufficient. The Scotch
+PGN puts a question mark on the first of two consecutive Nxd4 moves. Pages 1 and 2
+of the Scotch PDF identify White's recapture as the course move and Black's as the mistake.
+
+To check a course-only book against the local originals, run
+`python3 tools/site/check_chessmood.py` with the `chess` Python package installed.
+It compares complete variation paths, checks PGN mistake symbols and checks that
+marked moves have a source and agree across move orders. Checking a PDF explanation
+against the cited diagram still requires human review.
+
+The public reader starts with Black. **Flip** switches to the other repertoire and remembers
+each side's position. Pick an opening from its title menu, click a continuation, drag a piece
+or select two squares. The reader matches positions across move orders, including castling
+and en passant rights. Moves outside the book are temporary. **Return to book** restores
+the last saved branch. If personal and course lines coexist, **ChessMood only** filters
+the list and arrows to course lines.
+
+Green arrows indicate course moves and blue arrows show tracked replies. Purple marks
+a personal move. The **Mark as a mistake** checkbox applies to all variations sharing the
+move order in this opening. A marked opponent reply appears in red before it is played
+and stays visible alongside the recommended response for one move. A mistake by the
+repertoire player appears in amber. These are saved study notes, including practical
+weaknesses, and work with the engine off. The editor recognizes PGN annotations
+`?`, `??`, `?!` and their numeric forms `$2`, `$4`, `$6` on import.
+The PGN tags `Source` and `MistakePlies` preserve the course link and marked half-move
+numbers across export and import. Editing a title or note keeps the source link. Changing
+the move list makes the edited line personal.
+
+**Load Stockfish** starts the local [Stockfish 19 Lite single-thread build](../../static/vendor/stockfish/README.txt).
+The score is from White's perspective. Analysis stops at depth 30, follows board changes,
+and releases the worker on **Unload** or when leaving the page.
+
+While the board is in view, use Left and Right to step one move back or forward,
+Down to return to the starting position and Up to reach the end of the line.
+With the board focused, use Shift + arrows to reach a square and Enter to select it.
+Home and End also jump to the start and end, P plays or pauses, and F flips the board.
+Run `node tools/site/repertoire_check.mjs` for a browser check of editing, saving and reading
+a temporary repertoire with Chess.com offline.

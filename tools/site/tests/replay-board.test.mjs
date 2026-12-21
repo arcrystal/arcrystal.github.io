@@ -12,9 +12,9 @@ import { readGame } from '../../../chess/page/lib/pgn.js';
 // En passant, a promotion that captures, and castling on both sides.
 const busy = () => readGame(['e4', 'd5', 'e5', 'f5', 'exf6', 'Nc6', 'fxg7', 'Bf5', 'gxh8=Q', 'Qd7', 'Nf3', 'O-O-O', 'Be2', 'e5', 'O-O']);
 
-test('the timing follows the brief', () => {
-  assert.equal(STEP_MS, 800);
-  assert.equal(GLIDE_MS, 260);
+test('the replay leaves time to study each move after landing', () => {
+  assert.ok(STEP_MS >= 1200 && STEP_MS - GLIDE_MS >= 700);
+  assert.ok(GLIDE_MS >= 380 && GLIDE_MS < 600);
   assert.equal(FADE_PLIES, 6);
   assert.equal(easeInOutCubic(0), 0);
   assert.equal(easeInOutCubic(0.5), 0.5);

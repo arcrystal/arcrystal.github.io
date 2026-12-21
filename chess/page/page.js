@@ -424,11 +424,24 @@ export async function mount(main, ctx) {
   scope.on(window, 'hashchange', openForHash);
   openForHash();
 
+  // The opening book works without a ratings service. Keep the two
+  // original examples available even if the local book fails to load.
   loadStats();
   loadGames();
+  let book;
+  try {
+    // Resolve the layout before the router restores anchors below the book.
+    const { mountRepertoire } = await import('./lib/repertoire.js');
+    if (!scope.signal.aborted) book = await mountRepertoire(main, ctx);
+  } catch (err) {
+    if (!scope.signal.aborted) {
+      $('#repertoire .lede').textContent = 'The full repertoire is unavailable. Try these two examples instead.';
+      console.warn('Could not open the Chess repertoire.', err);
+    }
+  }
 
   return {
-    unmount() { for (const r of replays) r.pause(); },
-    setMotion(paused) { if (paused) for (const r of replays) r.pause(); },
+    unmount() { book?.pause(); for (const r of replays) r.pause(); },
+    setMotion(paused) { if (paused) { book?.pause(); for (const r of replays) r.pause(); } },
   };
 }

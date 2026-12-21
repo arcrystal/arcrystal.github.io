@@ -1,0 +1,31 @@
+/* Local Stockfish reader. The score stays on White's side when the board flips. */
+.book-engine {
+  margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--rule);
+  color: var(--quiet); font-size: .85rem; line-height: 1.35;
+}
+.engine-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; }
+.book .engine-toggle, .book .engine-source:not([hidden]) {
+  display: inline-flex; align-items: center; min-height: 40px; color: var(--leaf);
+  font-size: .9rem; font-weight: 660; text-decoration: none;
+}
+.book .engine-toggle::before {
+  content: ""; width: 16px; height: 15px; margin-right: 8px;
+  background: linear-gradient(currentColor 0 0) left bottom / 24% 45%,
+    linear-gradient(currentColor 0 0) center bottom / 24% 76%,
+    linear-gradient(currentColor 0 0) right bottom / 24% 100%;
+  background-repeat: no-repeat;
+}
+.book .engine-toggle:hover, .book .engine-source:hover { text-decoration: underline; }
+.engine-status { margin-left: auto; font-variant-numeric: tabular-nums; }
+.engine-on .engine-toggle { order: 1; font-size: .83rem; }
+.engine-on .engine-toggle::before { display: none; }
+.engine-output { display: flex; gap: 10px; align-items: baseline; font: 540 .9rem/1.6 var(--font-mono); color: #1c1a17; }
+.engine-output strong {
+  flex: none; font-size: .84rem; background: var(--shade); color: var(--leaf);
+  padding: 3px 7px; border-radius: 4px;
+}
+@media (max-width: 440px) {
+  .engine-head { gap: 0 8px; }
+  .book .engine-source, .engine-status, .engine-on .engine-toggle { font-size: .77rem; }
+  .engine-output { font-size: .83rem; }
+}

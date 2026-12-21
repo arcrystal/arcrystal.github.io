@@ -4,14 +4,14 @@ import { describePly, moveLabel } from './pgn.js';
 
 export const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
-// Keyboard map: arrows step, Home/End jump, F flips the board, P plays and pauses.
+// Shared by the replay boards and the interactive repertoire.
 export function keyAction(key, mods = {}) {
   if (mods.ctrlKey || mods.metaKey || mods.altKey) return null;
   switch (key) {
     case 'ArrowLeft': return 'prev';
     case 'ArrowRight': return 'next';
-    case 'Home': return 'first';
-    case 'End': return 'last';
+    case 'ArrowDown': case 'Home': return 'first';
+    case 'ArrowUp': case 'End': return 'last';
     case 'f': case 'F': return 'flip';
     case 'p': case 'P': return 'play';
     default: return null;

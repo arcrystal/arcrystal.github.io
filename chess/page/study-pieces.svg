@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- Six cut silhouettes for the green study board. The side supplies the
+       body colour and engraving via the use element. All bases sit at y=43. -->
+  <defs>
+    <path id="plinth" d="M10 36 Q8 36 7 40 Q6 43 9 43 H39 Q42 43 41 40 Q40 36 38 36 Z"/>
+    <path id="rim" d="M9.4 40.1 H38.6" stroke="#111" stroke-opacity=".21" stroke-width="2.4"/>
+    <path id="collar" d="M14 23 Q11 23 11 25.2 Q11 27.5 14 27.5 H34 Q37 27.5 37 25.2 Q37 23 34 23Z"/>
+  </defs>
+  <symbol id="p" viewBox="0 0 48 48">
+    <path d="M10 42 Q9 37 14 34 C18 31 19.5 28 19.5 24 H17.5 A2 2 0 0 1 17.5 20 H19 A7.9 7.9 0 1 1 29 20 H30.5 A2 2 0 0 1 30.5 24 H28.5 Q29 30 34 34 Q39 37 38 42 Q38 43 36 43 H12 Q10 43 10 42Z"/>
+    <path d="M18 23.4 H30 M12 37 Q24 35 36 37" fill="none" stroke="currentColor" stroke-width="1.45"/>
+    <path d="M12.2 40.3 H35.8" stroke="#111" stroke-opacity=".22" stroke-width="2.3"/>
+  </symbol>
+  <symbol id="r" viewBox="0 0 48 48">
+    <path d="M8 6.5 H14.5 V12 H20.5 V6.5 H27.5 V12 H33.5 V6.5 H40 V17 L35 21 V32 L38 36 H10 L13 32 V21 L8 17Z"/>
+    <path d="M10 17 H38 M13.4 21 H34.6 M13.5 32 H34.5" fill="none" stroke="currentColor" stroke-width="1.65"/>
+    <use href="#plinth"/><use href="#rim"/>
+  </symbol>
+  <symbol id="n" viewBox="0 0 48 48">
+    <path d="M12 37 C12 30 21 29 21.5 22 Q19.5 24 15 24 L11.7 28 Q9 30 6.8 27.5 L4.5 24.7 Q3.6 23 5 21 L12.7 11 L12 5 Q16 5 19 8 L24 3 L25.5 8 C37 9 44 20 39 37Z"/>
+    <path d="M26 11 Q39 16 34 32 Q32 24 26 22" fill="#111" fill-opacity=".17" stroke="none"/>
+    <path d="M26 11 Q39 16 34 32 M12.2 22.5 L8.8 25 M14 15.3 L17 14 M21.5 22 Q23.7 20 24.3 17" fill="none" stroke="currentColor" stroke-width="1.9"/>
+    <path d="M15 15 Q14 19 18 14" fill="currentColor" stroke="none"/>
+    <use href="#plinth"/><use href="#rim"/>
+  </symbol>
+  <symbol id="b" viewBox="0 0 48 48">
+    <path d="M21.8 9 A3.3 3.3 0 1 1 26.2 9 C29 11 35.5 16.5 35.5 22 Q35.5 25.3 32 27 Q31 32 38 36 H10 Q17 32 16 27 Q12.5 25 12.5 22 C12.5 16.5 19 11 21.8 9Z"/>
+    <path d="M30 13 L23.3 21 M15 26 Q24 24.3 33 26 M16 29.4 Q24 28.2 32 29.4" stroke="currentColor" fill="none" stroke-width="1.9"/>
+    <use href="#plinth"/><use href="#rim"/>
+  </symbol>
+  <symbol id="q" viewBox="0 0 48 48">
+    <path d="M5 13 L15.5 21 L13 9 L21 19 L24 6 L27 19 L35 9 L32.5 21 L43 13 L34 28 Q32.5 32 38 36 H10 Q15.5 32 14 28Z"/>
+    <circle cx="5.3" cy="12.5" r="2.55"/><circle cx="13.1" cy="8.4" r="2.55"/><circle cx="24" cy="5.4" r="2.7"/>
+    <circle cx="34.9" cy="8.4" r="2.55"/><circle cx="42.7" cy="12.5" r="2.55"/>
+    <path d="M13 25 Q24 22 35 25 M14 29 Q24 26.6 34 29 M14 32.5 Q24 30.5 34 32.5" stroke="currentColor" fill="none" stroke-width="1.55"/>
+    <use href="#plinth"/><use href="#rim"/>
+  </symbol>
+  <symbol id="k" viewBox="0 0 48 48">
+    <path d="M22 3 H26 V7 H30 V10.5 H26 V15 H22 V10.5 H18 V7 H22Z"/>
+    <path d="M11 36 Q14 32 13.3 29 C9 25 5 23.4 5 18.4 C5 11.5 14 10 20.5 16 Q24 9 27.5 16 C34 10 43 11.5 43 18.4 C43 23.4 39 25 34.7 29 Q34 32 37 36Z"/>
+    <path d="M20.5 16 Q24 19 24 24 Q24 19 27.5 16 M12.7 28 Q24 24 35.3 28 M13.5 32 Q24 29 34.5 32" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <use href="#plinth"/><use href="#rim"/>
+  </symbol>
+</svg>

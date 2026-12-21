@@ -12,8 +12,8 @@ import { annotate, endSummary, moveLabel, material } from './pgn.js';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const SPRITE = new URL('../pieces.svg', import.meta.url).href;
 
-export const STEP_MS = 800;          // Play: one move about every 0.8 s
-export const GLIDE_MS = 260;
+export const STEP_MS = 1250;         // Allow time to see the destination before the next move
+export const GLIDE_MS = 410;
 export const FADE_PLIES = 6;         // a move's stroke fades over the next six moves
 export const EASE_IN_OUT_CUBIC = 'cubic-bezier(0.65, 0, 0.35, 1)';
 const LIFT_MS = 80;
@@ -326,7 +326,7 @@ export function createReplay(root, { scope, label = 'Chess board', motion = null
   const shadow = h('div', { class: 'rb-shadow', 'aria-hidden': 'true' });
   const board = h('div', {
     class: 'replay-board', tabindex: '0', role: 'group',
-    'aria-label': `${label}. Left and right arrow keys step through the moves, Home and End jump, F turns the board, P plays.`,
+    'aria-label': `${label}. Left and right step through moves. Down or Home goes to the start, up or End to the end. F turns the board, P plays.`,
   }, shadow, sheet);
 
   // The timeline: a brush stroke with one tick per ply; a native range input on top does the work.

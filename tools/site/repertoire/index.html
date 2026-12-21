@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Repertoire editor · Chess</title>
+<link rel="icon" href="/static/crystal-mark.svg">
+<link rel="stylesheet" href="/static/site/tokens.css">
+<link rel="stylesheet" href="/chess/page/study.css">
+<link rel="stylesheet" href="./editor.css">
+<script type="module" src="./editor.js"></script>
+</head>
+<body class="book">
+<header class="desk-bar">
+  <div class="desk-head">
+    <div class="brand"><img src="/static/crystal-mark.svg" width="27" height="27" alt="">Repertoire editor</div>
+    <div class="file">
+      <span id="state" role="status">Opening file…</span>
+      <a target="_blank" rel="noopener" href="/chess/chess.html#repertoire">View saved book ↗</a>
+      <button type="button" class="primary" id="save" disabled>Save changes</button>
+    </div>
+  </div>
+</header>
+<main>
+  <p id="error" role="alert" hidden></p>
+  <noscript>Enable JavaScript to edit the opening book on this computer.</noscript>
+  <div id="editor" hidden>
+    <div class="desk-title">
+      <div>
+        <label for="opening" class="book-label">Opening</label>
+        <div class="picker">
+          <h1 id="heading"></h1>
+          <svg width="25" height="25" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <select id="opening"></select>
+        </div>
+      </div>
+      <div class="tools">
+        <button type="button" id="edit-opening">Edit opening</button>
+        <button type="button" id="new-opening">+ New opening</button>
+      </div>
+    </div>
+    <div class="desk-body">
+      <div class="book-stage"></div>
+      <section class="desk-panel" aria-label="Line editor">
+        <div class="line-heading">
+          <label for="line" class="book-label">Variation</label>
+          <div class="tools edits">
+            <button type="button" id="undo" title="Undo last edit">↶ Undo</button>
+            <button type="button" id="redo" title="Redo last edit">↷ Redo</button>
+          </div>
+        </div>
+        <div class="desk-row">
+          <select id="line"></select>
+          <button type="button" id="edit-line">Edit line</button>
+        </div>
+        <p class="tip" id="tip">Play either side. Go back and play a different move to branch without losing the original line.</p>
+        <div class="book-moves" role="group" aria-label="Moves in this line"></div>
+        <div id="next" class="tools"></div>
+        <label class="mistake" hidden><input type="checkbox" id="mistake"><span></span></label>
+        <div class="line-heading">
+          <label for="note" class="book-label">Position note</label>
+          <span id="where"></span>
+        </div>
+        <textarea id="note" rows="3" maxlength="2000" placeholder="What should someone notice here?"></textarea>
+        <div class="desk-row file-tools">
+          <button type="button" id="import">Import PGN or moves</button>
+          <button type="button" id="export">Download PGN</button>
+        </div>
+        <span id="action" role="status" aria-live="polite"></span>
+      </section>
+    </div>
+    <footer>
+      <span>Saves to <code>chess/page/repertoire.json</code> on this computer. Commit and push that file to publish.</span>
+      <button id="backup" type="button">Download JSON</button>
+    </footer>
+  </div>
+</main>
+<dialog id="opening-dialog">
+  <form>
+    <h2>New opening</h2>
+    <label>Opening name<input name="title" maxlength="120" required autofocus placeholder="Queen’s Gambit"></label>
+    <label>Play as<select name="side"><option value="white">White</option><option value="black">Black</option></select></label>
+    <label>Description<textarea name="description" rows="3" maxlength="2000" placeholder="Shown when a move has no position note."></textarea></label>
+    <label class="check"><input type="checkbox" name="first"> Show this opening first</label>
+    <div class="desk-row">
+      <button type="button" class="remove" id="delete-opening">Delete opening</button>
+      <button type="button" data-cancel>Cancel</button>
+      <button class="primary">Apply</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="line-dialog">
+  <form>
+    <h2>Edit line</h2>
+    <label>Line name<input name="title" maxlength="120" required autofocus></label>
+    <label class="check"><input type="checkbox" name="first"> Show this line first</label>
+    <label class="check"><input type="checkbox" name="trim"> <span id="trim-label">Remove later moves</span></label>
+    <div class="desk-row">
+      <button type="button" class="remove" id="delete-line">Delete line</button>
+      <button type="button" data-cancel>Cancel</button>
+      <button class="primary">Apply</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="import-dialog">
+  <form>
+    <h2>Import a line</h2>
+    <label>Line name<input name="title" maxlength="120" required></label>
+    <label>PGN or algebraic moves<textarea name="moves" rows="6" required autofocus maxlength="256000" placeholder="1. e4 e5 2. Nf3 Nc6 3. d4"></textarea></label>
+    <p>Paste one line from the standard starting position. Comments become position notes. Import each variation separately.</p>
+    <p role="alert"></p>
+    <div class="desk-row">
+      <button type="button" data-cancel>Cancel</button>
+      <button class="primary">Add line</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>
