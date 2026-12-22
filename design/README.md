@@ -15,9 +15,9 @@ Scroll on and the illustration becomes the first frame of the next chapter.
 
 ## Daylight and night
 
-The cover stays sea glass. A pool of yellow light behind the Boston skyline
+The cover starts on graph paper, near white by day and deep teal at night. A pool of yellow light behind the Boston skyline
 introduces About Me, becoming deep gold at night. The six marks above each
-title follow the physical order of the reel. The raised mark shows the current
+title follow the reading order of the six plots. The raised mark shows the current
 chapter. The circle and its fine graduations recur at different scales,
 from the sun behind the Boston skyline to the shutter under the glacier print.
 
@@ -31,7 +31,7 @@ Science sky, Outdoors glass and Photography paper carry dark lettering on
 sky blue, spring green and coral. At night pale lettering returns over
 the deep sky, forest and safelight. The Science instruments keep a dark
 ground for faint points of light. The homepage signal changes ink with the
-sky. The shader uniform `uNight` also reaches the reel and underwater sand, so
+sky. The shader uniform `uNight` also reaches the opening and underwater sand, so
 a change of light leaves the camera and the scroll position in place.
 
 ### Light through the six homepage transitions
@@ -43,22 +43,19 @@ frames. The player, scroll distances, cameras and reading intervals are shared.
 
 | Destination | Daylight | Night | Watch across the join |
 |---|---|---|---|
-| About Me | A window crosses the woven seal, hem and glass grip. | A brass lamp catches the tight turns and the two sides of the nib. | Light under the actual return stroke breaks up on the river as the train takes the rail. |
+| About Me | Green glass catches a broad cyan light. The horizon warms to butter yellow. | The silk keeps deep shadows and the river carries thin gold lines. | Follow the bead from the saddle to the core of the print, then to the train’s headlight. |
 | Science | Amber water deepens to indigo. A pocket of cobalt keeps the copper beam visible against the returning blue sky. | The warm train windows reflect in dark water. Gold and turquoise catch successive folds in the wind. | The reflection curls into the poles. The last sweep leaves the live pulse in phase. |
 | Racing | Blue and peach shocks cross the daylight sky. The rings bend across a silver mirror. | The first shell lights the dust from within. The eclipsed rings break into two gold streams. | Follow the last hot glint over the infield, into the first lane and across the white start line. |
 | Outdoors | A window reflects off wet paint and snow. Warm light slips through the saddle during the thaw. | A smaller lamp gives way to blue hour, with the last warm light on the exposed ridge. | The mapped water catches the sky between ridges. Keep the selected pane as the relief settles. |
 | Photography | Gold contour lines become sunlit snow over pale mist. Copper crosses the lens and the emulsion catches the coral light. | Bronze gives way to a rose horizon and cobalt snow. A cool reflection travels along the perforations of the camera leader. | The summit eclipses the sun. The first star catches the same rays before four stars pass through the pupil. Fuji and the deer land together. |
 | Chess | The gallery shadow stretches to the water. Ivory light passes through rolling ink and into the sand. | Silver grazes the lips of the folds and the edges of dark pieces. | The gallery stays behind the moving waterline. The sand loses its last overhead reflection at the strike, then rises into four dunes. |
 
-The holds use `scene/header-light.js` to choose the lettering over each
-material. The opening uses the seal's own clock. Soft light sits behind
-the groups of letters so the moving picture can reach the top edge between
-them. Keep these cues local to the scroll. The live sections and click
-animations have their own lighting.
-
-The letters change color in a single frame for legibility. The much wider
-pool behind them changes color gradually and retraces the same curve on
-the way back. Look at the space above the gold current in Science to
+The opening carries one continuous strip of shade under the masthead as
+the plot grows past it. The lettering and its backing switch inks together
+on the plot's clock. The other holds use `scene/header-light.js` to choose
+the lettering over each material. Soft light behind each group of letters
+lets the moving picture reach the top edge between them. The shade retraces
+the same curve on the way back. Look above the gold current in Science to
 check that the top of the frame never flashes as the lettering changes.
 
 During Photography the twelve prints already cast their gallery shadows
@@ -68,63 +65,81 @@ renderer waits for shader links in the background where supported and
 builds one piece mesh per frame. This keeps a cold start from doing all
 of that work in the middle of one turn of the film.
 
-## The picture reel
+## About Me
 
-The bridge, orbit, track bend, mountain ridge, negative and knight are links.
-Hover or focus a frame for a preview. On touch, tap once to preview and again
-to open the destination. The still and moving reels use the same six images.
-`tools/site/build_pages.py` places them on `static/site/scene/data/reel.svg`.
-`scene/opening.js` reads those images into a texture array.
+The six studies on the cover are ordinary links. Hover or focus one to
+set its drawing in motion. Tap once for a preview and again to follow the
+link. Each drawing is inline SVG. The cover and the Boston drawing still
+work if the scripts or the graphics context are unavailable.
 
-The links work while `loading.js` tracks preparation in the background.
-The player can start as soon as the opening is ready. Its controls use the
-same scroll positions as the page. Pause, resume, replay or jump to another
-chapter in the dock. Closing the dock keeps the reader’s place.
+* `tools/site/plots.mjs` prints the same palette as the live scene from
+  `scene/plot-palette.js`. The relief studies come from `relief.mjs`.
+  `range_plot.py` reads the local White Mountains elevation grid for the
+  view of Washington. `build_pages.py` supplies the links and captions.
+* The player and manual scroll share a linear clock. The extra height of
+  a narrow cover is ordinary reading space. Pausing motion or requesting
+  reduced motion removes the spacer. The illustration and two train
+  profiles remain available.
+* The paper stays on its own layer. The expanding window clips the
+  moving WebGL canvas above it, leaving the six detailed reliefs intact.
+  The opening limits the drawing buffer to 1.92 megapixels. During the
+  pullback the illustration and the train each move on their own layer.
 
-Scroll or choose **Play the page** to reach **About Me**. The camera travels
-between the six stripes on the reel and slips through the last gap in the
-glass pen. It writes “hello”. The word moves up and out of
-frame. Its underline straightens into the track under a train. The sketch links
-to the idea for Boston’s trains. The title and “More about me” open the page.
+### Following the bead
 
-The following numbers are opening phases. `scene/opening-plan.js` maps scroll
-distance to phase, slowing the advance at .74 to follow the underline into the bridge.
+1. **0–.17.** The name plate and notes slide behind the grid. The selected
+   frame expands out of the first drawing. Five curves stretch toward its
+   surface. The printed saddle and its moving projection share a camera
+   and the frame’s actual bounds.
+2. **.17–.34.** The lens tips into perspective and follows the descending
+   bead. `scene/fit-plan.js` follows the negative gradient from a small
+   perturbation at the stationary saddle. It resamples the path at equal
+   distances. The green trace records the route on the surface.
+3. **.34–.54.** Closer to the surface, the mesh resolves into two-ply glass.
+   The vertex shader projects the strands along the displaced surface.
+   A second fold catches light across the near strands. The bead dents the
+   cloth as the camera sweeps through.
+4. **.54–.70.** The lens rises. The tilt of the basin and the paired phase
+   defects turn the contour lines into the whorl of a fingerprint. The
+   shader multiplies complex directions and takes one angle after the last
+   pair. The pairs merge as the basin shallows.
+5. **.70–.86.** At a depth of 0.34√e the minimum and saddle coincide.
+   Once the height increases everywhere along y, each level has one
+   crossing at every x. A bounded Newton iteration follows the crossings.
+   The same 61 paths rise into a city. Five still carry the chapter colours.
+6. **.86–1.** The core runs along the track and becomes a headlamp.
+   `cover.js` uses the measured drawing for the last camera move. The rail
+   is at 360 and the water at 455 in the 1000 × 600 picture. Science uses
+   those same anchors for the departing reflections.
 
-- **Print to silk, .06–.24.** The six bands lift off the curves of the seal at
-  .099. The camera turns to look almost straight down the barrel. A gold
-  edge rolls over the lens while the cold colours sweep up underneath.
-  Follow the opening at the far end. Its light stays with the pen point.
-- **Silk to pen, .24–.435.** The far end closes first. From .249 to .352
-  the camera moves sideways out of the split barrel. The same folds that
-  surrounded the lens now turn into the six faces under the glass.
-  `silkSurface` in `scene/glsl/opening-flight.js` carries the fabric and
-  loose threads. The contact point travels from nib to tail. At contact,
-  each pair of hems seats flush on the shaft and remains fixed in the
-  pen’s local frame. Follow the gold edge past the collar to the split nib.
-- **Writing, .435–.744.** `scene/signature-plan.js` samples the Bézier strokes
-  at equal distances. The pen slows through tight turns and lifts between
-  strokes. The underline runs back from the o. Cubic Hermite curves carry
-  the tip between samples. Pressure controls the width of each stroke.
-- **Return stroke, .744–.89.** Keep the greeting at its writing size. Follow
-  the stroke down to the page, carrying its pressure profile into a straight
-  rail. The sky of the drawing and the bridge develop on either side of it.
-- **About Me, .84–1.** Pull back as the train crosses the bridge. The camera
-  and the moving SVG use one rectangle from `cover.js`. The rail sits at
-  60 percent of the viewBox height. The title, text and caption come in as
-  the sketch takes its place on the page. The still drawing on the destination
-  and the one on the cover both come from `about/page/transit.svg`.
+### At rest
 
-With the site served on port 8100, run `node tools/site/reel_check.mjs`
-to check the crossing on desktop and phone. WebGL transform feedback samples
-2,166 pairs of edges along the shaft and checks for gaps or slipping at contact.
-`node tools/site/opening_study.mjs --roundtrip` compares pixels after reversing
-the scroll and reloading the textures. Its `--at` values are fractions of
-the full scroll distance, before the opening phase adjustment.
+`node tools/site/boston_lines.mjs` derives the curves in
+`about/page/boston-lines.svg` and `scene/boston-profile.js` from
+`about/page/transit.svg`. Run it with `--check` to verify both outputs.
+The article keeps the source illustration.
+
+Drag the stop on the rail or adjust the distance slider. The train
+accelerates and brakes at equal rates. The two journeys use illustrative
+rates of 1.0 and 1.4 m/s² and an 18 m/s limit. They compare the time
+spent cruising with the full trip time. The train returns to its original
+position when the reader scrolls on.
+
+`node tools/site/opening_study.mjs --verify-only --range 0,1,1001`
+checks the WebGL pixels in both directions after evicting the textures.
+Use `--size` and `--theme` for each layout and palette. For a timed run
+use `node tools/site/opening_check.mjs --size 1440x900@2 --perf --cpu 4`
+and repeat with `390x844@3`. Both commands expect the local site on port
+8100 unless a different address is supplied with `--base`.
+`tools/site/reel_check.mjs` compares the GLSL height function and the
+level solver with their JavaScript equivalents. The player, fallback and
+live landing have separate checks in `opening_check.mjs` and
+`opening_fallback_check.mjs`.
 
 ## Transitions between destinations
 
 There are three ways into a section. Scrolling follows the full chapter.
-Opening a link from the reel or a section takes a short page turn. The cards
+Opening a link from the cover or a section takes a short page turn. The cards
 at the foot of a full article retain the original full-screen entrances.
 
 `static/site/expand.js` selects the route. `turn-page.js` uses the browser’s View
@@ -157,7 +172,7 @@ widths below 700 CSS pixels use the touch timing.
 
 | Chapter | Destination | Desktop screens | Desktop time | Touch screens | Touch time |
 | --- | --- | ---: | ---: | ---: | ---: |
-| In color | About Me | 6.3 | 10.5 s | 4.41 | 7.35 s |
+| Best fit | About Me | 8.4 | 14 s | 6 | 10 s |
 | Resonance | Science | 4.8 | 8 s | 3.6 | 6 s |
 | Gravity | Racing | 11.1 | 18.5 s | 8.1 | 13.5 s |
 | The mountains rise | Outdoors | 9.6 | 16 s | 6.6 | 11 s |
@@ -185,7 +200,7 @@ section brings its first complete frame into view.
 ## How it works
 
 Paths below are relative to `static/site/` unless given from the repository root.
-`home.js` measures the reel, articles and artwork on layout changes.
+`home.js` measures the six plot frames, articles and artwork on layout changes.
 `scene/scene.js` owns the fixed WebGL canvas across page swaps.
 `scene/transit.js` prepares the shader programs, draws the background and
 adds the moving objects in instanced passes. The renderer can lower resolution
@@ -193,7 +208,7 @@ when frames run long. The Chess passage has its own two transparent canvases.
 
 The header’s Motion button stores the visitor’s choice in `ac-motion`.
 Pausing motion or requesting reduced motion removes the homepage holds.
-The still reel, section links, pulse trace, track, summit list, developed
+The six plots, section links, pulse trace, track, summit list, developed
 photographs and board remain accessible. `scene/glsl/seams.js` also supplies
 plain boundaries while the transition shaders compile.
 
@@ -212,7 +227,7 @@ as the section comes to rest. Racing starts on the same outlying giant.
 
 - **Leaving the bridge.** The four carriages light up as the caption
   clears. In `home.js` the river follows the same measured drawing as
-  the pen. Gold gathers beneath the windows, blue in the nearer ripples.
+  the arriving train. Gold gathers beneath the windows, blue in the nearer ripples.
   Each current has 224 marks. Their short horizontal reflections turn
   with the water and curl into two broad funnels. The near walls lean
   in opposite directions and the outermost strands bend in the same

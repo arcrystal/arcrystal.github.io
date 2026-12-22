@@ -1,0 +1,86 @@
+/* One printed strip below the drawing. The SVG's resting rectangle stays
+   independent of the two speed curves and of the chosen stop. */
+.ab-trip {
+  width: min(100%, 39rem); min-width: 0; margin-inline: auto;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; column-gap: clamp(12px, 2vw, 30px);
+  border-block: 1px solid var(--c-line); padding: 0 clamp(8px, 1vw, 16px) 12px;
+  background: var(--c-panel); color: var(--c-fg);
+  font: 500 clamp(.77rem, 1.06vw, .92rem)/1.28 var(--font);
+  font-variant-numeric: tabular-nums; text-align: start;
+  opacity: calc(clamp(0, 3 * var(--about-train, 1) - 2, 1) * (1 - var(--window-light, 0)));
+}
+.ab-plate.on-river .ab-trip, .from-cover:is(.in-flight,.pressing) .ab-trip { pointer-events: none; }
+.ab-plate.on-river .ab-trip:has(:focus-visible) { opacity: 1; }
+.trip-stop {
+  display: grid; grid-column: 1 / -1; align-items: center;
+  grid-template-columns: auto minmax(52px, 1fr) 7.1ch; gap: 12px;
+}
+.trip-stop label { cursor: pointer; }
+.trip-stop output { text-align: end; color: var(--c-accent-2); white-space: nowrap; }
+.trip-stop input { width: 100%; min-width: 0; height: 44px; margin: 0; cursor: ew-resize; accent-color: var(--c-accent-2); }
+@media (forced-colors: none) {
+  .trip-stop input {
+    appearance: none;
+    background: linear-gradient(var(--c-accent), var(--c-accent)) center / 100% 1px no-repeat,
+      repeating-linear-gradient(to right, var(--c-line) 0 1px, transparent 1px 10%) center / calc(100% - 14px) 7px no-repeat;
+  }
+  .trip-stop input::-webkit-slider-thumb {
+    appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--c-surface); border: 4px solid var(--c-accent-2);
+  }
+  .trip-stop input::-moz-range-thumb {
+    width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%;
+    background: var(--c-surface); border: 4px solid var(--c-accent-2);
+  }
+}
+.trip-speed { position: relative; height: 42px; margin-top: 1em; }
+.trip-speed span {
+  position: absolute; bottom: calc(100% + 3px); left: 0;
+  font-size: .9em; white-space: nowrap; color: var(--c-fg-mute);
+}
+.trip-speed svg { width: 100%; height: 100%; overflow: visible; }
+.trip-speed path { vector-effect: non-scaling-stroke; }
+.trip-speed path:first-child { stroke: var(--c-rule); }
+.trip-gentle { color: var(--c-fg); }
+.trip-quick { color: var(--c-accent-2); }
+.trip-speed :is(.trip-gentle,.trip-quick) { stroke: currentColor; stroke-width: 1.9px; }
+.trip-speed .trip-gentle { stroke-dasharray: 4 3; }
+.trip-speed i {
+  display: none; position: absolute; translate: -50% 50%;
+  width: 8px; height: 8px; border-radius: 50%; background: currentColor;
+  outline: 1px solid var(--c-surface);
+}
+.trip-running .trip-speed i { display: block; }
+.ab-trip table { font: inherit; text-align: end; }
+.ab-trip :is(th,td) { padding: 1px 0 1px clamp(9px, 1.8vw, 28px); font-weight: inherit; white-space: nowrap; }
+.ab-trip th:first-child { padding-left: 0; text-align: start; }
+.ab-trip thead { font-size: .92em; color: var(--c-fg-mute); }
+.ab-trip td { min-width: 7.5ch; }
+.ab-trip tbody th::before {
+  content: ''; display: inline-block; width: 16px; border-top: 2px solid;
+  margin-right: 6px; vertical-align: middle;
+}
+.ab-trip tbody .trip-gentle::before { border-top-style: dashed; }
+
+/* The real rail doubles as a wider drag target. Markers stay out of the
+   opening and clear the instant the river takes over for Science. */
+.trip-rail { opacity: 0; }
+.trip-rail rect { fill: transparent; stroke: none; cursor: ew-resize; pointer-events: all; touch-action: pan-y; }
+.trip-rail path { stroke: var(--c-accent-2); stroke-width: 4; stroke-dasharray: 3 7; }
+.trip-rail circle { fill: var(--c-surface); stroke: var(--c-accent-2); stroke-width: 6; }
+.trip-rail circle:first-of-type { fill: var(--c-accent-2); stroke: var(--c-surface); }
+.trip-rail:hover, .ab-plate:has(.trip-stop input:is(:hover,:focus-visible), .trip-running) .trip-rail { opacity: 1; }
+.ab-plate.on-river .trip-rail, .from-cover:is(.in-flight,.pressing) .trip-rail { display: none; }
+
+@media (max-width: 849px), (max-height: 560px) {
+  .ab-plate:has(.ab-trip) { row-gap: 4px; }
+  .ab-trip { padding: 0 5px 6px; column-gap: 12px; line-height: 1.22; container-type: inline-size; }
+  .trip-stop { gap: 6px; }
+  .trip-stop input { margin-block: -3px; }
+  .ab-trip :is(th,td) { padding: 0 0 0 8px; }
+  .trip-speed { height: 30px; }
+}
+@container (max-width: 20rem) {
+  .ab-trip thead th:last-child { max-width: 10ch; white-space: normal; text-wrap: balance; }
+}

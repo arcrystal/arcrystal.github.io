@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Isolated art study. For end-to-end checks and recordings use opening_check.mjs.
-// node tools/site/opening_study.mjs --size 1280x800@1 --at .1,.23,.48,.6,.7,.82,.9 --out /tmp/study
+// node tools/site/opening_study.mjs --size 1280x800@1 --at .1,.28,.46,.66,.76,.82,.9 --out /tmp/study
 // --range .4,.76,19 takes 19 equally spaced samples, including both endpoints.
+// --verify-only --range 0,1,1001 checks each .001 step in both directions
+// without saving a thousand full-resolution stills.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -11,9 +13,11 @@ const { values: o } = parseArgs({ options: {
   base: { type: 'string', default: 'http://127.0.0.1:8100' },
   size: { type: 'string', default: '1280x800@1' },
   out: { type: 'string', default: '/tmp/study' },
-  at: { type: 'string', default: '0,.1,.23,.48,.6,.7,.82,.9,.95,1' },
+  at: { type: 'string', default: '0,.1,.28,.46,.66,.76,.82,.9,.95,1' },
+  theme: { type: 'string', default: 'light' }, 'verify-only': { type: 'boolean' },
   range: { type: 'string' }, time: { type: 'string', default: '7' }, roundtrip: { type: 'boolean' },
 } });
+if(!['light','dark'].includes(o.theme))throw Error('Use --theme light or --theme dark');
 let points = o.at.split(',').map(Number);
 if (o.range) {
   const [from, to, n] = o.range.split(',').map(Number);
@@ -23,24 +27,26 @@ if (o.range) {
 if (points.some(p => !(p >= 0 && p <= 1)) || !Number.isFinite(+o.time)) throw Error('Expected progress in [0,1] and a numeric --time');
 fs.mkdirSync(o.out, { recursive: true });
 
-// Only the generated About markup and its style sheets. This preserves the
-// sketch coordinates and word wrapping without starting the site shell.
-const reel = fs.readFileSync(path.join(REPO_ROOT, "index.html"), "utf8").match(/<svg class="crystal-still"[\s\S]*?<\/svg>/)[0];
-const about = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8')
-  .match(/<section class="band band--about[\s\S]*?<\/section>/)?.[0];
-if (!about) throw Error('Missing About band');
-const html = `<!doctype html><html class="js gl"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="/static/site/tokens.css">
-<link rel="stylesheet" href="/static/site/site.css">
-<link rel="stylesheet" href="/static/site/styles/house.css">
-<style>html.js { overflow:hidden; scrollbar-gutter:auto } canvas { position:fixed; inset:0; width:100%; height:100% }</style>
-<body data-style="house"><canvas></canvas><div hidden data-crystal>${reel}</div>${about}</body></html>`;
+// Use the exact SVG, CSS, font metrics and measured cover of this build.
+// Only construct the first transition. Read GL pixels before compositing so
+// the independent focus, nav and hover clocks never enter the comparison.
+const index=fs.readFileSync(path.join(REPO_ROOT,'index.html'),'utf8');
+const intro=index.match(/<section class="hero"[\s\S]*?<section class="band band--about[\s\S]*?<\/section>/)?.[0];
+if (!intro) throw Error('Missing cover or About band');
+const html=`<!doctype html><html class="js gl" data-theme="${o.theme}"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,">
+${index.match(/<link rel="stylesheet"[^>]+>/g).join('')}
+<style>
+  html.js { overflow:hidden; scrollbar-gutter:auto }
+  .hero *, .band *, .scene { transition:none !important; animation:none !important }
+</style>
+<body data-page="home" data-style="house"><canvas class="scene"></canvas>
+<main data-page="home" data-style="house">${intro}</div></main></body></html>`;
 
 async function mount(baseTime) {
-  const [{ createOpening, OPENING_JOBS }, { openingPose, openingScreens }] = await Promise.all([
+  const [{createOpening, OPENING_JOBS}, {openingScreens}, {createCover}, {scope}] = await Promise.all([
     import('/static/site/scene/opening.js'), import('/static/site/scene/opening-plan.js'),
+    import('/static/site/cover.js'), import('/static/site/lib/util.js'),
   ]);
   const w = innerWidth, h = innerHeight, canvas = document.querySelector('canvas');
   const dpr = Math.min(devicePixelRatio, w < 900 ? 1.25 : 1.5);
@@ -73,27 +79,36 @@ async function mount(baseTime) {
   }
   const renderer = createOpening(gl, programs);
   await renderer.prepare();
-  const band = document.querySelector('#band-about');
-  const { printSketch } = await import('/static/site/cover.js');
-  band.classList.add('from-cover', 'is-in');
+  const hero=document.querySelector('[data-home-hero]'), band=document.querySelector('#band-about');
+  const touch=matchMedia('(pointer:coarse)').matches || w<700;
+  const cover=createCover(hero,band,null,scope());
+  hero.querySelector('[data-autoscroll]').hidden=false;
+  band.classList.add('is-in');
+  cover.enable(true);
+  cover.size(h,touch);
   await document.fonts.ready;
-  const box = band.querySelector('.ab-sketch').getBoundingClientRect();
-  const placed = (rect, rise = 0) => [rect.left, rect.top + rise, rect.width, rect.height];
-  const touch = matchMedia('(pointer:coarse)').matches || w < 700;
-  const travel = h * openingScreens(touch);
-  const lead = Math.min(.067, (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 1) / travel);
-  const dial = w < h && w < 900 ? [.5*w, .24*h, Math.min(.31*w, .165*h)] : [.75*w, .48*h, Math.min(.195*w, .33*h, 316)];
+  const box=hero.getBoundingClientRect(), top=band.getBoundingClientRect().top;
+  const start=Math.max(0,box.height-h), travel=top-start;
+  if(Math.abs(travel-h*openingScreens(touch))>1) throw Error('Unexpected travel '+travel);
+  cover.measure({top},box,h,0);
+  const night=Number(document.documentElement.dataset.theme==='dark');
   window.seekOpening = p => {
-    const y = (1-p)*travel, pose = openingPose(p, y, h, lead, touch);
-    const rise = y + pose.shift;
-    const rail = printSketch(band.style,pose,null,placed(box),rise,w,h);
-    band.style.setProperty('--paper-rise', rise + 'px');
-    band.classList.toggle('in-flight', pose.phase < .955);
-    const f = { now: performance.now(), vpW: w, vpH: h, ptr: { x: .62*w, y: .4*h, on: 0 },
-      time: baseTime + p * travel / (.6*h), scale: 1 };
-    const drawn = renderer.draw({ opening: { p, phase: pose.phase, dial, rail }, hover: -1, e: 0 }, f);
-    const error = gl.getError();
-    if (!drawn || error || gl.isContextLost()) throw Error('Opening draw failed at ' + p + ' (' + error + ')');
+    const y=start+p*travel;
+    scrollTo({top:y,behavior:'instant'});
+    // Feed the exact fractional position used by the player, independently
+    // of the scroll offset the browser rounded for DOM presentation.
+    const opening=cover.frame(y,h);
+    const f={now:performance.now(), vpW:w, vpH:h, ptr:{x:.62*w,y:.4*h,on:0},
+      time:baseTime+p*travel/(.6*h), scale:1, night};
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0,0,canvas.width,canvas.height);
+    gl.clearColor(0,0,0,0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if(opening && !renderer.draw({region:[0,0,w,h],opening,hover:-1,e:0}, f)) throw Error('Opening draw failed at '+p);
+    if(!opening && p>0 && p<1) throw Error('No opening pose at '+p);
+    const error=gl.getError();
+    if(error || gl.isContextLost()) throw Error('Opening draw failed at '+p+' ('+error+')');
   };
   // Read synchronously after drawing, before the compositor discards the
   // back buffer. Exercise the same resource eviction as a long visit below.
@@ -105,26 +120,28 @@ async function mount(baseTime) {
     if (gl.getError()) throw Error('Opening readback failed');
     return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',pixels))).join(',');
   };
-  return { w, h, dial, rail: placed(box) };
+  return { w,h,start,travel,night,rail:cover.sketch };
 }
 
 const browser = await launch({ preset: 'gpu' });
 try {
-  const page = await browser.newPage(parseSize(o.size));
+  const page = await browser.newPage({...parseSize(o.size),colorScheme:o.theme});
   const url = new URL('/opening-study', o.base).href;
   await page.intercept(url, () => ({ contentType: 'text/html', body: html }));
   await page.goto(url);
   console.log(await page.eval(mount, +o.time));
-  if (o.roundtrip) {
+  if (o.roundtrip || o['verify-only']) {
     const forward = new Map();
     for (const p of points) forward.set(p, await page.eval(p => window.hashOpening(p),p));
+    if([.28,.46,.66,.82].every(p=>forward.has(p)) && new Set([.28,.46,.66,.82].map(p=>forward.get(p))).size!==4)
+      throw Error('Repeated pixels between distinct plot, cloth, fingerprint and city poses');
     for (const [i,p] of points.slice().reverse().entries()) {
       const back = await page.eval((p,evict) => window.hashOpening(p,evict),p,i===0);
       if (back !== forward.get(p)) throw Error('Different pixels on the way back at '+p);
     }
     console.log('Matched pixels on reversal after texture eviction at',points.length,'positions');
   }
-  for (const p of points) {
+  if(!o['verify-only']) for (const p of points) {
     await page.eval(async p => {
       await new Promise(requestAnimationFrame);
       window.seekOpening(p);
@@ -135,5 +152,7 @@ try {
     fs.writeFileSync(file, Buffer.from(data, 'base64'));
     console.log(file);
   }
+  const {exceptions,consoleErrors,httpErrors}=page.problems();
+  if(exceptions.length || consoleErrors.length || httpErrors.length) throw Error(JSON.stringify({exceptions,consoleErrors,httpErrors}));
 } finally { await browser.close(); }
 process.exit(0);

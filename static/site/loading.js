@@ -1,5 +1,5 @@
 // Preparation belongs to the mounted page. Navigation, scrolling and focus
-// remain native throughout. The reel has its own earlier opening:ready signal.
+// remain native throughout. The cover has its own earlier opening:ready signal.
 // visuals:ready tells diagnostics and layout observers when the rest has settled.
 export function prepareVisuals({ scene, scope, motion }) {
   const root = document.documentElement;

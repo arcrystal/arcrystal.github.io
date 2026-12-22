@@ -20,7 +20,7 @@ const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uNight', 'uOrbitPhase', 'uStorm', 'u
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
 const EFFECT_PX = 6e6;
-const OPENING_PX = 3e6;
+const OPENING_PX = 1.92e6;
 // Science → Racing's pane is wet glass and frost, soft by nature: on big screens it draws at no more
 // than about 2.2 megapixels while its seam is in play.
 const DEW_PX = 2.2e6, DEW_PX_BIG = 1.85e6;
@@ -150,10 +150,10 @@ function createScene() {
   function resize(opening, wetGlass, mountains) {
     const w = vpW, h = vpH;
     let d = Math.min(devicePixelRatio || 1, w < 900 ? 1.25 : 1.5) * scale;
-    // Limit the silk close-up on large displays. Keep the still reel,
-    // live previews and the final subpixel marks at the normal resolution.
-    if (opening?.phase > .048 && opening.phase < .715)
-      d = Math.min(d,scale*Math.sqrt(OPENING_PX/Math.max(1,w*h)));
+    // One framebuffer budget from the first plot to the final ridges.
+    // Changing resolution mid-flight can stall the close-up on Retina.
+    if (opening)
+      d = Math.min(Math.max(1,d),Math.sqrt(OPENING_PX/Math.max(1,w*h)));
     // A click's transition is all motion: on big screens it draws at no more than about 6 megapixels.
     if (effect) d = Math.min(d, Math.sqrt(EFFECT_PX / Math.max(1, w * h)));
     if (wetGlass || mountains) {
@@ -331,17 +331,17 @@ function createScene() {
     // the same room once the reveal ends, so it lands on that room mote for mote. glsl/darkroom.js drKeep.)
     if (behind && !behind.keep) behind.keep = keepOf(states, behind.a);
     const list = front ? [front] : behind ? [behind] : states;
-    // The bare reel and fallback paper have no time input. The cover reuses
+    // The printed cover and fallback paper have no time input. The cover reuses
     // their poses until a scroll or measurement. Keep running the hosts,
     // touch tour and cleanup while retaining the last presented frame.
     const hero = !effect && list.length === 1 && list[0].mode === 7 ? list[0] : null;
-    const reel = hero?.opening;
+    const opening = hero?.opening;
     const night = root.dataset.theme === 'dark' ? 1 : 0;
     if (night !== lastNight) { still = null; lastNight = night; }
-    const reusable = hero && (!reel || (!paused && (reel.phase >= .095 || hero.hover < 0))) &&
+    const reusable = hero && (!opening || !paused) &&
       transit.canHoldFrame();
     if (reusable && still === hero) {
-      transit.sweep(performance.now(), !!reel);
+      transit.sweep(performance.now(), !!opening);
       adapt(dt, false);
       return;
     }
@@ -421,7 +421,7 @@ function createScene() {
         }
       }
       const drew = s.transit ? transit.draw(s, info, drawGround, restoreMain) : draw(s);
-      if (reusable && !reel && drew) still = hero;
+      if (reusable && !opening && drew) still = hero;
       if (drew && s.units) { transit.drawEffect(s, info); restoreMain(); }
       if (drew && s.boardOk && (s.board.alpha ?? 1) > 0) boards.push(s);
       drewLast = drew || drewLast;

@@ -1,9 +1,10 @@
 // The share card for one page, drawn in that page's style: its name in the style's display face,
 // its line, and on the right the process its transition is built on, drawn here in SVG (the maze,
 // the vortex, the supernovae's gas gathered into drops and pulled as shards into Racing's card, the White Mountains leaded into art glass, Sidereal’s curling film, ink gathering into the board). The
-// homepage gets its picture reel. Everything is seeded, so a card only
+// homepage gets its six plots. Everything is seeded, so a card only
 // changes when its words or this file do. Sets <html data-ready> once the fonts are in.
 import { carveMaze } from '/static/site/lerp.js';
+import { plots as palette } from '/static/site/scene/plot-palette.js';
 import { makeDewPlan, radiusAt, liveAt } from '/static/site/scene/dew-plan.js';
 import { landform, PEAKS48, PEMI } from '/static/site/scene/terrain-plan.js';
 import { GLASS, REDS, JEWELS, leadCell } from '/static/site/scene/glsl/folio.js';
@@ -417,16 +418,16 @@ ART.ink = () => {
     <g fill="${WHITE_INK}" fill-opacity="0.9">${motes}</g></g>`;
 };
 
-// Reuse the printed face and photo windows, including the generator's
-// real frame crops. Wait for every layer before taking the screenshot.
+// Arrange the exact six framed plots from the generated front page.
 if (id === 'home') {
-  const reel = (await html('/')).querySelector('[data-crystal] .crystal-still');
-  await Promise.all([...reel.querySelectorAll('image')].map(layer => {
-    const image = new Image();
-    image.src = layer.getAttribute('href');
-    return image.decode();
-  }));
-  ART.crystal = () => `<g transform="translate(930 315) scale(.48)" style="filter:drop-shadow(8px 16px 15px #33241042)">${reel.innerHTML}</g>`;
+  const plots = [...(await html('/')).querySelectorAll('.ph .plot')];
+  ART.crystal = () => plots.map((plot,i)=>{
+    plot.style.cssText+=';--tile-ground:var(--plot-paper);--tile-tone:var(--plot-wash);--tile-pen:var(--plot-line);--tile-hand:var(--plot-field);';
+    plot.setAttribute('width','162'); plot.setAttribute('height','162');
+    plot.setAttribute('x',String(642+177*(i%3)));
+    plot.setAttribute('y',String(145+177*(i>2)));
+    return plot.outerHTML;
+  }).join('');
 }
 
 // ---- the card ----
@@ -442,7 +443,7 @@ const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // House is the site's own plain style, so its pages carry no style name.
 const kicker = P.kicker || (P.style === 'house' ? 'Alex Crystal' : `Alex Crystal <span aria-hidden="true">·</span> <b>${esc(S.name)}</b>`);
 const foot = id === 'home'
-  ? `<ul class="dests">${reg.destinations.map(d => `<li style="--dot:${styles[d.style].colors.accent}">${esc(d.title)}</li>`).join('')}</ul>`
+  ? `<ul class="dests">${reg.destinations.map(d => `<li style="--dot:${palette[d.id][2]}">${esc(d.title)}</li>`).join('')}</ul>`
   : `<span>arcrystal.github.io</span><i></i><span>Transition · <b>${esc(PROCESS[P.style])}</b></span>`;
 const art = `<svg class="art" viewBox="0 0 ${W} ${H}" aria-hidden="true">${ART[P.art]()}</svg>`;
 card.innerHTML = `${art}<div class="scrim"></div>

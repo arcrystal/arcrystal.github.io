@@ -25,7 +25,7 @@ export function createExpand({ motion }) {
     scope.on(document, 'pointerdown', () => { if (current && !current.interactive) current.skip?.(); }, { capture: true });
   }
 
-  const cardOf = link => (link?.closest('.ph') && document.querySelector('[data-crystal]'))
+  const cardOf = link => link?.closest('.ph')?.querySelector('.plot')
     || link?.closest('.band')?.querySelector('.band-body') || link?.closest('.d-next-card') || link || null;
 
   function originRect(link, vw, vh) {

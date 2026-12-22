@@ -16,7 +16,7 @@ Sources:
 
 Every page: head (title, description, canonical, social preview, stylesheets with content hashes,
 an import map that versions every module), the header, <main>, the contact section and footer.
-The homepage opens with a reel of links to the destinations,
+The homepage opens with six plotted links to the destinations,
 then one band per destination in its own style (static/site/home.js joins them with the scene's
 seams). A destination page is a hero in its style, its content and a card for the next
 destination. Without JavaScript every page is complete. Old URLs in the registry's redirects get a
@@ -24,7 +24,6 @@ small page that forwards. Files are written atomically and only when they change
 """
 import argparse
 from datetime import date
-import base64
 import hashlib
 import html
 import json
@@ -435,47 +434,6 @@ def letters(text):
     return f'<span class="sr-only">{esc(text)}</span><span class="tt" aria-hidden="true" style="--n:{max(i, 1)}">{" ".join(words)}</span>'
 
 
-def reel_angle(index):
-    """Keep each link centered on its corresponding photograph."""
-    return f'{(index + .5) * 360 / len(DESTS):.6f}'
-
-
-def reel_art(view, body):
-    """Self-contained crops work in SVG <image>, share cards and the WebGL texture array."""
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="960" height="720" '
-           f'viewBox="{view}" preserveAspectRatio="xMidYMid slice">{body}</svg>')
-    return 'data:image/svg+xml;base64,' + base64.b64encode(svg.encode()).decode('ascii')
-
-
-def reel_svg():
-    """The same train, lanes and carved knight the reader meets on the page."""
-    bridge = read('about/page/transit.svg').replace('<svg ', '<svg width="1000" height="600" ', 1)
-    track = track_art().replace('<svg ', '<svg width="400" height="300" ', 1)
-    chess = read('chess/page/pieces.svg')
-    knight = ''.join(re.search(expr, chess, re.S).group() for expr in (
-        r'<linearGradient id="stauntonEbony".*?</linearGradient>',
-        r'<path id="stauntonN".*?/>', r'<symbol id="bN".*?</symbol>'))
-    photos = [
-        reel_art('145 76 670 502', '<rect width="1000" height="600" fill="#e4e6df"/>' + bridge),
-        versioned('static/site/scene/data/orbit.svg'),
-        reel_art('174 44 202 152', '<rect width="400" height="300" fill="#ecdabb"/>' + track),
-        versioned('image portfolio/page/img/p55-960.webp'),
-        versioned('static/site/scene/data/negative.svg'),
-        reel_art('0 0 48 36', f'<defs>{knight}</defs><rect width="48" height="36" fill="#eadcc0"/>'
-                 '<circle cx="10" cy="12" r="8.4" fill="#b33321"/><path d="M0 24L22 32L48 20V36H0" fill="#b0a18a"/>'
-                 '<use href="#bN" width="54" height="54" x="-1" y="-5"/>'),
-    ]
-    if len(photos) != len(DESTS):
-        raise BuildError('Choose a slide for each destination')
-    stock = versioned('static/site/scene/data/reel.svg')
-    slides = ''.join(
-        f'<image transform="rotate({reel_angle(i)})" x="-109" y="-455" width="218" height="163" '
-        f'preserveAspectRatio="xMidYMid slice" href="{key}"/>'
-        for i, key in enumerate(photos))
-    return (f'<svg class="crystal-still" viewBox="-500 -500 1000 1000" aria-hidden="true">'
-            f'<image x="-500" y="-500" width="1000" height="1000" href="{stock}"/>{slides}</svg>')
-
-
 # ---- generated pieces (real data only) -------------------------------------------------------------
 
 FILES = 'abcdefgh'
@@ -857,7 +815,7 @@ def algorithms_list():
 
 
 def reel_marks(current=None):
-    """The six windows on the cover, in the same order as the reel's links."""
+    """The six coloured marks, in the same order as the plots."""
     frames = ''.join('<i class="is-on"></i>' if d['id'] == current else '<i></i>' for d in DESTS)
     return f'<span class="reel-marks" aria-hidden="true">{frames}</span>'
 
@@ -897,9 +855,13 @@ def band(pkg):
 </section>'''
 
 
-def transit_sketch(href):
+def transit_sketch(href, cover=False):
+    art = read('about/page/boston-lines.svg' if cover else 'about/page/transit.svg').strip()
+    panel = subprocess.check_output(['node', '--input-type=module', '-e',
+        "import {trainControls} from './static/site/train.js'; process.stdout.write(trainControls);"], cwd=ROOT, text=True) if cover else ''
+
     return f'''<figure class="ab-plate">
-      {read('about/page/transit.svg').strip()}
+      {art}{panel}
       <figcaption><a class="ab-caption" href="{href}">Why I’d put Boston’s trains on rubber tires <span aria-hidden="true">→</span></a></figcaption>
     </figure>'''
 
@@ -917,7 +879,7 @@ def band_about(pkg):
       <p class="ab-band-interest">{esc(p['interest'])}</p>
       <p class="band-cta"><a href="{url}">More about me <span aria-hidden="true">→</span></a></p>
     </header>
-    <div class="band-body ab-band">{transit_sketch(url+'#hills')}</div>
+    <div class="band-body ab-band">{transit_sketch(url+'#hills', cover=True)}</div>
   </div>
 </section>'''
 
@@ -1016,39 +978,38 @@ BANDS = {'racing': band_racing, 'outdoors': band_outdoors,
 
 
 def home_page(packages):
+    from range_plot import range_plot
+    plots = json.loads(subprocess.check_output(['node', 'tools/site/plots.mjs'], input=range_plot(), cwd=ROOT, text=True))
     slides = ''.join(
-        f'<a class="ph" style="--frame-angle:{reel_angle(i)}deg" href="{d["url"]}" data-world="{d["id"]}" '
-        f'data-fact="{esc(REEL_NOTES[d["id"]])}" data-fact-k="{esc(d["title"])}">'
-        f'<span class="sr-only">{esc(d["title"])}</span></a>' for i, d in enumerate(DESTS))
+        f'<a class="ph" href="{d["url"]}" data-world="{d["id"]}">{plots["art"][i]}'
+        f'<span class="plot-label"><span class="plot-title">{esc(d["title"])}</span>'
+        f'<span class="plot-note"><span>{d["number"]}</span>{esc(REEL_NOTES[d["id"]])}</span></span></a>'
+        for i, d in enumerate(DESTS))
     bands = sims_ready('\n'.join(band(packages[d['id']]) for d in DESTS))
     main_html = f'''<section class="hero" aria-labelledby="home-title" data-home-hero>
-  <div class="spring-frame" aria-hidden="true">{read('static/site/spring.svg').strip()}</div>
-  <div class="wrap hero-inner">
-    {reel_marks()}
-    <h1 class="cover-name" id="home-title">Alex Crystal</h1>
-    <p class="hero-sentence">{esc(COVER_LINE)}</p>
+  <div class="fit-cover" style="{plots['paper']}">
+    <div class="hero-inner">
+      {reel_marks()}
+      <h1 class="cover-name" id="home-title">Alex Crystal</h1>
+      <p class="hero-sentence">{esc(COVER_LINE)}</p>
+      <div class="hero-actions">
+        <a class="control hero-read" href="#band-about">Start reading <span aria-hidden="true">↓</span></a>
+        <button type="button" class="control hero-play" data-autoscroll aria-pressed="false" hidden><span class="hero-play-icon" aria-hidden="true"></span><span data-autoscroll-label>Play the page</span></button>
+      </div>
+    </div>
+    <div class="crystal" data-crystal>{slides}</div>
   </div>
-  <div class="crystal" data-crystal>
-    {reel_svg()}
-    {slides}
-    <p class="hero-fact" data-fact><span class="hero-fact-k" data-fact-k></span> <span data-fact-t></span></p>
-  </div>
-  <div class="hero-actions">
-    <a class="control hero-read" href="#band-about">Start reading <span aria-hidden="true">↓</span></a>
-    <button type="button" class="control hero-play" data-autoscroll aria-pressed="false" hidden><span class="hero-play-icon" aria-hidden="true"></span><span data-autoscroll-label>Play the page</span></button>
-  </div>
-  <p class="hero-cue" aria-hidden="true"><span>Scroll</span><i></i></p>
 </section>
 <!-- Old homepage fragments land on the bands. -->
 <span class="frag-alias" id="destinations" aria-hidden="true"></span>
 <span class="frag-alias" id="tiles" aria-hidden="true"></span>
 <!-- The chess pieces for the Chess band, inline so the board never refetches them. -->
 {read('chess/page/pieces.svg').strip().replace('<svg ', '<svg aria-hidden="true" ', 1)}
-<div class="bands" data-bands>
+<div class="bands" data-bands style="{plots['paper']}">
 {bands}
 </div>
 {home_lightbox(packages['photography'])}'''
-    return page(title='Alex Crystal', description=HOME_DESCRIPTION, canonical='/', style='house', styles=['static/site/player.css'],
+    return page(title='Alex Crystal', description=HOME_DESCRIPTION, canonical='/', style='house', styles=['static/site/player.css', 'static/site/fit.css', 'static/site/train.css'],
                 current='home', page_id='home', main_attrs='', main_html=main_html, head_extra=person_ld())
 
 

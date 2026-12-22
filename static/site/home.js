@@ -1,4 +1,4 @@
-// Each window of the picture reel previews a destination. Below, one band
+// Each plot on the cover previews a destination. Below, one band
 // per destination in its own style. The scene draws each band's world behind it and a seam where two styles meet. With
 // motion on, each seam has a stretch of page of its own (its hold): the seam fills the screen and
 // stays put while the scroll plays its transit, then lets go of the next band. Each band has one piece that shows
@@ -6,7 +6,8 @@
 // board), and arrives as it scrolls in.
 //
 // Per frame this reads scrollY and writes only the header's ink (when the band under it changes)
-// and the reel's state; everything else is measured on resize.
+// and the cover's state; everything else is measured on resize.
+import { mountTrain } from './train.js';
 import { createCover, sectionCaption } from './cover.js';
 import { galleryLayout, fitCaption } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
@@ -23,8 +24,6 @@ import { scotchPreview } from './previews.js';
 import { createLightbox } from '/image%20portfolio/page/lightbox.js';
 import { printOpacity } from './scene/afterimage-plan.js';
 
-const TAU = Math.PI * 2;
-
 export function mount(main, ctx) {
   const { scope, motion } = ctx;
   const root = document.documentElement;
@@ -34,10 +33,7 @@ export function mount(main, ctx) {
   const marks = hero.querySelectorAll('.reel-marks i');
   const bands = [...main.querySelectorAll('.band')];
   const cover = createCover(hero, bands[0], header, scope);
-  const fact = main.querySelector('.hero-fact');
-  const factK = fact?.querySelector('[data-fact-k]');
-  const factT = fact?.querySelector('[data-fact-t]');
-  const restK = factK?.textContent, restT = factT?.textContent;
+  mountTrain(bands[0],scope,motion);
   const apis = [];
 
   // The last airborne sheet and the first paper print share a pose.
@@ -77,7 +73,7 @@ export function mount(main, ctx) {
   }
 
   // ---- layout, measured on resize -------------------------------------------------------------
-  let vw = 1, vh = 1, heroTop = 0, heroH = 0, headH = 64, disc = [0, 0, 0], sections = [];
+  let vw = 1, vh = 1, heroTop = 0, heroH = 0, headH = 64, sections = [];
   let chapterTimes;
   const coarse = matchMedia('(pointer: coarse)');
   const racingReduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -275,7 +271,7 @@ export function mount(main, ctx) {
       return { el: b, id: b.dataset.band, style: b.dataset.style, top: r.top + sy, h: r.height, seam: 0,
         hold: hr ? { top: hr.top + sy, h: hr.height } : null, board: boardBox, card: raceBox, keep };
     });
-    disc = cover.measure(sections[0], hr, vh, sy);
+    cover.measure(sections[0], hr, vh, sy);
     photoHold = sections.find(s => s.el === archive)?.hold;
     if (photoHold) photoHold.follow = darkroomScrollFollower(pin);
     headerY = undefined;
@@ -376,84 +372,33 @@ export function mount(main, ctx) {
       scrollTo({ top: rest, behavior: 'instant' });
   });
 
-  // ---- the reel and its previews --------------------------------------------------------------
-  const stock = hero.querySelector('.crystal-still image');
-  if (stock) {
-    // An SVG image can already have failed before the page was mounted.
-    const probe = new Image();
-    probe.src = stock.href.baseVal;
-    probe.decode().catch(() => { if (!scope.disposed) hero.classList.add('reel-unavailable'); });
-  }
   for (const frame of frames) {
     const img = frame.querySelector('img');
     const missing = () => frame.classList.add('missing-print');
     if (img.complete && !img.naturalWidth) missing();
     scope.on(img, 'error', missing);
   }
-  let world = -1, fill = 0, shown = -1, swapTimer = 0, userTouched = false;
-  function setFact(ph) {
-    if (!fact) return;
-    clearTimeout(swapTimer);
-    fact.classList.add('is-swapping');
-    swapTimer = setTimeout(() => {
-      factK.textContent = ph ? ph.dataset.factK : restK;
-      factT.textContent = ph ? ph.dataset.fact : restT;
-      fact.classList.remove('is-swapping');
-    }, 160);
+  // Hit test the links themselves, including the printed captions.
+  let world=-1;
+  function preview(k) {
+    world=k;
+    windows.forEach((tile,i) => tile.classList.toggle('is-on',i===k));
+    marks.forEach((mark,i) => mark.classList.toggle('is-on',i===k));
   }
-  function setWorld(k) {
-    if (k === world) return;
-    world = k;
-    fill = Math.min(fill, 0.2);
-    const ph = windows[k] || null;
-    windows.forEach(p => p.classList.toggle('is-on', p === ph));
-    marks.forEach((mark, i) => mark.classList.toggle('is-on', i === k));
-    setFact(ph);
-  }
-  windows.forEach((p, k) => {
-    scope.on(p, 'pointerenter', e => { if (e.pointerType !== 'touch') { userTouched = true; setWorld(k); } });
-    scope.on(p, 'focus', () => { if (p.matches(':focus-visible')) { userTouched = true; setWorld(k); } });
-    scope.on(p, 'pointerleave', () => { if (!coarse.matches) setWorld(-1); });
-    scope.on(p, 'blur', () => { if (!coarse.matches) setWorld(-1); });
-    // On touch, the first tap shows the world and the second opens it.
-    scope.on(p, 'click', e => {
-      if (coarse.matches && world !== k && !hero.classList.contains('reel-unavailable')) { e.preventDefault(); userTouched = true; setWorld(k); }
+  windows.forEach((tile,k) => {
+    scope.on(tile,'pointerenter',e=>{ if(e.pointerType!=='touch') preview(k); });
+    scope.on(tile,'focus',()=>{ if(tile.matches(':focus-visible')) preview(k); });
+    scope.on(tile,'pointerleave',e=>{ if(e.pointerType!=='touch' && !tile.matches(':focus-visible')) preview(-1); });
+    scope.on(tile,'blur',()=>{ if(world===k) preview(-1); });
+    scope.on(tile,'click',e=>{
+      if ((e.pointerType==='touch' || coarse.matches && e.detail) && world!==k && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        preview(k);
+      }
     });
   });
-
-  scope.on(document,'keydown',e => { if (e.key === 'Escape') setWorld(-1); });
-  scope.on(document,'pointerdown',e => { if (!hero.contains(e.target)) setWorld(-1); });
-
-  // The reel has one sector per destination, clockwise from the top.
-  function sectorAt(x, y) {
-    if (hero.classList.contains('reel-unavailable')) return -1;
-    const start = heroTop + Math.max(0, heroH - vh);
-    const sy = scrollY;
-    if (cover.enabled && sy > start + vh * .055) return -1;
-    const [cx, cy, r] = disc;
-    const dx = x - cx, dy = y - (cy - (cover.enabled ? Math.min(start,sy) : sy));
-    const d = Math.hypot(dx, dy);
-    if (d > r * 0.92 || d < r * 0.36) return -1;
-    const n = windows.length;
-    const ang = (Math.atan2(dx, -dy) + TAU) % TAU;
-    return Math.floor(ang / (TAU / n)) % n;
-  }
-  if (hero) {
-    scope.on(hero, 'pointermove', e => {
-      if (e.pointerType === 'touch' || e.target.closest('a, button')) return;
-      const k = sectorAt(e.clientX, e.clientY);
-      hero.classList.toggle('is-sector', k >= 0);
-      if (k >= 0) userTouched = true;
-      if (userTouched) setWorld(k);
-    });
-    scope.on(hero, 'pointerleave', () => { hero.classList.remove('is-sector'); if (!coarse.matches) setWorld(-1); });
-    scope.on(hero, 'click', e => {
-      if (e.target.closest('a, button')) return;
-      const k = sectorAt(e.clientX, e.clientY);
-      const ph = windows[k];
-      if (ph) ph.click(); else setWorld(-1);
-    });
-  }
+  scope.on(document,'keydown',e=>{ if(e.key==='Escape') preview(-1); });
+  scope.on(document,'pointerdown',e=>{ if(!e.target.closest('.ph')) preview(-1); });
 
   // ---- the bands arrive as they scroll in ----------------------------------------------------------
   // When each arrived: its world's sheen sweeps across once (ARRIVE_MS).
@@ -630,7 +575,7 @@ export function mount(main, ctx) {
     header?.style.removeProperty('--storm-shade');
   });
 
-  // ---- the scene: the opening reel, each band's world and the seams ------------------------------
+  // ---- the scene: the opening plot, each band's world and the seams ------------------------------
   const scene = getScene();
   // One window for the incoming terrain, the reading interval and the
   // opening of Photography. Only a change of selection can start a pan.
@@ -673,24 +618,18 @@ export function mount(main, ctx) {
       headerInk(frameY);
       headerY = frameY;
     }
-    // The reel fills toward the world in hand, and empties when nothing is.
-    fill = motion.paused ? (world >= 0 ? 1 : 0) : approach(fill, world >= 0 ? 1 : 0, dt, 0.22);
-    if (world >= 0) shown = world;
-    else if (fill < 0.01) shown = -1;
   }
-  let entry, reelState, paperState;
+  let entry, plotState, paperState;
   if (scene) {
-    // The hero: paper and the reel.
+    // The hero: the printed sheet and its descent.
     scope.add(scene.add({
       update(dt) {
         frame(dt);
         entry = cover.frame(frameY, vh);
         if (entry) {
-          const e = smoothstep(fill) * (userTouched ? 1 : .4);
-          if (reelState?.opening !== entry || reelState.hover !== shown || reelState.e !== e) {
-            reelState = { region: [0,0,vw,vh], mode: 7, a: 0, hover: shown, e, opening: entry };
-          }
-          return reelState;
+          if (plotState?.opening !== entry)
+            plotState = { region:[0,0,vw,vh], mode:7, a:0, hover:-1, e:0, opening:entry };
+          return plotState;
         }
         if (cover.enabled) return null;
         const y = heroTop - frameY;
@@ -964,7 +903,7 @@ export function mount(main, ctx) {
     const before = anchor?.getBoundingClientRect().top ?? 0;
     const inside = cover.enabled && anchor === bands[0] && before >= innerHeight && scrollY > heroH * .5;
     const onCover = anchor === bands[0] && before > headH && scrollY < heroH * .5;
-    // If the reel finishes decoding after the other holds were inserted,
+    // If the opening finishes preparing after the other holds were inserted,
     // the sticky band's own top may be pinned at zero for several screens.
     // Its wrapper stays in document flow and records the full change.
     const flow = same && (anchor?.closest('.seam-wrap') || anchor);
@@ -1061,7 +1000,7 @@ export function mount(main, ctx) {
 
   return {
     unmount() {
-      clearTimeout(swapTimer);
+
       for (const frame of [...windows, ...marks]) frame.classList.remove('is-on');
     },
     setMotion(paused) { setHolds(wantHolds()); apis.forEach(api => api?.setMotion?.(paused)); },

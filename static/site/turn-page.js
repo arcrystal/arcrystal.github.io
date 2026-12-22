@@ -17,14 +17,15 @@ const names = ['chapter-art', 'chapter-pair'];
 export function pageTurn(intent, link) {
   const root = document.documentElement;
   const chapter = (intent.route.hash || '').slice(1) || intent.route.page;
-  const pairs = link?.closest('.band') ? PAIRS[chapter] : null;
+  const tile = link?.closest('.ph');
+  const pairs = tile ? [[null, '.d-hero']] : link?.closest('.band') ? PAIRS[chapter] : null;
   const still = () => !document.startViewTransition || document.hidden ||
     matchMedia('(prefers-reduced-motion: reduce)').matches || root.classList.contains('motion-paused');
   let transition, release, resume, stopped = false;
   const marked = [];
   function mark(side) {
     pairs?.forEach((selectors, i) => {
-      const el = document.querySelector(selectors[side]);
+      const el = tile && !side ? tile.querySelector('.plot') : document.querySelector(selectors[side]);
       if (!el) return;
       const box = el.getBoundingClientRect();
       if (box.width && box.bottom > 0 && box.top < innerHeight) {

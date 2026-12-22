@@ -77,7 +77,7 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
     scope.on(frame, 'click', () => seek(i));
     return frame;
   });
-  hero.before(player);
+  main.prepend(player);
 
   let raf = 0, last = 0, carry = 0, index = -1, waiting = 0, ended = false;
   function setLabel() {
@@ -128,7 +128,7 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
       });
     }
     frames[index].style.setProperty('--progress', progress.toFixed(3));
-    const title = ended ? 'End of reel' : waiting ? 'Preparing ' + names[index] : names[index];
+    const title = ended ? 'End of page' : waiting ? 'Preparing ' + names[index] : names[index];
     if (status.textContent !== title) status.textContent = title;
   }
   function step(t) {
@@ -228,7 +228,7 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
     play.hidden = motion.paused || reduced.matches;
     play.disabled = !play.hidden && !ready();
     if (play.hidden || play.disabled) exit();
-    if (player.hidden) label.textContent = play.disabled ? 'Preparing reel' : 'Play the page';
+    if (player.hidden) label.textContent = play.disabled ? 'Preparing' : 'Play the page';
   }
   const changes = new MutationObserver(availability);
   changes.observe(root, { attributes: true, attributeFilter: ['class'] });

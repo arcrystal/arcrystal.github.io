@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node tools/site/opening_check.mjs --size 1440x900@2 --out /tmp/opening [--theme light|dark] [--lighting] [--at 0,.13,.5,.85,1] [--film] [--perf]
+// node tools/site/opening_check.mjs --size 1440x900@2 --out /tmp/opening [--theme light|dark] [--lighting] [--resize] [--at 0,.13,.5,.85,1] [--film] [--perf --cpu 4]
 // Points are fractions of actual scroll travel. The timer run is independent
 // of screencasting, screenshots and the checks for rapid seeks and reversal.
 import fs from 'node:fs';
@@ -14,12 +14,13 @@ const { values: o } = parseArgs({ options: {
   base: { type: 'string', default: 'http://127.0.0.1:8100' },
   size: { type: 'string', default: '1280x800@1' },
   out: { type: 'string', default: '/tmp/opening' },
-  film: { type: 'boolean' }, perf: { type: 'boolean' },
-  theme: { type: 'string' }, lighting: { type: 'boolean' },
-  at: { type: 'string', default: '0,.05,.1,.15,.2,.25,.3,.35,.4,.45,.5,.55,.6,.65,.67,.7,.72,.75,.78,.8,.83,.85,.86,.9,.91,.94,.97,.99,1' },
+  film: { type: 'boolean' }, perf: { type: 'boolean' }, cpu: { type: 'string', default: '1' },
+  theme: { type: 'string' }, lighting: { type: 'boolean' }, resize: { type: 'boolean' },
+  at: { type: 'string', default: '0,.025,.05,.1,.15,.17,.2,.25,.28,.3,.34,.4,.46,.5,.54,.58,.63,.66,.7,.72,.75,.78,.8,.82,.86,.9,.94,.97,.99,1' },
   wait: { type: 'string', default: '150' },
 } });
 const size = parseSize(o.size), points = o.at.split(',').map(Number);
+if (!Number.isFinite(+o.cpu) || +o.cpu < 1) throw Error('Use a --cpu slowdown factor of at least 1');
 if (o.theme && !['light','dark'].includes(o.theme)) throw Error('Use --theme light or --theme dark');
 if (points.some(p => !(p >= 0 && p <= 1)) || !(Number(o.wait) >= 0)) throw Error('Use --at 0,.5,1 and a non-negative --wait in ms');
 fs.mkdirSync(o.out, { recursive: true });
@@ -82,6 +83,10 @@ async function prepare() {
   if (!title || !role) throw Error('Missing About Me link or role');
   if (!rail || !caption || caption.pathname !== '/about/' || caption.hash !== '#hills')
     throw Error('Missing About Me rail sketch or link to the transit idea');
+  if (hero.querySelector('.crystal-still,.spring-frame') || hero.querySelectorAll('.ph > svg.plot').length!==6)
+    throw Error('Expected six static plots');
+  if (!rail.querySelector('.ab-cars') || rail.getAttribute('viewBox')!=='0 0 1000 600')
+    throw Error('The live bridge lost the Science coordinate system');
   if (!hero.nextElementSibling?.matches('[data-opening]')) throw Error('No opening after the cover');
   const start = Math.max(0, hero.offsetHeight - innerHeight);
   const travel = about.getBoundingClientRect().top + scrollY - start;
@@ -169,12 +174,16 @@ function summarize(data) {
     const pct = p => times[Math.floor(times.length * p)] ?? null;
     return { samples: times.length, p50: pct(.5), p90: pct(.9), worst: times.at(-1) ?? null };
   }
-  const stages = Array.from({ length: 5 }, (_, i) => {
-    const inStage = ({ p }) => p >= i / 5 && (i === 4 || p < (i + 1) / 5);
-    return { start: i / 5, end: (i + 1) / 5, gpu: stats(data.frames.filter(inStage)),
+  const beats = [0,.05,.17,.34,.54,.70,.86,1];
+  const stages = beats.slice(0,-1).map((start,i) => {
+    const end=beats[i+1];
+    const inStage = ({p}) => p>=start && (end===1 || p<end);
+    return { start, end, gpu: stats(data.frames.filter(inStage)),
       cadence: stats(data.intervals.filter(inStage)) };
   });
-  return { ...data, stages, gpu: stats(data.frames), cadence: stats(data.intervals) };
+  const over20=data.intervals.filter(i=>i.ms>20).length;
+  const missed60Hz=data.intervals.reduce((n,i)=>n+Math.max(0,Math.round(.06*i.ms)-1),0);
+  return { ...data, stages, over20, missed60Hz, cpuThrottle:+o.cpu, gpu: stats(data.frames), cadence: stats(data.intervals) };
 }
 
 async function record(page, hold) {
@@ -220,14 +229,14 @@ try {
   if (o.theme) init.push(`localStorage.setItem('ac-theme', '${o.theme}')`);
   const page = await browser.newPage({ ...size, init });
   try {
-    // Chrome accepts SVG uploads that WebKit can crop to the inline image's
-    // viewport. Exercise the opening without relying on that upload path.
+    // The six plots and material studies must remain independent of the
+    // retired reel texture. Reject accidental reliance on its upload path.
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
       const api = WebGL2RenderingContext.prototype, upload = api.texImage2D;
       api.texImage2D = function (...args) {
         const source = args.at(-1);
         if (source instanceof Image && source.src.includes('/reel.svg'))
-          throw Error('Rasterize the reel before WebGL upload for Safari');
+          throw Error('The opening still uploaded the retired reel');
         return upload.apply(this, args);
       };
     ` });
@@ -240,7 +249,7 @@ try {
     if (o.theme && report.theme !== o.theme) errors.push('Unexpected opening theme');
     console.log('Opening', o.size, hold.screens.toFixed(3), 'screens', hold.seconds.toFixed(2), 's');
     if (hold.scrollY > 1) errors.push('The opening skipped the front page');
-    if (Math.abs(hold.screens - (hold.touch ? 4.41 : 6.3)) > .005) errors.push('Unexpected travel');
+    if (Math.abs(hold.screens - (hold.touch ? 6 : 8.4)) > .005) errors.push('Unexpected travel');
     if (hold.holds.join() !== 'cosmos,glass,folio,darkroom,ink') errors.push('Unexpected later holds');
     const rewind = async () => {
       await page.eval(() => window.openingCheck.seek(0));
@@ -248,9 +257,11 @@ try {
     };
     if (o.perf) {
       await rewind();
+      if (+o.cpu>1) await page.setCpuThrottle(+o.cpu);
       const perf = summarize(await page.eval(play, hold, true));
+      if (+o.cpu>1) await page.setCpuThrottle(1);
       save('perf.json', perf);
-      console.log('GPU', perf.available ? perf.gpu : 'timer unavailable', 'cadence', perf.cadence);
+      console.log('GPU', perf.available ? perf.gpu : 'timer unavailable', 'cadence', perf.cadence, 'over 20 ms', perf.over20, 'missed 60 Hz intervals', perf.missed60Hz);
       if (perf.glError || (perf.available && (perf.disjoint || perf.pending || !perf.gpu.samples))) errors.push('Invalid WebGL timing run');
     }
     if (o.film) { await rewind(); await record(page, hold); }
@@ -306,16 +317,16 @@ try {
       return s;
     }
 
-    // Revisit the folds, lettering and rail handoff after Science has reused
+    // Revisit the cloth, print, skyline and rail after Science has reused
     // the canvas. These are fractions of scroll travel on both layouts.
-    const checks = [.09, .16, .18, .24, .27, .34, .42, .67, .72, .75, .8, .86, .88, .91, .94, .975], forward = new Map();
+    const checks = [.015,.05,.09,.16,.17,.18,.24,.28,.34,.42,.46,.54,.66,.7,.72,.75,.8,.82,.86,.88,.91,.94,.975,.997], forward = new Map();
     for (const p of [...new Set([...points, ...checks, 0, 1])].sort((a, b) => a - b))
       forward.set(p, await sample('p' + p, p, points.includes(p)));
     // Only compare the material itself. The theme button and navigation
     // would change even if a cached frame stayed on screen.
     if (o.lighting) {
       report.lighting = [];
-      for (const p of [.18, .34, .55, .72]) {
+      for (const p of [.18,.28,.34,.46,.55,.66,.72,.82]) {
         const first = await sample('lighting' + p, p);
         const clip = { x: hold.width*.2, y: first.scrollY+hold.height*.2,
           width: hold.width*.6, height: hold.height*.6, scale: .25 };
@@ -335,7 +346,7 @@ try {
         }
       }
     }
-    // Jump past the last frame directly into the cube storm, then rewind.
+    // Jump past the last frame directly into the vortex, then rewind.
     await page.eval(async () => {
       const { HOLD, holdFor } = await import('/static/site/lerp.js');
       const el = document.querySelector('.seam-hold[data-to="cosmos"]');
@@ -363,6 +374,31 @@ try {
           !(Math.abs(first.rendered?.p - back.rendered?.p) < .002)) errors.push('Geometry changed on reversal at ' + p);
     }
     await sample('return', 0);
+    if (o.resize) {
+      // Change aspect ratio while the rail is pinned. Leave the script
+      // running in the same document with the same WebGL context.
+      await sample('before-resize', .94);
+      report.resize = [];
+      const rotated = size.mobile ? { ...size, width:size.height, height:size.width } :
+        { ...size, width:Math.round(size.width*.72), height:Math.round(size.height*.87) };
+      for (const viewport of [rotated, size]) {
+        await page.setViewport(viewport);
+        await sleep(450);
+        const next = await page.eval(prepare);
+        if (next.width !== viewport.width || Math.abs(next.screens-(next.touch?6:8.4))>.005)
+          errors.push('Incorrect travel after resize at '+viewport.width);
+        const read = await page.eval(async () => {
+          window.openingCheck.seek(.94);
+          for (let i=0; i<5; i++) await new Promise(requestAnimationFrame);
+          return window.openingCheck.read();
+        });
+        report.resize.push({ viewport, ...read });
+        if (read.glError || read.lost || !read.rendered?.active || !(Math.abs(read.rendered.p-.94)<.002) ||
+          read.scrollWidth>next.width || !sameBox(read.rail, read.rendered.rail))
+          errors.push('Rail or renderer slipped after resize at '+viewport.width);
+      }
+      await sample('after-resize', 1);
+    }
   } finally {
     report.problems = page.problems();
     for (const kind of ['exceptions', 'consoleErrors', 'logErrors', 'failedRequests', 'httpErrors'])

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Probe the real opening and darkroom shaders on the GPU. Read back the
-// six shared hems before rasterization and project the selected sky cores
+// plotted heights before rasterization and project the selected sky cores
 // back into the source photograph. Needs tools/site/serve.mjs.
 import {parseArgs} from 'node:util';
 import {launch} from './cdp.mjs';
@@ -15,9 +15,8 @@ try{
   await page.goto(url);
   const result=await page.eval(async()=>{
     const scene='/static/site/scene/';
-    const [{STUDIO},{BASE},{readStars},{siderealMotion},{ribbonCamera},{COLUMNS}]=await Promise.all([
-      'glsl/opening-flight.js','glsl/sidereal.js','star-field.js','sidereal-motion.js',
-      'opening-plan.js','glsl/opening-silk.js',
+    const [{FIT,FIT_MATH},{BASE},{readStars},{siderealMotion},{params,height,gradient,CRITICAL,S}]=await Promise.all([
+      'glsl/fit-math.js','glsl/sidereal.js','star-field.js','sidereal-motion.js','fit-plan.js',
     ].map(src=>import(scene+src)));
     const photo=new Image();
     photo.src=scene+'data/atacama.jpg';
@@ -53,67 +52,119 @@ try{
       return Array.from({length:count},(_,i)=>out.subarray(4*i,4*i+4));
     }
 
-    // Each pair of hems arrives at its own time. Measure in the pen's
-    // local frame so a moving nib cannot mask a slip around the shaft.
-    const silk=probe(STUDIO.replace('uniform float P;','float P;')+`
+    // Sample world positions and coefficients in the shader with transform
+    // feedback. The reference uses the JS generator that placed the first
+    // wireframe. Include the fold bifurcation and both sides of the handoff.
+    const phases = [0,.28,.46,.54,.56,.59,.615,.66,.70,.72,.74,.76,.78,.805,.82,.90,1];
+    const trials = [...phases.map(p=>params(p)),...[1.01,1,.99,.8,.799].map(k=>[0,k*CRITICAL,1])];
+    const at = `#version 300 es
+      precision highp float;
+      ${FIT_MATH}
+      uniform vec3 testCoefficients;
       out vec4 testPoint;
-      // Calibrate against the current projection, including the move
-      // from the perspective camera into the writing plane. In this
-      // straight-on test view depth depends only on z. At fixed depth
-      // the section is affine in y, even part way through the handoff.
-      vec3 station(float x,float y,float z){
-        return handoff(camera(vec3(x,y,z)),shaftPosition(x),vec2(y,z));
-      }
-      vec3 local(float x,vec3 v){
-        float z0=station(x,0.,0.).z;
-        float z=(v.z-z0)/(station(x,0.,1.).z-z0);
-        vec3 base=station(x,0.,z),dy=station(x,1.,z)-base;
-        float y=dot(v-base,dy)/dot(dy,dy);
-        return vec3(distance(v,base+y*dy),y,z);
-      }
-      void main(){
-        int i=gl_VertexID;
-        float x=float(i/6)/60.-3.;
-        float k=float(i%6);
-        float time=contact(x);
-        vec2 air=vec2(.14,-.08);
-        P=time;
-        vec3 a=silkSurface(x,k,.5,air);
-        vec3 b=silkSurface(x,mod(k+1.,6.),-.5,-air);
-        vec3 lock=local(x,a);
-        P=time+.024;
-        vec3 still=local(x,silkSurface(x,k,.5,air));
-        P=time-.0001;
-        vec3 incoming=local(x,silkSurface(x,k,.5,air));
-        testPoint=vec4(time,distance(a,b),distance(lock,still),distance(incoming,lock));
-        gl_Position=vec4(0.,0.,0.,1.);
-      }`,361*6,{uLens:[2.3,4.5,1,0],uFrame:[0,0,1,0],uPen:[-.36,.14,0,0]});
-    const peak=j=>Math.max(...silk.map(a=>a[j]));
-    if(silk.some(([time],i)=>i>=6&&time<=silk[i-6][0]))throw Error('Contact stalled or reversed');
-
-    // The camera travels through the gap between gold and ivory.
-    // Probe the actual lips in eye space on the way in and out. Undo
-    // the bank to check the eye stays between the two edges.
-    let clearance=Infinity;
-    for(const [w,h] of [[390,844],[1440,900]])for(const phase of [.191,.197,.202,.211,.24,.26,.271,.276,.281,.284]){
-      const {lens,aim,frame}=ribbonCamera(phase,w,h,[.5*w,.24*h,200]);
-      const lips=probe(STUDIO+`
-        out vec4 testPoint;
+    `;
+    let samples=0, maxHeightError=0, maxSlopeError=0;
+    for(const coefficients of trials){
+      const rows=probe(at+`
         void main(){
-          float x=float(gl_VertexID)*6./${COLUMNS}.-3.;
-          vec3 gold=silkSurface(x,2.,.5,vec2(0.));
-          vec3 ivory=silkSurface(x,3.,-.5,vec2(0.));
-          testPoint=vec4(length(gold),length(ivory),
-            (rot(-uAim.w)*gold.xy).y,(rot(-uAim.w)*ivory.xy).y);
+          vec2 xy=vec2(gl_VertexID%81-40,gl_VertexID/81-30)*.0625;
+          vec2 e=vec2(.002,0.);
+          float z=landscape(xy,testCoefficients);
+          float dy=landscape(xy+e.yx,testCoefficients)-landscape(xy-e.yx,testCoefficients);
+          testPoint=vec4(xy,z,dy/(2.*e.x));
           gl_Position=vec4(0.,0.,0.,1.);
-        }`,COLUMNS+1,{P:[phase],uLens:lens,uAim:aim,uFrame:frame,uView:[w,h]});
-      for (const k of [0,1]) {
-        const closest=lips.reduce((a,b)=>a[k]<b[k]?a:b);
-        clearance=Math.min(clearance,closest[k]);
-        if(closest[k]<.09 || (k===0?closest[2]>=0:closest[3]<=0))
-          throw Error('Silk hit the camera at '+w+'×'+h+' phase '+phase+' edge '+k);
+        }`,81*61,{testCoefficients:coefficients});
+      for(const [x,y,z,dy] of rows){
+        const expected=height(x,y,coefficients), slope=gradient(x,y,coefficients)[1];
+        maxHeightError=Math.max(maxHeightError,Math.abs(z-expected));
+        maxSlopeError=Math.max(maxSlopeError,Math.abs(dy-slope));
+        if(coefficients[1]<=.8*CRITICAL && !(dy>.19))
+          throw Error('A closed curve survived into the ribbon pass at '+[x,y]);
+        samples++;
       }
     }
+    // Reconstruct the critical point on the actual GPU. At A*, the
+    // vertical derivative has its zero at -s. The same sample is negative
+    // just before cancellation and positive just afterwards.
+    const slopes=probe(at+`
+      void main(){
+        vec2 xy=vec2(0.,-testCoefficients.x);
+        vec2 e=vec2(0.,.001);
+        vec3 c=vec3(0.,testCoefficients.y*(1.01-.01*float(gl_VertexID)),1.);
+        float dy=landscape(xy+e,c)-landscape(xy-e,c);
+        testPoint=vec4(dy/(2.*e.y),xy,1.);
+        gl_Position=vec4(0.,0.,0.,1.);
+      }`,3,{testCoefficients:[S,CRITICAL,1]}).map(v=>v[0]);
+    if(!(slopes[0]<-.009 && Math.abs(slopes[1])<.0002 && slopes[2]>.009))
+      throw Error('The GPU minimum and saddle did not cancel at A*: '+slopes);
+    if(maxHeightError>1e-5 || maxSlopeError>.002)throw Error('GPU/JS landscape mismatch '+[maxHeightError,maxSlopeError]);
+
+    // Compare the coordinates of every vertex used to print the actual
+    // 19-by-19 cover mesh with its first live projection. Vary the plate
+    // size and its location independently of the screen's aspect ratio.
+    const {plate,lens:fitLens}=await import(scene+'fit-plan.js');
+    let plateError=0, contactDrift=0;
+    for(const [w,h,source] of [[1440,900,[535,142,182,182*2/3]],[390,844,[19,113,112,112*2/3]],[900,390,[279,97,120,80]]]){
+      const wire=probe(FIT+`
+        out vec4 testPoint;
+        void main(){
+          vec2 xy=vec2(gl_VertexID%19-9,gl_VertexID/19-9)*vec2(.125,.1)-vec2(.38,0.);
+          vec4 pos=project(xy,landscape(xy,coeff));
+          vec2 pixel=(.5+pos.xy/pos.w*vec2(.5,-.5))*size;
+          testPoint=vec4(xy,pixel);
+          gl_Position=pos;
+        }`,19*19,{size:[w,h],t:[0],coeff:params(0),...fitLens(0,w,h,source)});
+      for(const [x,y,u,v] of wire){
+        const [a,b]=plate(x,y);
+        plateError=Math.max(plateError,Math.hypot(u-source[0]-a*source[2]/180,v-source[1]-b*source[3]/120));
+      }
+
+      // At the print's full impression, the warped glass point beneath
+      // the bead must meet the exact same coordinate in the ridge shader.
+      for(const phase of [.635,.65,.66,.68,.694]){
+        const [[distance]]=probe(FIT+`
+          out vec4 testPoint;
+          void main(){
+            vec4 pos=project(bead.xy,bead.z);
+            vec2 pixel=(.5+pos.xy/pos.w*vec2(.5,-.5))*size;
+            testPoint=vec4(distance(printMap(pixel),bead.xy)*radius(),pixel,1.);
+            gl_Position=pos;
+          }`,1,{size:[w,h],t:[phase],coeff:params(phase),...fitLens(phase,w,h,source)});
+        contactDrift=Math.max(contactDrift,distance);
+      }
+    }
+    if(plateError>.001 || contactDrift>.5)
+      throw Error('Printed surface registration error in CSS pixels '+[plateError,contactDrift]);
+
+    // Use the production vertex solver (including its iteration budget).
+    // At the exchange each of the 61 ribbons should sit at the phase zero
+    // of the corresponding fragment ridge, even at the old saddle.
+    const {CITY_VS}=await import(scene+'glsl/fit-print.js');
+    const {levelY,cancellation}=await import(scene+'fit-plan.js');
+    const city=CITY_VS.slice(0,CITY_VS.indexOf('void main()'));
+    let levelError=0, phaseError=0;
+    for(const size of [[390,844],[1440,900]])for(const t of [.756,.76,.765,.78,.805]){
+      const coeff=params(t);
+      if(cancellation(t)!==0)throw Error('Forks have not closed at the handoff');
+      const lines=probe(city+`
+        out vec4 testPoint;
+        void main(){
+          int i=gl_VertexID/501, j=gl_VertexID%501;
+          float c=float(36-i)*lambda;
+          float u=float(j)/500.;
+          float x=(u-.5)*size.x/size.y*60.*lambda;
+          float y=solve(x,c);
+          vec2 px=vec2(u,.6-y/(60.*lambda))*size;
+          float err=abs(landscape(printMap(px),coeff)-c)/lambda;
+          testPoint=vec4(x,y,c,err);
+          gl_Position=vec4(0.,0.,0.,1.);
+        }`,61*501,{size,coeff,t:[t]});
+      for(const [x,y,c,err] of lines){
+        levelError=Math.max(levelError,Math.abs(y-levelY(x,c,coeff[1])));
+        phaseError=Math.max(phaseError,err);
+      }
+    }
+    if(levelError>1e-5 || phaseError>.001)throw Error('Ridge handoff slipped '+[levelError,phaseError]);
 
     // Compare against an independent decode of the real image, and
     // check each light still fits within the closing aperture at .355.
@@ -198,12 +249,11 @@ try{
         if(phase===.94 && coverage.some(p=>p[0]>.001))throw Error('Studio still visible under prints');
       }
     }
-    return {seams:silk.length,clearance,maxSeam:peak(1),maxSlip:peak(2),beforeContact:peak(3),sourcePixels:mismatch,uvDrift:drift,pupilRadius:offset,rotation};
+    return {samples,maxHeightError,maxSlopeError,slopes,plateError,contactDrift,levelError,phaseError,sourcePixels:mismatch,uvDrift:drift,pupilRadius:offset,rotation};
   });
   console.log(result);
   if(result.rotation>1e-5)throw Error('The sky turned during the exposure');
-  if(result.maxSeam>1e-5||result.maxSlip>1e-5||result.beforeContact>5e-5||
-     result.sourcePixels>.3||result.uvDrift>1e-5||result.pupilRadius>.052)throw Error('Lost registration');
+  if(result.sourcePixels>.3||result.uvDrift>1e-5||result.pupilRadius>.052)throw Error('Lost registration');
   await page.close();
 
   // Resizing as the glass lifts can leave a desktop exposure inside

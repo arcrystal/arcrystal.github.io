@@ -79,20 +79,7 @@ main:is([data-style="folio"],[data-style="ink"]) .d-hero-inner { row-gap: clamp(
   main[data-style="folio"] .d-title::after { width: 45%; margin-top: 12px; }
 }
 
-.spring-frame { position: absolute; inset: 0; overflow: clip; pointer-events: none; color: var(--c-accent); opacity: var(--cover,1); }
-.spring { overflow: visible; }
-.hero-actions .hero-read {
-  background-color: color-mix(in srgb, var(--c-bg) 68%, transparent);
-  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-}
-.hero-actions .hero-read:hover { background: var(--c-surface); }
-html:not(.gl) .hero { background: linear-gradient(140deg, var(--c-surface),var(--c-bg) 36%,var(--c-wash)); }
-[data-theme="dark"] .spring { opacity: .77; }
 [data-theme="dark"] .ab-sky > path:last-child { stroke: #fff0a9; }
-@media(prefers-reduced-motion:no-preference) {
-  .js:not(.motion-paused) .hero:not(.departed) .sp-surface { animation: upwell 11s ease-in-out alternate infinite; }
-  @keyframes upwell { to { transform: translate(10px,-27px); } }
-}
 .d-next[data-style] .d-next-card .d-next-line { color: var(--c-fg-soft); }
 .d-next[data-style] .d-next-card :is(.d-next-arrow,.d-next-n) { color: var(--c-accent); }
 .d-next[data-style] .d-next-card:focus-visible { outline: 3px solid var(--c-focus); outline-offset: 6px; }

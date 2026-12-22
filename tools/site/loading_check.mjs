@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { launch } from './cdp.mjs';
-const {values:o}=parseArgs({options:{size:{type:'string',default:'1440x900'},out:{type:'string',default:'/tmp/scene-opening'},mode:{type:'string',default:'normal'}}});
+const {values:o}=parseArgs({options:{base:{type:'string',default:'http://localhost:8100'},size:{type:'string',default:'1440x900'},out:{type:'string',default:'/tmp/scene-opening'},mode:{type:'string',default:'normal'}}});
 const [width,height]=o.size.split('x').map(Number),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const passageModes=['direct-ink','slow-ink','ink-context','ink-resize','failed-ink','lost-ink-context'];
 assert.ok(['normal','skip','low-refresh','no-gl','paused','reduced','failed-worker','failed-shell',...passageModes].includes(o.mode), 'Unknown loading check '+o.mode);
@@ -45,19 +45,31 @@ try {
    const gate=new Promise(resolve=>{releaseWash=resolve;});
    await page.intercept('*/site/scene/order/wash.webp*',async()=>{requested=true;await gate;return 'continue';});
  }
- const start=Date.now();await page.goto('http://localhost:8100/',{waitUntil:allowScene?'domcontentloaded':'load'});
+ const start=Date.now();await page.goto(new URL('/',o.base).href,{waitUntil:allowScene?'domcontentloaded':'load'});
  await sleep(700);await page.screenshot(path.join(o.out,'loading.png'));
  const initial=await page.eval(()=>({
    blocked:!!document.querySelector('#site-loading,main[inert],.site-header[inert]'),
-   reel:getComputedStyle(document.querySelector('.crystal-still')).opacity,
+   plots:[...document.querySelectorAll('.ph[data-world]')].filter(link=>{
+     const plot=link.querySelector('svg.plot[data-plot]'), label=link.querySelector('.plot-label');
+     if(!plot || !label || plot.dataset.plot!==link.dataset.world || plot.querySelectorAll('.plot-handle').length!==4) return false;
+     for (const el of [plot,label]) {
+       if(!el.getBoundingClientRect().width) return false;
+       for(let p=el; p; p=p.parentElement) {
+         const style=getComputedStyle(p);
+         if(style.visibility!=='visible' || style.opacity!=='1') return false;
+       }
+     }
+     return true;
+   }).map(el=>el.dataset.world),
    links:document.querySelectorAll('.ph[href]').length,
    playDisabled:document.querySelector('[data-autoscroll]').disabled,
    ready:document.documentElement.classList.contains('visuals-ready'),
  }));
  assert.equal(initial.blocked,false);
+ assert.equal(initial.links,6);
+ assert.deepEqual(initial.plots,['about','science','racing','outdoors','photography','chess'],
+   'All six plots and captions must be complete before the renderer is ready');
  if(allowScene){
-   assert.equal(initial.reel,'1');
-   assert.equal(initial.links,6);
    assert.equal(initial.ready,false);
    assert.equal(initial.playDisabled,true);
    await page.wheel(600,{x:width/2,y:height/2});

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // The scene, headless: the shader builds, and screenshots for looking at. The homepage hero at rest
-// and with each phrase's world filling the crystal; each band; each seam with the bands' meeting line
+// and with each interactive plot selected; each band; each seam with the bands' meeting line
 // at a quarter, half and three quarters of the screen (no seam may be muddy, and the text must stay
 // readable); and the hero of every destination page.
 //   node tools/site/scene_check.mjs [--out DIR] [--size 1440x900] [--preset gpu|swiftshader|nowebgl] [--reduced-motion]
 //     [--only NAME] [--base URL]
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -37,15 +38,44 @@ try {
   await wait(900);
   if (want('hero')) await shoot('hero');
 
-  // The crystal filled with each phrase's world.
-  const worlds = await page.eval(() => [...document.querySelectorAll('.ph')].map(p => p.dataset.world));
+  // Exercise the actual tile links, including the bottom row on a tall
+  // phone cover. Never scroll beyond the cover to centre the last plot.
+  const worlds = await page.eval(() => [...document.querySelectorAll('.ph[data-world]')].map(p => p.dataset.world));
+  assert.deepEqual(worlds,['about','science','racing','outdoors','photography','chess']);
   for (const w of worlds) {
-    if (!want(`crystal-${w}`)) continue;
-    await page.eval(id => document.querySelector(`.ph[data-world="${id}"]`).dispatchEvent(new PointerEvent('pointerenter')), w);
+    if (!want(`plot-${w}`) && !want(`crystal-${w}`)) continue;
+    const pos=await page.eval(async id => {
+      const el=document.querySelector(`.ph[data-world="${id}"] svg.plot`);
+      const rect=el.getBoundingClientRect();
+      const last=Math.max(0,document.querySelector('[data-home-hero]').offsetHeight-innerHeight);
+      scrollTo({ top:Math.min(last,scrollY+rect.top+(rect.height-innerHeight)*.5),behavior:'instant' });
+      await new Promise(requestAnimationFrame);
+      const b=el.getBoundingClientRect();
+      return [b.x+b.width*.5,b.y+b.height*.5];
+    }, w);
+    if (width<600) {
+      await page.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:pos[0],y:pos[1]}]});
+      await page.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    } else await page.mouse(...pos);
     await wait(1300);
-    await shoot(`crystal-${w}`);
+    const selected=await page.eval(()=>[...document.querySelectorAll('.ph.is-on')].map(p=>p.dataset.world));
+    assert.deepEqual(selected,[w],'Unexpected selected tile');
+    await shoot(`plot-${w}`);
   }
-  await page.eval(() => document.querySelectorAll('.ph').forEach(p => p.dispatchEvent(new PointerEvent('pointerleave'))));
+  await page.mouse(2,2);
+  await page.press('Escape');
+  await page.waitFor(()=>document.documentElement.classList.contains('visuals-ready'),{timeout:125000});
+  if (want('opening') && await page.eval(()=>!!document.querySelector('[data-opening]'))) {
+    for (const p of [.28,.46,.66,.82]) {
+      await page.eval(p => {
+        const a=Math.max(0,document.querySelector('[data-home-hero]').offsetHeight-innerHeight);
+        const b=scrollY+document.querySelector('#band-about').getBoundingClientRect().top;
+        scrollTo({top:a+(b-a)*p,behavior:'instant'});
+      },p);
+      await wait(500);
+      await shoot(`opening-${p}`);
+    }
+  }
 
   // Each band at rest, then each seam with the meeting line at h of the screen.
   const bands = await page.eval(() => [...document.querySelectorAll('.band')].map(b => ({ id: b.dataset.band, top: b.getBoundingClientRect().top + scrollY })));
@@ -81,4 +111,4 @@ try {
 } finally {
   await browser.close();
 }
-if (failed) process.exitCode = 1;
+process.exit(failed ? 1 : process.exitCode ?? 0);

@@ -1,0 +1,141 @@
+/* A large division spans four hairline cells. Tile widths and the plate
+   share one module, including the space between the two rows. */
+.hero { position: relative; }
+.fit-cover {
+  --m: min(10px, .68vw, 1.08svh); --division: calc(var(--m)*4);
+  --paper: light-dark(var(--fit-paper),var(--fit-deep));
+  --rule: color-mix(in srgb,light-dark(var(--fit-line),var(--fit-mint)) 13%,transparent);
+  --fine: color-mix(in srgb,light-dark(var(--fit-line),var(--fit-mint)) 4%,transparent);
+  --cols: 138;
+  --sheet: calc(var(--m)*var(--cols));
+  --k: linear-gradient(to right,var(--rule) 1px,transparent 1px),linear-gradient(var(--rule) 1px,transparent 1px);
+  --thin: linear-gradient(to right,var(--fine) 1px,transparent 1px),linear-gradient(var(--fine) 1px,transparent 1px);
+  background: var(--k),var(--thin),var(--paper);
+  background-size: var(--division) var(--division),var(--division) var(--division),var(--m) var(--m),var(--m) var(--m);
+  background-position: calc(50% - var(--sheet)/2 + var(--division)/2) 0;
+  color: light-dark(var(--fit-shade),var(--fit-paper));
+  min-height: 100svh; padding: calc(var(--header-h) + var(--division)) 0 var(--division);
+  display: grid; grid-template-columns: calc(42*var(--m)) calc(90*var(--m));
+  gap: calc(6*var(--m)); justify-content: center; align-content: center; align-items: center;
+}
+.hero-inner {
+  background: light-dark(white,var(--fit-shade)); position:relative;
+  padding: var(--division); outline:1px solid var(--rule);
+  display: grid; gap: calc(var(--m)*3);
+}
+.hero-inner .reel-marks i { width: calc(1.7*var(--m)); height: var(--m); opacity: 1; }
+.hero-inner .reel-marks:has(.is-on) i:not(.is-on) { opacity: .32; }
+.cover-name {
+  font-size: calc(10.3*var(--m)); font-weight: 520; line-height: .96;
+  letter-spacing:-.069em; margin-left:-.052em; color: light-dark(var(--fit-field),var(--fit-paper));
+}
+.hero-sentence { font-size: clamp(1.02rem,calc(var(--m)*2.04),1.38rem); line-height:1.46; letter-spacing:-.02em; text-wrap:pretty; }
+.hero-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; min-height:44px; }
+.hero-actions .control { font-size:clamp(.86rem,1.06vw,1rem); min-height:44px; letter-spacing:-.014em; padding:10px clamp(11px,1.05vw,16px); gap:9px; justify-content:center; text-decoration:none; }
+.hero-play.control { color:var(--paper); background:light-dark(var(--fit-field),var(--fit-mint)); border-color:transparent; }
+.hero-play.control:hover { background:var(--c-accent); }
+.hero-play-icon { width:0; height:0; border-style:solid; border-width:5px 0 5px 8px; border-color: transparent transparent transparent currentColor; }
+.crystal { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:calc(var(--m)*2) calc(var(--m)*3); }
+.ph { display:block; color:inherit; text-decoration:none; border-radius:8px; min-width:0; }
+.ph:focus-visible { outline:3px solid currentColor; outline-offset:5px; }
+.plot {
+  --tile-ground: light-dark(color-mix(in srgb,var(--plot-wash) 36%,var(--plot-paper)),color-mix(in srgb,var(--plot-field) 38%,var(--fit-deep)));
+  --tile-tone: light-dark(var(--plot-wash),color-mix(in srgb,var(--plot-neon) 21%,var(--plot-field)));
+  --tile-pen: light-dark(var(--plot-line),var(--plot-neon));
+  --tile-hand: light-dark(var(--plot-field),var(--plot-neon));
+  width:100%; height:auto; aspect-ratio:1; border-radius:8px; overflow:hidden;
+}
+.plot-label { display:grid; margin-top:var(--m); background:var(--paper); }
+.plot-title { font-size:clamp(1.125rem,calc(2.25 * var(--m)),1.5rem); line-height:1.24; letter-spacing:-.04em; font-weight:580; }
+.plot-note { display:flex; gap:.7em; align-items:baseline; font-size:clamp(.79rem,calc(1.4 * var(--m)),.94rem); line-height:1.34; letter-spacing:-.01em; color:var(--c-fg-mute); margin-top:.25em; }
+.plot-note span { font-family:var(--font-mono); font-size:.84em; color:var(--c-accent); }
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.motion-paused) .plot-handle,html:not(.motion-paused) .plot-corner { transition:transform .28s var(--ease-in-out); }
+  html:not(.motion-paused) .ph.is-on .plot-handle { transform:translate(var(--dx),var(--dy)); }
+  html:not(.motion-paused) .ph.is-on .plot-corner { transform:scale(1.1); }
+  html:not(.motion-paused) .ph.is-on .plot-trace { stroke-dasharray:40 6; animation:tracing 1.6s linear infinite; }
+  html:not(.motion-paused) .hero:not(.departing) .plot-bead { transform-box:fill-box; transform-origin:center; animation:breath 2s ease-in-out infinite alternate; }
+  @keyframes tracing { to { stroke-dashoffset:-92; } }
+  @keyframes breath { to { transform:scale(1.18); } }
+}
+@media(max-width:999px),(max-height:670px) {
+  .fit-cover { --m:min(.68vw,9px); }
+}
+@media(max-width:919px) {
+  .fit-cover { --m:min(1.6vw,10px); --cols:56; grid-template-columns:var(--sheet); gap:var(--division); padding:calc(var(--header-h) + 2*var(--m)) 0 var(--division); }
+  .crystal { grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--division) calc(2*var(--m)); }
+  .hero-inner { gap:calc(2.5 * var(--m)); }
+  .hero-inner .reel-marks i { width:12px; height:8px; }
+  .cover-name { font-size:min(13.8vw,5.2rem); }
+  .hero-sentence { font-size:clamp(1rem,4.12vw,1.2rem); }
+  .hero-actions .control { padding-inline:clamp(8px,3vw,18px); }
+  .plot-title { font-size:1.12rem; }
+  .plot-note { font-size:.78rem; }
+}
+@media(max-width:359px) {
+  .hero-actions { gap:6px; }
+  .hero-actions .control { font-size:.79rem; padding:8px; gap:5px; }
+}
+@media print { .hero-actions { display:none; } }
+
+.plot-note { text-wrap:pretty; }
+.hero-play.control:disabled { color:var(--fit-paper); }
+.fit-guides { pointer-events:none; position:fixed; inset:0; width:100%; height:100%; display:none; z-index:2; }
+.fit-guides rect { transform-box:fill-box; transform-origin:center; }
+.hero.departing { pointer-events:none; }
+.hero.departing .hero-inner,.hero.departing .plot-label {
+  clip-path:inset(0 calc(100% * var(--exit)) 0 0);
+  translate:calc(-1 * var(--division) * var(--exit)) 0;
+}
+/* The camera covers the printed sheet in a separate layer. */
+.scene.plot-window:not(.is-front) { z-index:1; clip-path:var(--fit-clip); }
+.hero.has-plots .fit-cover { will-change:transform; }
+.hero.has-plots :is(.plot-label,.hero-inner) { will-change:transform,clip-path; }
+.hero.threading .ph:not(:first-child) .plot-trace { visibility:hidden; }
+/* Keep the six links in the reverse Tab sequence after the flight. */
+.hero.departed .fit-cover { opacity:0; }
+
+/* Boston. Keep a single geometry for both the focusable illustration and
+   the current's first reflections. The frame lives outside its viewBox. */
+.band--about .ab-plate {
+  --city-ink:var(--c-fg); --city-water:light-dark(var(--fit-field),var(--fit-mint));
+  --city-train:light-dark(var(--fit-red),var(--fit-ember));
+  --city-sun:var(--c-wash); --city-gold:var(--c-accent-3);
+  position:relative; isolation:isolate;
+  grid-template-columns:minmax(0,1fr);
+}
+.band--about .ab-sketch { mask-image:none; background:color-mix(in srgb,var(--c-bg) calc(100% * (1 - var(--window-light,0))),transparent); }
+.band--about .ab-plate::before, .band--about .ab-plate::after {
+  content:""; pointer-events:none; grid-area:1/1; position:relative; align-self:stretch; justify-self:stretch;
+  opacity:calc(clamp(0,3 * var(--about-train,1) - 2,1) * (1 - var(--window-light,0)));
+}
+.band--about .ab-plate::before {
+  z-index:-1; margin:-2.2% -2.2% -1% -2%;
+  background:linear-gradient(var(--c-wash) 0 0) top right/71% 78% no-repeat,
+    linear-gradient(90deg,var(--c-rule) 1px,transparent 1px) 0 0/9px 9px,
+    linear-gradient(var(--c-rule) 1px,transparent 1px) 0 0/9px 9px;
+}
+.band--about .ab-plate::after {
+  z-index:1; outline:1px solid var(--c-line);
+  background:linear-gradient(currentColor 0 0) top left,linear-gradient(currentColor 0 0) top right,
+    linear-gradient(currentColor 0 0) bottom left,linear-gradient(currentColor 0 0) bottom right;
+  background-repeat:no-repeat; background-size:8px 8px; color:var(--c-accent);
+}
+.band--about .ab-sketch { grid-area:1/1; }
+.from-cover.pressing .ab-sketch { will-change:transform,opacity; }
+.from-cover.pressing .ab-cars { will-change:transform; }
+.from-cover.pressing .band-head { will-change:transform,clip-path; }
+.from-cover.pressing :is(.ab-trip,figcaption,.band-info),
+.from-cover.pressing .ab-plate::before, .from-cover.pressing .ab-plate::after { will-change:opacity; }
+/* The frame rises independently from the densely drawn level lines. */
+.band--about .ab-sketch { --about-train:1; }
+
+@media(max-width:849px) and (orientation:portrait) {
+  .band--about.from-cover { padding-block:calc(var(--header-h) + 12px) calc(26svh - var(--trip-room,0px)); }
+  .band--about .band-inner { gap:18px; }
+  .band--about .band-head { gap:9px; }
+  .band--about .ab-band-role,.band--about .ab-band-interest { font-size:1rem; line-height:1.35; }
+  .band--about .ab-plate { gap:9px; }
+}
+
+#band-about.from-cover { scroll-margin-top:calc(-1 * (var(--header-h) + 16px)); }
