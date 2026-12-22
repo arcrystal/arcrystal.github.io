@@ -24,6 +24,28 @@ const g = GLASS.module / 2, C = TERRAIN.size / 2, snap = v => C + Math.round((v 
 // A shared pane may contain two summits. Keep the individual cell for
 // each name, so a chosen summit sends out the first ripple of dusk.
 export const SUMMIT_CELLS = new Map(PEAKS48.map(p => [p.name, p.p.map(snap)]));
+export const spanOf = (W, H) => Math.min(GLASS.top, 1.07 * TERRAIN.size * Math.min(1, H / W) * .97) / GLASS.focal;
+
+// The altitude chart is chronological. Its ruby has a second, geographic
+// address in the window. Keep neighbouring peaks in one framing whenever
+// possible. Only scroll the glass if a cell would be clipped or under type.
+export function summitFrame(name, width, height) {
+  const [x, z] = SUMMIT_CELLS.get(name) || SUMMIT_CELLS.get('Jackson');
+  const h = spanOf(width, height), w = h * width / height;
+  const wide = width >= 900 || (height <= 590 && width >= 650 && width > height);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const dx = x - C, dz = z - C;
+  const shiftX = dx - clamp(dx, -.39*w, .39*w);
+  // Above the skyline on desktop, in the gap over the ridge on a phone.
+  // The southernmost range can sit below the text on wide screens.
+  const south = wide && z < .42*h;
+  const underLink = !wide && dx - shiftX < .02*w;
+  const centre = wide ? (south ? .80 : .245) : underLink ? .554 : .529;
+  const margin = wide ? (south ? .025 : .061) : underLink ? .008 : .030;
+  const home = wide ? (south ? 0 : -.236*h) : .028*h;
+  const shiftY = clamp(home, dz + (centre-margin-.5)*h, dz + (centre+margin-.5)*h);
+  return [x, z, shiftX, shiftY];
+}
 export const REDS = (() => {
   const groups = [];
   for (const p of PEAKS48) {
@@ -70,6 +92,9 @@ const vec3 FOL_FERN = vec3(0.035, 0.071, 0.047);
 const vec3 BRASS = vec3(0.804, 0.647, 0.384);
 const vec3 EMBER = vec3(0.910, 0.706, 0.396);
 
+uniform sampler2D uTerrain;
+uniform float uRelief;
+uniform vec4 uGlass; // selected half-module (east, north) and framing offset in km
 uniform sampler2D uPlate;
 uniform float uPlateOn;
 // The last low sun through the glass (glsl/fire.js): gSun, how far it has come up at this point. What
@@ -289,16 +314,85 @@ vec3 fgReadingLight(vec3 col,vec2 uv) {
   sun += vec3(.32,.20,.21)*min(col,vec3(1.));
   return mix(sun,dusk,uNight);
 }
+// Edge light on an actual ruby, including the half-module addresses on
+// shared panes. Keep the little reflection in CSS pixels at every scale.
+vec3 fgJewel(vec3 glass, vec2 xz, float gleam) {
+  vec2 d = (xz - uGlass.xy) * R.y / fgSpan();
+  float reach = clamp(R.y * .033, 19., 32.);
+  if (dot(d,d) > 16.*reach*reach) return glass;
+  float size = max(abs(d.x),abs(d.y));
+  float pane = gFgRuby * (1.-smoothstep(.28,.4,size*fgSpan()/R.y));
+  // Spill over the surrounding slopes, never into a second summit.
+  if (gFgRuby > .5 && pane == 0.) return glass;
+  float edge = exp(-.5*gFgNear);
+  float r = length(d)/reach;
+  float halo = exp(-2.3*r);
+  float facet = smoothstep(-4.,3.,d.y-.52*d.x);
+  vec3 ruby = mix(vec3(.43,.014,.002),vec3(1.27,.205,.027),facet);
+  vec3 gold = vec3(1.,.64,.21);
+  vec3 c = mix(glass, ruby+gold*edge*.55, pane);
+  c = mix(c, vec3(.7,.061,.007), halo * (1.-.84*pane) * .83);
+  c += halo*(vec3(.42,.069,.006)+gold*.44*edge)*(.74+gleam);
+  vec2 glint = d - vec2(1.45,1.85);
+  float ray = exp(-abs(glint.y)*1.03 - abs(glint.x)*.096)
+            + exp(-abs(glint.x)*1.15 - abs(glint.y)*.115);
+  float hot = exp(-dot(glint,glint)/7.);
+  float bezel = 1.-smoothstep(.6,1.45,abs(length(glint)-4.6));
+  c = mix(c,vec3(.57,.033,.009),.81*bezel);
+  return c + gold*(hot*2. + ray*1.16)*(1.+gleam);
+}
+
+float fgHeight(vec2 xz) {
+  return uRelief > .5 ? textureLod(uTerrain,xz/FG_S,0.).r : textureLod(uPlate,xz/FG_S,0.).r;
+}
+// Preserve the folds in the window. A shallow relief in the glass picks
+// up grazing light on exactly the same side as the final lit mountains.
+vec3 fgWindow(vec3 col, vec2 xz, vec2 uv, float gleam) {
+  vec3 base = fgReadingLight(col,uv);
+  if (uGlass.x <= 0.) return base;
+  vec2 margin = min(xz, FG_S-xz);
+  float border = smoothstep(.0,4.6,min(margin.x,margin.y));
+  float crest = 0., relief = 0., etch = 0.;
+  if (uPlateOn > .5 || uRelief > .5) {
+    float ft = fgHeight(xz)/${FT};
+    vec2 e = vec2(max(.075,fgSpan()/R.y),0.);
+    vec2 slope = vec2(fgHeight(xz+e)-fgHeight(xz-e), fgHeight(xz+e.yx)-fgHeight(xz-e.yx)) / (2.*e.x);
+    relief = clamp(dot(slope,vec2(-1.52,-.86)),-.8,.8);
+    crest = smoothstep(1400.,4450.,ft);
+    float w = max(1.,fwidth(ft));
+    etch = (1.-smoothstep(.0,1.12*w,abs(fract(ft/1000.+.5)-.5)*1000.))*(1.-smoothstep(90.,280.,w));
+  }
+  float rim = exp(-gFgNear*.57);
+  float high = smoothstep(.08,.32,uv.y) * (1.-smoothstep(.37,.78,uv.y));
+  float bevel = (crest*.77+.23)*(.28+.72*max(relief,0.));
+  float gild = (.48 + .52*high) * (rim*.46+.62*etch)*bevel;
+  // Sun shines through celadon. After dusk the same facets reflect
+  // bronze light against cooler blue-green shadow.
+  vec3 day = base * (1.+.28*relief) + vec3(-.084,.003,.043)*crest;
+  day += vec3(.56,.33,.048)*gild;
+  vec3 night = base * (1.13+.58*relief) + vec3(.010,.051,.035)*crest*(.63+.84*relief);
+  night += vec3(.39,.199,.051)*gild + vec3(.014,.033,.044)*max(relief,0.);
+  vec3 clear = mix(vec3(.53,.747,.415),vec3(.012,.027,.024),uNight);
+  // Beyond the measured area the window continues as clear, unetched
+  // glass. The canopy and its drifting shadows remain visible through it.
+  if (border < 1.) clear += fgOutside(uv*R)*mix(.86,.44,uNight);
+  vec3 surface = mix(clear,mix(day,night,uNight),border);
+  surface = mix(surface, mix(vec3(.55,.13,.056),vec3(.29,.023,.005),uNight), gFgRuby*.45);
+  // The masthead sits over the edge of the map in both palettes.
+  surface = mix(surface,mix(vec3(.44,.73,.42),vec3(.007,.026,.023),uNight),
+                .56*(1.-smoothstep(24.,118.,uv.y*R.y)));
+  return fgJewel(surface,xz,gleam);
+}
 // The world, at rest: the window lit, every summit glowing. Linear, and as displayed.
 vec3 sceneFolioLin(vec2 px) {
-  vec2 xz = fgMap(px);
+  vec2 xz = fgMap(px) + uGlass.zw;
   float sd[FG_NB], solder = 1e3;
   for (int k = 0; k < FG_NB; k++) sd[k] = 1.0;
   if (uPlateOn > .5) fgLeading(xz, sd, solder);
   vec3 col = fgShade(px, xz, sd, solder, 1.0, 8.0, 48.0, vec3(0.0));
   vec2 uv = px / R;
   col *= 1.0 - .5 * pow(length((uv - vec2(.5, .48)) * vec2(1.0, 1.15)), 2.4);
-  return fgReadingLight(col,uv);
+  return fgWindow(col,xz,uv,0.);
 }
 vec3 sceneFolio(vec2 px) { return fgDisp(sceneFolioLin(px)); }
 `;

@@ -9,7 +9,7 @@ import { PAINT, makeSplashes, makeMold, makePaint, paintClock, paintHoldP, paint
 import { seasonAt } from '../../../static/site/scene/glsl/peaks-weather.js';
 import { DIVE, FLY, RISE, appendFlight, sampleFlight } from '../../../static/site/scene/peaks-flight.js';
 import { PEAKS_GLSL } from '../../../static/site/scene/glsl/peaks.js';
-import { GLASS, REDS, SUMMIT_CELLS, JEWELS, leadCell, FOLIO } from '../../../static/site/scene/glsl/folio.js';
+import { GLASS, REDS, SUMMIT_CELLS, JEWELS, leadCell, FOLIO, spanOf, summitFrame } from '../../../static/site/scene/glsl/folio.js';
 
 const near = (a, b, e, m = '') => assert.ok(Math.abs(a - b) <= e, `${m} ${a} != ${b}`);
 const T = makeTerrain({ N: 256, droplets: 90000 });
@@ -321,6 +321,24 @@ test('the leading: marching squares on the module, every line square or at 45°;
   assert.ok(JEWELS.length >= 10, 'the tarns\' jewels');
   for (const t of JEWELS) assert.ok(!REDS.some(r => Math.abs(t.p[0] - r.c[0]) < r.h[0] && Math.abs(t.p[1] - r.c[1]) < r.h[1]));
   assert.match(FOLIO, /vec3 sceneFolio\(vec2 px\)/);
+});
+
+test('the summit light stays on the geographic cell and clear of the reading area', () => {
+  for (const [w, h] of [[1440,900], [1280,800], [1920,1080], [844,390], [390,844], [375,667], [768,1024]]) {
+    const scale = h / spanOf(w,h);
+    for (const [name, cell] of SUMMIT_CELLS) {
+      const [x, z, dx, dz] = summitFrame(name,w,h);
+      assert.deepEqual([x,z],cell);
+      const u = .5 + (x-dx-TERRAIN.size/2)*scale/w;
+      const v = .5 - (z-dz-TERRAIN.size/2)*scale/h;
+      assert.ok(u > .10 && u < .90, name + ' inside the glass');
+      assert.ok(w > h ? (v > .18 && v < .31) || (v > .77 && v < .83)
+                      : v > .49 && v < .57, name + ' clear of the skyline');
+    }
+    const pan = name => summitFrame(name,w,h).slice(2);
+    if (w/h < 2) assert.deepEqual(pan('Jackson'),pan('Pierce'), 'one arrow exchanges light without a pan');
+    assert.deepEqual(summitFrame('',w,h),summitFrame('Jackson',w,h));
+  }
 });
 
 test('the click: lead runs from the click round the window\'s came, faster than anything straight out', async () => {

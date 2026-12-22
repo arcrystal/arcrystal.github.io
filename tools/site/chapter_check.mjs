@@ -4,6 +4,7 @@
 // checks use the real router and 2D canvases with WebGL explicitly off.
 // --keyboard instead tests native Tab order through the live WebGL holds.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { launch } from './cdp.mjs';
 import { createServer } from './serve.mjs';
@@ -131,12 +132,34 @@ function selection() {
 async function outdoors(page) {
   const home = '[data-skyline-band].sk-ready';
   await arrived(page, '', home);
+  const { hikes } = JSON.parse(readFileSync(new URL('../../outdoors/page/peaks.json', import.meta.url), 'utf8'));
+  const pemi = hikes[0], last = hikes.at(-1);
   const initial = await page.eval(selection);
+  assert.equal(initial.name, 'Jackson');
+  assert.equal(initial.day, last.date);
+  assert.equal(initial.hike, last.label || last.hike);
   await page.click('[data-sk-step="-1"]');
-  assert.notEqual((await page.eval(selection)).name, initial.name);
+  assert.equal((await page.eval(selection)).name, 'Pierce');
+  await page.eval(() => document.querySelector('[data-sk-step="-1"]').focus());
+  await page.press('ArrowRight');
+  assert.deepEqual(await page.eval(selection), initial);
+
+  // The first ten summits share one outing. The next arrow should
+  // change both the route and the date, not just the lit peak.
+  assert.equal(pemi.hike, 'Pemi Loop');
+  assert.equal(pemi.peaks.length, 10);
+  await page.press('Home');
+  for (const name of pemi.peaks) {
+    assert.deepEqual(await page.eval(selection),
+      { name, lit: name, day: pemi.date, hike: pemi.hike, outing: '1' });
+    await page.press('ArrowRight');
+  }
+  const next = await page.eval(selection);
+  assert.equal(next.name, hikes[1].peaks[0]);
+  assert.equal(next.day, hikes[1].date);
+  assert.equal(next.hike, hikes[1].label || hikes[1].hike);
   // Choose the second peak on an outing. Falling back to the first peak
   // from the same date on either page must fail the test.
-  await page.eval(() => document.querySelector('[data-sk-step="-1"]').focus());
   await page.press('Home');
   await page.press('ArrowRight');
   const chosen = await page.eval(selection);
@@ -158,7 +181,7 @@ async function outdoors(page) {
   assert.deepEqual(await page.eval(selection), chosen);
   await back(page, home);
   assert.deepEqual(await page.eval(selection), chosen);
-  console.log('  Outdoors – step, keyboard, summit, matching outing and Back');
+  console.log('  Outdoors – Jackson, ten Pemi summits, matching outing and Back');
 }
 
 async function photography(page) {

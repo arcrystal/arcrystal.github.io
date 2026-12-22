@@ -621,14 +621,23 @@ html.gl .band-art { opacity: 0; }
   align-items: center;
 }
 .band--racing .band-inner { gap: clamp(22px, 4vw, 72px); align-items: center; }
-.r-band { display: grid; grid-template-columns: minmax(0,1fr); gap: 0; justify-items: center; }
-.r-band-race { position: relative; margin: 0; aspect-ratio: 4 / 3; width: min(100%, 82svh); }
-/* The live track and its still share the same measured 4:3 box. */
+/* The track keeps the size it has as it forms and runs off the right of the screen: about a sixth of it
+   past the edge. The live track and its still share this measured box (track-plan.js trackFrame: the
+   oval fills 87% of its width). */
+.band--racing { overflow-x: clip; }
+.r-band { display: grid; grid-template-columns: minmax(0,1fr); gap: 0; justify-items: end; pointer-events: none; }
+.r-band-race {
+  --track-w: min(86vw, 138svh); --track-room: var(--wrap);
+  position: relative; aspect-ratio: 1.62; width: var(--track-w);
+  margin: 0 calc(-1 * (max(0px, (100vw - var(--track-room)) / 2) + var(--gutter) + .214 * var(--track-w))) 0 0;
+}
 .band--racing .band-cta { display: flex; flex-wrap: wrap; gap: 0 clamp(20px, 2.6vw, 44px); }
 .r-track-still { display: block; width: 100%; height: 100%; --track-bend: #9a3326; --track-grass: #244235; filter: drop-shadow(2px 7px 6px #38100447); }
 [data-theme="dark"] .r-track-still { --track-bend: #ae665d; --track-grass: #163f43; }
 @media (max-width: 600px) { .r-track-still .track-borders { stroke-width: .003; } }
 .gl:not(.motion-paused) .r-track-still { display: none; }
+/* The drawn streak belongs to the still page; over the live one it is a block of colour. */
+.gl:not(.motion-paused) .band--racing .art-streak { display: none; }
 @media (prefers-reduced-motion: reduce) { .gl:not(.motion-paused) .r-track-still { display: block; } }
 .seam-wrap > .band--racing .band-head > *, .seam-wrap > .band--racing .band-body { filter: none; }
 .seam-wrap > .band--racing .band-head > * { translate: calc(-18px * (1 - var(--surface,1))) 0; }
@@ -638,7 +647,7 @@ html.gl .band-art { opacity: 0; }
 @media (max-width: 899px) {
   .band--racing .band-inner { max-width: 620px; gap: 12px; }
   .band--racing .band-head { gap: 10px; }
-  .r-band-race { width: min(108%, 50svh, calc(100vw - 2px)); }
+  .r-band-race { --track-w: min(130vw, 64svh); --track-room: 620px; }
 }
 @media (max-height: 730px) and (max-width: 899px) {
   .band--racing .band-head { gap: 6px; }
@@ -655,7 +664,7 @@ html.gl .band-art { opacity: 0; }
   .seam-wrap > .band--racing { padding-block: calc(var(--header-h) + 14px) 16px; }
   .band--racing .band-inner { grid-template-columns: 4fr 5fr; max-width: none; }
   .band--racing .band-title { font-size: 2.6rem; }
-  .r-band-race { width: min(100%, 72svh); }
+  .r-band-race { --track-w: min(86vw, 138svh); --track-room: var(--wrap); }
   .seam-wrap > .band.band--racing { padding-bottom: max(22svh, 106px); }
 }
 
@@ -670,13 +679,28 @@ html.gl .band-art { opacity: 0; }
 /* Outdoors. The glass goes quiet behind the text. On departure the red
    pane loses its light in step with the lantern, leaving a fixed ridge. */
 .band.band--outdoors {
+  overflow-x: clip;
   --c-fg-mute: #e4ddc4; --c-accent: #fdd997; --c-focus: #ffda95;
   text-shadow: 0 2px 8px #04120f, 0 1px 3px #04120f;
 }
-.gl .band--outdoors::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(ellipse 60% 58% at 21% 50%, #071510bd, transparent),
-              radial-gradient(ellipse 50% 42% at 78% 59%, #071510cf, transparent);
+/* Raise the print into the last pass of low sun. The outer band keeps
+   its measured top, so chapter links and reverse travel see the same view. */
+.js:not(.motion-paused) .seam-hold + .band--outdoors .band-inner {
+  translate: 0 var(--ridge-rise, 0px);
+  opacity: var(--ridge-ink, 1);
+}
+.js:not(.motion-paused) .seam-hold + .band--outdoors > .band-inner > * {
+  translate: none; transition: none; opacity: 1;
+}
+.band--outdoors .band-head { position: relative; }
+.gl .band--outdoors { --glass-paper: 9 25 20; }
+.gl .band--outdoors :is(.band-head,.o-band-sky)::before {
+  content: ""; position: absolute; inset: -38% -25%; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse closest-side, rgb(var(--glass-paper) / .96) 24%, rgb(var(--glass-paper) / .78) 58%, transparent);
+}
+.gl .band--outdoors .o-band-sky::before {
+  inset: -12% -22% -34%;
+  background: radial-gradient(ellipse closest-side, rgb(var(--glass-paper) / .99) 28%, rgb(var(--glass-paper) / .88) 58%, transparent);
 }
 .o-band-sky, .o-skyline-fig { position: relative; margin: 0; container-type: inline-size; }
 .o-skyline { display: block; width: 100%; height: auto; overflow: visible; }
@@ -727,9 +751,21 @@ html.gl .band-art { opacity: 0; }
   .o-sk-date time { display: block; white-space: normal; }
 }
 @media (max-width: 899px) {
-  .gl .band--outdoors::before {
-    background: radial-gradient(ellipse 85% 50% at 42% 48%, #071510db, transparent);
+  .band--outdoors .band-inner { gap: clamp(54px, 9svh, 86px); max-width: 620px; }
+  .band--outdoors .band-head { gap: 10px; }
+  .band--outdoors .band-cta a { margin-top: 0; }
+  .gl .band--outdoors .band-head::before {
+    inset: -31% -48% -6%;
+    background: radial-gradient(ellipse closest-side, rgb(var(--glass-paper) / .98) 38%, rgb(var(--glass-paper) / .84) 68%, transparent);
   }
+  .gl .band--outdoors .o-band-sky::before { inset: -6% -48% -28%; }
+}
+@media (max-width: 899px) and (max-height: 755px) {
+  .seam-hold + .band--outdoors { padding-top: 10px; padding-bottom: 30svh; }
+  .band--outdoors .band-inner { gap: 40px; }
+  .band--outdoors .band-head { gap: 5px; }
+  .band--outdoors .band-line { font-size: 1rem; line-height: 1.35; }
+  .o-band-sky .o-skyline-read { margin-top: 0; }
 }
 
 /* Photography. The contact sheets develop under the safelight. JavaScript

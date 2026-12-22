@@ -8,7 +8,6 @@ import { EXAG, FLIGHT_GLSL } from '../peaks-flight.js';
 import { WEATHER_GLSL, THAW_REACH } from './peaks-weather.js';
 import { PAINT_GLSL } from './paint.js';
 import { EASEL_GLSL } from './easel.js';
-import { SUMMIT_CELLS } from './folio.js';
 
 const f = x => Number(x).toFixed(4);
 const summit = name => flightPeaks.find(p => p.name === name).p.map(f).join(', ');
@@ -19,7 +18,6 @@ for (const [x, z] of pemiLoop) {
 }
 const bounds = fn => [0, 1].map(i => f(fn(...pemi.map(v => v[i])))).join(', ');
 export const PEAKS_GLSL = /* glsl */ `
-uniform sampler2D uTerrain;
 uniform sampler2D uTerrainDetail;
 const float PK_SIZE = ${f(TERRAIN.size)}, PK_EX = ${f(EXAG)}, PK_KMFT = ${FT};
 const vec4 PK_48[48] = vec4[48](${flightPeaks.map(p => `vec4(${f(p.p[0])}, ${f(p.p[1])}, ${f(p.ft)}, 0.0)`).join(', ')});
@@ -338,7 +336,7 @@ float pkFranconia(vec2 xz,float ft){
 }
 
 vec3 pkFinale(vec2 px, float P) {
-  vec2 xz = fgMap(px);
+  vec2 xz = fgMap(px) + uGlass.zw*smoothstep(1.005,1.195,P);
   float kpx = R.y / fgSpan(), fp = 1.0 / kpx;
   vec4 tt = pkT(xz);
   vec3 n = pkNormal(xz, fp), nl;
@@ -346,52 +344,53 @@ vec3 pkFinale(vec2 px, float P) {
   float crest=pkFranconia(xz,tt.r/PK_KMFT);
   alb*=1.+vec3(.37,.19,.055)*crest;
   vec3 M = pkTone(pkMarks(pkPaper(alb, n, tt), xz, tt.r / PK_KMFT, P, kpx, 1.0));
-  // Leave the contour map legible while the high panes fill.
-  M *= mix(1.0, mix(.57,.36,uNight), smoothstep(1.0, 1.12, P));
-  // The leading: the band edges (the map's own contours at the bands' heights) straighten onto the
-  // module.
+  // Low ground seats first. On the far side of the field it takes
+  // longer for the high illuminated faces to fold down into the glass.
   vec2 uv = px / R;
-  // Cross the sheet obliquely. From right to left, the etched contours
-  // first turn into metal under the glass, then each pane takes light.
-  float sweep = .72*(1.-uv.x) + .28*uv.y;
-  float local = P - .048*sweep;
-  float lead = smoothstep(.992, 1.085, local)*smoothstep(.996, 1.02, P);
+  float ft = tt.r / PK_KMFT;
+  float height = smoothstep(1050.,5250.,ft);
+  float depth = .62*(1.-uv.y) + .38*height;
+  float local = P - .041*depth;
+  float lead = smoothstep(.994, 1.093, local)*smoothstep(.996, 1.02, P);
   float sdM[FG_NB], solder = 1e3, sd[FG_NB];
   for (int k = 0; k < FG_NB; k++) sdM[k] = 1.0;
   if (uPlateOn > .5) fgLeading(xz, sdM, solder);
-  float ft = tt.r / PK_KMFT, e = .2;
-  float gft = length(vec2(pkT(xz + vec2(e, 0.0)).r - pkT(xz - vec2(e, 0.0)).r, pkT(xz + vec2(0.0, e)).r - pkT(xz - vec2(0.0, e)).r)) / (2.0 * e) / PK_KMFT;
-  for (int k = 0; k < FG_NB; k++) sd[k] = mix((FG_T[k] - ft) / max(gft, 30.0) / FG_M, sdM[k], lead);
-  float fill = 8.0 * smoothstep(1.021, 1.146, local), reds = 48.0 * smoothstep(1.086, 1.19, P);
-  // The sun crosses the incoming window once, with the ruby summits. Settle completely
-  // before handing the glass to its own lantern and the next transition.
-  float glint = local;
+  vec2 e = vec2(.2,0.);
+  vec2 slope = vec2(pkT(xz+e).r-pkT(xz-e).r, pkT(xz+e.yx).r-pkT(xz-e.yx).r) / .4;
+  float gft = length(slope) / PK_KMFT;
+  for (int k = 0; k < FG_NB; k++) sd[k] = mix((FG_T[k] - ft) / max(gft,30.) / FG_M,sdM[k],lead);
+  float fill = 8.*smoothstep(1.018,1.142,local);
+  float reds = 48.*smoothstep(1.077,1.177,P);
   float previousSun = gSun;
-  gSun = .54 * smoothstep(1.024, 1.081, glint) * (1. - smoothstep(1.087, 1.15, glint))
-       * (1. - smoothstep(1.153, 1.196, P));
-  vec3 col = fgShade(px, xz, sd, solder, lead, fill, reds, M);
-  float forge = 4.*lead*(1.-lead);
-  float seam=exp(-gFgNear*.48);
-  col += mix(vec3(.224,.11,.027),vec3(.312,.151,.046),uNight)*forge*(1.+2.8*crest)*seam;
-  // The last red pane lights where the hike list ends. Carry a small
-  // highlight over its upper edge, returning to the live glass exactly.
-  vec2 jack=xz-vec2(${SUMMIT_CELLS.get('Jackson').map(f).join(', ')});
-  float last=smoothstep(46.9,47.86,reds)*(1.-smoothstep(1.187,1.2,P));
-  vec2 gleam=(jack-vec2(.17,-.12)*smoothstep(47.,48.,reds))*kpx;
+  gSun = .54*smoothstep(1.024,1.081,local)*(1.-smoothstep(1.087,1.15,local));
+  vec3 col = fgShade(px,xz,sd,solder,lead,fill,reds,M);
   gSun = previousSun;
-  col *= 1.0 - .5 * smoothstep(1.03, 1.17, P) * pow(length((uv - vec2(.5, .48)) * vec2(1.0, 1.15)), 2.4);
-  // The backlight reaches each pane at its own fill time, holding on
-  // the bronze and ruby glass until the final skyline takes them over.
-  float settle=smoothstep(1.166,1.2,P);
-  float pane=smoothstep(.02,.98,gFgLit)*smoothstep(1.042,1.138,local);
-  float backlight=mix(pane*(1.-.52*seam)*(1.-.92*gFgRuby),1.,settle);
-  vec3 rest=fgReadingLight(col,uv);
-  if(uNight>.5)col+=vec3(.039,.108,.114)*pane*(1.-gFgRuby)*(1.-settle)*(1.-seam);
-  col=mix(col,rest,backlight);
-  col+=last*(vec3(.75,.079,.015)*exp(-length(jack)*2.62)
-          +vec3(1.,.69,.33)*exp(-.087*dot(gleam,gleam)));
-  float shade = .37 * (1. - smoothstep(.0, 95., px.y)) * (1. - smoothstep(1.08, 1.17, P));
-  return mix(dewDisplay(M), fgDisp(col), smoothstep(1., 1.047, P)) * (1. - shade);
+  float seam = exp(-gFgNear*.48);
+  col *= 1. - .5*smoothstep(1.03,1.17,P)*pow(length((uv-vec2(.5,.48))*vec2(1.,1.15)),2.4);
+  // Keep sun on the surveyed ridges as their gold contours straighten.
+  // The light moves up-slope and north into the Presidential Range.
+  float west = smoothstep(-.09,.38,dot(slope,vec2(-.87,-.5)));
+  float pass = smoothstep(1.012,1.071,local)*(1.-smoothstep(1.088,1.155,local));
+  float w = clamp(fwidth(ft),.5,160.);
+  float stroke = (1.-smoothstep(.08*w,1.23*w,abs(fract(ft/1000.+.5)-.5)*1000.));
+  float bronze = 4.*lead*(1.-lead)*seam*(1.+2.8*crest);
+  float lit = height*(.14+.86*west);
+  float gilt = pass*(lit*(.42+.78*stroke)+stroke*.15);
+  vec3 sun = mix(vec3(.68,.4,.094),vec3(.72,.32,.064),uNight);
+  float settle = smoothstep(1.145,1.198,P);
+  float sheet = smoothstep(.02,.98,gFgLit)*smoothstep(1.041,1.135,local);
+  float backlight = mix(sheet*(1.-.46*seam)*(1.-.87*gFgRuby),1.,settle);
+  vec3 rest = fgWindow(col,xz,uv,4.*settle*(1.-settle));
+  col = mix(col,rest,backlight);
+  col += sun * (.55*bronze+gilt) * (1.-settle);
+  // The last bright rim contracts around the selected cell. On first
+  // arrival that is Jackson, summit 48. Never replace it on reversal.
+  float catchLight = smoothstep(1.151,1.183,P);
+  vec2 d = xz-uGlass.xy;
+  float reflection = exp(-dot(d,d)*.104)*catchLight*(1.-settle);
+  col += reflection*(sun*(.31+seam)+vec3(.95,.24,.064)*gFgRuby);
+  float shade = .37*(1.-smoothstep(.0,95.,px.y))*(1.-smoothstep(1.08,1.17,P));
+  return mix(dewDisplay(M),fgDisp(col),smoothstep(1.,1.047,P))*(1.-shade);
 }
 ${EASEL_GLSL}
 vec3 groundPeaks(vec2 q, vec2 px, float P) {

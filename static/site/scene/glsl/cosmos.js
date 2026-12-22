@@ -36,6 +36,7 @@ float tri(float h) { return 1.0 - abs(2.0 * h - 1.0); }
 vec2 tri(vec2 h) { return 1.0 - abs(2.0 * h - 1.0); }
 uniform float uSkyP;
 float gSkyP = -9.0;
+float gTracked = 1.0;   // the brackets round the three larger drops, while they are still here to track
 vec3 cosmosStars(vec2 px) {
   vec3 c = vec3(0.0);
   float sp = uSkyP > 0.0 ? uSkyP - 10.0 : gSkyP;
@@ -61,13 +62,14 @@ vec3 cosmosStars(vec2 px) {
 // The supergiants: a black body's colour, a bright core, a halo of scattered light and four diffraction
 // spikes from the telescope's spider vanes, breathing slowly. Science → Racing marks each spent once it
 // has exploded (gGiantGone, glsl/dew.js).
+uniform int uGone;   // (its snapshot: a bit for each spent)
 float gGiantGone[GIANT_N] = float[GIANT_N](${'0.0, '.repeat(13)}0.0);
 vec3 cosmosGiants(vec2 px) {
   vec3 c = vec3(0.0);
   int n = R.x < 700.0 ? 8 : GIANT_N;
   for (int k = 0; k < GIANT_N; k++) {
     if (k >= n) break;
-    float keep = 1.0 - gGiantGone[k];
+    float keep = (uGone >> k & 1) == 1 ? 0.0 : 1.0 - gGiantGone[k];
     if (keep <= 0.0) continue;
     vec4 g = GIANT_POS[k];
     vec2 d = px - R * g.xy;
@@ -156,24 +158,6 @@ vec3 cosmosMetal(vec3 n) {
   return surface;
 }
 
-// Science's drops over a background: chrome, or water once the cold has turned them (gDrop).
-vec3 cosmosDrops(vec3 col, vec2 px) {
-  vec2 G;
-  float F = cosmosField(px, G);
-  float w = fwidth(F) + 1e-4;
-  float inside = smoothstep(1.0 - w, 1.0 + w, F);
-  col += COS_GLOW * smoothstep(0.35, 1.0, F) * 0.12 * (1.0 - inside);
-  if (inside > 0.0) {
-    float flat_ = 1.0 - 0.7 * smoothstep(1.3, 3.2, F);
-    vec3 n = normalize(vec3(-G * 70.0 * flat_, 1.0));
-    vec3 face = gWet >= 1.0 ? dewDropWater(G, F, px) : cosmosMetal(n);
-    if (gWet > 0.0 && gWet < 1.0) face = mix(face, dewDropWater(G, F, px), gWet);
-    if (gIce > 0.0) face = dewChromeIce(face, px);
-    col = mix(col, face, inside);
-  }
-  return col;
-}
-
 // Leave the planet-sized silhouettes quiet behind the working diagram.
 // Gravity restores their reflections as the ice takes shape.
 float gChrome = .1;
@@ -192,42 +176,48 @@ vec3 sceneCosmos(vec2 px) {
   float chrome = gChrome*clear;
   vec3 col = cosmosSky(px) + (cosmosStars(px) + cosmosGiants(px))*clear;
   vec3 quiet = col;
-  vec2 G;
-  float F = uNoDrops > 0.5 ? 0.0 : cosmosField(px, G);
-  float w = fwidth(F) + 1e-4;
-  float inside = smoothstep(1.0 - w, 1.0 + w, F);
-  col += COS_GLOW * smoothstep(0.35, 1.0, F) * 0.12 * (1.0 - inside);
-  if (inside > 0.0) {
-    float flat_ = 1.0 - 0.7 * smoothstep(1.3, 3.2, F);
-    vec3 n = normalize(vec3(-G * 70.0 * flat_, 1.0));
-    vec3 face = cosmosMetal(n);
-    if (gWet > 0.0) face = mix(face, dewDropWater(G, F, px), gWet);
-    if (gIce > 0.0) face = dewChromeIce(face, px);
-    col = mix(col, face, inside);
+  float inside = 0.0;
+  // The orbiting mirrors now own these reflections. The original
+  // water surface would contribute zero under the falling galaxies.
+  if (gChrome > 0.) {
+    vec2 G;
+    float F = uNoDrops > 0.5 ? 0.0 : cosmosField(px, G);
+    float w = fwidth(F) + 1e-4;
+    inside = smoothstep(1.0 - w, 1.0 + w, F);
+    col += COS_GLOW * smoothstep(0.35, 1.0, F) * 0.12 * (1.0 - inside);
+    if (inside > 0.0) {
+      float flat_ = 1.0 - 0.7 * smoothstep(1.3, 3.2, F);
+      vec3 n = normalize(vec3(-G * 70.0 * flat_, 1.0));
+      vec3 face = cosmosMetal(n);
+      if (gWet > 0.0) face = mix(face, dewDropWater(G, F, px), gWet);
+      if (gIce > 0.0) face = dewChromeIce(face, px);
+      col = mix(col, face, inside);
+    }
+    // Brackets track the three larger drops, until (Science → Racing) they leave for their orbits.
+    float tracked = uSkyP > 0.0 ? 1.0 - smoothstep(.10, .24, uSkyP - 10.0) : gTracked;
+    for (int i = 0; i < 3; i++) {
+      vec3 b = cosmosDrop(i);
+      vec2 ad = abs(px - b.xy);
+      float half_ = b.z * 1.45;
+      float onEdge = smoothstep(1.2, 0.0, abs(max(ad.x, ad.y) - half_));
+      col += COS_ACCENT * onEdge * step(half_ - 14.0, min(ad.x, ad.y)) * 0.6 * tracked;
+    }
+    vec2 g = abs(fract(px / 96.0) - 0.5) * 96.0;
+    col += COS_ACCENT * smoothstep(0.9, 0.0, min(g.x, g.y)) * 0.035 * smoothstep(0.0, 0.5, px.x / R.x);
+    // Now and then a meteor: a thin streak with a cyan head, every 11 s, somewhere new each time.
+    float mk = floor(T / 11.0), mt = fract(T / 11.0) * 11.0;
+    if (mt < 0.9) {
+      vec2 m0 = R * vec2(0.2 + 0.7 * hash(vec2(mk, 1.0)), 0.05 + 0.35 * hash(vec2(mk, 2.0)));
+      vec2 md = normalize(vec2(-0.85, 0.5));
+      vec2 head = m0 + md * mt * 900.0;
+      vec2 rel = px - head;
+      float along = dot(rel, -md), across = abs(dot(rel, vec2(-md.y, md.x)));
+      float trail = smoothstep(260.0, 0.0, along) * step(0.0, along) * exp(-across * across / 1.6);
+      col += (COS_ACCENT * 0.6 + vec3(0.8)) * (trail * 0.7 + exp(-dot(rel, rel) / 10.0)) * sin(PI * mt / 0.9);
+    }
+    float sy = mod(T * 60.0, R.y * 1.6) - R.y * 0.3;
+    col += COS_ACCENT * exp(-pow((px.y - sy) / 30.0, 2.0)) * 0.03;
   }
-  // Brackets track the three larger drops.
-  for (int i = 0; i < 3; i++) {
-    vec3 b = cosmosDrop(i);
-    vec2 ad = abs(px - b.xy);
-    float half_ = b.z * 1.45;
-    float onEdge = smoothstep(1.2, 0.0, abs(max(ad.x, ad.y) - half_));
-    col += COS_ACCENT * onEdge * step(half_ - 14.0, min(ad.x, ad.y)) * 0.6;
-  }
-  vec2 g = abs(fract(px / 96.0) - 0.5) * 96.0;
-  col += COS_ACCENT * smoothstep(0.9, 0.0, min(g.x, g.y)) * 0.035 * smoothstep(0.0, 0.5, px.x / R.x);
-  // Now and then a meteor: a thin streak with a cyan head, every 11 s, somewhere new each time.
-  float mk = floor(T / 11.0), mt = fract(T / 11.0) * 11.0;
-  if (mt < 0.9) {
-    vec2 m0 = R * vec2(0.2 + 0.7 * hash(vec2(mk, 1.0)), 0.05 + 0.35 * hash(vec2(mk, 2.0)));
-    vec2 md = normalize(vec2(-0.85, 0.5));
-    vec2 head = m0 + md * mt * 900.0;
-    vec2 rel = px - head;
-    float along = dot(rel, -md), across = abs(dot(rel, vec2(-md.y, md.x)));
-    float trail = smoothstep(260.0, 0.0, along) * step(0.0, along) * exp(-across * across / 1.6);
-    col += (COS_ACCENT * 0.6 + vec3(0.8)) * (trail * 0.7 + exp(-dot(rel, rel) / 10.0)) * sin(PI * mt / 0.9);
-  }
-  float sy = mod(T * 60.0, R.y * 1.6) - R.y * 0.3;
-  col += COS_ACCENT * exp(-pow((px.y - sy) / 30.0, 2.0)) * 0.03;
   vec2 uv = px / R;
   vec3 sky = mix(quiet,col,chrome);
   float vignette = 1.0 - 0.3 * pow(length(uv - 0.5) * 1.2, 2.0);

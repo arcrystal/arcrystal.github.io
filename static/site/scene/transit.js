@@ -26,7 +26,7 @@ import { createLens } from './lens-resources.js';
 import { LENS } from './lens-plan.js';
 import { UNIT_PROGRAMS } from './glsl/units.js';
 import { transitP, carveMaze, vortexPlan, vortexPlanTexels } from '../lerp.js';
-import { SPOTS, FREEZE, CLICK } from './dew-config.js';
+import { SPOTS, CLICK, SKY, SN, WORLDS } from './dew-config.js';
 
 // Upper style id - lower style id (scene.js STYLE_ID) → the seam, each told apart by its process.
 // plan: its choreography is worked out ahead in lerp.js (PLANS below) and read from unit 5. mips: the
@@ -34,7 +34,7 @@ import { SPOTS, FREEZE, CLICK } from './dew-config.js';
 // worlds are drawn live where they show, so no snapshots are kept.
 const KINDS = {
   '0-3': { id: 'cubes', units: ['cubes:back', 'flow', 'cubes:front'], plan: true, mips: true },   // About Me → Science: a vortex
-  '3-2': { id: 'dew', units: ['fieldlines', 'drops', 'shards'], mipsA: true },   // Racing draws its destination live. Only the Science sky is sampled.
+  '3-2': { id: 'dew', units: ['motes', 'trails', 'fieldlines', 'worlds', 'shards', 'ringDust', 'meets'], mipsA: true },   // Racing draws its destination live. Only the Science sky is sampled.
   '2-4': { id: 'peaks', units: [], live: true },                     // Racing → Outdoors: paint into the White Mountains into art glass
   '4-5': { id: 'lens', units: ['lensDiscs'], live: true },           // Outdoors → Photography: Sidereal with a thin-lens fallback
 };
@@ -211,13 +211,17 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     if (snap.gas) { gl.deleteTexture(snap.gas.t); gl.deleteFramebuffer(snap.gas.fb); }
   }
   // Racing's lit gas (glsl/dew.js dewGasField): soft, so drawn at a fraction of the screen's resolution
-  // each frame it changes, into its own texture, for the ground to sample (on unit 3). Once the nebulae
-  // have drained (P GAS_STILL) it no longer changes: drawn there once and kept, for the drops and gems
-  // to see through.
-  const GAS_STILL = SPOTS.still;
-  const gasOn = P => P > -0.12 && P < 1.0;
-  function gasPass(snap, s, w, h, P) {
-    const sc = w * h > 2.5e6 ? 0.32 : w * h > 0.6e6 ? 0.6 : 0.75, tw = Math.max(1, Math.round(w * sc)), th = Math.max(1, Math.round(h * sc));
+  // each frame it changes, into its own texture, for the ground to sample (on unit 3). Once the galaxies
+  // have all fallen into their worlds (WORLDS.still) it no longer changes, and is drawn once and kept.
+  // Until then they turn on the clock too: at rest it is drawn again at 30 Hz. A click's (still, as the
+  // plan has it) is drawn once.
+  const gasOn = P => P > -0.196 && P < 1.0;
+  function gasPass(snap, s, w, h, P, time = null) {
+    // Limit the soft gas atlas on a wide canvas. Cores, ejecta, ring
+    // particles and all solid silhouettes still draw at scene resolution.
+    const base = w * h > 2.5e6 ? 0.32 : w * h > 0.6e6 ? 0.6 : 0.75;
+    const sc = time === null ? base : Math.min(base, Math.sqrt(3.15e5/(w*h)));
+    const tw = Math.max(1, Math.round(w * sc)), th = Math.max(1, Math.round(h * sc));
     if (!snap.gas || snap.gas.tw !== tw || snap.gas.th !== th) {
       if (snap.gas) { gl.deleteTexture(snap.gas.t); gl.deleteFramebuffer(snap.gas.fb); }
       const t = texture(tw, th, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE);
@@ -225,12 +229,16 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     }
     // Shock fronts must travel with the flash even on a fast seek or reversal.
     // The field is a function of progress only, including before it freezes.
-    const at = Math.min(P, GAS_STILL);
-    if (snap.gas.at === at) return;
+    const click = time === null, at = click ? P : Math.min(P, WORLDS.still);
+    if (snap.gas.at === at && (click || at >= WORLDS.still || time === snap.gas.time || Math.abs(time - snap.gas.time) < 0.032)) return;
     snap.gas.at = at;
+    snap.gas.time = time;
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
-    renderPane({ ...s, mode: 9, h: (at + 0.2) / 1.4, e: 0, clip: null }, snap.gas.fb, tw, th);
+    renderPane({ ...s, mode: 9, h: (at + 0.2) / 1.4, e: click ? 1 : 0, clip: null }, snap.gas.fb, tw, th);
   }
+  // Science's sky as the scroll photographs it: its small stars stay (only a click condenses them), the
+  // giants that have ended do not come back.
+  const skyAt = (P, w, h) => ({ P: Math.min(P, SKY.c0 - 0.025), gone: P > SN.end ? dew.stats(w, h)?.gone ?? 0 : 0 });
   function snapFor(K, w, h) {
     let snap = snaps.get(K.id);
     if (snap && (snap.w !== w || snap.h !== h)) { dropSnap(snap); snap = null; }
@@ -552,7 +560,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
         case 'house': return opening.ready() || opening.unavailable();
         case 'cosmos': return VORTEX_JOBS.every(settled) && programs.cubes !== undefined && programs.flow !== undefined;
         case 'glass': return dew.failed(w, h) || (dew.ready(w, h) &&
-          ['fieldlines', 'drops', 'shards'].every(name => programs[name] !== undefined));
+          [...KINDS['3-2'].units, 'drops'].every(name => programs[name] !== undefined));
         case 'folio': return terrain.ready(w, h) || terrain.failed();
         case 'darkroom': return afterimage.ready() || (AFTERIMAGE_JOBS.every(settled) &&
           (programs.lensDiscs === null || terrain.failed() || lens.failed() || lens.ready(w, h)));
@@ -581,6 +589,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     // Outdoors' height plate shares texture unit 7 with Racing.
     plateReady: () => terrain.plateReady(),
     bindPlate: () => terrain.bindPlate(),
+    bindHeight: () => terrain.bindHeight(),
     bindIce: (w, h) => dew.bind(w, h, undefined, true),
     iceStats: (w, h) => dew.stats(w, h),
     prepareChessMask,
@@ -634,7 +643,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       // Which snapshots this frame rendered: both when fresh, else the one whose turn it is.
       const drew = [snap.fresh, snap.fresh];
       if (snap.fresh) {
-        renderWorld(s.a, snap.fb[0], tw, th, s.region, s.vel, K.id === 'dew' ? transitP(s.p ?? 0) : false);
+        renderWorld(s.a, snap.fb[0], tw, th, s.region, s.vel, K.id === 'dew' ? skyAt(transitP(s.p ?? 0), w, h) : false);
         if (snap.fb[1]) renderWorld(s.b, snap.fb[1], tw, th, s.region, s.vel);
         snap.fresh = false;
       } else if (K.id === 'dew') {
@@ -645,7 +654,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
         snap.lastP = P;
         if (P > .29 && P < .86 && (snap.skyP == null || Math.abs(P - snap.skyP) > .046 ||
             f.now - snap.skyAt >= (still ? 128 : 64))) {
-          renderWorld(s.a, snap.fb[0], tw, th, s.region, s.vel, P);
+          renderWorld(s.a, snap.fb[0], tw, th, s.region, s.vel, skyAt(P, w, h));
           snap.skyP = P;
           snap.skyAt = f.now;
           drew[0] = true;
@@ -720,14 +729,16 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       // Stop issuing whole instanced passes as each material disappears. The
       // simpler non-orbital bake keeps its own, longer fracture schedule.
       const orbits = st?.accretion;
-      const nRecords = st && P > .15 && P < (orbits ? .60 : FREEZE.f1 + .05) ? st.records : 0;
       // The primary fragments finish as granules embedded in the track.
-      const nShards = st && P > .49 && P < (orbits ? 1.11 : 1.19) ? st.shards : 0;
-      const nTrails = st && P > .502 && P < 1.035 ? st.shards : 0;
+      const nShards = st && P > .38 && P < (orbits ? 1.11 : 1.19) ? st.orbit : 0;
+      const nTrails = st && P > .502 && P < 1.035 ? st.orbit : 0;
+      const nWorlds = orbits && P > WORLDS.fall[0] && P < WORLDS.until + 0.05 ? st.worlds : 0;
+      const counts = { motes: orbits && P > st.motesFrom && P < WORLDS.still ? st.motes : 0, trails: nWorlds, worlds: nWorlds, meets: P > .53 ? nWorlds : 0,
+        ringDust: orbits && P > .552 && P < .84 ? (w < 700 ? 800 : 1900) : 0, shards: nShards, fieldlines: nTrails };
       const secondary = orbits && P > .62 && P <= .86 ? Math.ceil(nShards / 8) : 0;
       // The gas, while it shows: drawn now (it needs the plan, bound above), sampled by the ground.
       const gas = K.id === 'dew' && iceReady && renderPane && gasOn(P);
-      if (gas) { gasPass(snap, s, w, h, P); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, snap.gas.t); gl.activeTexture(gl.TEXTURE0); }
+      if (gas) { gasPass(snap, s, w, h, P, f.time); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, snap.gas.t); gl.activeTexture(gl.TEXTURE0); }
       const simOn = K.id === 'cubes' && vortex.prepare(s, f, ground, plans.get('cubes').plan, snap.tex, reach);
       // The river starts inside the departing illustration, above the
       // nominal seam. Keep the old clip for the basic fallback.
@@ -746,7 +757,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       for (const unit of K.units) {
         // name:pass, where a kind draws in passes (Science's cubes: behind the wind, then in front).
         const [name, pass] = unit.split(':');
-        const snow = name === 'drops' ? nRecords : name === 'shards' ? nShards + secondary : name === 'fieldlines' ? nTrails : null;
+        const snow = K.id === 'dew' ? counts[name] + (name === 'shards' ? secondary : 0) : null;
         if (snow === 0) continue;
         const prog = programs[name], def = UNIT_PROGRAMS[name];
         const g = name === 'sheets' || snow ? [1, 1, 1, 1] : name === 'cubes' ? ground : grid(name, w, h, f);
@@ -760,7 +771,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
         gl.uniform4f(U.uRegion, ...s.region);
         gl.uniform2f(U.uView, f.vpW, f.vpH);
         gl.uniform1f(U.uTime, f.time);
-        if (U.uOrbitSeconds) gl.uniform1f(U.uOrbitSeconds, f.orbitSeconds);
+        if (U.uOrbitPhase) gl.uniform1f(U.uOrbitPhase, f.orbitPhase);
         if (U.uNight) gl.uniform1f(U.uNight, f.night);
         gl.uniform1f(U.uH, s.p ?? 0);
         gl.uniform1f(U.uVel, s.vel ?? 0);

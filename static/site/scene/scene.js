@@ -8,15 +8,15 @@
 // their cover and behind it for their reveal.
 import { onTick, motion } from '../lib/util.js';
 import { smoothstep, transitP } from '../lerp.js';
-import { RUBBER } from './track-plan.js';
+import { orbitDrift } from './track-plan.js';
 import { EASEL, EASEL_WORDS, easelPose } from './easel-plan.js';
 import { startSlots } from './staunton.js';
 
 export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkroom: 5 };
-const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uNight', 'uOrbitSeconds', 'uStorm', 'uFormation', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
+const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uNight', 'uOrbitPhase', 'uStorm', 'uFormation', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
-  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On',
-  'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uEasel', 'uFieldView', 'uRiver', 'uSkyCopy', 'uSkyMeter'];
+  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGone', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On',
+  'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uEasel', 'uFieldView', 'uRiver', 'uSkyCopy', 'uSkyMeter', 'uGlass', 'uRelief'];
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
 const EFFECT_PX = 6e6;
@@ -77,7 +77,7 @@ function createScene() {
   surfaceSize.observe(canvas);
   addEventListener('resize', measureViewport, { passive: true });
   document.addEventListener('visuals:ready', measureViewport);
-  let orbitSeconds = 0;
+  let drift = 0;
   let time = 7, ptrX = innerWidth * 0.62, ptrY = innerHeight * 0.4, tx = ptrX, ty = ptrY, ptrOn = 0, ptrTarget = 0;
 
   // ---- program ------------------------------------------------------------------------------
@@ -162,6 +162,10 @@ function createScene() {
       // the native grid where it already fits the wet-glass budget.
       const area = Math.max(1, w * h);
       let budget = area > 2.5e6 ? DEW_PX_BIG : DEW_PX;
+      // Leave room for the supernova gas pass without dropping below
+      // native resolution on a laptop. Use one budget through the lap
+      // so the framebuffer never has to resize at an impact.
+      if (wetGlass && !effect) budget = Math.min(budget, DEW_PX_BIG);
       if (mountains) budget = Math.min(budget, Math.max(area, DEW_PX_BIG));
       d = Math.min(d, Math.sqrt(budget / area));
     }
@@ -188,6 +192,12 @@ function createScene() {
     gl.scissor(X0, canvas.height - Y1, X1 - X0, Y1 - Y0);
     const paused = motion.paused;
     gl.uniform1i(U.uMode, s.mode);
+    if (s.a === STYLE_ID.folio || s.b === STYLE_ID.folio) {
+      gl.uniform4fv(U.uGlass, s.glass || empty);
+      // The incoming flight already has its heightfield on unit 4.
+      const measured = s.b === STYLE_ID.folio ? s.iceReady : s.glass && transit?.bindHeight();
+      gl.uniform1f(U.uRelief, measured ? 1 : 0);
+    }
     gl.uniform4f(U.uRegion, x, y, w, h);
     gl.uniform1i(U.uA, s.a ?? 0);
     gl.uniform1i(U.uB, s.b ?? 0);
@@ -261,16 +271,18 @@ function createScene() {
     gl.uniform4f(U.uRegion, region[0], region[1], region[2], region[3]);
     gl.uniform1i(U.uMode, 0);
     gl.uniform1i(U.uA, style);
+    gl.uniform4fv(U.uGlass, empty);
     gl.uniform1f(U.uVel, motion.paused ? 0 : (vel ?? 0));
     gl.uniform4f(U.uCard, 0, 0, 0, 0);
     gl.uniform4f(U.uKeep, 0, 0, 0, 0);
     gl.uniform1f(U.uCardMix, 0);
     if (style === STYLE_ID.cosmos) skyBounds();
     gl.uniform1f(U.uPlateOn, transit?.bindPlate() ? 1 : 0);
-    const sky = typeof noDrops === 'number';
-    if (sky) { gl.uniform1f(U.uNoDrops, 1); gl.uniform1f(U.uSkyP, noDrops + 10); }
+    // (noDrops: Science → Racing's sky, { P, gone }: its progress, and which giants have ended.)
+    const sky = !!noDrops;
+    if (sky) { gl.uniform1f(U.uNoDrops, 1); gl.uniform1f(U.uSkyP, noDrops.P + 10); gl.uniform1i(U.uGone, noDrops.gone); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (sky) { gl.uniform1f(U.uNoDrops, 0); gl.uniform1f(U.uSkyP, 0); }
+    if (sky) { gl.uniform1f(U.uNoDrops, 0); gl.uniform1f(U.uSkyP, 0); gl.uniform1i(U.uGone, 0); }
   }
 
   // The ground over a seam's region into a texture (a transit's still: Racing's frozen pane).
@@ -339,14 +351,13 @@ function createScene() {
       return;
     }
     gl.useProgram(program);
-    // Time spent reading other sections must not wind up the disc at first entry.
-    // Turn off the *rate* of the idle drift as the grains start to grip.
-    // Scaling elapsed time here would unwind their orbits after a long hold.
+    // Both passes use the same viewing angle. On reversal, blend back to
+    // the baked launch positions before the first fragments reassemble.
     const orbit = list.find(s => s.mode === 6 && s.a === STYLE_ID.cosmos && s.b === STYLE_ID.glass);
     const orbitP = orbit ? transitP(orbit.p) : 0;
-    if (orbitP <= .72) orbitSeconds = 0;
-    else if (!paused) orbitSeconds += dt * (1 - smoothstep((orbitP - .86) / (RUBBER.brake - .86)));
-    gl.uniform1f(U.uOrbitSeconds, orbitSeconds);
+    drift = orbitDrift(drift, orbitP, paused ? 0 : dt);
+    const orbitPhase = drift * smoothstep((orbitP - .63) / .07);
+    gl.uniform1f(U.uOrbitPhase, orbitPhase);
     gl.uniform1f(U.uTime, time);
     gl.uniform1f(U.uNight, night);
     gl.uniform2f(U.uPointer, ptrX, ptrY);
@@ -355,7 +366,7 @@ function createScene() {
     // Transits first refresh their snapshots off screen. With reduced motion the
     // seams stay the plain, still ones.
     const now = performance.now();
-    const info = transit && !paused ? { scale, now, time, orbitSeconds, night, vpW: cssW, vpH: cssH, ptr: { x: ptrX, y: ptrY, on: ptrOn } } : null;
+    const info = transit && !paused ? { scale, now, time, orbitPhase, night, vpW: cssW, vpH: cssH, ptr: { x: ptrX, y: ptrY, on: ptrOn } } : null;
     if (info) {
       transit.inkBoard(inkBoardBox, cssW, cssH);
       transit.prepareChessMask(cssW, cssH);

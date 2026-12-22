@@ -8,9 +8,9 @@
   "styles": ["page.css"],
   "fragments": {"#nh-48": "#forty-eight", "#hikes": "#forty-eight", "#panel-hikes": "#forty-eight", "#tab-hikes": "#forty-eight", "#panel-nh-48": "#forty-eight", "#tab-nh-48": "#forty-eight", "#panel-ultra-8": "#ultra-8", "#tab-ultra-8": "#ultra-8", "#ultraEightList": "#ultra-8"},
   "preview": {
-    "observation": "My list of White Mountain peaks starts with a loop in the summer of 2021. It ends five years later on the Presidential Traverse, at Mount Jackson.",
+    "observation": "I climbed the first ten of New Hampshire’s 48 four-thousand-footers on one hike around the Pemi Loop. Five years later, I finished on Mount Jackson.",
     "action": "Trace the hikes",
     "target": "/outdoors/#forty-eight",
-    "caption": "New Hampshire · In the order I climbed them"
+    "caption": "48 summits in the order I climbed them"
   }
 }

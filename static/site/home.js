@@ -10,10 +10,11 @@
 import { createCover, sectionCaption } from './cover.js';
 import { galleryLayout, fitCaption } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
-import { approach, smoothstep, seamAt, HOLD, HELD, holdAt, holdFor, easeFor, darkroomScrollFollower, ORDER_SCENE, transitP } from './lerp.js';
-import { headerLight } from './scene/header-light.js';
+import { approach, smoothstep, seamAt, HOLD, HELD, holdAt, holdFor, easeFor, darkroomScrollFollower, racingScrollFollower, ORDER_SCENE, transitP } from './lerp.js';
+import { headerLight, trackLight } from './scene/header-light.js';
 import { getScene, STYLE_ID } from './scene/scene.js';
 import { skyline } from './skyline.js';
+import { summitFrame } from './scene/glsl/folio.js';
 import { passage } from './scene/order/mount.js';
 import { CROSSING } from './scene/order/passage.js';
 import { mountPlayer } from './player.js';
@@ -158,14 +159,17 @@ export function mount(main, ctx) {
   };
   // Advance the camera once per tick. The header, caption, artwork and
   // live prints all read that same sample, even as a wheel step settles.
-  let photoHold;
+  let photoHold, racingHold, playerCarry;
   function holdState(hold, dt) {
     if (hold.sy !== frameY || dt !== undefined) {
-      const { y, p } = holdAt(frameY, hold.top, hold.h, vh, hold.leadIn, hold.leadOut);
+      // During playback take the exact distance, including fractions of
+      // a pixel, and keep the manual wheel filter on that same sample.
+      const carry = hold === racingHold ? playerCarry?.() : null;
+      const { y, p } = holdAt(frameY + (carry ?? 0), hold.top, hold.h, vh, hold.leadIn, hold.leadOut);
       // A chapter jump can round either way by half a CSS pixel. Leave
       // the first print clickable and release the game at the final pixel.
       const edge = hold.passage ? .51 / Math.max(1, hold.h) : 0;
-      const raw = hold.follow ? hold.follow(p, dt) : p <= edge ? 0 : p >= 1 - edge ? 1 : p;
+      const raw = hold.follow ? hold.follow(p, carry == null ? dt : 0) : p <= edge ? 0 : p >= 1 - edge ? 1 : p;
       hold.y = y;
       if (hold.raw !== raw) hold.target = hold.ease(raw);
       hold.raw = raw;
@@ -282,6 +286,8 @@ export function mount(main, ctx) {
       : null);
     // Racing's card during its hold: the transition's fragments stream into it (scene/transit.js).
     const held = sections.find(s => s.stick && s.card && s.style === 'glass');
+    racingHold = held?.hold;
+    if (racingHold) racingHold.follow = racingScrollFollower(pin);
     if (held) document.dispatchEvent(new CustomEvent('dew:card', { detail: held.card.slice(0, 4) }));
     // Without a hold (motion paused), each seam straddles the boundary on the band below it: tall
     // enough to read, never more than most of the shorter band beside it.
@@ -553,6 +559,16 @@ export function mount(main, ctx) {
         break;
       }
     }
+    // The running track, where its band is on screen: the oval in its measured box (trackFrame).
+    const race = sections.find(s => s.style === 'glass' && s.card);
+    const hills = race && sections.find(s => s.style === 'folio' && s.hold)?.hold;
+    // Its lanes come away on Outdoors' clock, which starts while Racing's band is still here.
+    const easel = hills && sy > hills.top - hills.leadIn * vh ? transitP(holdState(hills).target) : null;
+    if (race && !(coarse.matches || vw < 700) && sy > race.top && (easel == null ? style === 'glass' : easel < -.035)) {
+      const middle = race.top - sy + race.card[1] + race.card[3] / 2, half = .236 * race.card[2], night = root.dataset.theme === 'dark';
+      const strength = trackLight(middle - half, middle + half, headH, easel, night);
+      if (strength > Math.max(.005, light?.strength ?? 0)) light = { shade: light?.shade ?? (night ? 1 : 0), strength };
+    }
     const stillInk = filterOverhead && dawn > .45 ? ctx.styles?.styles?.[style]?.colors.ink ?? labels[style] : labels[style];
     const pale = light?.shade > .5;
     const ink = onCover ? null : light ? (pale ? '#fffdf6' : '#091d29') : stillInk;
@@ -616,6 +632,32 @@ export function mount(main, ctx) {
 
   // ---- the scene: the opening reel, each band's world and the seams ------------------------------
   const scene = getScene();
+  // One window for the incoming terrain, the reading interval and the
+  // opening of Photography. Only a change of selection can start a pan.
+  const summit = main.querySelector('[data-skyline-band] select');
+  const glass = new Float32Array(4);
+  let framing, selected, mapW, mapH, panFrom, panStart;
+  function frameGlass() {
+    const name = summit?.value;
+    if (!name) return;
+    const resized = mapW !== vw || mapH !== vh;
+    if (resized || selected !== name) {
+      panFrom = resized ? null : glass.slice(2);
+      panStart = performance.now();
+      framing = summitFrame(name, vw, vh);
+      mapW = vw; mapH = vh; selected = name;
+      glass[0] = framing[0]; glass[1] = framing[1];
+    }
+    // Rejoin the original projection during the walk out, before the
+    // same cell sends its light through the first ridge of Photography.
+    const leave = photoHold ? smoothstep((transitP(photoHold.target) + .18) / .05) : 0;
+    const pan = panFrom && !motion.paused && !racingReduced.matches
+      ? smoothstep((performance.now() - panStart) / 540) : 1;
+    for (let i = 2; i < 4; i++) {
+      const shift = pan === 1 ? framing[i] : panFrom[i-2] + pan * (framing[i] - panFrom[i-2]);
+      glass[i] = shift * (1 - leave);
+    }
+  }
   let frameY = scrollY, vel = 0;
   function frame(dt) {
     // The hero host runs first. Read before any style writes and let all
@@ -623,9 +665,11 @@ export function mount(main, ctx) {
     const lastY = frameY;
     frameY = scrollY;
     vel = approach(vel, (frameY - lastY) / Math.max(dt, 1 / 120) / Math.max(vh, 1), dt, 0.12);
-    const before = photoHold?.raw;
+    const before = photoHold?.raw, raceBefore = racingHold?.raw;
     if (photoHold) holdState(photoHold, dt);
-    if (frameY !== headerY || photoHold?.raw !== before) {
+    if (racingHold) holdState(racingHold, dt);
+    frameGlass();
+    if (frameY !== headerY || photoHold?.raw !== before || racingHold?.raw !== raceBefore) {
       headerInk(frameY);
       headerY = frameY;
     }
@@ -666,6 +710,10 @@ export function mount(main, ctx) {
         // underneath the incoming text. Avoid shading that region twice.
         if (s.style === 'cosmos' && s.hold &&
             frameY < s.hold.top + s.hold.h - vh * (1 - HOLD.by.cosmos.leadOut)) return null;
+        // Once the first pulse starts, Racing draws this same sky over
+        // the full viewport, including behind the departing meter.
+        if (s.style === 'cosmos' && sections[i+1]?.style === 'glass' && sections[i+1].hold &&
+            holdState(sections[i+1].hold).raw > 0) return null;
         // The seams above and below draw their halves of the band, so the band leaves them out.
         const cutTop = s.seam / 2, cutBot = (sections[i + 1]?.seam ?? 0) / 2;   // 0 beside a hold
         let y = s.top - frameY + cutTop;
@@ -697,6 +745,10 @@ export function mount(main, ctx) {
         const e = at && !motion.paused ? clamp((performance.now() - at) / ARRIVE_MS) : 0;
         const st = { region: [0, y, vw, h], mode: 0, a: STYLE_ID[s.style] ?? 0, vel: clamp(vel, -3, 3), e: e < 1 ? e : 0, keep: keepAt(s) };
         if (s.style === 'cosmos') st.sky = skyAt(s);
+        if (s.style === 'folio') {
+          st.glass = glass;
+          st.e = 0;  // the ridge light itself is the arrival
+        }
         // The track remains attached to its tile after the held finale has scrolled away.
         if (s.style === 'glass' && s.card && !motion.paused && !racingReduced.matches) {
           st.card = [s.card[0], s.card[1] + s.top - frameY, s.card[2], s.card[3]];
@@ -739,7 +791,20 @@ export function mount(main, ctx) {
             if (c.style === 'folio') {
               const away = sections[i+1]?.hold;
               const leave = away ? holdState(away).raw : 0;
-              const glint = smoothstep((transitP(p)-1.075)/.125) * (1-smoothstep(leave/.12));
+              // Let the skyline rise into the remaining light. Measuring
+              // and translating different boxes keeps the scroll span fixed.
+              const P = transitP(p);
+              const rise = Math.min(vh, Math.max(0, chapterTimes[i].rest - frameY)) * (vw < 900 ? .32 : .48);
+              if (rise !== c.rise) {
+                c.rise = rise;
+                c.el.style.setProperty('--ridge-rise', -rise.toFixed(2) + 'px');
+              }
+              const print = smoothstep((P-1.138)/.06);
+              if (print !== c.print) {
+                c.print = print;
+                c.el.style.setProperty('--ridge-ink', print.toFixed(3));
+              }
+              const glint = smoothstep((P-1.15)/.05) * (1-smoothstep(leave/.12));
               if (glint !== c.glint) {
                 c.glint = glint;
                 c.el.style.setProperty('--peak-light', glint.toFixed(3));
@@ -837,9 +902,13 @@ export function mount(main, ctx) {
               const bandY = bandTop(c);
               if (c.card) { card = [c.card[0], c.card[1] + bandY, c.card[2], c.card[3]]; cardR = c.card[4]; cardRot = c.card[5]; }
             } else if (science && cap) hideCaption(cap, c.top - frameY < vh);
-            const clipY = lift && y > 0 ? 0 : science && raw < 1 ? Math.max(0, y) : y;
+            // Science and its departing sky have identical screen coordinates.
+            // Let the first star brighten behind the departing instrument.
+            const openSky = c.style === 'glass' && raw > 0;
+            const clipY = (lift || openSky) && y > 0 ? 0 : science && raw < 1 ? Math.max(0, y) : y;
             // Drawn on the whole screen as if held; the strip's place on screen (clip) reveals it.
             return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
+              glass: c.style === 'folio' || a.style === 'folio' ? glass : null,
               river, sky: skyAt(c.style === 'cosmos' ? c : a),
               pulsar: c.style === 'cosmos' && starBox ? {
                 box: [starBox[0], starBox[1]+c.top-Math.max(frameY, chapterTimes[i].rest), starBox[2], starBox[3]],
@@ -956,7 +1025,10 @@ export function mount(main, ctx) {
       const racing = main.querySelector('.band--racing');
       racing.style.removeProperty('opacity');
       racing.style.removeProperty('pointer-events');
-      main.querySelector('.band--outdoors').style.removeProperty('--peak-light');
+      const outdoors = main.querySelector('.band--outdoors');
+      outdoors.style.removeProperty('--peak-light');
+      outdoors.style.removeProperty('--ridge-rise');
+      outdoors.style.removeProperty('--ridge-ink');
       holds.clear();
       captions.clear();
     }
@@ -978,7 +1050,7 @@ export function mount(main, ctx) {
   mo.observe(root, { attributes: true, attributeFilter: ['class'] });
   scope.add(() => { mo.disconnect(); setHolds(false); });
 
-  mountPlayer(main, {
+  playerCarry = mountPlayer(main, {
     scope, motion,
     chapters: () => chapterTimes,
     ready: () => !scene || root.classList.contains('no-gl') ||

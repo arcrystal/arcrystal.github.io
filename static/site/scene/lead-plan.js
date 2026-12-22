@@ -7,7 +7,7 @@
 // races round the leading; each separate piece of it is lit where it comes nearest the click, when the
 // straight-out front gets there.
 import { TERRAIN, FT } from './terrain-plan.js';
-import { GLASS, leadCell } from './glsl/folio.js';
+import { GLASS, leadCell, spanOf } from './glsl/folio.js';
 
 // Clock (the cover's E): the first joints at start; straight out from the click it takes `radial` to
 // reach the far corner, along the lead `line` per far-corner distance; nothing later than `last`.
@@ -21,7 +21,7 @@ export function plateAt(km, n, x, z) {
   return km[k] * (1 - fu) * (1 - fv) + km[k + 1] * fu * (1 - fv) + km[k + n] * (1 - fu) * fv + km[k + n + 1] * fu * fv;
 }
 // The top view's framing (glsl/folio.js fgSpan, fgMap): km a screen height.
-export const spanOf = (W, H) => Math.min(GLASS.top, 1.07 * TERRAIN.size * Math.min(1, H / W) * 0.97) / GLASS.focal;
+export { spanOf };
 
 // The plan, as float texels: row 0 a header (i0, j0, columns, rows), then per module cell (i0 + x,
 // j0 + y) at (x, 1 + y): when the lead reaches the middle of its bottom side and of its left side

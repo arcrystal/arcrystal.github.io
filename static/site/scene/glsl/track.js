@@ -71,15 +71,19 @@ vec3 trMark(vec3 rubber,float x,float aa,float coat){
  float lip=trStripe(x+.0016,.0008,aa);
  return rubber*(1.-.52*coat*shadow)+vec3(.17,.12,.056)*lip*coat;
 }
+// Keep the reflection running round the disappearing pupil, the first
+// paint on the rail and the light crossing the start line on one clock.
+const float TR_LAUNCH=${PAINT.ignition};
+float trLapAge(float P,float border) {
+ return clamp((P-TR_LAUNCH-${PAINT.stagger}*(border/8.))/${PAINT.lap},0.,1.14);
+}
+float trTravel(float u) { return u*(1.22-.22*u); }
 // Each border starts and finishes its lap on the same transverse line.
 // The straight stretches out of a point on the top of the hot disc.
 vec3 trPaintLap(vec3 col,float phase,float radial,float laneWidth,float aa,float P,float written,float origin,vec2 p){
  float j=clamp(floor(radial+.5),0.,8.);
  float d=abs(radial-j)*laneWidth;
- float k=j/8.;
- float start=${PAINT.ignition}+${PAINT.stagger}*k;
- float u=clamp((P-start)/${PAINT.lap},0.,1.14);
- float travel=u*(1.22-.22*u);
+ float u=trLapAge(P,j),travel=trTravel(u);
  // Integrate 1-smoothstep over the last .12 turns. The head stops
  // exactly at one lap while the paint behind it catches up and cures.
  float brake=clamp((travel-.94)/.12,0.,1.);
@@ -105,8 +109,14 @@ vec3 trPaintLap(vec3 col,float phase,float radial,float laneWidth,float aa,float
  col=mix(col,filament,hotLine*mix(.73,.91,cool)*written);
  col+=halo*vec3(.31,.081,.015)*(1.-cool)*written;
  float spill=(1.-smoothstep(.24,.5,d/laneWidth));
- col+=vec3(1.,.42,.098)*(1.05*halo+.29*exp(-d/(.40*laneWidth)))*wick*spill;
- col+=vec3(1.,.88,.6)*(.89*head+.62*tail)*hotLine;
+ // After the orbit touches down, sunlight pools on the red rubber
+ // by day. At night a cool overhead reflection runs ahead of the ember.
+ float lamp=smoothstep(.966,1.033,P);
+ vec3 white=mix(vec3(1.,.88,.60),vec3(.70,.93,1.13),uNight*lamp);
+ vec3 sheen=mix(vec3(1.,.42,.098),mix(vec3(1.,.56,.19),vec3(.85,.44,.22),uNight),lamp);
+ col+=sheen*(1.05*halo+.29*exp(-d/(.40*laneWidth)))*wick*spill;
+ col+=white*(.89*head+.62*tail)*hotLine;
+ col+=white*(.13+.10*uNight)*lamp*live*spill*exp(-470.*(lag+.005)*(lag+.005)-5.*(radial-j)*(radial-j));
  return col;
 }
 vec3 trStadium(vec3 col,vec2 p,float a,float inner,float laneWidth,float scale,float squash,
@@ -146,24 +156,55 @@ vec3 trStadium(vec3 col,vec2 p,float a,float inner,float laneWidth,float scale,f
  float paint=trStripe(d,trLineWidth(),aa);
  float seam=TR_START*(a/TR_A);
  float tape=trStripe(p.x-seam,trTapeWidth(),aa);
- col=trMark(col,p.x-seam,aa,step(p.y,0.)*band*finish);
+ float age=trLapAge(P,clamp(radial,0.,8.));
+ float line=P<1.13?trEase((age-.944)/.15):finish;
+ float straight=step(p.y,0.)*band;
+ col=trMark(col,p.x-seam,aa,straight*line);
  // Short staggered exchange ticks, all on the straight.
  float stagger=.019+floor(clamp(radial,0.0,7.0))*.014;
  float tick=trStripe(p.x+stagger,.00118,aa)*(1.0-smoothstep(.19,.36,abs(fract(radial)-.5)));
- float marks=max(tape,tick*.78)*step(p.y,0.0)*band*finish;
+ float marks=max(tape*line,tick*.78*finish)*straight;
  if(P<1.13) {
    float origin=(a-seam)/(4.*a+6.28318530718*max(inner,r));
    col=trPaintLap(col,phase,radial,laneWidth,aa,P,1.,origin,p);
    // A single coat at the crossings, identical to the resting surface.
    col=mix(col,trChalk(p),.91*max(0.,marks-paint)/(1.-.91*paint));
+   // The nine arrivals leave one transverse stripe. Interpolate their
+   // arrival times across the lane so the glint actually travels up it.
+   if(straight>0. && age>.92) {
+     float flash=exp(-475.*(age-1.023)*(age-1.023))*smoothstep(.92,.96,age)*(1.-smoothstep(1.072,1.125,age));
+     float pool=exp(-abs(p.x-seam)/(.72*laneWidth+aa));
+     col+=mix(vec3(1.,.74,.35),vec3(.61,.87,1.),uNight)*(.46*pool+.39*tape)*straight*flash;
+   }
  } else {
    col=mix(col,trChalk(p),max(paint,marks)*appear*mix(.28,.91,solid));
  }
  if(energy>0.0)col+=vec3(.22,.075,.045)*exp(-d*scale/1.6)*band*energy*appear;
  return col;
 }
+// One light still running once the track has settled: a warm head and a long tail down the
+// middle of a lane, a lap every fourteen seconds, always the way the races go.
+float gLap=1.0;
+vec3 trRunner(vec3 col,vec2 p,float scale){
+ float r=trRadius(p),radial=(r-TR_IN)/TR_LANE;
+ if(gLap<=0.0||radial<.0||radial>8.0)return col;
+ float d=abs(radial-2.5);
+ if(d>2.4)return col;
+ float lag=fract(T/14.-trShapePhase(p,TR_A,r));
+ float ahead=1.-lag;
+ float head=exp(-lag*lag*52000.)+exp(-ahead*ahead*190000.);
+ float tail=exp(-lag*17.)*(1.-smoothstep(.93,1.,lag));
+ float soft=.7/(uDpr*scale*TR_LANE);
+ float core=1.-smoothstep(.07,.13+soft,d*(1.+8.8*lag)); // the tail thins as it falls behind
+ float halo=exp(-d*d*2.6);
+ vec3 warm=mix(vec3(1.,.56,.16),vec3(1.,.52,.19),uNight);
+ col+=gLap*warm*halo*(.34*tail+.75*head);
+ return mix(col,vec3(1.,.95,.82),gLap*core*clamp(.72*tail+head,0.,1.));
+}
 vec3 trSurface(vec3 col,vec2 q,vec3 frame,float appear,float solid,float energy) {
  if(appear<=0.0)return col;
- return trStadium(col,trLocal(q,frame),TR_A,TR_IN,TR_LANE,frame.z,${TRACK.squash},appear,solid,energy,solid,1.2);
+ vec2 p=trLocal(q,frame);
+ col=trStadium(col,p,TR_A,TR_IN,TR_LANE,frame.z,${TRACK.squash},appear,solid,energy,solid,1.2);
+ return solid<1.0?col:trRunner(col,p,frame.z);
 }
 `;

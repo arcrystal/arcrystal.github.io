@@ -6,6 +6,15 @@ export const RUBBER = Object.freeze({ columns: 512, rowsPerLane: 4, brake: .882,
 export const PAINT = Object.freeze({ ignition: .927, stagger: .032, lap: .149, delay: .065 });
 const clamp = x => Math.max(0, Math.min(1, x));
 export const trackEase = x => { x = clamp(x); return x*x*x*(x*(x*6-15)+10); };
+// Extra drift when a visitor holds the disc in view. Ease the angular
+// velocity itself. Multiplying elapsed time by an ease makes a long
+// pause turn into a burst of speed when scrolling resumes.
+export function orbitDrift(phase, P, dt) {
+  if (P <= .63) return 0;
+  const rate = .51 * trackEase((P-.70)/.10) * (1-trackEase((P-.83)/(RUBBER.brake-.83)));
+  const next = phase + rate * dt;
+  return next > Math.PI ? next - 2*Math.PI : next;
+}
 export function trackFrame(W, H, card, P = 0) {
   const t = trackEase((P - TRACK.settle[0]) / (TRACK.settle[1] - TRACK.settle[0]));
   const big = [W*.5, H*.49+20, Math.min(W*.84, (H-150)/.65)];
@@ -81,7 +90,7 @@ export function trackSVG() {
   const pose='translate(200 150) rotate(-12) scale(352 302.72)';
   const oval='<rect x="-.5" y="-.25" width="1" height=".5" rx=".25"/>';
   const turf='<rect x="-.42" y="-.17" width=".84" height=".34" rx=".17"/>';
-  return `<svg class="r-track-still" viewBox="0 0 400 300" aria-hidden="true">
+  return `<svg class="r-track-still" viewBox="0 26.5 400 247" aria-hidden="true">
           <defs>
             <clipPath id="track-face"><g transform="${pose}">${oval}</g></clipPath>
             <linearGradient id="track-clay" x2=".9" y2=".5">

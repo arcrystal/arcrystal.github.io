@@ -3,13 +3,9 @@
 // and the size; coordinates are CSS px (y down), time is the seam's progress P.
 //
 // The story and its physics (the tests check each):
-//   Nebulae. A few of Science's giants end, spaced so that each nebula stays whole and only the outer
-//   fringes of their shock waves cross. The hot supergiants explode as supernovae: a breakout flash,
-//   then the ⁵⁶Ni → ⁵⁶Co → ⁵⁶Fe light curve (mean lives 8.8 d : 111.3 d), and a remnant expanding
-//   freely, then as a Sedov–Taylor blast wave (R ∝ t^⅖): the Crab (a pulsar wind nebula in a cage of
-//   filaments), Cassiopeia A (a knotty ring), the Veil (braided arcs, hydrogen inside, oxygen outside),
-//   SN 1987A (a ring of hot spots, two outer rings). The cooler giants shed planetary nebulae instead:
-//   the Cat's Eye (nested shells, jets, a halo of rings), the Ring, the Butterfly.
+//   Nebulae. A few of Science's giants end as supernovae: a breakout flash, then the ⁵⁶Ni → ⁵⁶Co → ⁵⁶Fe
+//   light curve (mean lives 8.8 d : 111.3 d), growing freely, then as a Sedov–Taylor blast wave
+//   (R ∝ t^⅖). Each opens into a spiral disc at its own tilt, seen in perspective as a galaxy is.
 //   Stardust. Behind each shock the gas is unstable and breaks into cores; each core's gas falls in on
 //   itself. A grain starting at r₀ falls as a shell of a cloud in free fall, r = r₀ cos²β with
 //   t/t_ff = (β + sin β cos β)/(π/2), and keeps its angular momentum, so r² dθ/dt is constant and
@@ -25,14 +21,15 @@
 //   lens tables and a circle-to-stadium settlement. Only scroll progress evaluates the finished plan.
 //   The compact cubic entries below remain the base plan used by the static share-card tools.
 
-import { accretionCells, packAccretion } from './accretion-plan.js';
+import { accretionCells, packAccretion, bakeClock } from './accretion-plan.js';
+import { makeWorlds, makeSwarm, pathRows, worldAt } from './worlds-plan.js';
 import { opticsCells, packOptics } from './accretion-optics.js';
 import { TRACK, trackFrame, trackLocal, trackToWorld, trackPoint, trackTangent, trackDistance, trackShardAt } from './track-plan.js';
 import { HOLD, holdFor, glassEase, transitP } from '../lerp.js';
 import { GIANTS, giantCount } from './giants.js';
 import { PALETTE, rgb, toLinear } from './palette.js';
-import { DEW, SKY, SN, NEB_RGB, CLICK, SPOTS, FREEZE, FIELD, SHARD_TEXELS } from './dew-config.js';
-export { DEW, SKY, SN, NEB_RGB, CLICK, SPOTS, FREEZE, FIELD, SHARD_TEXELS };
+import { DEW, SKY, SN, NOVAE, NEB_RGB, CLICK, SPOTS, FREEZE, FIELD, SHARD_TEXELS, DISC, WORLDS, BAKE } from './dew-config.js';
+export { DEW, SKY, SN, NEB_RGB, CLICK, SPOTS, FREEZE, FIELD, SHARD_TEXELS, DISC };
 
 // ---- Science's stars ----------------------------------------------------------------------------------
 // The small stars of Science's sky (glsl/cosmos.js cosmosStars), mirrored here so each can condense into
@@ -103,10 +100,24 @@ export function lightCurve(s) {
 }
 // ---- the remnants ---------------------------------------------------------------------------------------
 // Every chosen giant ends as a supernova (the red supergiants too: they are the progenitors of type
-// II-P), and each leaves a spherical remnant: a shell of swept-up gas between the reverse shock and the
-// forward shock, filamentary, its inner edge rippled into Rayleigh–Taylor fingers, knots of ejecta
-// within (glsl/dew.js dewSphere draws it). They differ by their physics, not their shapes: a hot (blue)
-// progenitor's remnant glows more in [O III], a cool (red) one's in Hα and [S II]; each its own seed.
+// II-P), and each opens into a disc, as a galaxy is seen: thin, turning, its gas wound into trailing arms
+// about a warm core, tilted its own way to the sightline (glsl/dew.js dewDisc draws it). Artistic: a
+// real remnant is nearly round; the disc looks ahead to the one all of this falls into. A hot (blue)
+// progenitor's glows more in [O III], a cool (red) one's in Hα and [S II]; each its own seed.
+// The point of e's disc seen at frame offset u from its middle (|u| in disc radii), on the sheet w above
+// its plane: the sightline from an eye at DISC.eye, met with the sheet. [x along the major axis, y
+// across it (positive on the near side)].
+export function discPoint(e, u, w = 0) {
+  const c = Math.cos(e.angle), s = Math.sin(e.angle), a = c * u[0] + s * u[1], b = -s * u[0] + c * u[1];
+  const ci = e.aspect, si = Math.sqrt(1 - ci * ci), D = DISC.eye;
+  const y = (b * (D - w * ci) + D * w * si) / Math.max(D * ci + b * si, 0.02);
+  return [a * (D - y * si - w * ci) / D, y];
+}
+// How far e's disc reaches from its middle toward the direction d (a unit vector), px, the eye far off.
+export const discReach = (e, d, R = e.Rmax) => {
+  const c = Math.cos(e.angle), s = Math.sin(e.angle);
+  return R * Math.hypot(c * d[0] + s * d[1], e.aspect * (-s * d[0] + c * d[1]));
+};
 const ranksOf = a => { const o = a.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]), r = new Array(a.length); o.forEach(([, i], k) => { r[i] = k; }); return r; };
 const combos = (a, k) => { const out = [], c = []; const rec = s => { if (c.length === k) { out.push(c.slice()); return; } for (let i = s; i < a.length; i++) { c.push(a[i]); rec(i + 1); c.pop(); } }; rec(0); return out; };
 // How hot a progenitor was, 0 (red, 3,400 K) to 1 (blue, 25,000 K and over).
@@ -127,8 +138,7 @@ export function makeEvents(W, H, holdP, seed) {
     }
     if (score > best) { best = score; set = s; }
   }
-  // Each remnant's radius: .6 of the way to its nearest neighbour, so two neighbours' outer tenths
-  // cross and no more.
+  // Each disc's radius: .6 of the way to its nearest neighbour, longer the more it is foreshortened.
   const nn = set.map(i => Math.min(...set.filter(j => j !== i).map(j => Math.hypot(pos(i)[0] - pos(j)[0], pos(i)[1] - pos(j)[1]))));
   // A random order of endings that is not a sweep: of every order, one of those whose ranks are least
   // correlated with the stars' heights and with their places across the screen (|ρ| < .3 where any
@@ -157,6 +167,39 @@ export function makeEvents(W, H, holdP, seed) {
     return { giant: g, S: pos(g), t, span: SN.cover - t, type: 0, Rmax: 0.6 * nn[set.indexOf(g)], L: G.L, T: G.T, hot: hotOf(G.T), seed: random(),
       angle: random() * Math.PI * 2, aspect: 1, spin: random() < 0.5 ? -1 : 1, phase: [0, 1, 2, 3].map(() => random() * Math.PI * 2) };
   });
+  // Its tilt, and which way it leans: of many deals, the one whose neighbours reach toward each other
+  // least and whose axes differ most.
+  const deal = rng(seed * 409 + W * 5 + H), tilts = phone ? DISC.phoneTilt : DISC.tilt;
+  events.forEach((e, k) => {
+    e.aspect = Math.cos(tilts[k % tilts.length] * Math.PI / 180);
+    e.Rmax *= clamp(e.aspect ** -0.38, 1, 1.5);
+  });
+  const crowding = () => {
+    let score = 0;
+    for (let a = 0; a < m; a++) for (let b = a + 1; b < m; b++) {
+      const A = events[a], B = events[b], dx = B.S[0] - A.S[0], dy = B.S[1] - A.S[1], d = Math.hypot(dx, dy), u = [dx / d, dy / d];
+      score += 6 * Math.max(0, (discReach(A, u) + discReach(B, u)) / d - 0.94);
+      score += 0.6 * Math.max(0, Math.abs(Math.cos(A.angle - B.angle)) - 0.8) * Math.min(1, 500 / d);
+    }
+    return score;
+  };
+  let bestDeal = null, bestScore = Infinity;
+  for (let n = 0; n < 300; n++) {
+    for (const e of events) e.angle = deal() * Math.PI * 2;
+    const score = crowding();
+    if (score < bestScore) { bestScore = score; bestDeal = events.map(e => e.angle); }
+  }
+  events.forEach((e, k) => { e.angle = bestDeal[k]; });
+  // Then each turned on its own to where it crowds the others least.
+  for (let pass = 0; pass < 3; pass++) for (const e of events) {
+    let keep = e.angle;
+    for (let n = 1; n < 24; n++) {
+      e.angle = keep + n * Math.PI / 12;
+      const score = crowding();
+      if (score < bestScore - 1e-9) { bestScore = score; keep = e.angle; n = 0; } else e.angle = keep;
+    }
+    e.angle = keep % (Math.PI * 2);
+  }
   return flight.map((g, rank) => {
     const { t, span } = events[rank];
     return { ...events[order.indexOf(g)], t, span };
@@ -166,35 +209,30 @@ export function makeEvents(W, H, holdP, seed) {
 export const expandFrac = (e, x) => remnantFrac(x);
 export const nebulaRadius = (e, P) => e.Rmax * expandFrac(e, (P - e.t) / e.span);
 const reachTime = (e, d) => e.t + e.span * invert(x => expandFrac(e, x), d / e.Rmax);
-// The frame of remnant e: u = rotate(−angle)(q − S) / R (|u| = 1 at its forward shock).
-export function nebFrame(e, q, R = e.Rmax) {
-  const c = Math.cos(e.angle), s = Math.sin(e.angle), dx = q[0] - e.S[0], dy = q[1] - e.S[1];
-  return [(c * dx + s * dy) / (R * e.aspect), (-s * dx + c * dy) / R];
-}
-// The shell's reach: its inner edge (the contact discontinuity, about .8 of the forward shock) and the
-// ejecta's sphere (.7).
-export const SHELL = Object.freeze({ inner: 0.8, ejecta: 0.7 });
-// How much gas remnant e holds along the line of sight through frame point u, grown: the shell's column
-// (both halves, √(1 − ρ²) − √(a² − ρ²) each: the limb brightening) and the ejecta's, without the
-// filaments' noise (glsl/dew.js dewSphere).
+// Where q lies on e's disc: the point of its middle plane seen there (|·| = 1 at its edge).
+export const nebFrame = (e, q, R = e.Rmax) => discPoint(e, [(q[0] - e.S[0]) / R, (q[1] - e.S[1]) / R]);
+// The disc's core, and where its arms give way to its torn edge.
+export const SHELL = Object.freeze({ core: 0.16, edge: 0.86 });
+// How much gas e holds along the line of sight at q, grown, without the arms and filaments (glsl/dew.js
+// dewDisc): brightest at its core, thinning to its edge; a disc seen aslant is deeper.
 export function nebDensity(e, q) {
-  const [x, y] = nebFrame(e, q), r2 = x * x + y * y;
-  if (r2 > 1.25) return 0;
-  const outer = Math.sqrt(Math.max(1 - r2, 0)), inner = Math.sqrt(Math.max(SHELL.inner ** 2 - r2, 0)), ej = Math.sqrt(Math.max(SHELL.ejecta ** 2 - r2, 0));
-  return 1.4 * (outer - inner) + 0.3 * ej;
+  const [x, y] = nebFrame(e, q), r = Math.hypot(x, y);
+  if (r > 1.12) return 0;
+  return discDepth(e.aspect) * (1 - smooth((r - SHELL.edge) / 0.2)) * (0.34 + 0.9 * Math.exp(-2.3 * r)) + 0.8 * Math.exp(-r / SHELL.core);
 }
+// How the path through the disc lengthens as it tips toward edge on (its dust keeps it from the full 1/cos).
+export const discDepth = ci => Math.max(ci, 0.12) ** -0.55;
 const mixC = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 // What colour the gas is at q (h: a uniform draw for the variety within a zone), its brightest channel 1:
-// the outer shocked gas gold and amber, the ejecta teal (more of it from a hotter progenitor), cream
-// between.
+// its core cream, its arms gold with teal in them (more of it from a hotter progenitor), its edge amber.
 export function nebColour(e, q, h) {
   const c = nebMix(e, q, h), m = Math.max(...c);
   return c.map(v => v / m);
 }
 function nebMix(e, q, h) {
   const [x, y] = nebFrame(e, q), r = Math.hypot(x, y), C = NEB_RGB, hot = e.hot ?? 0.5;
-  if (r < SHELL.ejecta - 0.05) return h < 0.3 + 0.4 * hot ? mixC(C.o3, C.blue, h) : mixC(C.o3, C.green, h);
-  if (r < SHELL.inner) return h < 0.5 ? C.yellow : mixC(C.white, C.o3, 0.3 * hot);
+  if (r < SHELL.core * 1.6) return h < 0.6 ? C.yellow : C.white;
+  if (r < SHELL.edge * 0.7) return h < 0.3 + 0.4 * hot ? mixC(C.o3, C.blue, h) : mixC(C.ha, C.gold, h);
   return h < 0.2 * hot ? mixC(C.o3, C.green, h) : h < 0.55 ? mixC(C.ha, C.gold, h) : mixC(C.ha, C.s2, h);
 }
 // Which nebula q is in (its densest there), or -1.
@@ -218,8 +256,8 @@ export function shockAt(plan, q) {
 export const condensedAt = (plan, q) => shockAt(plan, q) + SN.cool;
 export const paneAt = (plan, q) => shockAt(plan, q) + 0.02;
 
-// P at which Racing's hold begins (the strip moves until then): the supernovae wait for it, so while
-// the strip comes in its top edge is Science as it is.
+// P at which Racing's hold begins. On scroll, NOVAE sets the actual
+// ignition times separately so the first star can catch Science's last pulse.
 export function holdStartP(phone) {
   const pin = phone ? HOLD.pinTouch : HOLD.pin, L = holdFor('glass', pin);
   const R = pin * L.pin, p = L.leadIn / (R + L.leadIn + L.leadOut);
@@ -286,7 +324,7 @@ export function radiusAt(rec, P) {
   return Math.cbrt(Math.max(0, rec.V0 + rec.q * Math.max(0, t - rec.t0)));
 }
 // ---- the remnants' gas, mirrored ---------------------------------------------------------------------------
-// glsl/dew.js dewN3, dewTurb3, dewFbm3 and dewSphere's light, here in double precision (each lattice
+// glsl/dew.js dewN3, dewTurb3, dewFbm3 and dewDisc's light, here in double precision (each lattice
 // value is read through a triangle wave, so the GPU's float32 rounding moves it by a few thousandths at
 // most), so the plan's gas is the screen's and its clumps form on the filaments that are drawn.
 const fract = v => v - Math.floor(v);
@@ -314,32 +352,37 @@ export function fbm3G(x, y, z) {
   return s;
 }
 const sstep = (a, b, x) => smooth((x - a) / (b - a));
-// How much light remnant e's gas gives at frame point u (|u| = 1 at its shock) and its colour's
-// weights: [total, shell (gold), teal (the shell's [O III] patches and the ejecta)]. dewSphere's terms,
-// without the rim and the young glow.
-export function sphereGas(u, x, sd, hot) {
-  const r2 = u[0] * u[0] + u[1] * u[1], r = Math.sqrt(r2);
-  if (r > 1.1) return [0, 0, 0];
-  sd = Math.fround(sd);
-  const o = [sd * 37.1, sd * 19.7, sd * 7.3 + x * 0.5];
-  const zm = Math.sqrt(Math.max(0.88 * 0.88 - r2, 0));
-  const one = (z, k) => {
-    const L = Math.max(Math.hypot(u[0], u[1], z), 1e-3);
-    const a = 0.8 + 0.1 * (2 * noise3G(u[0] / L * 3.4 + o[0] + k * 3, u[1] / L * 3.4 + o[1] + k * 3, z / L * 3.4 + o[2] + k * 3) - 1);
-    const col = Math.max(Math.sqrt(Math.max(1 - r2, 0)) - Math.sqrt(Math.max(a * a - r2, 0)), 0);
-    const w = Math.max(1 - turb3G(u[0] * 3.4 + o[0] + 5 * k, u[1] * 3.4 + o[1] + 5 * k, z * 3.4 + o[2] + 5 * k), 0) ** 5;
-    const b = sstep(0.35, 0.75, fbm3G(u[0] * 2.6 + o[0] + 9 + 4 * k, u[1] * 2.6 + o[1] + 9 + 4 * k, z * 2.6 + o[2] + 9 + 4 * k));
-    const limb = 1 - 0.7 * sstep(0.84, 0.99, r);
-    return col * ((0.03 + 0.3 * b) * limb + 4.8 * w * (0.35 + 0.65 * b)) * (k ? 0.7 : 1);
-  };
-  const shell = one(zm, 0) + one(-zm, 1);
-  const teal = hot * 0.55 * sstep(0.4, 0.7, noise3G(u[0] * 1.9 + o[0] + 21, u[1] * 1.9 + o[1] + 21, zm * 1.9 + o[2] + 21));
-  const ce = Math.sqrt(Math.max(0.49 - r2, 0));
-  const kn = fbm3G(u[0] * 5.2 + o[0], u[1] * 5.2 + o[1], sd * 3 + o[2]);
-  const knots = sstep(0.5 - 0.06 * hot, 0.72, kn) * (0.4 + 0.6 * Math.max(1 - turb3G(u[0] * 7 + o[0] + 40, u[1] * 7 + o[1] + 40, sd + o[2] + 40), 0) ** 2) * ce * (1 + 1.6 * hot);
-  return [shell + knots, shell * (1 - teal), shell * teal + knots];
+// How much light e's disc gives at frame offset u and age x, and its colour's weights: [total, gold (the
+// core and the arms' Hα), teal (the arms' [O III])]. dewDisc's terms, without the young glow.
+export function discGas(e, u, x) {
+  if (Math.hypot(u[0], u[1]) > 1.6) return [0, 0, 0];
+  const sd = Math.fround(e.seed), o = [sd * 37.1, sd * 19.7, sd * 7.3 + x * 0.5], ci = e.aspect, K = discDepth(ci);
+  const L = DISC.layers[ci > 0.6 ? 1 : 0], step = 6 / L, arm0 = sd * 17;
+  let light = 0, clear = 1;
+  for (let k = 0; k < L; k++) {
+    // From the near sheet to the far one.
+    const h = 1 - (2 * k + 1) / L, w = h * DISC.slab, [X, Y] = discPoint(e, u, w), rho = Math.hypot(X, Y);
+    const thick = step * Math.exp(-((h / (0.3 + 0.75 * Math.exp(-2.6 * rho))) ** 2));
+    if (rho > 1.14 || thick < 0.03) continue;
+    const psi = e.spin * (DISC.wind * Math.log(rho + 0.14) + DISC.turn * x), c = Math.cos(psi), s = Math.sin(psi);
+    const px = c * X - s * Y, py = s * X + c * Y, r2 = Math.max(rho * rho, 1e-5);
+    const soft = sstep(0.32, 0.72, fbm3G(px * 2.3 + o[0] + 9, py * 2.3 + o[1] + 9, w * 5 + o[2] + 9));
+    const wisp = Math.max(1 - turb3G(px * 3.9 + o[0], py * 3.9 + o[1], w * 6 + o[2]), 0) ** 5;
+    const wave = 0.5 + 0.5 * ((px * px - py * py) / r2 * Math.cos(arm0) - 2 * px * py / r2 * Math.sin(arm0));
+    const arm = sstep(0.18, 0.92, wave + 0.5 * (soft - 0.5));
+    const edge = 1 - sstep(0.7, 1.04, rho + 0.34 * (0.5 - soft));
+    const body = (0.05 + 0.36 * soft) * (0.2 + 0.8 * arm) + 4.4 * wisp * (0.3 + 0.7 * soft) * (0.25 + 0.95 * arm);
+    light += clear * edge * (0.34 + 0.9 * Math.exp(-2.3 * rho)) * body * thick * K / 3;
+    const lane = sstep(0.5, 0.74, noise3G(px * 4.3 + o[0] + 31, py * 4.3 + o[1] + 31, o[2] + 3)) * (0.35 + 0.65 * (1 - arm)) * edge;
+    clear *= Math.exp(-(0.07 + 1.5 * lane) * K * step * 0.32 * Math.exp(-((h / 0.42) ** 2)));
+  }
+  const c = Math.cos(e.angle), s = Math.sin(e.angle), a = c * u[0] + s * u[1], b = -s * u[0] + c * u[1];
+  const core = 0.95 * Math.exp(-Math.hypot(a, b / (0.5 + 0.5 * ci)) / 0.105) * (1 + (clear - 1) * sstep(-0.03, 0.07, b));
+  const p = discPoint(e, u), psi = e.spin * (DISC.wind * Math.log(Math.hypot(p[0], p[1]) + 0.14) + DISC.turn * x), cs = Math.cos(psi), sn = Math.sin(psi);
+  const teal = (0.45 + 0.5 * e.hot) * sstep(0.14, 0.42, Math.hypot(p[0], p[1])) * sstep(0.4, 0.62, noise3G((cs * p[0] - sn * p[1]) * 2.6 + o[0] + 21, (sn * p[0] + cs * p[1]) * 2.6 + o[1] + 21, o[2] + 21));
+  return [light + core, light * (1 - teal) + core, light * teal];
 }
-// Remnant e's size and age when its gas is drawn for the last time (SPOTS.still; transit.js GAS_STILL).
+// Remnant e's size and age when its gas is drawn for the last time (SPOTS.still).
 const ageAt = (e, P) => (P - e.t) / e.span;
 // The gas at screen point q as the clumps start to form: its light (the remnants' at their age then,
 // as bright as dewGasField draws them, plus the faint gas between) and its colour.
@@ -347,9 +390,9 @@ export function gasAt(plan, q, P = SPOTS.still) {
   let rho = SPOTS.ism, gold = 0, teal = 0;
   for (const e of plan.events) {
     const x = ageAt(e, P), R = e.Rmax * remnantFrac(x), dx = q[0] - e.S[0], dy = q[1] - e.S[1];
-    if (R < 1 || Math.hypot(dx, dy) > R * 1.1) continue;
+    if (R < 1 || Math.hypot(dx, dy) > R * 1.6) continue;
     const lit = (1 + 2.5 * Math.exp(-x / 0.06)) / (1 + 1.2 * x), k = lit * e.L * 1.2;
-    const [t, g, c] = sphereGas([dx / R, dy / R], clamp(x, 0, 1), e.seed, e.hot);
+    const [t, g, c] = discGas(e, [dx / R, dy / R], clamp(x, 0, 1));
     rho += t * k; gold += g * k; teal += c * k;
   }
   return { rho, gold, teal };
@@ -365,7 +408,7 @@ export function gasAt(plan, q, P = SPOTS.still) {
 // cell (the points nearer it than any other, measured in Jeans lengths, so a larger clump owns more)
 // and falls in on itself in free fall, t_ff = √(3π / 32Gρ), the dense first (r = r₀ cos²β with
 // t/t_ff = (β + sin β cos β)/(π/2): a uniform sphere falls in all at once). Its gas becomes a drop of
-// its volume, in its colours. Here ρ is the light the gas gives (dewSphere), a stand-in for its
+// its volume, in its colours. Here ρ is the light the gas gives (dewDisc), a stand-in for its
 // density.
 // The Jeans length at light ρ (px, k the screen's scale).
 export const jeansLength = (rho, k = 1, c2 = 1) => clamp(SPOTS.ell0 * Math.sqrt(c2 * SPOTS.rho0 / Math.max(rho, 1e-4)), SPOTS.ellMin, SPOTS.ellMax) * k;
@@ -459,7 +502,7 @@ export function makeDewPlan(W, H, { seed = DEW.seed, phone = W < 700, card = nul
 
   // Science's chrome drops stay where they are, in Science's space (cosmos.js draws them). Records kept
   // for a click.
-  plan.events = makeEvents(W, H, holdStartP(phone), seed);
+  plan.events = makeEvents(W, H, phone ? DEW.first[1] : DEW.first[0], seed);
   for (const e of plan.events) e.drain = [SPOTS.start, SPOTS.start + SPOTS.tffMax];
   const sci = scienceDrops(W, H);
   for (const d of sci) d.rec = add({ kind: KIND.stopped, c: d.c.slice(), V0: d.r ** 3, q: 0, t0: -1, science: d.i, col: [1, 1, 1] });
@@ -587,7 +630,10 @@ export function makeShards(plan, samplePaths = true) {
 // ---- Racing's card ---------------------------------------------------------------------------------------
 // card: the band's card on screen during the hold [x, y, w, h] (home.js); a guess from the layout until
 // it is measured.
-export const defaultCard = (W, H, phone) => phone ? [W * 0.04, H * 0.36, W * 0.92, H * 0.5] : [W * 0.406, H * 0.167, W * 0.34, H * 0.483];
+export const defaultCard = (W, H, phone) => {
+  const w = phone ? Math.min(W * 1.3, H * 0.64) : Math.min(W * 0.86, H * 1.38), h = w / 1.62;
+  return [W - 0.786 * w, phone ? H * 0.36 : Math.max(H * 0.1, H * 0.525 - h / 2), w, h];
+};
 
 // ---- reference queries ---------------------------------------------------------------------------------
 // Drops live at P (born, not yet merged away), Science's excepted.
@@ -604,13 +650,20 @@ export function spotLists(plan) {
     for (let y = Math.max(0, Math.floor((s.c[1] - R) / T)); y <= Math.min(rows - 1, Math.floor((s.c[1] + R) / T)); y++)
       for (let x = Math.max(0, Math.floor((s.c[0] - R) / T)); x <= Math.min(cols - 1, Math.floor((s.c[0] + R) / T)); x++) lists[y * cols + x].push(s.rec);
   }
+  // The shader reads a tile's first sixteen: the nearest, in their own Jeans lengths.
+  const at = new Map((plan.clumps ?? []).map(s => [s.rec, s]));
+  lists.forEach((l, i) => {
+    if (l.length <= 16) return;
+    const q = [(i % cols + 0.5) * T, (Math.floor(i / cols) + 0.5) * T], far = id => { const s = at.get(id); return Math.hypot(s.c[0] - q[0], s.c[1] - q[1]) / s.ell; };
+    l.sort((a, b) => far(a) - far(b)).length = 16;
+  });
   return { T, cols, rows, lists, last, max: lists.reduce((m, l) => Math.max(m, l.length), 0) };
 }
 // The orbital solver treats each chrome shard as a lump of mass at the
 // sector centroid. Give it a cut-glass silhouette around that same pivot.
 // A Voronoi cell cut by the other sites' bisectors tiles the mirror exactly.
 // Jitter by less than half the closest spacing so every pivot stays inside.
-export function mirrorFacets(shards, radius, reflection = -1) {
+export function mirrorFacets(shards, radius, reflection = -1, nick = [-.68, -.73]) {
   const pivots = shards.map(s => [s.start[0] - s.c[0], s.start[1] - s.c[1]]);
   const sites = pivots.map(([x, y], i) => {
     const nearest = Math.min(...pivots.map(([a, b], j) => i === j ? Infinity : hypot(x-a, y-b)));
@@ -661,14 +714,24 @@ export function mirrorFacets(shards, radius, reflection = -1) {
     }
     return { bounds, cuts };
   });
-  // First arrival along the mesh, from a single nick on the upper left.
+  // First arrival along the mesh, from a single nick (where its world was hit).
   // Larger tributaries carry a deeper cut. The shortest path tree gives
   // the same thickness and arrival time on either lip of a fracture.
   const pending = [...nodes.values()], order = [];
-  const score = p => -.68*p.x - .73*p.y;
+  const score = p => nick[0]*p.x + nick[1]*p.y;
   pending.reduce((a,b) => score(a) > score(b) ? a : b).arrival = 0;
   while (pending.length) {
-    const p = pending.reduce((a,b) => a.arrival < b.arrival ? a : b);
+    let p = pending.reduce((a,b) => a.arrival < b.arrival ? a : b);
+    if (p.arrival === Infinity) {
+      // A crack from rim to rim that touches no other: the blow reaches it through the glass, from the
+      // nearest junction already open.
+      let least = Infinity;
+      for (const q of pending) for (const o of order) {
+        const l = hypot(q.x-o.x, q.y-o.y);
+        if (o.arrival + l < least) { least = o.arrival + l; p = q; }
+      }
+      p.arrival = least;
+    }
     pending.splice(pending.indexOf(p), 1);
     order.push(p);
     for (const {to, length} of p.edges) {
@@ -699,6 +762,13 @@ export function forDewCard(template, card) {
   if (card) data.set(card, CARD_CELL * 4);
   return { ...template, data };
 }
+// The scroll's story after the galaxies: the worlds they fall into, and those worlds' debris. A click's
+// data (the drops, their shards, the spots) is all made already, and is never changed by it.
+export function makeSystem(plan) {
+  makeWorlds(plan);
+  makeSwarm(plan);
+  return plan;
+}
 export function packDew(plan) {
   const cells = [];
   const { records } = plan;
@@ -709,7 +779,8 @@ export function packDew(plan) {
   for (const d of plan.science) cells.push([d.c[0], d.c[1], d.r, d.amp]);
   // 10–15: freeze, split, first sector angle. The first clock also identifies the reflected facet.
   for (let i = 0; i < 6; i++) { const f = records[plan.science[i]?.rec]?.freeze; cells.push(f ? [f.tf, f.tc, f.th0, 0] : [9, 9, 0, 0]); }
-  // Cells 16–24 unused; 25–26: the nebulae, the pane's clock and the snow (filled in below).
+  // 16–17: gravity's spots (17.w: where the collisions that feed the disc are, glsl/accretion.js acFed); 18: the shards; 19: the card; 20–22: the field, the fuse, the freeze; 23–24: the
+  // scroll's orbits; 25–26: the nebulae and the optics (all filled in below).
   for (let k = 16; k < 25; k++) cells.push([0, 0, 0, 0]);
   const meta = cells.length;
   cells.push([0, 0, 0, 0], [0, 0, 0, 0]);
@@ -742,37 +813,86 @@ export function packDew(plan) {
     cells.push([sh.c[0], sh.c[1], sh.r, sh.a0], [sh.a1, sh.t0, sh.t1, sh.spin], [...sh.col, sh.kind + Math.min(sh.rin, 999) / 1000]);
     cells.push([...sh.start, ...sh.control], [...sh.control2, ...sh.entry], [sh.lane, sh.phase, sh.laps, sh.join]);
   }
-  // The orbital bake supersedes the cubic controls. Reuse those channels
-  // for the cut planes, local bounds and time until release. The separate
-  // click plan keeps its original layout and point-sink choreography.
-  if (plan.accretion) for (const {rec, r} of plan.science) {
-    const {first, tc} = records[rec].freeze;
-    let end = first;
-    while (SH[end]?.rec === rec) end++;
-    const facets = mirrorFacets(SH.slice(first, end), r, (plan.accretion.reflection?.index ?? -1) - first);
-    facets.forEach(({bounds, planes}, i) => {
-      const base = shardBase + (first + i) * SHARD_TEXELS;
-      cells[base+3] = [...SH[first+i].start, cells.length, planes.length];
-      cells[base+4] = bounds;
-      cells[base+5] = [r, tc, plan.phone ? .060 : .043, 0];
-      for (const [plane, times] of planes) cells.push(plane, times);
-    });
+  // The scroll's: five texels a world (glsl/worlds.js WORLD_PATHS), their paths, then its shards, six
+  // texels each as a click's, but for the last three: a facet's are where it is on its orbit's start, its
+  // cuts, its bounds, and its world's radius, when it lets go, how long its cracks run, and its world.
+  let scroll = null;
+  if (plan.accretion) {
+    const { bodies, plane, cast } = plan.worlds, ac = plan.accretion, { scale } = plane, swarm = plan.swarm;
+    const worldBase = cells.length, kind = b => b.sun ? 2 : b.drop !== undefined ? 1 : 0;
+    for (const b of bodies) {
+      const mate = bodies.find(o => o !== b && !o.sun && !o.moon && o.pair === b.pair && (b.moon || o.role !== b.role));
+      const meet = b.role === 'behind' ? b.contactAt : [0, 0];
+      cells.push([b.u, b.hitR, b.u0, b.seed], [b.born[0], b.born[1], b.contact, b.release], [kind(b), b.band ?? 0, b.ring ?? 0, b.pale ?? 0],
+        [b.teal ?? 0, b.axis ?? 0, b.nick ? Math.atan2(b.nick[1], b.nick[0]) : 0, mate ? mate.i : -1], [...meet, b.role === 'behind' ? Math.min(b.hitR, mate.hitR) * scale : 0, b.moon ? 1 : 0]);
+    }
+    const pathBase = cells.length;
+    for (const b of bodies) for (const row of pathRows(b)) cells.push(row);
+    const swarmBase = cells.length;
+    for (const s of swarm) {
+      cells.push([...s.c, s.r, s.a0], [s.a1, s.t0, s.t1, s.spin], [...s.col, s.kind + Math.min(s.rin, 999) / 1000]);
+      cells.push([...s.start, s.burst, 0], [0, 0, 0, 0], [0, 0, 0, s.world]);
+    }
+    const mirror = bodies.find(b => b.drop === 0);
+    for (const b of bodies) if (!b.sun) {
+      const own = swarm.slice(b.first, b.first + b.facets), R = b.hitR * scale;
+      mirrorFacets(own, R, b === mirror ? (ac.reflection?.index ?? -1) - b.first : -1, b.nick).forEach(({ bounds, planes }, i) => {
+        const base = swarmBase + (b.first + i) * SHARD_TEXELS;
+        cells[base + 3] = [...own[i].start, cells.length, planes.length];
+        cells[base + 4] = bounds;
+        cells[base + 5] = [R, b.release, b.release - b.contact, b.i];
+        for (const [plane, times] of planes) cells.push(plane, times);
+      });
+    }
+    // Where and when each pair broke, in the plane (glsl/accretion.js acFed); 9: never.
+    const feedBase = cells.length, hits = bodies.filter(b => b.role === 'behind');
+    for (let j = 0; j < 4; j++) {
+      const b = hits[j], mate = b && bodies.find(o => o.pair === b.pair && o.role === 'ahead');
+      if (!b) { cells.push([0, 0, 9, 0]); continue; }
+      const [x, y] = worldAt(b, b.release).map((v, c) => (v + worldAt(mate, b.release)[c]) / 2);
+      cells.push([Math.atan2(y, x), Math.hypot(x, y), b.release, BAKE.rate * bakeClock(b.release)]);
+    }
+    scroll = { feedBase, worldBase, pathBase, swarmBase, mirror, view: Math.cos(cast.camera * Math.PI / 180) };
   }
-  const fieldBase = cells.length, fd = plan.field ?? { cols: 0, rows: 0, cell: 1, grid: [] };
+  const fieldBase = cells.length, fd = plan.drain?.field ?? plan.field ?? { cols: 0, rows: 0, cell: 1, grid: [] };
   for (const g of fd.grid) cells.push(g);
   const fuseBase = cells.length, fu = plan.fuse ?? { cols: 0, rows: 0, cell: 8, t: [] };
   fu.t.forEach((v, i) => cells.push([v, fu.rgb?.[i * 3] ?? 1, fu.rgb?.[i * 3 + 1] ?? 1, fu.rgb?.[i * 3 + 2] ?? 1]));
   const cardR = plan.cardRect ?? [0, 0, 0, 0];
-  cells[18] = [freezeBase, shardBase, SH.length, plan.vFreeze ?? 1];
+  cells[18] = [freezeBase, shardBase, SH.length, plan.drain?.reach ?? plan.vFreeze ?? 1];
   cells[CARD_CELL] = [...cardR];
   cells[20] = [fieldBase, fd.cols, fd.rows, fd.cell];
   cells[21] = [fuseBase, fu.cols, fu.rows, fu.cell];
-  cells[22] = [plan.accretion?.55:FREEZE.f0, plan.accretion?.004:FREEZE.wobble, SH.length ? Math.max(...SH.map(x => x.t1)) : 9, 0];
+  cells[22] = [plan.accretion?.55:FREEZE.f0, plan.accretion?.004:FREEZE.wobble, SH.length ? Math.max(...SH.map(x => x.t1)) : 9, plan.accretion?.reflection?.end ?? 0];
   // The nebulae: five texels each: where and when, how long it grows; its size, which giant, its
   // brightness, a seed; its turn, aspect, temperature, kind; its phases; when its gas drains away and
   // which way its gas turns.
   const eventBase = cells.length;
-  for (const e of plan.events) cells.push([e.S[0], e.S[1], e.t, e.span], [e.Rmax, e.giant, e.L, e.seed], [e.angle, e.aspect, e.T / 10000, e.type], e.phase, [e.drain[0], e.drain[1], e.spin, 0]);
+  // (On the scroll, in place of its phases: when it starts to fall in, when it is all in, the world it
+  // becomes, and that world's radius.)
+  const falls = i => { const b = plan.worlds.bodies.find(b => b.event === i); return [...b.born, b.i, b.u * plan.worlds.plane.scale]; };
+  const lights = plan.worlds?.small ? NOVAE.tall : NOVAE.wide;
+  plan.events.forEach((e, i) => {
+    // Preserve the photographic exposure a click was prepared against,
+    // including when it borrows the already loaded scroll texture.
+    const t = scroll ? lights[i] : e.t;
+    cells.push([...e.S, t, SN.cover - t], [e.Rmax, e.giant, e.L, e.seed],
+      [e.angle, e.aspect, e.T / 10000, e.type], scroll ? falls(i) : e.phase, [...e.drain, e.spin, e.t]);
+  });
+  // Additional dust knots travel out along the arms of their own
+  // remnant. They share the five-cell layout for particle advection,
+  // but never trigger another flash or participate in a click.
+  const branches = scroll ? plan.worlds.bodies.filter(b => b.parent !== undefined) : [];
+  for (const b of branches) {
+    const e = plan.events[b.parent], r = b.u * plan.worlds.plane.scale;
+    const start = b.moon ? b.born[0]-.016 : WORLDS.split+.008*b.drop;
+    const radius = b.moon ? 3.3*r : Math.max(1.85*r, Math.min(3.4*r, e.Rmax*.32));
+    const origin = b.moon ? b.q : e.S;
+    cells.push([...b.q, start, Math.max(WORLDS.from, b.born[0])-start],
+      [radius, b.parent, b.moon ? .42 : .82, b.seed],
+      [e.angle, Math.max(.49,e.aspect), e.T/10000, 0],
+      [...b.born, b.i, r], [...origin, e.spin, 0]);
+  }
   // Gravity's spots (glsl/dew.js dewSpots): which clumps' cells reach each tile, a texel a tile (where its
   // list starts, how long it is), then the lists, each clump in them written out whole in three texels
   // (the shader reads a tile's clumps over and over, so no record is looked up on the way): where it is,
@@ -788,10 +908,16 @@ export function packDew(plan) {
     cells.push([r.c[0], r.c[1], cl.ell, cl.R], [cl.ts, cl.tsnap, Math.cbrt(Math.max(f32(r.V0) + f32(r.q) * (f32(gEnd) - f32(r.t0)), 0)), id], [...(r.col ?? [1, 1, 1]), 0]);
   }
   cells[16] = [spotHead, spotEntry, sp.T, sp.cols];
-  cells[17] = [sp.rows, sp.last, sp.max, 0];
-  cells[meta] = [plan.events.length, eventBase, 0, 0];
+  cells[17] = [sp.rows, sp.last, sp.max, scroll?.feedBase ?? 0];
+  cells[meta] = [plan.events.length, eventBase, scroll?.view ?? 0, branches.length];
   cells[meta + 1] = [0, 0, SN.cool, 0];
   cells[2] = [recBase, 0, 0, 0];
+  // (Cells 3 and 26 are the lens's tables', accretion-optics.js.)
+  if (scroll) {
+    cells[1] = [records.length, scroll.worldBase, scroll.pathBase, cells[1][3]];
+    cells[2] = [recBase, scroll.swarmBase, plan.swarm.length, plan.worlds.bodies.length];
+    cells[10] = [scroll.mirror.contact, scroll.mirror.release, scroll.mirror.i, (plan.accretion.reflection?.index ?? -1) + 1];
+  }
   const extra = plan.accretion ? accretionCells(plan) + opticsCells() : 0;
   const width = 1024, height = Math.ceil((cells.length + extra) / width), data = new Float32Array(width * height * 4);
   cells.forEach((v, i) => data.set(v, i * 4));
@@ -801,6 +927,12 @@ export function packDew(plan) {
   }
   return {
     width, height, data,
-    stats: { shards: SH.length, records: records.length, spots: sp.max, bytes: data.byteLength, accretion: plan.accretion?.stats },
+    stats: { shards: SH.length, records: records.length, spots: sp.max, bytes: data.byteLength, accretion: plan.accretion?.stats,
+      // (The scroll's: its shards, its worlds, the grains in the galaxies' arms, and which giants have gone.)
+      orbit: plan.swarm?.length ?? 0, worlds: plan.worlds?.bodies.length ?? 0,
+      motes: scroll ? (plan.worlds.small ? 75 : 135) * (plan.events.length + branches.length) : 0,
+      // (Their grains show once a galaxy is an eighth grown: glsl/worlds.js MOTES.)
+      motesFrom: scroll ? lights[0] + .12 * (SN.cover - lights[0]) : Math.min(...plan.events.map(e => e.t + .12 * e.span)),
+      gone: plan.events.reduce((m, e) => m | 1 << e.giant, 0) },
   };
 }

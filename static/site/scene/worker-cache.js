@@ -3,7 +3,7 @@
 // This helper itself is imported using the page's versioned URL.
 export const DEW_DEPENDENCIES = Object.freeze([
   '../lerp.js', './accretion-optics.js', './accretion-plan.js', './dew-config.js',
-  './dew-plan.js', './giants.js', './palette.js', './track-plan.js',
+  './dew-plan.js', './giants.js', './palette.js', './track-plan.js', './worlds-plan.js',
 ]);
 export const CACHE_LIMITS=Object.freeze({concurrency:3,moduleBytes:256*1024,totalBytes:512*1024,timeoutMs:20000});
 

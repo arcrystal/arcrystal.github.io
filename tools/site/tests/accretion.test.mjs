@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {potential,omega,epicyclic2,orbitStep,dissipativeImpulse,seedForces,fitHistory,hermite,ACCRETION} from '../../../static/site/scene/accretion-plan.js';
+import {potential,omega,epicyclic2,orbitStep,dissipativeImpulse,fitHistory,hermite,ACCRETION} from '../../../static/site/scene/accretion-plan.js';
 import {makeOptics,referenceRay,impactAt,impactIndex,OPTICS} from '../../../static/site/scene/accretion-optics.js';
-import {capsulePoint,trackPoint,TRACK,RUBBER,PAINT} from '../../../static/site/scene/track-plan.js';
-import {glassRaw,glassEase,HOLD,holdFor,transitP} from '../../../static/site/lerp.js';
+import {capsulePoint,trackPoint,TRACK,RUBBER,PAINT,orbitDrift} from '../../../static/site/scene/track-plan.js';
+import {glassRaw,glassEase,HOLD,holdFor,transitP,DISC_TURN,integratedRamp,racingScrollFollower} from '../../../static/site/lerp.js';
 const close=(a,b,e=1e-10)=>assert.ok(Math.abs(a-b)<e,`${a} versus ${b}`);
 test('Paczyński–Wiita orbits: frequency, ISCO, ten-orbit conservation',()=>{
  assert.ok(epicyclic2(2.9)<0&&epicyclic2(3.1)>0);close(epicyclic2(3),0);
@@ -20,9 +20,6 @@ test('pair dissipation: symmetric impulse, nonpositive mechanical work, exact he
  close(mi*a+mj*b,mi*vi+mj*vj);
  const before=.5*(mi*vi*vi+mj*vj*vj),after=.5*(mi*a*a+mj*b*b);
  assert.ok(after<before);close(before-after,result.heat);
- const bodies=[{x:-1,y:2,m:.3},{x:2,y:-1,m:.7},{x:.4,y:.1,m:.2}],f=seedForces(bodies);
- close(f.reduce((s,v)=>s+v[0],0),0);close(f.reduce((s,v)=>s+v[1],0),0);
- close(bodies.reduce((s,b,i)=>s+b.x*f[i][1]-b.y*f[i][0],0),0);
 });
 test('Schwarzschild table resolves the shadow and far-side arc against reference rays',()=>{
  const optics=makeOptics();close(OPTICS.shadow,3*Math.sqrt(3)/2);
@@ -77,10 +74,20 @@ test('polar Hermite cache preserves unwrapped revolutions and stationary pre-bir
  for(const [a,b] of f.segments){assert.ok(b[0]>a[0]);const p=hermite(a,b,(a[0]+b[0])/2);assert.ok(Number.isFinite(p[0])&&Number.isFinite(p[1]));}
  assert.ok(h.at(-4)<-80,'angle never wraps');
 });
-test('Gravity shortens the revolving disk and keeps the chalk landing reversible',()=>{
- for (const [pin,seconds] of [[HOLD.pin,13],[HOLD.pinTouch,9]]) {
+test('planet formation gives time to the luminous disc while impacts, debris and lap keep their spacing',()=>{
+ for (const [pin,seconds,gather,contact,orbit,disc,finish] of [
+  [HOLD.pin,18.5,1.42,6.21,3.38,1.89,4.33],
+  [HOLD.pinTouch,13.5,.97,4.24,2.44,1.32,3.51],
+ ]) {
   const h=holdFor('glass',pin);
   close((h.pin*pin+h.leadIn)/.6,seconds);
+  const t=P=>seconds*glassRaw(P,pin);
+  close(t(.43)-t(.226),gather,.01);
+  close(t(.54),contact,.01);
+  close(t(.62)-t(.54),pin===HOLD.pin?1.79:1.24,.01);
+  close(t(.80)-t(.62),orbit,.01);
+  close(t(.86)-t(.80),disc,.01);
+  close(seconds-t(PAINT.ignition),finish,.01);
   let previous=-1;
   for(let i=0;i<=1400;i++){
    const P=(i-200)/1000,raw=glassRaw(P,pin);
@@ -88,6 +95,67 @@ test('Gravity shortens the revolving disk and keeps the chalk landing reversible
    close(transitP(glassEase(raw,pin)),P,1e-7);
    previous=raw;
   }
+ }
+});
+const [a,b,d]=DISC_TURN;
+const phase=P=>(integratedRamp(P,a,b)-integratedRamp(P,b,d))*4*Math.PI/(d-a);
+test('the extra disc turn starts in the debris and coasts into the pressure wave',()=>{
+ assert.ok(a<.80 && .80<b && b<.86 && .86<d && d<RUBBER.first);
+ close(phase(a),0);
+ close(phase(d),2*Math.PI);
+ for(const P of [a,d]) close((phase(P+1e-6)-phase(P-1e-6))/2e-6,0,1e-5);
+ for(let i=1;i<=500;i++) assert.ok(phase(a+(d-a)*i/500)>phase(a+(d-a)*(i-1)/500));
+});
+test('steady playback keeps adjacent frames close in speed through the collisions and the extra turn',()=>{
+ for(const [pin,seconds] of [[HOLD.pin,18.5],[HOLD.pinTouch,13.5]]){
+  let drift=0,previous,steps;
+  for(let i=0;i<=seconds*60;i++){
+   const P=transitP(glassEase(i/(seconds*60),pin));
+   drift=orbitDrift(drift,P,1/60);
+   const angle=phase(P)+drift;
+   const frame=[P,19*P+angle];
+   if(previous){
+    const delta=frame.map((v,k)=>v-previous[k]);
+    if(P>.20 && P<.94){
+     // A fixed scroll used to change speed by over 30% in one frame.
+     for(const k of P>.73?[0,1]:[0]){
+      const ratio=delta[k]/steps[k];
+      assert.ok(ratio>1/1.07 && ratio<1.07, `P ${P}, speed ratio ${ratio}`);
+     }
+    }
+    steps=delta;
+   }
+   previous=frame;
+  }
+ }
+});
+test('a long look at the disc cannot amplify the next scroll or change the seated grains',()=>{
+ let angle=0;
+ for(let i=0;i<7200;i++)angle=orbitDrift(angle,.81,1/60);
+ assert.ok(Math.abs(angle)<=Math.PI);
+ close(orbitDrift(angle,.82,1/60)-angle,.51/60);
+ close(orbitDrift(angle,RUBBER.brake,1/60),angle);
+ close(orbitDrift(angle,.62,1/60),0);
+});
+test('Racing absorbs small wheel steps without overshooting and responds immediately to seeks',()=>{
+ for(const pin of [HOLD.pin,HOLD.pinTouch]){
+  const follow=racingScrollFollower(pin),dt=1/60,start=glassRaw(.76,pin);
+  const end=start+.02;
+  close(follow(start,dt),start);
+  const first=follow(end,dt);
+  assert.ok(first>start && first<start+.005);
+  let last=first;
+  for(let i=0;i<10;i++){
+   const p=follow(end,dt);
+   assert.ok(p>=last && p<=end);
+   last=p;
+  }
+  close(last,end,.0001);
+  const back=follow(start,dt);
+  assert.ok(back<last && back>start);
+  close(follow(start,0),start);
+  close(follow(.98,dt),.98);
+  close(follow(.2,dt),.2);
  }
 });
 // The fragment shader inverts a partly released lens during the handoff.

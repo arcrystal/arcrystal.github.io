@@ -45,7 +45,7 @@ frames. The player, scroll distances, cameras and reading intervals are shared.
 |---|---|---|---|
 | About Me | A window crosses the woven seal, hem and glass grip. | A brass lamp catches the tight turns and the two sides of the nib. | Light under the actual return stroke breaks up on the river as the train takes the rail. |
 | Science | Amber water deepens to indigo. A pocket of cobalt keeps the copper beam visible against the returning blue sky. | The warm train windows reflect in dark water. Gold and turquoise catch successive folds in the wind. | The reflection curls into the poles. The last sweep leaves the live pulse in phase. |
-| Racing | The first shell cuts into the bright sky. A broad horizon reflects in the metal. | A bronze strip survives the ice and picks up heat in orbit. | The reflection breaks with the facet and spreads into the outer track. Follow the far rim into the easel. |
+| Racing | Blue and peach shocks cross the daylight sky. The rings bend across a silver mirror. | The first shell lights the dust from within. The eclipsed rings break into two gold streams. | Follow the last hot glint over the infield, into the first lane and across the white start line. |
 | Outdoors | A window reflects off wet paint and snow. Warm light slips through the saddle during the thaw. | A smaller lamp gives way to blue hour, with the last warm light on the exposed ridge. | The mapped water catches the sky between ridges. Keep the selected pane as the relief settles. |
 | Photography | The outer glass and silver take a broad reflection. The prints uncover coral paper. | A cool edge crosses the blades. The film catches the burgundy wall on its reverse. | Keep the four stars inside the aperture. Let the room emerge under the lifting paper, including the third row in portrait. |
 | Chess | The gallery shadow stretches to the water. Ivory light passes through rolling ink and into the sand. | Silver grazes the lips of the folds and the edges of dark pieces. | The gallery stays behind the moving waterline. The sand loses its last overhead reflection at the strike, then rises into four dunes. |
@@ -159,7 +159,7 @@ widths below 700 CSS pixels use the touch timing.
 | --- | --- | ---: | ---: | ---: | ---: |
 | In color | About Me | 6.3 | 10.5 s | 4.41 | 7.35 s |
 | Resonance | Science | 4.8 | 8 s | 3.6 | 6 s |
-| Gravity | Racing | 7.8 | 13 s | 5.4 | 9 s |
+| Gravity | Racing | 11.1 | 18.5 s | 8.1 | 13.5 s |
 | The mountains rise | Outdoors | 9.6 | 16 s | 6.6 | 11 s |
 | Sidereal | Photography | 9.6 | 16 s | 6 | 10 s |
 | Ink finding order | Chess | 9.6 | 16 s | 9.6 | 16 s |
@@ -294,32 +294,74 @@ page. See `tools/site/tests/{science,optics}.test.mjs` for numerical checks.
 
 ### Gravity
 
-The first light comes from an outlying blue giant behind the pulsar.
-`scene/dew-plan.js` assigns the ignition times separately from the seeds
-that shape each remnant. Gas gathers into drops. Frost crosses the mirrors
-and the ice breaks into an orbiting disk.
+The last blue sweep from Science reaches an outlying giant. In
+`scene/glsl/remnants.js` a torn blue shell gives way to twin orange lobes,
+a violet jet and three curling turquoise wakes. A wide sky has three more
+explosions, a ragged red crescent, amber knots and two crossing cyan shocks.
+Each star lights its own patch of the sky. `NOVAE` in `scene/dew-config.js`
+places the ignitions at 1.05–3.06 seconds on desktop and 0.72–2.02 on a
+phone. Each remnant has a dense core that becomes a planet or the central
+sun. Smaller knots of gas gather along the spiral arms. Some explosions
+give rise to several planets, with small moons peeling away from the same
+clouds. Their hot surfaces gradually cool to mirrors. The sun dies into
+a black hole, the worlds collide in pairs and their fragments orbit the
+shadow before the disk fills in.
 
-At P .42 look for the reflection on the large upper-right drop. As the
-frost spreads, the light narrows onto one facet. It follows that fragment
-through its first orbit and blends into the disk.
+Each supernova opens into a spiral disc at its own tilt, from nearly face on
+to nearly edge on. `DISC` in `scene/dew-config.js` sets the tilts, the camera
+distance and the winding of the arms. `dewDisc` meets each sightline with
+several thin sheets through the disc, so the near side is larger and its dust
+crosses the core. `makeEvents` turns the discs until neighbours only touch at
+their outer arms. On the scroll `worldFall` winds each disc tighter and
+turns it faster as it shrinks onto the orbit of its world.
+From P .186, `branchOf` places secondary knots on the projected crests
+of those same spirals. The surrounding gas and particles follow each knot
+onto its orbit. Science's glass drops recede with the first explosion.
+For a click, `discGas` repeats the light on the CPU so the drops form along
+the arms. Change it with the shader.
 
-`mirrorTurn` in `scene/accretion-plan.js` chooses a broad facet whose
-trajectory stays in view on the current layout. The drop and the shard
-share `mirrorGlint` in `scene/glsl/accretion.js`. The scroll path cuts each mirror
-into seeded Voronoi cells around the existing orbital pivots. A crack
-travels from one nick along their common edges. A shortest path tree
-sets the arrival at each junction and makes the main branches wider.
-The same edges catch silver as the fragments turn. The reflection and
-the cuts stay attached even if a fragment lingers before entering orbit.
-The separate click sequence still uses the original sectors.
+`scene/worlds-plan.js` holds the cast: who meets whom, where, when, and how
+large each world is. Change the story there. A wide screen has four
+collisions and a narrow one three. The paths are the same on every screen
+of a kind, so the debris is too. `WORLDS` in `scene/dew-config.js` sets the
+times, and `tools/site/tests/worlds.test.mjs` fails if two worlds that are
+not meant to meet come too close.
+
+By day the sky warms from the plane of the disk as it cools into lanes. Gold
+comes first, then rose, with blue left overhead until the paper arrives.
+
+The camera slips down among the nearer worlds at P .31–.53. The sun
+contracts, stretching the sky into arcs around its shadow. On a phone the
+view follows the collision to the right before easing back to the disk.
+At P .56 look for the planet’s rings reflected in the large mirrored planet.
+Hairlines run from the approaching contact along the edges of seeded Voronoi
+cells. A shortest path tree sets the arrival at each junction and makes the
+main branches wider. The pieces part along the same edges and keep the skin
+of the world they came from.
+
+`mirrorTurn` in `scene/accretion-plan.js` picks one broad facet of that planet
+whose path stays in view. Its reflection follows it through a full orbit.
+The ring breaks from the impact side outward. Two ridges of gold dust shear
+into long streams around that same facet and blend into the disk.
+The separate click sequence still gathers the gas into
+drops, freezes them and splits them into the original sectors.
 
 The [accretion model](accretion.md) describes the optics and particle motion.
-Its original hold length has since changed. `glassRaw` reserves more of the
-shorter shot for the painted lap. The ice and lane boundaries share the same
-projected rays as the lens releases. At P .935 two staggered banks of
-turf begin crossing the shadow in the direction of the future straights.
-Within the shadow, the inner lip’s projected radius supplies the missing
-surface coordinates. From P 1.02 to 1.14 the disk stretches
+`glassEase` carries the last spiral into the first orbit in one movement.
+The gas and dust coast together as the planets gather. The camera moves
+through the belt and the trails follow the worlds into contact at 6.21
+seconds on desktop and 4.31 on touch. The broken faces have 3.38 seconds
+on desktop and 2.44 on touch to circle the shadow between P .62 and .80.
+
+The disk begins its extra turn while separate fragments are still visible.
+Its rotation builds from P .774 to .831 and carries on until .888, through
+the first wave of lane formation. The far side glows above the shadow.
+The near side cuts across it,
+revealing a darker underside. The light reaches the outer rim by P .84.
+The painted lap keeps its original pace. The ice and lane boundaries
+share the same projected rays as the lens releases. A crescent of grass
+rolls across the shadow behind the last moving reflection. The point of
+light curves out to meet the inside lane at P 1.005. From P 1.02 to 1.14 the disk stretches
 into a stadium and the camera lifts to the measured oval.
 
 Nine luminous borders each complete one lap. Their tips brake to rest at
@@ -329,6 +371,10 @@ projects the radial slope to keep the stripes sharp through the lift.
 A narrow shadow stays in the rubber under the chalk. At night a cool light
 grazes the near bend. The rubber, grass and chalk keep this light as they
 rise into the easel.
+
+The track keeps the size it had as it formed. It rests with about a sixth of
+its length past the right edge, and one light keeps lapping (`trRunner`).
+`trackLight` holds the navigation clear while the track passes beneath it.
 
 ### The mountains rise
 
@@ -372,10 +418,27 @@ the taller portrait frame a little longer. `tools/site/tests/peaks-flight.test.m
 checks both bends against the water data and traces sightlines through
 the ridge at three viewport sizes.
 
-The ruby panes light in climbing order, ending with a red glint on Jackson.
-The brightest reflections soften under the writing. The skyline above the
-map reads chronologically from left to right. `skyline.js` keeps the selected
-name, hike and date together as the reader explores.
+At P 1 the view is overhead. Leave the trail, the 48 triangles and the
+1,000-foot index contours in place as the glass comes up through them.
+Low ground settles first. Sun rakes the exposed faces on the far ridges,
+then catches the bronze. During the final dissolve the window slides
+up to give the skyline room. The first light to stay lit is on Jackson.
+
+Both the top view and the resting window sample the flight's elevation
+texture. Its slope catches light through the coloured glass. The smaller
+plate supplies the geometric leading and stands in for the relief when
+the flight data isn't loaded. The glass goes translucent behind the type
+and the hatched faces of the print. The skyline begins to rise during the
+last half second of the hold, on the same scroll clock in both directions.
+
+The skyline reads in climbing order from left to right. Its first ten
+peaks belong to the Pemi Loop on July 24, 2021. The window shows the same
+summits in geographic order. The selected peak lights its own cell, even
+on a pane shared by several summits. Neighbouring peaks share a framing
+where possible. Selecting a more distant peak slides its part of the
+window into view. The glass returns to its original projection during the
+walk out, before the camera tips toward the night sky. The skyline, date
+and linked hike share one selection on the home page and in the log.
 
 ### Sidereal
 

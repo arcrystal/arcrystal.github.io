@@ -200,10 +200,7 @@ html[data-theme="dark"] .site-header[data-studio] { color: #fff1dc; }
   --c-accent: #144b2a; --c-fg-mute: #203f28; --c-focus: #173f26;
   text-shadow: none;
 }
-html.gl[data-theme="light"] .band--outdoors::before {
-  background: radial-gradient(ellipse 60% 60% at 21% 50%,#ddf2c6ea,transparent),
-              radial-gradient(ellipse 54% 52% at 76% 56%,#c7e7adba,transparent);
-}
+html.gl[data-theme="light"] .band--outdoors { --glass-paper: 222 243 201; }
 [data-theme="light"] .band--outdoors [data-sk-step] { background: #f5ffe3a1; border-color: #3d6c4073; }
 [data-theme="light"] .band--outdoors [data-sk-step]:is(:hover,:focus-visible) { background: #f5ffe3; }
 [data-theme="light"] .mt-aperture { stroke: #ac3629; }

@@ -36,17 +36,18 @@ self.onmessage = async ({ data: { key, token, W, H, phone, card, clickOnly } }) 
       }
     }
     modules ??= loadModules(cache);
-    const [{ makeDewPlan, packDew, forDewCard }, { prepareAccretion }] = await modules;
+    const [{ makeDewPlan, makeSystem, packDew, forDewCard }, { prepareAccretion }] = await modules;
     if (task !== current) return;
     if (!task.promise || task.fast) {
       task.plan ??= makeDewPlan(W, H, { phone, samplePaths: false });
-      // Freeze the click snapshot before the integrator modifies the seed shards.
       task.fast ??= packDew(task.plan);
       const fast = { ...task.fast, data: task.fast.data.slice() };
       self.postMessage({ key, token, stage: 'click', ...fast }, [fast.data.buffer]);
       // A direct visit needs only the fractures. A router return can resume here.
       if (clickOnly) return;
     }
+    // The scroll's own: the solar system and the debris its disc is made of. Nothing a click reads changes.
+    if (!task.promise) makeSystem(task.plan);
     task.promise ??= prepareAccretion(task.plan, {
       retainHistory: false,
       cancelled: () => task !== current,

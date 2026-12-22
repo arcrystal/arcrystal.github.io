@@ -242,4 +242,7 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
     player.remove();
   });
   availability();
+  // A canvas can use the fraction of a pixel not yet scrolled by the
+  // browser. Return null when the visitor is driving the page.
+  return () => raf && !waiting && !reading ? carry : null;
 }

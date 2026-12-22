@@ -14,6 +14,14 @@ function shade(p, start, end, width) {
   return windowAt(p, start-width/2, end+width/2, width);
 }
 
+// Racing's track passes under the navigation as its band scrolls on, and stays there until its lanes
+// have come away as the easel's timber (Outdoors' clock, null before it). top, bottom: the oval's, px
+// from the navigation's own. How strongly the lettering is held clear of it.
+export function trackLight(top, bottom, height, easel, night) {
+  const over = smoothstep((height + 40 - top) / 56) * (easel == null ? smoothstep((bottom + 24) / 56) : 1 - smoothstep((easel + .085) / .05));
+  return over * (night ? .5 : .86);
+}
+
 export function headerLight(style, p, night, touch) {
   switch (style) {
     case 'cosmos': {
@@ -26,12 +34,19 @@ export function headerLight(style, p, night, touch) {
         strength: Math.max(.64*wave, .34*field, .72*jets, .61*windowAt(p,.78,1.11,.105)) };
     }
     case 'glass': {
-      // The first group of shells erupts later on a narrow screen.
-      const start = touch ? .154 : .117;
-      const blast = windowAt(p,start-.056,.65,.05);
-      const dawn = windowAt(p,1.016,1.16,.052);
-      return { shade: night ? 1 : shade(p,start,1.102,.046),
-        strength: Math.max(.61*blast, .29*windowAt(p,.51,1.14,.105), .62*dawn) };
+      // The first supernova opens beside the navigation, later on a narrow
+      // screen. There a pale pool holds the dark lettering up to the turn; on a
+      // wide one Science's own paper does, and the pool arrives already dark.
+      const turn = touch ? .152 : .037;
+      // (By day the sky is deep enough to read on by itself while there are worlds in it.)
+      const deep = night ? 0 : .92 * windowAt(p,.25,.66,.12);
+      const blast = windowAt(p,touch ? .078 : .044,.65,touch ? .035 : .018) * (1-deep);
+      // The light is full only as the lettering changes over: past that the sky itself is pale enough.
+      const dawn = windowAt(p,.986,1.056,.03), day = windowAt(p,.986,1.16,.04);
+      // By day it turns dark again as the morning reaches the top of the screen.
+      const dusk = smoothstep((p-turn)/.020+.5), morning = smoothstep((1.0265-p)/.013);
+      return { shade: night ? 1 : dusk*morning,
+        strength: Math.max((touch ? .72 : .61)*blast, .29*windowAt(p,.51,1.14,.105), .7*dawn, .36*day) };
     }
     case 'folio': {
       const forest = shade(p,.32,.485,.044) + shade(p,.776,1.154,.044);

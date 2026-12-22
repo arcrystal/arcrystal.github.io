@@ -27,11 +27,16 @@ try{
    scrollTo({top:top-lead+glassRaw(P,innerWidth<700||matchMedia('(pointer:coarse)').matches?HOLD.pinTouch:HOLD.pin)*(h.offsetHeight+lead),behavior:'instant'});return true;
  },P);
  await seek(-.2);await wait(1000);
- const early=o.full?[-.04,.05,.125,.185,.26,.325,.38,.435,.48]:[];
+ const early=o.full?[-.16,-.124,-.074,-.04,.05,.125,.185,.225,.26,.29,.31,.325,.358,.38,.435,.48]:[];
  let population;
- for(const P of [...early,.50,.54,...(o.full?[.56,.57]:[]),.58,.65,.78,.84,.89,.93,.97,1.02,1.06,1.08,1.14,1.19]){
+ for(const P of [...early,.50,.54,...(o.full?[.56,.57]:[]),.58,...(o.full?[.595,.615,.63]:[]),.65,...(o.full?[.69,.735,.765]:[]),.78,...(o.full?[.805,.825,.833]:[]),.84,...(o.full?[.85,.859,.86,.861]:[]),.89,.93,.97,...(o.full?[.985,1.005]:[]),1.02,1.06,1.08,1.14,1.19]){
    await page.eval(()=>{window.__trackDraws=[];});
    const on=await seek(P);await wait(350);
+   if(on && o.full && (P===.615 || P===.63 || P===.89)){
+     // The two ridges trail the collision, then dissolve before the lanes form.
+     const hasDust=await page.eval(()=>window.__trackDraws.includes(innerWidth<700?800:1900));
+     if(hasDust!==(P<.84))throw Error('Unexpected ring debris pass at '+P);
+   }
    if(on && P>=.89 && P<=1.08){
      // After the secondary arc disappears, every surviving fleck keeps
      // its own instance through the hot and cooled stages.
@@ -48,7 +53,7 @@ try{
    const band=document.querySelector('[data-band="racing"]'),wrap=band.closest('.seam-wrap');if(!wrap)return null;
    const h=wrap.querySelector('[data-to="glass"]'),top=wrap.getBoundingClientRect().top+scrollY,lead=holdFor('glass').leadIn*innerHeight,dt=[],raf=[];
    let last=performance.now(),lastStamp=null;
-   const start=full?-.06:.52,span=1.17-start,len=full?440:220,turn=full?280:140;
+   const start=full?-.2:.52,span=1.17-start,len=full?440:220,turn=full?280:140;
    for(let i=0;i<len;i++){
      const stamp=await new Promise(requestAnimationFrame);if(lastStamp!==null)raf.push(stamp-lastStamp);lastStamp=stamp;const t=performance.now();dt.push(t-last);last=t;
      const P=start+span*(i<turn?i/turn:1-(i-turn)/(len-turn));

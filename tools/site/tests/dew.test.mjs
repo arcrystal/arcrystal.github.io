@@ -1,5 +1,5 @@
 // Stars, remnants, gravity's spots, cold from the card, the vacuum (Science → Racing): the supernovae
-// and their spherical remnants, the gas's mirror, the Jeans clumps and their free fall, the stars'
+// and the tilted discs they open into, the gas's mirror, the Jeans clumps and their free fall, the stars'
 // beads, the front from Racing's card and each drop's freezing and splitting, the field the shards are
 // pulled along, the card's fuse clock, the optics, a click's freeze and burst, and the seam's timing.
 import test from 'node:test';
@@ -9,7 +9,8 @@ import {
   makeDewPlan, packDew, spotLists, radiusAt, clearAt, clearStart, holdStartP, DEW, KIND, upOf,
   CLICK, clickEcho, clickSpots, clickFreeze, clickFlight, clickOpen, clickPull,
   SN, SHELL, remnantFrac, remnantInverse, lightCurve, nebDensity, nebulaRadius, shockAt, scienceDrops, hotOf,
-  SKY, skyStars, hashG, hash2G, tri, NEB_RGB, hash3G, noise3G, turb3G, fbm3G, sphereGas, gasAt,
+  SKY, skyStars, hashG, hash2G, tri, NEB_RGB, hash3G, noise3G, turb3G, fbm3G, discGas, gasAt,
+  DISC, discPoint, discReach,
   SPOTS, jeansLength, freeFallTime, fallAngle, freeFall, supportAt,
   FREEZE, FIELD, SHARD_TEXELS, CLEAVE, frontSpeed, freezeTime, frontWave, pieceCount, ringsOf, aimShards,
 } from '../../../static/site/scene/dew-plan.js';
@@ -38,7 +39,7 @@ test('plans reproduce exactly from the seed and the size', () => {
   for (const p of plans) for (const r of p.records) for (const v of [r.c[0], r.c[1], r.V0, r.t0]) assert.ok(Number.isFinite(v));
 });
 
-test('supernovae: spheres, each with room of its own (only the outer fringes of neighbours crossing), in an order that is not a sweep', () => {
+test('supernovae: discs at tilts of their own, as galaxies lie, each with room (only the outer arms of neighbours crossing), in an order that is not a sweep', () => {
   for (const p of plans) {
     const ev = p.events;
     assert.equal(ev.length, p.phone ? 4 : 7);
@@ -46,7 +47,6 @@ test('supernovae: spheres, each with room of its own (only the outer fringes of 
     assert.ok(first.T >= 15000 && Math.hypot(first.x-.5,first.y-.5) > .35,
       'first light is an outlying blue giant, clear of the planet diagram');
     for (const e of ev) {
-      assert.equal(e.aspect, 1, 'a sphere');
       near(e.S[0], GIANTS[e.giant].x * p.W, 1e-9); near(e.S[1], GIANTS[e.giant].y * p.H, 1e-9);
       near(e.hot, hotOf(GIANTS[e.giant].T), 1e-12);
       assert.ok(e.t >= holdStartP(p.phone) + 0.01 && e.t <= SN.end + 1e-9, 'in its window');
@@ -54,10 +54,13 @@ test('supernovae: spheres, each with room of its own (only the outer fringes of 
     }
     assert.equal(new Set(ev.map(e => e.giant)).size, ev.length);
     for (let a = 0; a < ev.length; a++) for (let b = a + 1; b < ev.length; b++) {
-      const d = dist(ev[a].S, ev[b].S);
-      assert.ok(0.8 * (ev[a].Rmax + ev[b].Rmax) <= d, `bodies overlap (${p.W}: ${a}, ${b})`);
-      assert.ok(ev[a].Rmax + ev[b].Rmax <= 1.21 * d, `more than the fringes cross (${p.W}: ${a}, ${b})`);
+      const d = dist(ev[a].S, ev[b].S), u = [(ev[b].S[0] - ev[a].S[0]) / d, (ev[b].S[1] - ev[a].S[1]) / d];
+      assert.ok(discReach(ev[a], u) + discReach(ev[b], u) <= 1.21 * d, `more than the arms cross (${p.W}: ${a}, ${b})`);
     }
+    // From nearly face on to nearly edge on, no two alike.
+    const tilt = ev.map(e => Math.acos(e.aspect) * 180 / Math.PI).sort((a, b) => a - b);
+    assert.ok(tilt[0] < 35 && tilt.at(-1) > 72 && tilt.at(-1) < 84, `${tilt.map(Math.round)}`);
+    for (let k = 1; k < tilt.length; k++) assert.ok(tilt[k] - tilt[k - 1] > 4, 'a tilt of its own');
     const order = ev.map(e => e.t);
     assert.ok(Math.abs(spearman(order, ev.map(e => e.S[1]))) <= 0.4 + 1e-9 && Math.abs(spearman(order, ev.map(e => e.S[0]))) <= 0.4 + 1e-9, `a sweep (${p.W})`);
   }
@@ -65,7 +68,24 @@ test('supernovae: spheres, each with room of its own (only the outer fringes of 
   assert.ok(hotOf(30000) > 0.99 && hotOf(3400) < 0.01 && hotOf(9000) > hotOf(5000));
 });
 
-test('remnants: free expansion then the Sedov–Taylor slope, the Ni→Co light curve, the shell limb-brightened', () => {
+test('a disc in perspective: its edge on every sheet met where the camera sees it, the near side larger than the far', () => {
+  const D = DISC.eye;
+  for (const e of [...plans[0].events, ...plans[1].events]) {
+    const c = Math.cos(e.angle), s = Math.sin(e.angle), ci = e.aspect, si = Math.sqrt(1 - ci * ci);
+    // A point of the disc's plane (x along the major axis, y toward the camera, w above), seen from the eye.
+    const see = (x, y, w) => { const m = D / (D - y * si - w * ci), a = x * m, b = (y * ci - w * si) * m; return [c * a - s * b, s * a + c * b]; };
+    for (let k = 0; k < 24; k++) for (const w of [-DISC.slab, 0, DISC.slab]) {
+      const x = Math.cos(k * 0.262) * 0.9, y = Math.sin(k * 0.262) * 0.9, u = see(x, y, w), q = discPoint(e, u, w);
+      if (D * ci + (-s * u[0] + c * u[1]) * si < 0.05) continue;
+      near(q[0], x, 1e-9, 'x'); near(q[1], y, 1e-9, 'y');
+    }
+    const width = y => Math.hypot(...see(0.5, y, 0).map((v, i) => v - see(-0.5, y, 0)[i]));
+    assert.ok(width(0.8) > width(0) && width(0) > width(-0.8), 'the near side larger');
+    assert.ok(width(0.8) / width(-0.8) > 1.1, 'enough to see');
+  }
+});
+
+test('remnants: free expansion then the Sedov–Taylor slope, the Ni→Co light curve, the disc brightest at its core', () => {
   const slope = (x, h = 1e-4) => Math.log(remnantFrac(x * (1 + h)) / remnantFrac(x)) / Math.log(1 + h);
   near(slope(1e-4), 1, 0.01, 'free expansion');
   near(slope(5), 0.4, 0.01, 'Sedov–Taylor');
@@ -79,19 +99,19 @@ test('remnants: free expansion then the Sedov–Taylor slope, the Ni→Co light 
   // A soft breakout: it swells, never more than about its peak.
   for (let s = 0; s < 0.004; s += 0.0002) assert.ok(lightCurve(s + 0.0002) >= lightCurve(s));
   assert.ok(Math.max(...Array.from({ length: 200 }, (_, i) => lightCurve(i * 0.0005))) < 1.4);
-  // The column through the shell: brightest at the limb (ρ = the inner edge), dimmer through the middle.
-  const e = plans[0].events[0], at = r => nebDensity(e, [e.S[0] + r * e.Rmax, e.S[1]]);
-  assert.ok(at(SHELL.inner) > 1.5 * at(0.05), 'limb-brightened');
+  // The column through the disc, out along its major axis: brightest at the core, gone past the edge.
+  const e = plans[0].events[0], at = r => nebDensity(e, [e.S[0] + r * e.Rmax * Math.cos(e.angle), e.S[1] + r * e.Rmax * Math.sin(e.angle)]);
+  assert.ok(at(0) > 1.8 * at(0.5) && at(0.5) > at(SHELL.edge), 'thinning outward');
   assert.equal(at(1.2), 0);
   for (const p of plans) for (const e of p.events) for (const u of [0.2, 0.5, 0.9]) {
-    const q = [e.S[0] + u * e.Rmax, e.S[1]];
+    const q = [e.S[0] + u * e.Rmax * Math.cos(e.angle), e.S[1] + u * e.Rmax * Math.sin(e.angle)]; // on its major axis
     let lo = e.t, hi = e.t + e.span;
     for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (nebulaRadius(e, m) < u * e.Rmax) lo = m; else hi = m; }
     assert.ok(shockAt(p, q) <= hi + 1e-6, 'swept up when reached');
   }
 });
 
-test('the gas, mirrored: the shader\'s noise and remnant light, the same functions', () => {
+test('the gas, mirrored: the shader\'s noise and disc light, the same functions', () => {
   // Hoskins' hash in 3D, each lattice value through a triangle wave: uniform, and the noise continuous.
   const v = Array.from({ length: 20000 }, (_, i) => noise3G(i * 0.731, i * 0.377, i * 0.113));
   assert.ok(v.every(x => x >= 0 && x <= 1));
@@ -103,13 +123,20 @@ test('the gas, mirrored: the shader\'s noise and remnant light, the same functio
   assert.match(src, /float dewH3\(vec3 p\) \{ p = fract\(p \* \.1031\); p \+= dot\(p, p\.zyx \+ 31\.32\); return fract\(\(p\.x \+ p\.y\) \* p\.z\); \}/);
   assert.match(src, /p = p \* 2\.07 \+ vec3\(1\.7, 9\.2, 4\.4\)/);
   assert.match(src, /p = p \* 2\.03 \+ vec3\(5\.1, 2\.3, 7\.9\)/);
-  assert.match(src, /float front = cf \* \(\(\.03 \+ \.3 \* bf\) \* limb \+ 4\.8 \* wf \* \(\.35 \+ \.65 \* bf\)\)/);
-  assert.match(src, /float af = \.8 \+ \.1 \* \(2\.0 \* dewN3\(pf \/ max\(length\(pf\), 1e-3\) \* 3\.4 \+ o\) - 1\.0\);/);
-  // A remnant's light: its shell's and its ejecta's, zero beyond it, brighter toward its limb on the whole.
-  const e = plans[0].events[1], k = (r, a) => sphereGas([r * Math.cos(a), r * Math.sin(a)], 1, e.seed, e.hot)[0];
-  assert.equal(k(1.15, 0), 0);
-  const mean = r => Array.from({ length: 64 }, (_, i) => k(r, i * 0.098)).reduce((s, x) => s + x, 0) / 64;
-  assert.ok(mean(0.9) > mean(0.3), 'its shell brighter than its middle');
+  // Its projection, its winding and its gas (dewDiscPoint, dewWind, dewDisc against discPoint, discGas).
+  assert.ok(src.includes('float y = (e.y * (${f(DISC.eye)} - w * ci) + ${f(DISC.eye)} * w * si) / max(${f(DISC.eye)} * ci + e.y * si, .02);'));
+  assert.ok(src.includes('float psi = spin * (${f(DISC.wind)} * log(length(p) + .14) + ${f(DISC.turn)} * x)'));
+  assert.match(src, /float gas = \(\.05 \+ \.36 \* soft\) \* \(\.2 \+ \.8 \* arm\) \+ 4\.4 \* wisp \* \(\.3 \+ \.7 \* soft\) \* \(\.25 \+ \.95 \* arm\);/);
+  assert.match(src, /float thick = stride \* exp\(-pow\(h \/ \(\.3 \+ \.75 \* exp\(-2\.6 \* rho\)\), 2\.0\)\);/);
+  assert.match(src, /clear \*= exp\(-\(\.07 \+ 1\.5 \* lane\) \* K \* stride \* \.32 \* exp\(-pow\(h \/ \.42, 2\.0\)\)\);/);
+  // A disc's light: none beyond it, its core the brightest, its arms brighter than between them.
+  const e = plans[0].events.reduce((a, b) => a.aspect > b.aspect ? a : b);
+  const k = (r, a) => discGas(e, [r * Math.cos(a), r * Math.sin(a)], 1)[0];
+  assert.equal(k(1.7, 0), 0);
+  const round = r => Array.from({ length: 96 }, (_, i) => k(r, i * Math.PI / 48)), mean = r => round(r).reduce((s, x) => s + x, 0) / 96;
+  assert.ok(k(0.001, 0) > 2 * mean(0.4) && mean(0.4) > mean(0.95), 'fainter outward');
+  const ring = round(0.5).sort((a, b) => a - b);
+  assert.ok(ring[86] > 3 * ring[10], 'wound into arms');
   const g = gasAt(plans[0], e.S);
   assert.ok(g.rho >= SPOTS.ism && g.gold >= 0 && g.teal >= 0);
 });
@@ -260,25 +287,28 @@ test('track geometry: continuous closed lanes, invertible placement, exact final
  }
 });
 
-test('the hold lets go as the transition ends (GLASS_RELEASE 1.2); the strip comes in as Science; the dawn is the slowest', () => {
+test('the hold releases at GLASS_RELEASE 1.2, keeping the click and the longer scroll orbit separate', () => {
   assert.equal(GLASS_RELEASE, 1.2);
   for (const p of plans) {
     const pin = p.phone ? HOLD.pinTouch : HOLD.pin, L = holdFor('glass', pin), H = p.H * (1 + pin * L.pin), T = 4000;
     assert.equal(L.leadOut, 0);
     const release = T + H - p.H;
     near(transitP(glassEase(holdAt(release, T, H, p.H, L.leadIn, L.leadOut).p)), GLASS_RELEASE, 1e-12);
-    const first = Math.min(...p.events.map(e => e.t));
+    const first = Math.min(...p.events.map(e => e.t)); // click plan, not the scroll ignitions
     for (let sy = T - L.leadIn * p.H; sy < release; sy += 13) {
-      const { y, p: raw } = holdAt(sy, T, H, p.H, L.leadIn, L.leadOut), P = transitP(glassEase(raw));
+      const { y, p: raw } = holdAt(sy, T, H, p.H, L.leadIn, L.leadOut), P = transitP(glassEase(raw,pin));
       if (y > 0) assert.ok(P <= first - 0.022 + 1e-9, `a supernova while the strip comes in at ${p.W}, P=${P}`);
     }
   }
-  // The card's light given back as Racing's dawn (P 1.02 → 1.11) gets the most scroll; the gas gathering
-  // into its drops (.34 → .5) more than the supernovae.
-  const rate = P => glassRaw(P + 0.01) - glassRaw(P);
-  for (const P of [0, 0.2, 0.4, 0.6, 0.8, 0.9]) assert.ok(rate(P) < rate(1.04), `slower at the dawn than at ${P}`);
-  assert.ok(rate(0.4) > rate(0.15), 'the spots unhurried');
-  for (let r = 0; r <= 1; r += 0.01) near(glassRaw(transitP(glassEase(r))), r, 1e-6, 'its inverse');
+  for (const pin of [HOLD.pin, HOLD.pinTouch]) {
+    const rate = P => glassRaw(P + 0.01, pin) - glassRaw(P, pin);
+    for (const P of [0, 0.2, 0.34, 0.9]) assert.ok(rate(P) < rate(1.04), `slower at the dawn than at ${P}`);
+    for (const P of [0.56, 0.59, 0.7]) assert.ok(rate(P) > 2 * rate(0.45) && rate(P) > 2 * rate(0.2), `slow at impact and in the debris (${P})`);
+    assert.ok(rate(.75) > rate(1.04), 'time to follow the broken surfaces around the hole');
+    assert.ok(rate(0.33) < rate(0.15), 'the planets collect more quickly than their parent spirals');
+    assert.ok(rate(.75)<rate(.80) && rate(.80)<rate(.83), 'no speed spike as the debris fills the disc');
+    for (let r = 0; r <= 1; r += 0.01) near(glassRaw(transitP(glassEase(r,pin)),pin), r, 1e-6, 'its inverse');
+  }
   const home = readFileSync(new URL('../../../static/site/home.js', import.meta.url), 'utf8');
   // (home.js surfaces a held band from HELD: Racing's content from P 1.02 over .16.)
   assert.deepEqual(HELD.glass, [1.08, 0.10]);

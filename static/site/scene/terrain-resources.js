@@ -117,6 +117,14 @@ export function createTerrainResources(gl, coarse) {
     ready: (W = innerWidth, H = innerHeight) => ready && plans.has(keyOf(W, H)),
     failed: () => failed,
     plateReady: () => !!plate,
+    // The living glass needs the same ridges after the paint and crown
+    // textures have been released. Use the small plate on a cold visit.
+    bindHeight() {
+      if (!ready) return false;
+      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.activeTexture(gl.TEXTURE0);
+      return true;
+    },
     // The plate onto unit 7 (active unit left at 0), or nothing there until it has arrived, so no other
     // world's texture is ever read as heights; false until it has arrived.
     bindPlate() {

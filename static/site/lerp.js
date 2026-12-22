@@ -112,12 +112,20 @@ export function holdAt(sy, T, H, vh, leadIn = HOLD.leadIn, leadOut = HOLD.leadOu
 }
 // Every transit starts slowly, giving time at the foot of the band above: the progress it plays at.
 export const holdEase = p => clamp01(p) ** 1.35;
-// Racing's hold paces its transition by stretch: how much scroll each part of P gets, relative. It
-// starts from rest, the supernovae unhurried, the gas gathering into its drops slower still, the freeze
-// and the vacuum steady, and the ending (the card giving its light back as Racing's dawn) slowest.
-// glassEase maps the hold's raw progress to p as holdEase does for the others; glassRaw inverts it (for
-// the tools that seek a P).
-const GLASS_PACE = [[-0.2, 3.2], [-0.1, 1.15], [0.28, 1.15], [0.34, 1.6], [0.5, 1.6], [0.56, 1.45], [0.84, 1.45], [0.92, 1.3], [0.98, 2.0], [1.12, 2.0], [1.2, 1.7]];
+// One continuous pace for Racing. Each row gives P and seconds per unit
+// of P on desktop and touch. Integrate once, including the time spent
+// following fragments. Separate holds here used to race through the gap
+// between the last orbit and the bright disc.
+// The extra revolution in glsl/accretion.js shares the last three
+// orbital cues. It starts in the debris and coasts into the lane wave.
+export const DISC_TURN = Object.freeze([.774, .831, .888]);
+const GLASS_PACE = [
+  [-.20, 18.382, 12.603], [-.10, 7.181, 4.923], [.16, 7.181, 4.923],
+  [.235, 6.277, 4.143], [.324, 7.03, 4.84], [.395, 7.38, 5.03], [.469, 8.369, 5.693],
+  [.588, 24.127, 16.694], [.66, 16.18, 11.54],
+  [DISC_TURN[0], 20.192, 14.872], [DISC_TURN[1], 35.506, 24.563], [DISC_TURN[2], 10.951, 9.434],
+  [.98, 17.554, 14.521], [1.108, 17.554, 14.521], [1.19, 10.14, 6.95], [1.20, 10.05, 6.89],
+];
 // Outdoors' original pace gives the paint and glass their scroll distances. Only the dive,
 // flight and climb gain distance for the four seasons (makeFolioPacing).
 const FOLIO_PACE = [[-0.2, 6.0], [-0.08, 1.2], [0.15, 1.2], [0.3, 1.0], [0.44, 0.85], [0.76, 0.95], [0.94, 1.5], [1.1, 1.9], [1.2, 1.7]];
@@ -153,7 +161,9 @@ function paceTable(PACE) {
 // the motes settling, and the band surfacing. The lead-in's stretch is found for each pin (lensTable).
 const LENS_PACE = lead => [[-0.2, lead], [-0.142, lead], [-0.124, 1.48], [0.054, 1.48], [0.066, 1.87], [0.314, 1.87], [0.326, 1.98],
   [0.55, 1.98], [0.562, 2.23], [0.734, 2.23], [0.746, 2.97], [0.994, 2.97], [1.006, 1.86], [1.074, 1.86], [1.086, 2.68], [1.2, 2.68]];
-const GLASS_TABLE = paceTable(GLASS_PACE), FOLIO_TABLE = paceTable(FOLIO_PACE);
+const GLASS_TABLE = paceTable(GLASS_PACE);
+const GLASS_TOUCH = paceTable(GLASS_PACE.map(([p, , touch]) => [p, touch]));
+const FOLIO_TABLE = paceTable(FOLIO_PACE);
 // Preserve the original lens clock for the camera and light paths. The
 // glass rests for 0.99 screens before the first current leaves a summit.
 const lensSpan = pin => 5.2 * pin + HOLD.leadIn;
@@ -168,18 +178,14 @@ function lensTable(pin) {
   }
   return t;
 }
-// Keep some extra travel for the last painted lap. Take time from the
-// revolving disk without compressing the stroke into an unreadable flash.
 function travelScreens(style,pin){
   const touch = pin === HOLD.pinTouch;
-  const seconds = style === 'glass' ? (touch ? 9 : 13) : (touch ? 10 : 16);
+  const seconds = style === 'glass' ? (touch ? 13.5 : 18.5) : (touch ? 10 : 16);
   return seconds * SCREENS_PER_SECOND;
 }
-export const glassRaw = (P, pin=HOLD.pin) => {
-  const lanes = stretch(P,.80,.945,1.108,1.19);
-  const share = pin === HOLD.pinTouch ? .144 : .092;
-  return GLASS_TABLE.inverse(P)*(1-share) + lanes*share;
-};
+const glassTable = pin => pin === HOLD.pinTouch ? GLASS_TOUCH : GLASS_TABLE;
+export const glassRaw = (P, pin=HOLD.pin) => glassTable(pin).inverse(P);
+export const glassEase = (raw, pin=HOLD.pin) => glassTable(pin).ease(raw);
 function invertHold(raw, pin, distanceAt) {
   if(raw<=0)return 0;
   if(raw>=1)return 1;
@@ -191,7 +197,6 @@ function invertHold(raw, pin, distanceAt) {
   }
   return clamp01(((low+high)/2+.2)/1.4);
 }
-export const glassEase = (raw,pin=HOLD.pin) => invertHold(raw,pin,glassRaw);
 const FOLIO_BASE = HOLD.by.folio.pin;
 function makeFolioPacing(pin) {
   const leads = HOLD.leadIn + HOLD.by.folio.leadOut, original = FOLIO_BASE * pin + leads;
@@ -302,6 +307,14 @@ function scrollFollower(omega,limit,weight){
     previous=target;
     return target+(position-target)*blend;
   };
+}
+// Soften wheel steps in the orbital shot only. Keep the departing
+// Science layout, large seeks and the landing on the live oval exact.
+export function racingScrollFollower(pin=HOLD.pin) {
+  const screens=travelScreens('glass',pin);
+  const enter=glassRaw(-.08,pin), exit=glassRaw(1.04,pin);
+  return scrollFollower(44,.65/screens,raw=>
+    smoothstep((raw-enter)*screens/.44)*smoothstep((exit-raw)*screens/.56));
 }
 // Sidereal preserves the approach and the final handoff to the live prints.
 // Keep the exposure and development legible as the camera crosses the sky.

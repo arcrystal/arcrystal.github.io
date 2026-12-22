@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { easeFor, HOLD, ORDER_SECONDS, transitP } from '../../../static/site/lerp.js';
-import { headerLight } from '../../../static/site/scene/header-light.js';
+import { headerLight, trackLight } from '../../../static/site/scene/header-light.js';
 
 const scenes = ['cosmos', 'glass', 'folio', 'darkroom', 'ink'];
 
@@ -37,4 +37,16 @@ test('the gallery gives way to pale lettering over the ink, then dark lettering 
   assert.equal(probe(7.95).shade, 1);
   assert.equal(probe(14.36).shade, 0);
   assert.equal(probe(16).strength, 0);
+});
+
+test('the lettering is held clear of the running track from its first touch until its lanes are timber', () => {
+  const H = 64, tall = 586;
+  for (const night of [false, true]) {
+    const full = night ? .5 : .86, at = (top, easel = null) => trackLight(top, top + tall, H, easel, night);
+    assert.equal(at(H + 60), 0, 'clear below the navigation');
+    assert.ok(Math.abs(at(-20) - full) < 1e-9, 'under it');
+    assert.equal(at(-tall - 40), 0, 'gone above it');
+    assert.ok(Math.abs(at(-tall, -.2) - full) < 1e-9 && at(-tall, -.03) === 0, "held on Outdoors' clock");
+    for (let top = H + 60; top > -tall - 40; top -= 4) assert.ok(Math.abs(at(top) - at(top - 4)) < .12, 'no jump');
+  }
 });

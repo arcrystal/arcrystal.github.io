@@ -41,6 +41,9 @@ function observeTerrain() {
 
 async function playback() {
   const { HOLD, holdFor, folioRaw, darkroomRaw, transitP } = await import('/static/site/lerp.js');
+  const { spanOf } = await import('/static/site/scene/lead-plan.js');
+  const { TERRAIN } = await import('/static/site/scene/terrain-plan.js');
+  const { SUMMIT_CELLS, summitFrame } = await import('/static/site/scene/glsl/folio.js');
   const canvas = document.querySelector('canvas.scene'), gl = canvas.getContext('webgl2');
   const frame = () => new Promise(requestAnimationFrame);
   function seek(P, style = 'folio') {
@@ -95,6 +98,26 @@ async function playback() {
   }
 
   window.peaks = {
+    // Read the geographic cells directly from the live canvas. The
+    // chronological skyline is drawn separately on top of this glass.
+    async panes() {
+      await frame(); await frame();
+      const w = canvas.clientWidth, h = canvas.clientHeight, k = h / spanOf(w, h);
+      const [, , dx, dz] = summitFrame(document.querySelector('[data-skyline-band] select').value, w, h);
+      const image = document.createElement('canvas');
+      image.width = w; image.height = h;
+      const ctx = image.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(canvas, 0, 0, w, h);
+      const cells = {}, r = Math.max(2, Math.round(.23 * k));
+      for (const [name, [x, z]] of SUMMIT_CELLS) {
+        const u = Math.round(w / 2 + (x - dx - TERRAIN.size / 2) * k);
+        const v = Math.round(h / 2 - (z - dz - TERRAIN.size / 2) * k);
+        if (u < r || v < r || u + r > image.width || v + r > image.height) continue;
+        cells[name] = { bytes: Array.from(ctx.getImageData(u - r, v - r, 2 * r, 2 * r).data) };
+      }
+      const fig = document.querySelector('[data-skyline-band]');
+      return { cells, name: fig.querySelector('select').value, lit: fig.querySelector('.sk-peak.is-now').dataset.name };
+    },
     async at(P, style) { seek(P, style); return sample(P, style); },
     async glide(a, b) {
       for (let i = 1; i <= 18; i++) { seek(a + (b - a) * i / 18); await frame(); }
@@ -108,6 +131,30 @@ function compare(a, b) {
   let total = 0;
   for (let i = 0; i < a.bytes.length; i++) total += Math.abs(a.bytes[i] - b.bytes[i]);
   return total / (a.bytes.length * .75);
+}
+
+async function checkSummitLight(page) {
+  await page.eval(() => document.querySelector('[data-skyline-band] [data-sk-step="-1"]').focus({ preventScroll: true }));
+  const read = async name => {
+    const frame = await page.eval(() => peaks.panes());
+    assert.equal(frame.name, name);
+    assert.equal(frame.lit, name);
+    assert.ok(frame.cells.Jackson && frame.cells.Pierce, 'both summits in the window');
+    return frame.cells;
+  };
+  const initial = await read('Jackson');
+  await page.press('ArrowLeft');
+  const previous = await read('Pierce');
+  await page.press('ArrowRight');
+  const back = await read('Jackson');
+  // Allow slight drift in the light outside the glass while the two
+  // panes exchange the highlight. A global relight should fail.
+  for (const name of Object.keys(initial)) {
+    const change = compare(initial[name], previous[name]);
+    const target = name === 'Jackson' || name === 'Pierce';
+    assert.ok(target ? change > 6 : change < 5, `${name} pane changed by ${change.toFixed(2)} RGB on ArrowLeft`);
+    assert.ok(compare(initial[name], back[name]) < 5, `${name} pane did not return on ArrowRight`);
+  }
 }
 
 // Camera movement alone can change the entire frame. Sample well clear of the
@@ -199,6 +246,7 @@ async function exercise(page, mode) {
   const lit = await at(1.195), end = await at(1.2), start = await at(-.185, 'darkroom');
   const release = compare(lit, end), handoff = compare(end, start);
   assert.ok(release < 8 && handoff < 8, `glass changed by ${release} at release, ${handoff} at handoff`);
+  await checkSummitLight(page);
 
   // Relight the same flight in place. In particular the sky, the snow
   // and the canopy should change before any glass enters the frame.
@@ -213,6 +261,7 @@ async function exercise(page, mode) {
   const last = await at(1.195), settled = await at(1.2), first = await at(-.185, 'darkroom');
   assert.ok(nightMap < 5 && compare(last, settled) < 8 && compare(settled, first) < 8,
     'map or stained glass changed at the blue-hour handoff');
+  await checkSummitLight(page);
   await toggle();
 
   await at(.64);
