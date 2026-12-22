@@ -230,16 +230,16 @@ const vec2 ES_LANES[9]=vec2[9](vec2(0,3),vec2(3,6),vec2(0,6),vec2(0,6),vec2(6,8)
 vec3 esLane(int i,vec2 p,float radial,float scale,float aa,out float chalk) {
   float radius=TR_IN+radial*TR_LANE;
   float d=abs(radial-round(radial))*TR_LANE;
-  float stripe=trStripe(d,.00087,aa);
+  float stripe=trStripe(d,trLineWidth(),aa);
   float phase=trShapePhase(p,TR_A,radius);
   vec3 rubber=trRubber(p,radial,phase,scale);
   if(i<2||i==8) {
     rubber=trMark(rubber,p.x-TR_START,aa,1.);
     float tick=trStripe(p.x+.019+floor(clamp(radial,.0,7.))*.014,.00118,aa);
-    stripe=max(stripe,max(trStripe(p.x-TR_START,.00185,aa),tick*.78*(1.-smoothstep(.19,.36,abs(fract(radial)-.5)))));
+    stripe=max(stripe,max(trStripe(p.x-TR_START,trTapeWidth(),aa),tick*.78*(1.-smoothstep(.19,.36,abs(fract(radial)-.5)))));
   }
   chalk=stripe;
-  return mix(rubber,TR_CHALK,stripe*.91);
+  return mix(rubber,trChalk(p),stripe*.91);
 }
 
 // Intersect a view ray with the solid infield as it rolls toward the viewer.

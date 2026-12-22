@@ -32,6 +32,12 @@ vec3 trRubber(vec2 p,float radial,float phase,float scale){
  float bead=1.-smoothstep(.085,.26+.115*size,dist);
  float relief=bead*(.162*(size-.6)-.39*dot(f,vec2(.57,.82)))-.021;
  clay+=relief*smoothstep(145.,650.,scale);
+ // A raking pool of stadium light lifts the near bend out of the
+ // amber sky. Keep it in material space as the lanes lift off.
+ float rakeX=p.x+.41*p.y-.458;
+ float light=exp(-81.*rakeX*rakeX)*smoothstep(-.14,.19,p.y);
+ clay*=mix(vec3(1.),vec3(.94,.86,.91),uNight);
+ clay+=uNight*light*vec3(.092,.15,.206)*(.89+grain*.46+relief);
  return clay*(1.-.18*exp(-abs(radial-.16)*3.));
 }
 vec3 trGrass(vec2 p,float radial){
@@ -40,15 +46,24 @@ vec3 trGrass(vec2 p,float radial){
  float canopy=noise(p*32.);
  float sun=clamp(.54-.75*p.y-.69*p.x+.19*canopy,0.,1.);
  vec3 turf=mix(vec3(.082,.201,.184),vec3(.282,.441,.295),sun);
+ turf+=uNight*(vec3(-.063,-.036,.009)+vec3(.033,.090,.106)*smoothstep(.14,.48,p.x+.42*p.y));
  turf+=vec3(.026,.044,.024)*cut+.069*grain+.052*(canopy-.5);
  // A low concrete curb shades the recessed turf.
  return turf*(1.-.49*exp(1.48*min(0.,radial)));
 }
 // Approximate pixel coverage of a painted boundary, including subpixel phone lanes.
+// At a phone's scale the desktop paint would be half a CSS pixel wide
+// before tilt. Use the same coat on the orbit, stadium and lifted rails.
+float trLineWidth() { return mix(.00158,.00087,smoothstep(400.,660.,R.x)); }
+float trTapeWidth() { return trLineWidth()+.00098; }
 float trStripe(float dist,float width,float aa) {
  return (1.0-smoothstep(max(width-aa,0.0),width+aa,abs(dist)))*min(1.0,1.38*width/aa);
 }
-const vec3 TR_CHALK=vec3(.978,.953,.882);
+vec3 trChalk(vec2 p) {
+ float beam=p.x+.41*p.y-.458;
+ float key=exp(-65.*beam*beam)*smoothstep(-.14,.19,p.y);
+ return mix(vec3(.978,.953,.882),vec3(.967,.963,.943)+vec3(.063,.21,.34)*key,uNight);
+}
 // The raised chalk catches light on its left lip and casts a narrow
 // shadow into the rubber. The same cross section leaves with the timber.
 vec3 trMark(vec3 rubber,float x,float aa,float coat){
@@ -58,7 +73,7 @@ vec3 trMark(vec3 rubber,float x,float aa,float coat){
 }
 // Each border starts and finishes its lap on the same transverse line.
 // The straight stretches out of a point on the top of the hot disc.
-vec3 trPaintLap(vec3 col,float phase,float radial,float laneWidth,float aa,float P,float written,float origin){
+vec3 trPaintLap(vec3 col,float phase,float radial,float laneWidth,float aa,float P,float written,float origin,vec2 p){
  float j=clamp(floor(radial+.5),0.,8.);
  float d=abs(radial-j)*laneWidth;
  float k=j/8.;
@@ -80,12 +95,12 @@ vec3 trPaintLap(vec3 col,float phase,float radial,float laneWidth,float aa,float
  float head=exp(-lag*lag*1220.)*live;
  float tail=exp(-max(0.,lag)*14.)*smoothstep(-.014,.015,lag)*live;
  float wick=head+.73*tail;
- float hotLine=trStripe(d,mix(.0015,.00087,cool),aa);
+ float hotLine=trStripe(d,mix(max(.0015,trLineWidth()),trLineWidth(),cool),aa);
  float fresh=cool*(1.-smoothstep(1.064,1.126,P));
  float halo=exp(-d/max(1.45*aa,.13*laneWidth));
  // A copper filament remains visible ahead of the tip. Behind it,
  // the luminous core contracts to the actual width of the cured paint.
- vec3 filament=mix(vec3(1.,.556,.248),TR_CHALK,cool);
+ vec3 filament=mix(vec3(1.,.556,.248),trChalk(p),cool);
  filament+=fresh*vec3(.068,.145,.194);
  col=mix(col,filament,hotLine*mix(.73,.91,cool)*written);
  col+=halo*vec3(.31,.081,.015)*(1.-cool)*written;
@@ -121,14 +136,16 @@ vec3 trStadium(vec3 col,vec2 p,float a,float inner,float laneWidth,float scale,f
  float facing=clamp(.5-p.x+.13*p.y,0.,1.);
  vec3 side=mix(vec3(.148,.044,.039),vec3(.373,.144,.087),facing);
  side+=vec3(.32,.174,.081)*lip;
+ float bend=p.x+.41*p.y-.458;
+ side+=uNight*vec3(.31,.57,.86)*exp(-65.*bend*bend)*(.15+lip)*smoothstep(0.,.16,p.y);
  col=mix(col,side,foot*depth);
  col=mix(col,surface,appear*mix(.07,1.0,solid)*outer);
  float gutter=trStripe(r-inner+.003,.0016,aa)*depth;
  col=mix(col,vec3(.73,.74,.67)*(.58+.38*facing),gutter);
  float d=abs(radial-clamp(floor(radial+.5),0.0,8.0))*laneWidth;
- float paint=trStripe(d,.00087,aa);
+ float paint=trStripe(d,trLineWidth(),aa);
  float seam=TR_START*(a/TR_A);
- float tape=trStripe(p.x-seam,.00185,aa);
+ float tape=trStripe(p.x-seam,trTapeWidth(),aa);
  col=trMark(col,p.x-seam,aa,step(p.y,0.)*band*finish);
  // Short staggered exchange ticks, all on the straight.
  float stagger=.019+floor(clamp(radial,0.0,7.0))*.014;
@@ -136,11 +153,11 @@ vec3 trStadium(vec3 col,vec2 p,float a,float inner,float laneWidth,float scale,f
  float marks=max(tape,tick*.78)*step(p.y,0.0)*band*finish;
  if(P<1.13) {
    float origin=(a-seam)/(4.*a+6.28318530718*max(inner,r));
-   col=trPaintLap(col,phase,radial,laneWidth,aa,P,1.,origin);
+   col=trPaintLap(col,phase,radial,laneWidth,aa,P,1.,origin,p);
    // A single coat at the crossings, identical to the resting surface.
-   col=mix(col,TR_CHALK,.91*max(0.,marks-paint)/(1.-.91*paint));
+   col=mix(col,trChalk(p),.91*max(0.,marks-paint)/(1.-.91*paint));
  } else {
-   col=mix(col,TR_CHALK,max(paint,marks)*appear*mix(.28,.91,solid));
+   col=mix(col,trChalk(p),max(paint,marks)*appear*mix(.28,.91,solid));
  }
  if(energy>0.0)col+=vec3(.22,.075,.045)*exp(-d*scale/1.6)*band*energy*appear;
  return col;

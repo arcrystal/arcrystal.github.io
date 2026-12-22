@@ -843,7 +843,8 @@ void main() {
     float milky = (1.0 - smoothstep(1.0 - z - .08, 1.0 - z + .02, rr)) * (1.0 - .4 * z);
     vec3 tintL = snowLin(tint);
     // Clear ice: its gas's light locked in, deepest at its middle, dark toward its rim, a cool rim light.
-    vec3 ice = tintL * (.12 + .95 * hh * hh) * (.8 + .5 * vGlow) + vec3(.55, .78, 1.0) * pow(rr, 6.0) * .3;
+    float rim = uClick > .5 ? rr : min(rr,1.);
+    vec3 ice = tintL * (.12 + .95 * hh * hh) * (.8 + .5 * vGlow) + vec3(.55, .78, 1.0) * pow(rim, 6.0) * .3;
     vec3 frozen = mix(ice, vec3(.9, .94, .98) * (.45 + .4 * hh), milky * .8);
     float front = (rr - (1.0 - z)) / .05;
     frozen += vec3(1.0, .98, .95) * exp(-front * front) * .3 * (1.0 - z);
@@ -864,7 +865,17 @@ void main() {
       }
     }
     frozen += mix(vec3(.7, .9, 1.0), tintL + .4, .4) * crack * 1.2;
-    frozen += vec3(1.0, .99, .97) * flash * 1.4;
+    if (uClick > .5) {
+      frozen += vec3(1.0, .99, .97) * flash * 1.4;
+    } else {
+      // The flash catches a travelling point on the cap, with the gas
+      // colour still visible around it. Preserve fractional coverage
+      // through snowDisp's square root, especially on the smallest ice.
+      vec2 cap = vL + vec2(.36,.54) * (1.-z);
+      float spark = exp(-6.*dot(cap,cap));
+      frozen += vec3(1.,.99,.97) * flash * (.28+.34*hh+2.5*spark);
+      frozen *= cov*cov;
+    }
     col = mix(col, frozen, smoothstep(0.0, .0015, x));
     alpha = max(alpha, cov * .95);
   }
@@ -904,6 +915,7 @@ out vec3 vU;
 out float vImage;
 out vec2 vEmission;
 flat out vec4 vGrain;
+flat out vec4 vPrism; // first plane, count, parent radius, freeze progress
 // Reuse the actual surviving shard instance and its trail. Shorten the
 // glowing tail into a small piece of matte rubber as the orbit brakes.
 void rubberGrain(int k,float P,vec2 WH,vec2 toS,float seed){
@@ -950,6 +962,7 @@ void main() {
   if (orbit) lag = .002;
   float seed = fract(float(k) * .618034);
   vGrain=vec4(-1.);
+  vPrism=vec4(0.);
   if(orbit && P>.86){
     if(acSecondary || t1<=.86){gl_Position=GONE;return;}
     rubberGrain(k,P,WH,toS,seed);
@@ -960,11 +973,14 @@ void main() {
   if (acSecondary && (P <= .62 || dd(int(dd(23).x)+k*2).z < 0.0)) { gl_Position = GONE; return; }
   if (orbit) vImage *= (1.0 - .90 * melt) * (1.0 - smoothstep(.77, .86, P));
   float u = (P - t0) / max(t1 - t0, 1e-4);
-  // A whole mirror disappears on one frame. All its sectors must be
-  // present there, even those whose individual orbits start a beat later.
-  bool mirror = orbit && S2.w >= 1. && S2.w < 2. && all(equal(S0.xy,dd(4).xy));
+  // The lips on the intact chrome are the very edges of the moving ice.
+  // Render them early at their rest positions, then release every facet
+  // of a mirror together even if some start their orbits a beat later.
+  bool chrome = orbit && S2.w >= 1. && S2.w < 2.;
+  bool mirror = chrome && all(equal(S0.xy,dd(4).xy));
   vec4 clock = mirror ? dd(10) : vec4(0.);
-  if (P < (mirror ? clock.y : t0-lag) || u >= 1.0 || vImage <= 0.0) { gl_Position = GONE; return; }
+  vec4 ice = chrome ? dd(base+5) : vec4(0.);
+  if (P < (chrome ? ice.y-ice.z : t0-lag) || u >= 1.0 || vImage <= 0.0) { gl_Position = GONE; return; }
   float r = S0.z, a0 = S0.w, a1 = S1.x, D = a1 - a0, mid = .5 * (a0 + a1), kind = floor(S2.w + .0001), r1 = (S2.w - kind) * 1000.0;
   bool whole = D > 6.0 && r1 < .5;
   float dc = whole ? 0.0 : 4.0 * sin(D * .5) * (r * r * r - r1 * r1 * r1) / (3.0 * D * (r * r - r1 * r1));
@@ -982,6 +998,13 @@ void main() {
   // Before its pull: where it split, the crack opening a little.
   float open = smoothstep(-lag, 0.0, P - t0) * (uClick>.5?1.2:0.0);
   vec2 tang = bd, home = S0.xy + bd * (dc + open);
+  if (chrome) {
+    vec4 site = dd(base+3), box = dd(base+4);
+    vPrism = vec4(site.zw, ice.x, 1. + (P-ice.y)/ice.z);
+    vL = mix(box.xy, box.zw, QUAD[gl_VertexID]);
+    home = site.xy;
+    l = vL - (home-S0.xy);
+  }
   float speed = 0.0;
   vec2 pos = home;
   if (u > 0.0) {
@@ -1054,8 +1077,9 @@ void main() {
   vU = vec3(u, melt, along);
   gl_Position = project(p3);
 }`;
-const SHARDS_FS = FHEAD + SNOW_FS + SHADOW_FS + MIRROR_GLINT + /* glsl */ `
+const SHARDS_FS = FHEAD + NOISE + SNOW_FS + SHADOW_FS + MIRROR_GLINT + /* glsl */ `
 uniform float uNight;
+uniform sampler2D uReach;
 in vec2 vL;
 in vec4 vSec;
 in vec2 vCuts;
@@ -1066,6 +1090,8 @@ in vec3 vU;
 in float vImage;
 in vec2 vEmission;
 flat in vec4 vGrain;
+flat in vec4 vPrism;
+vec4 prismData(int i) { return texelFetch(uReach, ivec2(i%1024,i/1024), 0); }
 void main() {
   if(vGrain.x>=0.){
     float seed=vGrain.z,hot=vGrain.y;
@@ -1094,11 +1120,55 @@ void main() {
   float side = vCuts.x - abs(vCuts.y);
   float dCut = whole ? 1e3 : side;
   if (vSec.y > .5) dCut = min(dCut, radius - vSec.y);
+  vec4 lip = vec4(0.);
+  vec2 chip = vL;
+  int edge = 0;
+  bool chrome = vPrism.z > 0.;
+  if (chrome) {
+    r = vPrism.z;
+    rr = radius / r;
+    dArc = r - radius;
+    // All cells sample the same small irregularities in parent space.
+    // Each chipped edge stays matched to its neighbour until release.
+    float scale = clamp(r/135.,.33,1.35);
+    vec2 q = vL / scale;
+    chip += scale * (vec2(noise(q*.136),noise(q*.129+35.))- .5) * 3.1;
+    chip += scale * (noise(q*.47)-.5) * vec2(1.1,-1.3);
+    dCut = 1e4;
+    for (int j=0; j<int(vPrism.y); j++) {
+      int i = int(vPrism.x) + 2*j;
+      vec4 cut = prismData(i);
+      float d = dot(cut.xy, chip) + cut.z;
+      if (d < dCut) { dCut = d; lip = cut; edge = i; }
+    }
+  }
   float dIn = min(dArc, dCut);
   float aa = max(fwidth(dIn), .3);
   float cov = smoothstep(-aa, aa, dIn) * shadowVisibility();
   if (uClick > .5 && !whole) cov *= step(0.0, side);
   if (cov <= 0.0) discard;
+  if (chrome && vPrism.w < 1.) {
+    // Propagation along connected fractures: deep primary fork first,
+    // then a finer silver web. The moving tip throws light into the glass.
+    vec4 times = prismData(edge+1);
+    float s = dot(chip,vec2(lip.y,-lip.x));
+    float age = vPrism.w - mix(times.z, times.w, clamp((s-times.x)*times.y,0.,1.));
+    float depth = lip.w;
+    float reach = smoothstep(-.018,.032,age);
+    float tip = exp(-135.*age*age);
+    float light = smoothstep(-.68,.68,dot(lip.xy,vec2(.64,.77)));
+    float width = (.44 + 1.23*depth)*clamp(r/114.,.54,1.15);
+    float distanceIn = max(0.,dCut) / max(width,.57*aa);
+    float seam = exp(-distanceIn);
+    float scatter = exp(-.26*distanceIn);
+    vec3 silver = mix(vec3(.60,.92,1.),vec3(1.,.91,.70),uNight);
+    vec3 cut = mix(vec3(.015,.085,.16),silver,light);
+    float strength = cov*reach*max(.18+.82*depth,smoothstep(.76,1.,vPrism.w)*.84);
+    float opacity = strength*min(1.,1.52*seam+.16*scatter);
+    vec3 gleam = vec3(.31,.72,1.)*scatter*strength*(.13+.72*tip);
+    o=vec4(cut*opacity + gleam + silver*tip*seam*strength,opacity);
+    return;
+  }
   vec3 n = normalize(vN + vec3(vL / r * .45, 0.0));
   if (n.z < 0.0) n = -n;
   vec3 L = normalize(vec3(-.45, -.6, .66)), H = normalize(L + vec3(0.0, 0.0, 1.0));
@@ -1124,8 +1194,8 @@ void main() {
     if (uClick < .5) {
       // Each broken mirror sees a displaced patch of the same luminous
       // gas as the original lens. Keep the principal fracture edge crisp.
-      float radial = (radius - vSec.y) / max(r - vSec.y, .01);
-      float plane = vCuts.y / max(vCuts.x, .001) * .45 + radial - .5;
+      float plane = chrome ? (dCut-2.) / r :
+        vCuts.y / max(vCuts.x, .001) * .45 + (radius - vSec.y) / max(r - vSec.y, .01) - .5;
       float ridge = exp(-abs(plane) * min(r, 64.0));
       float slope = smoothstep(-.04, .04, plane);
       vec2 uv = vReflection + (rf.xy + n.xy * (slope - .5)) * vec2(.085, -.14);
@@ -1142,8 +1212,10 @@ void main() {
   if (uClick < .5) {
     // Two bevels face opposite light sources. A steep grazing reflection
     // travels over the shoulder, bordered by a thin internal shadow.
-    float bevel = exp(-max(dIn, 0.0) / max(.6, .48 * aa));
-    float facing = dot(n.xy, vec2(-.63, -.77)) + sign(vCuts.y) * .28;
+    float thickness = chrome ? (.89+.87*lip.w)*clamp(r/114.,.52,1.16) : .6;
+    float bevel = exp(-max(dIn, 0.0) / max(thickness, .48 * aa));
+    float facing = dot(n.xy, vec2(-.63, -.77)) +
+      (chrome ? dot(lip.xy,vec2(.52,.65)) : sign(vCuts.y) * .28);
     float key = smoothstep(-.4, .72, facing);
     vec3 glass = mix(vec3(.12,.48,.78), vec3(.86,.98,1.0), key);
     float facet = smoothstep(-.1, .95, abs(n.z)) * (.40 + .60 * vSec.w);

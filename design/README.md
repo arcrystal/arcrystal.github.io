@@ -8,7 +8,7 @@ Scroll on and the illustration becomes the first frame of the next chapter.
 | --- | --- | --- | --- | --- | --- | --- |
 | 01 | About Me | Butter yellow | `#FFF3B8` | `#241D09` | DM Sans | A red train on a Boston bridge. The caption links to the essay on rubber tires. |
 | 02 | Science | Blue | `#DCECFB` | `#04080F` | Unbounded, JetBrains Mono | A rotating pulsar, its signal and three experiments with light. |
-| 03 | Racing | Apricot | `#FFEBCE` | `#261911` | DM Sans | An eight-lane track and two dates, Tuesday’s training race and Saturday’s Birkebeiner. |
+| 03 | Racing | Apricot | `#FFEBCE` | `#261911` | DM Sans | An eight-lane track with links to the race log and the Birkie. |
 | 04 | Outdoors | Fern | `#E2EFDB` | `#0F1913` | Cormorant | A selectable skyline in climbing order over a geographic map in stained glass. |
 | 05 | Photography | Safelight | `#FBE4DC` | `#0B0A09` | DM Sans 300, JetBrains Mono | Twelve numbered prints. A photograph of Mount Fuji and one of a deer lead into Japan. |
 | 06 | Chess | Wisteria | `#EEE9FC` | `#19152C` | Shippori Mincho | The Scotch Game stops after 3. d4. The reader can play Black’s reply or replay the opening. |
@@ -136,7 +136,7 @@ turn takes 380 ms, a matched example 510 ms and the About illustration
 | --- | --- |
 | About Me | The bridge drawing carries into the introduction. Its caption takes the train to `#hills`. |
 | Science | The pulsar keeps its viewing angle, inclination, phase and play state at `#pulsar`. Two other links open the interference lab and imaging room directly. |
-| Racing | The dates part to make room for the Cable to Hayward course at `#featured-race`. Tuesday opens `#training`. |
+| Racing | The race log opens at `#races`. The separate Birkie link leads to the ski course at `#featured-race`. |
 | Outdoors | The selected summit stays lit in `#forty-eight`. A marker links to the outing in the hike log. |
 | Photography | The Fuji and deer prints lead to `#japan`. Opening an individual print uses the album’s lightbox on the homepage. |
 | Chess | The chosen position carries into the replay at `#opening-scotch`. |
@@ -305,22 +305,30 @@ through its first orbit and blends into the disk.
 
 `mirrorTurn` in `scene/accretion-plan.js` chooses a broad facet whose
 trajectory stays in view on the current layout. The drop and the shard
-share `mirrorGlint` in `scene/glsl/accretion.js`. The whole set of sectors
-appears at the instant the mirror breaks, including those whose orbits
-begin slightly later.
+share `mirrorGlint` in `scene/glsl/accretion.js`. The scroll path cuts each mirror
+into seeded Voronoi cells around the existing orbital pivots. A crack
+travels from one nick along their common edges. A shortest path tree
+sets the arrival at each junction and makes the main branches wider.
+The same edges catch silver as the fragments turn. The reflection and
+the cuts stay attached even if a fragment lingers before entering orbit.
+The separate click sequence still uses the original sectors.
 
 The [accretion model](accretion.md) describes the optics and particle motion.
 Its original hold length has since changed. `glassRaw` reserves more of the
 shorter shot for the painted lap. The ice and lane boundaries share the same
-projected rays as the lens releases. From P 1.02 to 1.14 the disk stretches
+projected rays as the lens releases. At P .935 two staggered banks of
+turf begin crossing the shadow in the direction of the future straights.
+Within the shadow, the inner lip’s projected radius supplies the missing
+surface coordinates. From P 1.02 to 1.14 the disk stretches
 into a stadium and the camera lifts to the measured oval.
 
 Nine luminous borders each complete one lap. Their tips brake to rest at
 the white start line while the last paint cools. `scene/track-plan.js` shares
 that line, the tilt and the lane widths with the still SVG. The shader
 projects the radial slope to keep the stripes sharp through the lift.
-A narrow shadow stays in the rubber under the chalk. The two dates point
-to the start line. The ski course and race clock appear on the Racing page.
+A narrow shadow stays in the rubber under the chalk. At night a cool light
+grazes the near bend. The rubber, grass and chalk keep this light as they
+rise into the easel.
 
 ### The mountains rise
 

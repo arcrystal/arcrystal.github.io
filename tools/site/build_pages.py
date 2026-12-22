@@ -816,7 +816,7 @@ def gallery_item(ident):
 REEL_NOTES = {
     'about': 'From identifying writers to rethinking Boston’s trains',
     'science': 'Three experiments with light',
-    'racing': 'From Tuesday’s race to the Birkie',
+    'racing': 'Running and skiing',
     'outdoors': 'Five years in the White Mountains',
     'photography': 'A walk into the fog on Mount Fuji',
     'chess': 'The pawn that opens up the Scotch',
@@ -880,6 +880,8 @@ def band(pkg):
     if 'secondary' in preview:
         label, fragment = preview['secondary']
         more = f'<a href="{reg["url"]}{fragment}">{esc(label)} <span aria-hidden="true">→</span></a>'
+    observation = preview.get('observation')
+    intro = f'      <p class="band-line">{esc(observation)}</p>\n' if observation else ''
     body = BANDS[pkg.id](pkg)
     return f'''<section class="band band--{pkg.id}" id="band-{pkg.id}" data-band="{pkg.id}" data-style="{pkg.style}" data-faces aria-labelledby="band-{pkg.id}-title">
   <div class="art art--{pkg.style} band-art" aria-hidden="true">{ART[pkg.style]() if pkg.style in ART else ''}</div>
@@ -888,8 +890,7 @@ def band(pkg):
     <header class="band-head">
       <p class="band-n">{chapter_number(reg)}</p>
       <h2 class="band-title" id="band-{pkg.id}-title"><a href="{reg['url']}">{esc(reg['title'])}</a></h2>
-      <p class="band-line">{esc(preview['observation'])}</p>
-      <p class="band-cta"><a href="{esc(target)}">{esc(action)} <span aria-hidden="true">→</span></a>{more}</p>
+{intro}      <p class="band-cta"><a href="{esc(target)}">{esc(action)} <span aria-hidden="true">→</span></a>{more}</p>
     </header>
 {body}
   </div>
@@ -954,24 +955,11 @@ def track_art():
 
 
 def band_racing(pkg):
-    p = pkg.meta['preview']
-    dates = []
-    for iso, day, title, fragment in p['week']:
-        stamp = date.fromisoformat(iso)
-        dates.append(f'<a class="r-stop" href="{pkg.reg["url"]}{fragment}">'
-                     f'<time datetime="{iso}">{day} · {stamp.day} {stamp:%b}</time>'
-                     f'<span>{esc(title)}</span></a>')
-    artwork = track_art()
     return f'''    <div class="band-body r-band">
-      <figure class="r-band-race" aria-label="An eight-lane running track">
-        {artwork}
-        <svg class="r-leader" viewBox="0 0 400 300" aria-hidden="true"><path d="M200 0H205Q209 0 210 5L222.1 68"/><circle cx="222.1" cy="68" r="2.5"/></svg>
-        <figcaption class="sr-only">A terracotta running track with eight white-lined lanes and a green infield.</figcaption>
+      <figure class="r-band-race">
+        {track_art()}
+        <figcaption class="sr-only">An eight-lane running track around a grass infield.</figcaption>
       </figure>
-      <div class="r-week" role="group" aria-label="Race week in February 2026">{dates[0]}
-        <svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6H100M25 3V9M50 1V11M75 3V9"/></svg>
-        {dates[1]}
-      </div>
     </div>'''
 
 

@@ -221,8 +221,11 @@ void main() {
   PTR = uPointer;
   gCardMix = uCardMix;
   vec2 px0 = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uDpr + uOrigin;
-  // Scrolling fast smears the scene a little along the direction of travel.
-  vec2 px = px0 + vec2(0.0, clamp(uVel, -3.0, 3.0) * 14.0 * (noise(px0 * 0.008 + T) - 0.5));
+  // Keep lane markings registered through the last
+  // paint pass and the easel lift, even during fast reverse scrubbing.
+  bool track = uCard.z > 0.0 && (uA == 2 || uB == 2);
+  vec2 px = px0;
+  if (!track) px.y += clamp(uVel, -3.0, 3.0) * 14.0 * (noise(px0 * 0.008 + T) - 0.5);
   vec4 o;
   if (uMode == 0) {
     // Keep the deposited sand registered to the last underwater frame.

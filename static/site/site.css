@@ -610,8 +610,6 @@ html.gl .band-art { opacity: 0; }
     }
   }
 }
-/* Racing: a large, open track below the heading and race records. */
-/* A diary line sits on the same start stripe as the last flash around the oval. */
 .seam-hold + :is(.band--science,.band--outdoors) { min-height: 119svh; align-items: center; padding-bottom: 29svh; }
 @media (max-width: 659px) and (min-height: 541px) {
   /* Leave the original portrait run-up to Gravity below the three links. */
@@ -625,49 +623,40 @@ html.gl .band-art { opacity: 0; }
 .band--racing .band-inner { gap: clamp(22px, 4vw, 72px); align-items: center; }
 .r-band { display: grid; grid-template-columns: minmax(0,1fr); gap: 0; justify-items: center; }
 .r-band-race { position: relative; margin: 0; aspect-ratio: 4 / 3; width: min(100%, 82svh); }
-.r-track-still, .r-leader { display: block; width: 100%; height: 100%; }
+/* The live track and its still share the same measured 4:3 box. */
+.band--racing .band-cta { display: flex; flex-wrap: wrap; gap: 0 clamp(20px, 2.6vw, 44px); }
+.r-track-still { display: block; width: 100%; height: 100%; --track-bend: #9a3326; --track-grass: #244235; filter: drop-shadow(2px 7px 6px #38100447); }
+[data-theme="dark"] .r-track-still { --track-bend: #ae665d; --track-grass: #163f43; }
+@media (max-width: 600px) { .r-track-still .track-borders { stroke-width: .003; } }
 .gl:not(.motion-paused) .r-track-still { display: none; }
 @media (prefers-reduced-motion: reduce) { .gl:not(.motion-paused) .r-track-still { display: block; } }
-.r-leader { position: absolute; inset: 0; overflow: visible; color: var(--c-accent-2); fill: currentColor; }
-.r-leader path, .r-week path { fill: none; stroke: currentColor; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.r-leader circle { stroke: #fff; stroke-width: 1; }
-.r-week {
-  grid-row: 1; position: relative; width: min(96%, 75svh); display: grid;
-  grid-template-columns: 1fr 38% 1fr; gap: 15px; align-items: center;
-}
-.r-week svg { width: 100%; height: 12px; color: var(--c-accent-2); }
-.r-week::before { content: ""; position: absolute; inset: 50% 50% 0 auto; border-left: 1px solid var(--c-accent-2); }
-.r-stop { display: grid; gap: 4px; color: inherit; text-decoration: none; padding: 8px 0; }
-.r-stop:last-child { text-align: right; }
-.r-stop time { font: 500 clamp(.72rem, .88vw, .9rem)/1.35 var(--font-mono); color: var(--c-accent); letter-spacing: .04em; text-transform: uppercase; }
-.r-stop span { font-weight: 550; font-size: clamp(.98rem, 1.3vw, 1.23rem); letter-spacing: -.015em; }
-.r-stop:is(:hover,:focus-visible) span { text-decoration: underline; text-decoration-color: var(--c-accent); text-underline-offset: 5px; }
+.seam-wrap > .band--racing .band-head > *, .seam-wrap > .band--racing .band-body { filter: none; }
+.seam-wrap > .band--racing .band-head > * { translate: calc(-18px * (1 - var(--surface,1))) 0; }
 @media (min-width: 900px) {
   .band--racing .band-inner { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); }
-  .r-week { margin-top: 6%; }
 }
 @media (max-width: 899px) {
   .band--racing .band-inner { max-width: 620px; gap: 12px; }
   .band--racing .band-head { gap: 10px; }
-  .r-leader, .r-week::before { display: none; }
-  .r-week { grid-row: 2; width: 100%; grid-template-columns: 1fr 11% 1fr; gap: 8px; }
-  .r-stop span { font-size: .96rem; }
   .r-band-race { width: min(108%, 50svh, calc(100vw - 2px)); }
 }
-@media (max-height: 680px) {
+@media (max-height: 730px) and (max-width: 899px) {
   .band--racing .band-head { gap: 6px; }
-  .r-week { margin: 0; grid-template-columns: 1fr 10% 1fr; gap: 6px; }
-  .r-stop time { font-size: .69rem; }
-  .r-stop span { font-size: .9rem; }
+  .seam-wrap > .band.band--racing { padding-bottom: max(25svh, 160px); }
+  .band--racing .band-cta a { margin-top: 0; }
+}
+@media (max-height: 610px) and (max-width: 599px) {
+  .band--racing .band-inner { gap: 7px; }
+  .band--racing .band-title { font-size: 2.2rem; }
+  .band--racing .band-head { gap: 3px; }
+  .seam-wrap > .band.band--racing { padding-top: calc(var(--header-h) + 8px); }
 }
 @media (orientation: landscape) and (min-width: 600px) and (max-height: 540px) {
   .seam-wrap > .band--racing { padding-block: calc(var(--header-h) + 14px) 16px; }
   .band--racing .band-inner { grid-template-columns: 4fr 5fr; max-width: none; }
-  .band--racing .band-line { font-size: 1rem; line-height: 1.35; }
   .band--racing .band-title { font-size: 2.6rem; }
   .r-band-race { width: min(100%, 72svh); }
-  .r-week { grid-row: 2; min-width: 100%; }
-  .r-leader, .r-week::before { display: none; }
+  .seam-wrap > .band.band--racing { padding-bottom: max(22svh, 106px); }
 }
 
 /* The route drawn at race pace (race-pace.js): the line draws behind a moving dot. */

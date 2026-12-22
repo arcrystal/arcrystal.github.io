@@ -513,27 +513,19 @@ void dewScience(float P, vec2 S, bool click) {
     gDropIce[i] = smoothstep(ch.x, ch.y, P);
   }
 }
-// A chrome drop freezing (cosmos.js calls it where gIce > 0): frost creeping over the mirror, glinting,
-// a white flash as it freezes through.
+// The final wash of hoarfrost under the cracks. The travelling split is
+// drawn by the shards themselves in units.js, before they start to move.
 vec3 dewChromeIce(vec3 face, vec2 px) {
   int i = gIceDrop;
   float prog = gDropIce[i];
   float frost = smoothstep(0.0, .7, prog), flash = dewG(prog,.95,.06) * .25;
   vec3 f = mix(face, face * .75 + vec3(.55, .66, .74) * (.6 + .4 * noise(px * .04 + float(i))) * .35, frost * .5);
   if(gClick<.5 && prog>0.0){
-    // Continue the fracture along the actual cuts of the twelve mirror
-    // sectors and four rings. The bright lip travels inward from the rim.
     vec4 bead=dewData(4+i);
-    vec2 d=px*dewData(0).xy/R-bead.xy;
-    float r=length(d),q=r/bead.z;
-    float axis=atan(d.y,d.x+.0001)-dewData(10+i).z;
-    float seam=abs(sin(axis*6.0))*r/6.0;
-    float arc=min(abs(q-.32),min(abs(q-.58),abs(q-.80)))*bead.z;
-    float reach=smoothstep(.9,1.23,q+prog+.17*noise(d*.12));
-    float line=exp(-min(seam,arc)*.88);
-    float glow=dewG(q+prog,1.07,.083);
-    f=mix(f,f*vec3(.54,.78,1.0)+vec3(.5,.91,1.0)*line,reach*frost);
-    f+=vec3(.30,.68,.96)*glow*frost*(.22+.38*line);
+    vec2 d=(px*dewData(0).xy/R-bead.xy)/bead.z;
+    float reach=smoothstep(.76,1.24,length(d)+prog+.18*noise(d*13.));
+    vec3 rim=mix(vec3(.64,.89,1.),vec3(.39,.72,.94),uNight);
+    f=mix(f,f*vec3(.54,.78,1.)+rim*(.11+.20*noise(d*29.)),reach*frost);
   }
   return f + vec3(1.0, .98, .94) * flash * .9;
 }

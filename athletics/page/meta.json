@@ -48,24 +48,13 @@
     "#soccer-log-title": "#soccer"
   },
   "preview": {
-    "observation": "In the winter of 2026, I raced on skis most Tuesday nights. Four days after race seven, I lined up for the American Birkebeiner in Wisconsin.",
-    "action": "Follow that winter",
-    "target": "/athletics/athletics.html#featured-race",
-    "route": "static/site/route-birkie.json",
-    "week": [
-      [
-        "2026-02-17",
-        "Tuesday",
-        "TNR #7",
-        "#training"
-      ],
-      [
-        "2026-02-21",
-        "Saturday",
-        "Cable to Hayward",
-        "#featured-race"
-      ]
-    ]
+    "action": "Race log",
+    "target": "/athletics/athletics.html#races",
+    "secondary": [
+      "Ski the Birkie",
+      "#featured-race"
+    ],
+    "route": "static/site/route-birkie.json"
   },
   "outdoors": [
     "#hikes",

@@ -76,7 +76,36 @@ float trDistance(vec2 q,vec3 frame) { float r=trRadius(trLocal(q,frame));return 
 `;
 export function trackSVG() {
   const paths=Array.from({length:9},(_,i)=>{const r=TRACK.inner+i*TRACK.lane;return `<path d="M .25 ${-r} H -.25 A ${r} ${r} 0 0 0 -.25 ${r} H .25 A ${r} ${r} 0 0 0 .25 ${-r} Z"/>`;}).join('');
-  return `<svg class="r-track-still" viewBox="0 0 400 300" aria-hidden="true"><defs><filter id="track-grain"><feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope=".065"/></feComponentTransfer></filter></defs><g transform="translate(200 150) rotate(-12) scale(352 302.72)"><rect x="-.5" y="-.25" width="1" height=".5" rx=".25" fill="#ac5544"/><rect x="-.42" y="-.17" width=".84" height=".34" rx=".17" fill="#435b4b"/><g fill="none" stroke="#f4eee1" stroke-width=".0017">${paths}</g><path d="M ${TRACK.start+.003} -.25 V -.17" stroke="#562520" stroke-opacity=".62" stroke-width=".004"/><path d="M ${TRACK.start} -.25 V -.17" stroke="#f4eee1" stroke-width=".004"/></g><rect width="400" height="300" filter="url(#track-grain)" opacity=".5"/></svg>`;
+  // On the static and reduced-motion track, keep the grain
+  // clipped to the slab and its direction of light aligned with the shader.
+  const pose='translate(200 150) rotate(-12) scale(352 302.72)';
+  const oval='<rect x="-.5" y="-.25" width="1" height=".5" rx=".25"/>';
+  const turf='<rect x="-.42" y="-.17" width=".84" height=".34" rx=".17"/>';
+  return `<svg class="r-track-still" viewBox="0 0 400 300" aria-hidden="true">
+          <defs>
+            <clipPath id="track-face"><g transform="${pose}">${oval}</g></clipPath>
+            <linearGradient id="track-clay" x2=".9" y2=".5">
+              <stop stop-color="#da7751"/><stop offset=".74" stop-color="#9f3927"/><stop offset="1" stop-color="var(--track-bend)"/>
+            </linearGradient>
+            <linearGradient id="track-turf" x2=".9" y2=".6">
+              <stop stop-color="#4b754e"/><stop offset="1" stop-color="var(--track-grass)"/>
+            </linearGradient>
+            <pattern id="track-mow" width=".096" height="1" patternUnits="userSpaceOnUse">
+              <rect width=".048" height="1" fill="#c0f2bd" opacity=".09"/>
+            </pattern>
+            <filter id="track-grain"><feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+          </defs>
+          <g transform="${pose}">
+            <g fill="#692e22" transform="translate(0 .009)">${oval}</g>
+            <g fill="url(#track-clay)">${oval}</g>
+            <g fill="url(#track-turf)">${turf}</g>
+            <g fill="url(#track-mow)">${turf}</g>
+            <g class="track-borders" fill="none" stroke="#f4eee1" stroke-width=".00174">${paths}</g>
+            <path d="M ${TRACK.start+.003} -.25 V -.17" stroke="#562520" stroke-opacity=".62" stroke-width=".004"/>
+            <path d="M ${TRACK.start} -.25 V -.17" stroke="#fff8e8" stroke-width=".004"/>
+          </g>
+          <rect width="400" height="300" clip-path="url(#track-face)" filter="url(#track-grain)" opacity=".12"/>
+        </svg>`;
 }
 
 // The accretion disc and stadium are one nested family; q=0..1 is the material coordinate.

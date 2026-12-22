@@ -606,6 +606,90 @@ export function spotLists(plan) {
   }
   return { T, cols, rows, lists, last, max: lists.reduce((m, l) => Math.max(m, l.length), 0) };
 }
+// The orbital solver treats each chrome shard as a lump of mass at the
+// sector centroid. Give it a cut-glass silhouette around that same pivot.
+// A Voronoi cell cut by the other sites' bisectors tiles the mirror exactly.
+// Jitter by less than half the closest spacing so every pivot stays inside.
+export function mirrorFacets(shards, radius, reflection = -1) {
+  const pivots = shards.map(s => [s.start[0] - s.c[0], s.start[1] - s.c[1]]);
+  const sites = pivots.map(([x, y], i) => {
+    const nearest = Math.min(...pivots.map(([a, b], j) => i === j ? Infinity : hypot(x-a, y-b)));
+    const turn = shards[i].seed * 2 * Math.PI;
+    const d = i === reflection ? 0 : nearest * .42;
+    return [x + d * Math.cos(turn), y + d * Math.sin(turn)];
+  });
+  const nodes = new Map();
+  function node(x, y) {
+    const key = Math.round(x * 1e5) + ',' + Math.round(y * 1e5);
+    if (!nodes.has(key)) nodes.set(key, { x, y, edges: [], arrival: Infinity, load: 1 });
+    return nodes.get(key);
+  }
+  const r = radius;
+  const cells = sites.map(([x, y], i) => {
+    let p = [[-r,-r], [r,-r], [r,r], [-r,r]];
+    for (const [j, [a, b]] of sites.entries()) {
+      if (i === j) continue;
+      const offset = (a*a + b*b - x*x - y*y) * .5;
+      const signed = p.map(([u, v]) => (x-a)*u + (y-b)*v + offset);
+      const out = [];
+      p.forEach(([u, v], k) => {
+        const next = (k+1) % p.length, d = signed[k], e = signed[next];
+        if (d >= 0) out.push(p[k]);
+        if ((d >= 0) !== (e >= 0)) {
+          const t = d / (d-e);
+          out.push([u + t*(p[next][0]-u), v + t*(p[next][1]-v)]);
+        }
+      });
+      p = out;
+    }
+    const xs = p.map(a => a[0]), ys = p.map(a => a[1]);
+    const bounds = [Math.min(...xs)-4, Math.min(...ys)-4, Math.max(...xs)+4, Math.max(...ys)+4];
+    const cuts = [];
+    for (const [k, [u, v]] of p.entries()) {
+      const next = p[(k+1)%p.length], dx = next[0]-u, dy = next[1]-v, len = hypot(dx,dy);
+      if (len < 1e-6) continue;
+      const nx = -dy/len, ny = dx/len, c = -(nx*u + ny*v);
+      // Clip each crack to the circular face. Its two ends, shared with
+      // touching facets, are the junctions along which the freeze travels.
+      const h = Math.sqrt(Math.max(0, r*r-c*c));
+      const t = ny*u - nx*v, lo = Math.max(t,-h), hi = Math.min(t+len,h);
+      if (hi-lo < 1e-5) continue;
+      const at = z => node(ny*z - nx*c, -nx*z - ny*c);
+      const a = at(lo), b = at(hi);
+      a.edges.push({ to: b, length: hi-lo });
+      cuts.push({ nx, ny, c, a, b, lo, hi });
+    }
+    return { bounds, cuts };
+  });
+  // First arrival along the mesh, from a single nick on the upper left.
+  // Larger tributaries carry a deeper cut. The shortest path tree gives
+  // the same thickness and arrival time on either lip of a fracture.
+  const pending = [...nodes.values()], order = [];
+  const score = p => -.68*p.x - .73*p.y;
+  pending.reduce((a,b) => score(a) > score(b) ? a : b).arrival = 0;
+  while (pending.length) {
+    const p = pending.reduce((a,b) => a.arrival < b.arrival ? a : b);
+    pending.splice(pending.indexOf(p), 1);
+    order.push(p);
+    for (const {to, length} of p.edges) {
+      if (to.arrival > p.arrival + length) {
+        to.arrival = p.arrival + length;
+        to.parent = p;
+      }
+    }
+  }
+  const duration = order.at(-1).arrival / .88;
+  for (const p of order.reverse()) {
+    if (p.parent) p.parent.load += p.load;
+    p.arrival /= duration;
+  }
+  return cells.map(({bounds, cuts}) => ({ bounds, planes: cuts.map(({nx,ny,c,a,b,lo,hi}) => {
+    const load = a.parent === b ? a.load : b.parent === a ? b.load : 0;
+    const weight = Math.min(1, Math.sqrt(load / 17));
+    return [[nx, ny, c, weight], [lo, 1/(hi-lo), a.arrival, b.arrival]];
+  }) }));
+}
+
 // ---- packing ---------------------------------------------------------------------------------------------
 const CARD_CELL = 19;
 // After accretion, aimShards changes only the destination rectangle. Transfer
@@ -623,7 +707,7 @@ export function packDew(plan) {
   cells.push([0, 0, 0, 0]);
   cells.push([0, 0, 0, 0]);
   for (const d of plan.science) cells.push([d.c[0], d.c[1], d.r, d.amp]);
-  // 10–15: freeze, split, first fracture angle. Reuse it for the cracks on the intact mirror.
+  // 10–15: freeze, split, first sector angle. The first clock also identifies the reflected facet.
   for (let i = 0; i < 6; i++) { const f = records[plan.science[i]?.rec]?.freeze; cells.push(f ? [f.tf, f.tc, f.th0, 0] : [9, 9, 0, 0]); }
   // Cells 16–24 unused; 25–26: the nebulae, the pane's clock and the snow (filled in below).
   for (let k = 16; k < 25; k++) cells.push([0, 0, 0, 0]);
@@ -657,6 +741,22 @@ export function packDew(plan) {
     // (Its kind's fraction: its inner radius over a thousand.)
     cells.push([sh.c[0], sh.c[1], sh.r, sh.a0], [sh.a1, sh.t0, sh.t1, sh.spin], [...sh.col, sh.kind + Math.min(sh.rin, 999) / 1000]);
     cells.push([...sh.start, ...sh.control], [...sh.control2, ...sh.entry], [sh.lane, sh.phase, sh.laps, sh.join]);
+  }
+  // The orbital bake supersedes the cubic controls. Reuse those channels
+  // for the cut planes, local bounds and time until release. The separate
+  // click plan keeps its original layout and point-sink choreography.
+  if (plan.accretion) for (const {rec, r} of plan.science) {
+    const {first, tc} = records[rec].freeze;
+    let end = first;
+    while (SH[end]?.rec === rec) end++;
+    const facets = mirrorFacets(SH.slice(first, end), r, (plan.accretion.reflection?.index ?? -1) - first);
+    facets.forEach(({bounds, planes}, i) => {
+      const base = shardBase + (first + i) * SHARD_TEXELS;
+      cells[base+3] = [...SH[first+i].start, cells.length, planes.length];
+      cells[base+4] = bounds;
+      cells[base+5] = [r, tc, plan.phone ? .060 : .043, 0];
+      for (const [plane, times] of planes) cells.push(plane, times);
+    });
   }
   const fieldBase = cells.length, fd = plan.field ?? { cols: 0, rows: 0, cell: 1, grid: [] };
   for (const g of fd.grid) cells.push(g);

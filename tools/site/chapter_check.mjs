@@ -80,26 +80,44 @@ async function science(page) {
 }
 
 async function racing(page) {
-  const race = await page.eval(() => [...document.querySelectorAll('.r-week .r-stop')].map(stop =>
-    ({ day: stop.querySelector('time').dateTime, name: stop.querySelector('span').textContent })));
-  assert.equal(race.length, 2);
-  await page.click('.r-week .r-stop:first-child');
-  await arrived(page, '#training', '#training [data-tnr]');
+  const home = '.band--racing .r-band-race .r-track-still';
+  await arrived(page, '', home);
+  const preview = await page.eval(() => {
+    const band = document.querySelector('.band--racing');
+    return {
+      links: [...band.querySelectorAll('.band-cta a')].map(a => a.hash),
+      subheader: !!band.querySelector('.band-line'),
+      controls: !!band.querySelector('.r-band :is(button, input, select, a, [role="button"])'),
+      text: band.textContent,
+    };
+  });
+  assert.deepEqual(preview.links, ['#races', '#featured-race']);
+  assert.equal(preview.subheader, false);
+  assert.equal(preview.controls, false);
+  assert.doesNotMatch(preview.text, /\bmile\b|4:54/i);
+  await page.click('.band--racing .band-cta a:first-child');
+  await arrived(page, '#races', '#races [data-races]');
+  assert.deepEqual(await page.eval(() => {
+    const row = document.querySelector('[data-races] time[datetime="2024-03-24"]').closest('.r-race');
+    return [row.querySelector('.r-race-title').textContent, row.querySelector('.r-race-time strong').textContent];
+  }), ['Home Meet Mile', '4:54']);
+  await back(page, home);
+  await page.click('.band--racing .band-cta a:last-child');
+  await arrived(page, '#featured-race', '#featured-race [data-race-pace]');
   const dates = await page.eval(() => [...document.querySelectorAll('#featured-race .r-days time')].map(t => t.dateTime));
-  assert.deepEqual(dates, race.map(r => r.day));
+  assert.deepEqual(dates, ['2026-02-17', '2026-02-21']);
+  await page.click('#featured-race .r-days a');
+  await arrived(page, '#training', '#training [data-tnr]');
   await page.click('#training [data-tnr]');
   await arrived(page, '#races', '[data-race-filters] [data-sport="tnr"][aria-pressed="true"]');
   const rows = await page.eval(() => [...document.querySelectorAll('[data-races] .r-race:not([hidden])')].map(row =>
     ({ day: row.querySelector('time').dateTime, name: row.querySelector('.r-race-title').textContent, series: row.dataset.series })));
   assert.ok(rows.length > 1 && rows.every(r => r.series === 'tnr'), 'Tuesday series filter');
-  assert.deepEqual(rows.find(r => r.day === race[0].day), { ...race[0], series: 'tnr' });
+  assert.deepEqual(rows.find(r => r.day === dates[0]), { day: dates[0], name: 'TNR #7', series: 'tnr' });
   await back(page, '#training', '#training');
-  await back(page, '.r-week');
-  await page.click('.band--racing .band-cta a');
-  await arrived(page, '#featured-race', '#featured-race [data-race-pace]');
-  assert.equal(await page.eval(() => document.querySelector('#featured-race .r-days p time').dateTime), race[1].day);
-  await back(page, '.r-week');
-  console.log('  Racing – both dates, Tuesday series, race row and course');
+  await back(page, '#featured-race', '#featured-race');
+  await back(page, home);
+  console.log('  Racing – track, race log, Birkie dates, Tuesday series and Back');
 }
 
 function selection() {
@@ -176,7 +194,7 @@ async function keyboardHolds(page) {
   });
   assert.equal(await page.eval(() => document.querySelectorAll('.seam-wrap > .band[inert]').length), 3);
   const controls = {
-    racing: ['.r-stop:first-child', '.r-stop:last-child'],
+    racing: ['.band-cta a:last-child'],
     outdoors: ['[data-sk-step="-1"]', '[data-skyline] select', '[data-sk-step="1"]'],
     photography: ['.band-cta a:last-child', ...Array.from({length:12}, (_, i) => '.dr-print:nth-child(' + (i + 1) + ') a')],
     chess: ['[data-scotch-reply]', '[data-scotch-replay]'],
@@ -195,6 +213,10 @@ async function keyboardHolds(page) {
   for (const [name, extra] of Object.entries(controls)) {
     for (const selector of ['[data-band-info]', '.band-title a', '.band-cta a:first-child', ...extra])
       await tab('.band--' + name + ' ' + selector);
+    if (name === 'racing') {
+      await tab('.band--racing .band-cta a:first-child', true);
+      await tab('.band--racing .band-cta a:last-child');
+    }
   }
   await tab('[data-scotch-reply]', true);
   await tab('.band--chess .band-cta a', true);

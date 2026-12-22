@@ -172,7 +172,7 @@ vec3 acForge(vec3 col,vec2 dir,float r,float aa,float P,float clock,float scale)
  col+=clay*mix(vec3(.20,.43,.55),vec3(.28,.109,.031),uNight)*molten*band*
       smoothstep(.23,.92,-dir.y)*(.72+.28*arc.x);
  col+=vec3(.61,.20,.042)*molten*((.23+.12*arc.y)*band+.57*exp(-d*6.4));
- return trPaintLap(col,phase,radial,1.05/24.,aa/24.,P,written,0.);
+ return trPaintLap(col,phase,radial,1.05/24.,aa/24.,P,written,0.,dir*r/24.);
 }
 vec3 acSurface(vec3 col,vec2 screen,float P){
  if(P<=.50)return col;
@@ -233,15 +233,30 @@ vec3 acSurface(vec3 col,vec2 screen,float P){
   col+=vec3(1.0,.46,.159)*.107*fire*acBell((r-5.2)/4.8)*(1.0-shadow*(1.0-inFront))*(.81-.38*axis.x);
  }
  if(P>.856){
-  // An emerald wave rolls back from the hot inner lip across the contracting
-  // pupil. Its trailing edge is the cut grass of the exact final infield.
-  float edgeR=3.6*(1.0-smoothstep(.944,1.011,P));
-  float wave=r-edgeR;
-  float grass=(1.0-smoothstep(3.6-aa,3.6+aa,r))*smoothstep(.937,.961,P);
-  float emerge=mix(smoothstep(-.36,.25,wave),1.0,smoothstep(.994,1.02,P));
-  col=mix(col,trGrass(dir*r/24.0,(r-3.6)/1.05),grass*emerge);
-  float interference=1.0+.16*dot(rot(-8.0*r+P*55.0)*dir,vec2(dir.x,-dir.y));
-  col+=vec3(.21,.85,.59)*.4*interference*acBell(wave/.28)*grass*(1.0-smoothstep(.981,1.011,P));
+  if(P>.935 && r<3.6+aa){
+   // Inside the shadow there is no inverse ray. Continue the image of
+   // the inner curb to its centre so turf can cross the shadow intact.
+   float rimB=mix(3.6*b/max(flatR,.0001),acImageB(3.6,psi).x,lens);
+   vec2 g=dir*(b/max(rimB,.001));
+   // The top straight is moving left, the lower one right. Two staggered
+   // sweeps curl around the ends and shear past each other in the middle.
+   float t=(P-.935)/.083;
+   float blade=noise(g*vec2(8.,47.))-.5;
+   float cut=.13*(noise(g*vec2(3.,8.))-.5)+.077*blade;
+   float farBank=1.04+g.y-.72*g.x+.44*g.x*g.x-2.35*t+cut;
+   float nearBank=1.43-g.y+.39*g.x-.18*g.x*g.x-2.22*t-cut;
+   nearBank+=.13*sin(4.*g.x-3.8*t+.9);
+   float front=min(farBank,nearBank);
+   float cover=(1.-smoothstep(3.6-aa,3.6+aa,r))*smoothstep(0.,.1,t);
+   float lit=1.-smoothstep(.73,.99,t);
+   float wake=acBell((front+.13)/.24);
+   vec3 turf=trGrass(g*.15,(r-3.6)/1.05);
+   turf*=1.-.54*exp(-2.8*dot(g,g))*(1.-smoothstep(.44,.79,t));
+   col=mix(col,turf,cover*(1.-smoothstep(-.11,.09,front)));
+   vec3 dew=mix(vec3(.64,.94,.51),vec3(.30,.93,.89),uNight);
+   col+=cover*lit*(dew*(.29*wake+.46*acBell(front/.046))*(.83+.68*blade)
+        +vec3(.95,.54,.18)*acBell((front-.064)/.075)*(.31+.44*blade));
+  }
   col=acForge(col,dir,r,aa,P,clock,frame.z);
  }
  return col;
