@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { vortexPlan, vortexPlanTexels, vortexSharp, VORTEX, transitP, cosmosEase, HOLD, holdFor } from '../../../static/site/lerp.js';
+import { vortexPlan, vortexPlanTexels, vortexSharp, VORTEX, transitP, cosmosEase, cosmosStorm, HOLD, holdFor } from '../../../static/site/lerp.js';
 import { GIANTS } from '../../../static/site/scene/giants.js';
 import {
   stormPlan, stormTurns, stormCurrents, stormFormation, CONTACT, IGNITION, stormRelease, waveDistance,
@@ -83,16 +83,30 @@ for (const [w, h, touch, count] of [
   });
 }
 
-test('Turn count includes the original spin and a smooth, reversible boost in the middle',()=>{
+test('The two spirals accelerate from a slow drift to three turns a second at contact',()=>{
   for(const [touch,pin,duration] of [[false,HOLD.pin,8],[true,HOLD.pinTouch,6]]){
-    const frames=60*duration, angles=Array.from({length:frames+1},(_,i)=>
-      stormTurns(transitP(cosmosEase(i/frames,pin)),touch));
+    const frames=60*duration;
+    const P=Array.from({length:frames+1},(_,i)=>transitP(cosmosEase(i/frames,pin)));
+    const angles=P.map(p=>stormTurns(p,touch));
     assert.equal(angles[0],0);
-    assert.ok(Math.abs(angles.at(-1)-(70/(2*Math.PI)+1))<1e-8);
+    let peak=0, atPeak=0, previous=0;
+    for(let i=1;i<=frames;i++){
+      // Include the ambient 1.4 radians/s that plays during a scroll.
+      const speed=60*(angles[i]-angles[i-1])+1.4/(2*Math.PI);
+      assert.ok(speed>0 && speed<3.3);
+      if(P[i]<0)assert.ok(speed<.45);
+      if(P[i]>.075 && P[i]<CONTACT)assert.ok(speed>previous);
+      if(P[i]<.41 && speed>peak){peak=speed;atPeak=P[i];}
+      assert.ok(Math.abs(speed-previous)<.1 || i===1);
+      previous=speed;
+    }
+    assert.ok(peak>2.9 && peak<3.1 && Math.abs(atPeak-CONTACT)<.01);
     for(let i=frames;i>0;i--){
-      const step=angles[i]-angles[i-1];
-      assert.ok(step>0 && step<.055);
       assert.equal(stormTurns(transitP(cosmosEase(i/frames,pin)),touch),angles[i]);
+      if(P[i]>=.38){
+        const original=(P[i]+.2)*50/(2*Math.PI)+cosmosStorm(P[i]);
+        assert.ok(Math.abs(original-angles[i]-(touch?2:1))<1e-8);
+      }
     }
   }
 });

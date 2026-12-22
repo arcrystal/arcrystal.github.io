@@ -83,8 +83,35 @@ export function mount(main, ctx) {
   const telescope = main.querySelector('.sx-band-sim');
   const stage = telescope?.querySelector('.sx-pulsar-stage');
   const scienceTitle = main.querySelector('.band--science .band-title a');
-  let starBox, shine;
-  function lightScience(P) {
+  const bridge = main.querySelector('.ab-plate');
+  let windowLight = 0, skyCopy, skyMeter;
+  function riverLight(top) {
+    const box = cover.sketch;
+    if (!box) return;
+    // The river runs along y=455 in the engraved 1000 × 600 bridge.
+    // Travel is in screen heights so the train and water leave together
+    // even though the two devices give the vortex different clocks.
+    const travel = Math.max(0, HOLD.leadIn - top / vh);
+    const light = smoothstep(travel / .188);
+    if (windowLight !== light) {
+      windowLight = light;
+      if (light) bridge.style.setProperty('--window-light', light.toFixed(4));
+      else bridge.style.removeProperty('--window-light');
+      bridge.classList.toggle('on-river',light===1);
+    }
+    if (travel>2.4) return;
+    return [box[0], sections[0].top - frameY + box[1] + box[3]*455/600, box[2], travel];
+  }
+  let starBox, shine, instrumentY = 0;
+  function lightScience(P, rest) {
+    // The sky releases before the heading clears the masthead. Bring the
+    // instrument to its reading position as the trace begins to draw, and
+    // let the scrolling page catch up to it without moving the star again.
+    const offset = P == null ? 0 : Math.min(0, frameY - rest) * smoothstep((P-.88)/.18);
+    if (telescope && offset !== instrumentY) {
+      instrumentY = offset;
+      telescope.style.translate = offset ? '0 ' + offset + 'px' : '';
+    }
     const arriving = P != null && P < 1.19999;
     if (telescope && telescope.inFlight !== arriving) {
       telescope.inFlight = arriving;
@@ -101,7 +128,8 @@ export function mount(main, ctx) {
       if (received) telescope.drawSignal?.(P);
     }
     if (!scienceTitle) return;
-    const pos = P > 1.014 && P < 1.196 ? (142-184*(P-1.014)/.182).toFixed(1)+'%' : null;
+    const start = vw < 700 ? 1.106 : 1.014;
+    const pos = P > 1.014 && P < 1.196 ? (126-152*clamp((P-start)/(1.196-start))).toFixed(1)+'%' : null;
     if (shine === pos) return;
     shine = pos;
     scienceTitle.classList.toggle('is-lit', pos !== null);
@@ -146,6 +174,15 @@ export function mount(main, ctx) {
     return hold;
   }
   const keepAt = s => s?.keep ? [s.keep[0], s.keep[1] + bandTop(s), s.keep[2], s.keep[3]] : undefined;
+  function skyAt(s) {
+    if (!skyCopy || !s || s.style !== 'cosmos') return;
+    const top = bandTop(s);
+    // The falloff behind the two rectangles extends at most 82px.
+    // Leave the whole sky untouched throughout the fast part of the turn.
+    if (top + Math.min(skyCopy[1], skyMeter[1]+instrumentY) >= vh+82) return;
+    const rect = (r, dy) => [r[0], r[1]+dy, r[2], r[3]];
+    return { copy: rect(skyCopy, top), meter: rect(skyMeter, top+instrumentY) };
+  }
   // (A seam's darkroom is the Photography band's, above or below it: its heading's box.)
   const darkKeep = (a, c) => keepAt(c.style === 'darkroom' ? c : a.style === 'darkroom' ? a : null);
   let headerY;
@@ -194,7 +231,13 @@ export function mount(main, ctx) {
       const r = b.getBoundingClientRect();
       if (stage && b.dataset.style === 'cosmos') {
         const box = stage.getBoundingClientRect();
-        starBox = [box.x, box.y - r.y, box.width, box.height];
+        starBox = [box.x, box.y - r.y - instrumentY, box.width, box.height];
+        const head = b.querySelector('.band-head').getBoundingClientRect();
+        const links = b.querySelector('.sx-choices').getBoundingClientRect();
+        const trace = telescope.querySelector('.sx-trace').getBoundingClientRect();
+        const controls = telescope.querySelector('figcaption').getBoundingClientRect();
+        skyCopy = [head.left, head.top-r.top, head.width, links.bottom-head.top];
+        skyMeter = [trace.left, trace.top-r.top-instrumentY, trace.width, controls.bottom-trace.top];
       }
       // Chess's board, drawn by the scene (scene/board3d.js): its box, from the band's top.
       const bw = b.querySelector('.pv-board-wrap'), bwr = bw?.getBoundingClientRect();
@@ -444,7 +487,7 @@ export function mount(main, ctx) {
   // ---- each band's piece -------------------------------------------------------------------------
   const pieceCtx = { scope, motion };
   main.querySelectorAll('[data-skyline]').forEach(el => apis.push(skyline(el, pieceCtx)));
-  mountSims(main, pieceCtx);
+  const prepareFigure = mountSims(main, pieceCtx);
 
   // One demonstration clock positions the SVG and the live board. The
   // initial set belongs to the ink flight until the sand has settled.
@@ -479,9 +522,17 @@ export function mount(main, ctx) {
             dawn = smoothstep(1 - distance / (headH + 32));
           }
         }
-        // Keep the last lines of About Me off the navigation as the vortex begins.
+        // The river rises into the navigation before the bridge has
+        // fully scrolled out of a short or narrow viewport.
         if (next?.style === 'cosmos' && next.hold &&
-            sy > next.hold.top - next.hold.leadIn * vh) shade = 0;
+            sy > next.hold.top - next.hold.leadIn * vh) {
+          const P = transitP(holdState(next.hold).target);
+          const river = headerLight('cosmos', P, root.dataset.theme === 'dark', coarse.matches || vw < 700);
+          if (river.strength >= .005) {
+            style = 'cosmos';
+            light = river;
+          } else shade = 0;
+        }
         break;
       }
       // In a hold, the world that has more of the screen.
@@ -645,6 +696,7 @@ export function mount(main, ctx) {
         const at = arrived.get(b);
         const e = at && !motion.paused ? clamp((performance.now() - at) / ARRIVE_MS) : 0;
         const st = { region: [0, y, vw, h], mode: 0, a: STYLE_ID[s.style] ?? 0, vel: clamp(vel, -3, 3), e: e < 1 ? e : 0, keep: keepAt(s) };
+        if (s.style === 'cosmos') st.sky = skyAt(s);
         // The track remains attached to its tile after the held finale has scrolled away.
         if (s.style === 'glass' && s.card && !motion.paused && !racingReduced.matches) {
           st.card = [s.card[0], s.card[1] + s.top - frameY, s.card[2], s.card[3]];
@@ -693,7 +745,17 @@ export function mount(main, ctx) {
                 c.el.style.setProperty('--peak-light', glint.toFixed(3));
               }
             }
-            if (c.style === 'cosmos') lightScience(transitP(p));
+            let river;
+            if (c.style === 'cosmos') {
+              lightScience(transitP(p), chapterTimes[i].rest);
+              // Give the live field the bridge's reading interval to
+              // prepare its second WebGL context, ahead of the bank.
+              if (!c.warm && telescope && frameY >= a.top && raw < 1) {
+                c.warm = true;
+                prepareFigure?.(telescope);
+              }
+              river = riverLight(c.hold.top - frameY);
+            }
             if (c.stick) {
               // A band that surfaces in place (Racing, Photography, Chess): its content comes as its transition
               // ends (--surface, site.css), wherever the page is (so it is there after a jump past it).
@@ -750,7 +812,7 @@ export function mount(main, ctx) {
               cap.el.style.setProperty('--p', raw.toFixed(3));
               if (c.hold.passage) cap.el.style.setProperty('--caption-alpha', (1 - smoothstep((raw * ORDER_SCENE.duration - ORDER_SCENE.impact + 1.12) / .84)).toFixed(3));
               if (c.style === 'cosmos') {
-                // Leave the first impression of the rail unobstructed,
+                // Leave the first reflections on the river unobstructed,
                 // then clear the caption before the Science heading rises.
                 const visible = smoothstep((raw - .18) / .09) * smoothstep((c.top - frameY - vh) / (.26 * vh));
                 cap.el.style.setProperty('--caption-alpha', visible.toFixed(3));
@@ -778,8 +840,9 @@ export function mount(main, ctx) {
             const clipY = lift && y > 0 ? 0 : science && raw < 1 ? Math.max(0, y) : y;
             // Drawn on the whole screen as if held; the strip's place on screen (clip) reveals it.
             return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
+              river, sky: skyAt(c.style === 'cosmos' ? c : a),
               pulsar: c.style === 'cosmos' && starBox ? {
-                box: [starBox[0], starBox[1]+c.top-frameY, starBox[2], starBox[3]],
+                box: [starBox[0], starBox[1]+c.top-Math.max(frameY, chapterTimes[i].rest), starBox[2], starBox[3]],
                 view: telescope.pulsar,
               } : null,
               archive: c.el === archive ? archive : null,
@@ -792,6 +855,7 @@ export function mount(main, ctx) {
           const y = by - S / 2;
           if (y + S <= 0 || y >= vh) return null;
           return { region: [0, y, vw, S], card: [0, y, vw, S], mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
+            sky: skyAt(c.style === 'cosmos' ? c : a),
             h: clamp(by / vh), vel: clamp(vel, -3, 3), keep: darkKeep(a, c) };
         },
       }));
@@ -870,6 +934,9 @@ export function mount(main, ctx) {
       });
     } else {
       lightScience(null);
+      windowLight = 0;
+      bridge.style.removeProperty('--window-light');
+      bridge.classList.remove('on-river');
       holds.forEach(el => {
         const wrap = el.parentElement?.classList.contains('seam-wrap') ? el.parentElement : null;
         if (wrap) {

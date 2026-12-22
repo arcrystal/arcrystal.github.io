@@ -44,7 +44,7 @@ frames. The player, scroll distances, cameras and reading intervals are shared.
 | Destination | Daylight | Night | Watch across the join |
 |---|---|---|---|
 | About Me | A window crosses the woven seal, hem and glass grip. | A brass lamp catches the tight turns and the two sides of the nib. | Light under the actual return stroke breaks up on the river as the train takes the rail. |
-| Science | The shock sharpens the sky. Cobalt holds behind the turning pole until the camera banks out into blue. | The gold current lights the folds against the deeper sky. | The rotating pole lights each fold in turn. The last sweep leaves the live pulse in phase. |
+| Science | Amber water deepens to indigo. A pocket of cobalt keeps the copper beam visible against the returning blue sky. | The warm train windows reflect in dark water. Gold and turquoise catch successive folds in the wind. | The reflection curls into the poles. The last sweep leaves the live pulse in phase. |
 | Racing | The first shell cuts into the bright sky. A broad horizon reflects in the metal. | A bronze strip survives the ice and picks up heat in orbit. | The reflection breaks with the facet and spreads into the outer track. Follow the far rim into the easel. |
 | Outdoors | A window reflects off wet paint and snow. Warm light slips through the saddle during the thaw. | A smaller lamp gives way to blue hour, with the last warm light on the exposed ridge. | The mapped water catches the sky between ridges. Keep the selected pane as the relief settles. |
 | Photography | The outer glass and silver take a broad reflection. The prints uncover coral paper. | A cool edge crosses the blades. The film catches the burgundy wall on its reverse. | Keep the four stars inside the aperture. Let the room emerge under the lifting paper, including the third row in portrait. |
@@ -205,33 +205,65 @@ share `science/page/algorithms.json`.
 
 ### Resonance
 
-A second impression of the bridge rail separates into 224 marks. Gold
-descends and blue rises. The original seeded paper cells still carry the
-fourteen background stars (eight below 700 pixels) and the chrome drops
-remain behind the action. Gravity starts on the same outlying giant.
+The original seeded paper cells still carry the fourteen background stars
+(eight below 700 pixels). Each star and chrome drop keeps its trajectory.
+Their brightness falls locally behind the measured text and instrument
+as the section comes to rest. Racing starts on the same outlying giant.
 
-- **Contact, 3.34 s on desktop.** The tips meet at P .25. The light
+- **Leaving the bridge.** The four carriages light up as the caption
+  clears. In `home.js` the river follows the same measured drawing as
+  the pen. Gold gathers beneath the windows, blue in the nearer ripples.
+  Each current has 224 marks. Their short horizontal reflections turn
+  with the water and curl into two broad funnels. The near walls lean
+  in opposite directions and the outermost strands bend in the same
+  wind as the grains inside them. The bank rises through
+  the navigation, which changes ink as the last daylight leaves it.
+  The live instrument prepares during the bridge's reading interval.
+  `stormTurns` in `scene/vortex-plan.js` winds the reflections, filaments
+  and sparks together. The funnels start at roughly a third of a turn
+  per second and accelerate to three turns per second as the tips meet.
+  The brightest knots trace the last turns, stretching with their speed.
+- **Contact, 3.34 s on desktop, 2.41 s on touch.** The tips meet at P .25. The light
   contracts, then races along the filaments. The path of each mark in
   `scene/glsl/resonance.js` bends into a field line, keeping its place
   along the curve. Two additional impressions make the near and far
-  sides easier to see. `cosmosStorm` retains the extra turn from P .09–.69.
+  sides easier to see. A folded sheet of ejecta races out across the
+  equator. Its torn edges shed sparks and light the surrounding gas
+  blue above the fold and copper below it. The sheet in
+  `scene/glsl/vortex-burst.js` and its light in `scene/glsl/transit.js`
+  share the same expansion. A slower pressure wave follows, catching
+  each star in the sky as it passes.
 - **Inside the field, about 4–5.8 s.** A close bank carries the camera
-  past a ridge in the current sheet. The two magnetic poles share one
-  axis inclined to the spin. Their beams cross at different depths.
-  `scene/pulsar-field.js` lags the material progressively with distance,
-  sweeps two corrugated streams through the wind and stretches grains along
-  their local tangents. The resolve pass lowers the exposure of the
+  past a ridge in the current sheet. The jets hold the vertical axis
+  established by the two funnels. A low view across the equator makes
+  the bright patches on the spinning surface travel from limb to limb.
+  Short wakes follow them around the star. The larger field arches and
+  the corrugated wind turn more slowly around that same axis.
+  In `scene/pulsar-field.js` the hot inner columns carry pressure fronts
+  out through a slower blue envelope. Three surges travel out along
+  both poles. The first breaks through the funnels at P .277, the next
+  throws off spray during the close pass at P .466 and the last lights
+  the wider field at P .672. The magnetic poles rotate on the
+  surface independently of the jets. A glint around the star and the
+  measured signal both use `signal()` as a pole comes into view.
+  The resolve pass lowers the exposure of the
   passing plasma around the core on the inside of the turn. Light from
   the pressure front reaches the sky in `scene/glsl/vortex-release.js`.
-- **Pullback and landing, about 5.8–8 s.** The turn opens up to show the
-  compact core inside the field. The additional bloom recedes as the star
-  meets the measured stage rectangle. On portrait screens it arrives
-  above the heading. The signal draws in from P 1.06, with the slider
-  released at P 1.2. Touch uses the same phases in its six-second hold.
+  After the last paper faces leave, only the blurred reflection outside
+  the front needs a snapshot. At P .81 the entire sky is live.
+- **Pullback and landing, about 5.8–8 s.** From P .69 the turn steers
+  towards the instrument's resting coordinates. The sky carries the
+  star there in one arc while the page catches up. On portrait screens
+  the core rises above the heading. A narrow glint crosses the title
+  as the signal draws in from P 1.06. The slider becomes available at
+  P 1.2. Touch uses the same phases in its six-second hold.
 
 `scene/pulsar-model.js` drives both renderers. A single field is visible at
 any instant. At release the illustration takes over the exact lens and
-orientation, then advances the saved phase once per 2.65 seconds. The
+orientation, then advances the pole once every 1.5 seconds and the
+surrounding plasma once every six seconds. Both phases are saved. The
+first beam on a fresh visit reaches the observer about .36 seconds after
+release. Returning visitors keep their viewing angle. The
 plot samples the dot product of the sightline and the rotating magnetic
 axis over three turns. The observer can miss both beams while watching
 the star spin. The field, rotation rate, colour and ignition are illustrative.

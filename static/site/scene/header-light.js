@@ -17,12 +17,13 @@ function shade(p, start, end, width) {
 export function headerLight(style, p, night, touch) {
   switch (style) {
     case 'cosmos': {
-      // The paper retreats behind the upper current. The far edge of the
-      // sky clears well before the pulsar reaches the live illustration.
-      const wave = windowAt(p,.04,.226,.071);
+      // Follow the river's far bank as it rises past the navigation.
+      const wave = windowAt(p,.012,.19,.05);
       const field = windowAt(p,.08,1.07,.12);
-      return { shade: night ? 1 : shade(p,touch ? .11 : .12,.921,.055),
-        strength: Math.max(.58*wave, .34*field, .61*windowAt(p,.78,1.11,.105)) };
+      // The axial flare can now cross the centre of the navigation.
+      const jets = windowAt(p,.154,.94,.11);
+      return { shade: night ? 1 : shade(p,touch ? .063 : .07,.921,.04),
+        strength: Math.max(.64*wave, .34*field, .72*jets, .61*windowAt(p,.78,1.11,.105)) };
     }
     case 'glass': {
       // The first group of shells erupts later on a narrow screen.

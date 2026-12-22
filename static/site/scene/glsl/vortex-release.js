@@ -41,7 +41,11 @@ vec3 lightEcho(vec2 q, float d) {
   vec3 cold=mix(vec3(.015,.24,.62),vec3(.05,.98,.93),eddy);
   vec3 c=hot*burn*(.22+.82*folds)+cold*(.77*wave*folds+.62*curtain);
   float life=smoothstep(.0,.082,phase)*smoothstep(-.12,-.064,d)*(1.-smoothstep(.15,.265,d));
-  return c*life*.29;
+  // The leading fold is cool on the far side. Let a narrow seam of
+  // copper on the nearer wall catch the light once the jets break out.
+  float side=smoothstep(-.6,.6,n.y+.21*n.x+.43*(sparks-.5));
+  c=mix(c,mix(cold,hot,side)*(burn+.78*wave+.88*curtain),.49);
+  return c*life*mix(.28,.54,smoothstep(.08,.46,phase));
 }
 `;
 
@@ -49,7 +53,7 @@ vec3 lightEcho(vec2 q, float d) {
 // own height and azimuth until the matching pole catches it.
 export const FOLD = WAVE + /* glsl */ `
 vec3 foldWind(vec3 p, float s, float R, float P) {
-  float inrush=smoothstep(.242,.326,P);
+  float inrush=smoothstep(.232,.311,P);
   vec3 v=p-vec3(.5*uView,0.);
   v.y*=1.-.61*inrush;
   v.xz=rot(.85*inrush*(2.*s-1.))*v.xz*(1.-.7*inrush);

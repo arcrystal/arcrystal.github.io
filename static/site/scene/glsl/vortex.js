@@ -52,14 +52,14 @@ vec4 stormProject(vec2 xy, float w) {
 const HELIX = HOT_WIRE + /* glsl */ `
 float windCover(float P, float s){
   float winding=smoothstep(-.126,.022,P)*(1.-smoothstep(.23,.411,P));
-  return .68*winding;
+  return .84*winding;
 }
 vec3 helixAt(float s, float R, float phase, vec2 band, float P, float turn) {
   float k=min(1.,s/.85);
   float rim=smoothstep(.78,1.,s);
   float y=mix(band.y,band.x,pow(k,1.15))-rim*.07*uView.y;
   float a=phase+turn+TAU*2.54*(.61*s+.39*smoothstep(.04,.93,s))+rim*2.45;
-  float waist=.38+.022*sin(17.*s-2.2*uTime+phase);
+  float waist=.404+.027*sin(17.*s-2.2*uTime+phase);
   float r=mix(waist,.98,pow(max(0.,1.-k/.6),3.));
   r=mix(r,1.,rim);
   return foldWind(growWind(spun(y,r*R,a),s,band),s,R,P);
@@ -339,8 +339,8 @@ void main(){
   o=vec4(tint*a,a*.46);
 }`;
 
-export const WIND_STEPS = 36;
-export const BRAID_STEPS = 176;
+export const WIND_STEPS = 44;
+export const BRAID_STEPS = 224;
 export const STORM_WIND = VHEAD + WIND_PATH + CURRENT + FOLD + HELIX + RIBBON + /* glsl */ `
 out vec3 vCol;
 out vec4 vField;
@@ -378,7 +378,7 @@ void main(){
   float turns=braid ? 2.87+.12*r2 : 1.5+2.5*r2;
   float R0=vortexWide(band,S);
   gBuf=r3;
-  float trail=braid?.285:.20;
+  float trail=braid?.29:.21;
   float speed=.11+.09*r2;
   float t0=(1.+trail)*fract((uTime*speed+P*1.5)/(1.+trail)+r3);
   if(guide){
@@ -387,7 +387,7 @@ void main(){
     R0*=1.+strand*(r1-.5)*.051;
     trail=1.;
     t0=1.;
-  }else R0*=braid?.89+.11*r1:.25+.75*r1;
+  }else R0*=braid?.94+.13*r1:.34+1.02*r1;
   vec2 off=ribbonUV(steps);
   float t=off.x;
   float du=trail/steps;
@@ -409,6 +409,10 @@ void main(){
   float forming=1.-uFormation.w;
   float upper=(1.-smoothstep(.45,.55,y))*forming;
   life*=windCover(P,sc)*tipLight(y);
+  // As the jet breaks through, leave a clear path between the remnants
+  // of the funnels. The outer walls still carry the original colours.
+  float release=smoothstep(.25,.31,P);
+  life*=1.-release*(1.-smoothstep(.045,.33,abs(p.x-.5*S.x)/min(S.x,S.y)));
   if(guide){
     float width=(strand==0.?13.:2.3)*mix(.64,1.,smoothstep(340.,1140.,S.x));
     width*=mix(.55,1.,front);
@@ -436,6 +440,9 @@ void main(){
   float sheen=throat*(.25+.75*front);
   // A broad, quiet skirt with an ice-blue core to each filament.
   float width=mix(3.4,1.64,spin)*(braid?1.74:.69+.49*r2);
+  // Soft wakes between the finer strands give the far wall some depth.
+  float wake=(braid?0.:smoothstep(.77,1.,r3))*forming;
+  width*=1.+wake*9.7;
   width*=1.+sheen*(braid?.94:.60);
   width*=mix(.69,1.,front)*(.38+.62*sqrt(t));
   float tip=smoothstep(.94,1.,t);
@@ -449,7 +456,7 @@ void main(){
   base=mix(base,vec3(1.,.57,.095),min(1.,fire*1.3));
   base=mix(base,mix(mix(teal,indigo,.56),vec3(1.,.53,.094),upper),forming*.84);
   float a=life*pow(t,.88)*smoothstep(.0,.035,sc)*(1.-smoothstep(.95,1.,sc));
-  a*=(.26+.59*front)*(braid?1.05:.76)*(.77+.23*r4);
+  a*=(.26+.59*front)*(braid?1.05:.76)*(.77+.23*r4)/(1.+wake*3.8);
   // Narrow directional highlights run along the head of a spiral.
   float hot=pow(.5+.5*cos(11.*sc+initial+uTime*2.3),5.)*(.35+.65*front);
   // Deeper pigment over paper, a brighter rim as the background darkens.
@@ -835,7 +842,9 @@ void main(){
   c*=glow.y*glow.z*(1.-smoothstep(70.,110.,d));
   float shine=exp(-.042*d*d)+.34*exp(-.072*d);
   float rays=exp(-a.y*.91-a.x*.023)+exp(-a.x*.91-a.y*.029);
-  c+=hue*glow.z*echo*(shine+.81*rays)*(1.-smoothstep(62.,106.,d));
+  // The pressure front reaches the actual mapped stars one at a time.
+  // Their glints remain at the same positions on the settled night sky.
+  c+=hue*glow.z*echo*(1.32*shine+1.28*rays+.18*exp(-d*.049))*(1.-smoothstep(62.,106.,d));
   o=vec4(c,0.);
 }`;
 
@@ -887,7 +896,9 @@ void main(){
     vec2 fromCore=(uv-coreView.xy)*pixels;
     float r=length(fromCore)*coreView.z;
     float exposure=coreView.w*smoothstep(.074,.155,r);
-    vec3 plasma=min(color.rgb,vec3(1.))*vec3(.70,.655,.8);
+    // Keep the axial outflow ice blue under the shorter exposure.
+    float jet=1.-smoothstep(.017,.12,abs(fromCore.x)*coreView.z);
+    vec3 plasma=min(color.rgb,vec3(1.))*mix(vec3(.70,.655,.8),vec3(.64,.79,1.),jet);
     plasma+=vec3(.004,.021,.046)*exp(-r*1.75);
     color.rgb=mix(color.rgb,plasma,exposure);
   }

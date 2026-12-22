@@ -2,9 +2,10 @@
 // its live world, drawn exactly as the band beside it, so the strip has no edges. Only what moves
 // or has been torn open reads the half-resolution snapshots (uTexA above, uTexB below). q is the
 // point in the strip (CSS px, y down), px the same point on screen (for the worlds), F the front.
+import { BOW_TIME } from './vortex-burst.js';
 import { SHOCK } from './vortex-release.js';
 import { FORMATION } from './vortex-formation.js';
-export const TRANSIT = SHOCK + FORMATION + /* glsl */ `
+export const TRANSIT = SHOCK + FORMATION + BOW_TIME + /* glsl */ `
 vec2 tUV(vec2 q) { return vec2(q.x / uRegion.z, 1.0 - q.y / uRegion.w); }
 vec3 texA(vec2 q) { return texture(uTexA, tUV(q)).rgb; }
 vec3 texB(vec2 q) { return texture(uTexB, tUV(q)).rgb; }
@@ -13,11 +14,55 @@ vec3 texB(vec2 q) { return texture(uTexB, tUV(q)).rgb; }
 // condensation for Racing, the mountains rising for Outdoors and circles of confusion for Photography.
 // P = transitP(p). The Photography → Chess passage owns its own layers in order/mount.js.
 
-// About Me → Science. The printed strokes lift from a shallow pressure
-// wave on the paper. Darken along the same curved horizon, then look
-// through the rising particle cloud onto a sky in soft focus. Reserve
-// the live destination for the light front expanding from its own star.
+// About Me → Science. Reflections on the engraved river stretch out
+// beneath the bridge. As their foreshortening relaxes the dark spaces
+// between the glints open into the sky.
 uniform vec4 uFieldView; // projected pole centre, scale and arrival at the live instrument
+vec3 riverSky(vec2 q, vec2 px, vec3 sky, float P) {
+  vec2 uv=q/uView;
+  float travel=uRiver.w;
+  float lit=smoothstep(.008,.42,travel);
+  float water=1.-smoothstep(-.066,.133,P);
+  float depth=(q.y-uRiver.y)/uView.y;
+  if(depth<0. || lit==0.) return sceneHouse(px);
+  float spread=smoothstep(.03,.93,travel);
+  // The four cars occupy x=166..726 of the 1000-unit drawing. The
+  // nearest ripples pull apart faster as the virtual eye comes down.
+  float farBank=uRiver.x+.446*uRiver.z;
+  float centre=mix(farBank,.5*uView.x,spread);
+  float x=(q.x-centre)/mix(uRiver.z,uView.x,spread);
+  // The tide rises with the page, with only a slow slip after the
+  // shore passes. Keep the fine glints from racing down the screen.
+  float y=uv.y+.024*travel+.049*depth;
+  float aspect=clamp(uView.x/uView.y,.5,1.7);
+  vec2 p=vec2(x*(5.+5.*aspect),y*112.);
+  float roll=noise(p*vec2(.27,.19)+.047*T);
+  float ripple=fbm3(p+vec2(2.4*roll,roll*3.-.19*T));
+  float glints=noise(p*vec2(2.4,3.44)+vec2(roll,ripple*3.));
+  float swell=(roll-.47)*.103+(ripple-.5)*.043;
+  float horizon=max(uRiver.y/uView.y+.112,.12-.35*smoothstep(-.01,.153,P));
+  float v=uv.y-horizon-.11*x*x+swell;
+  float sea=smoothstep(.0,.17,travel)*smoothstep(-.092,.202,v-.56*(1.-smoothstep(.0,.48,travel)));
+  sea*=smoothstep(.0,.072,depth);
+  // Indigo under the reflection gives the copper a dark shoulder even
+  // in daylight. Leave a thin illuminated bank until the gold takes off.
+  vec3 blue=mix(vec3(.012,.096,.234),vec3(.003,.022,.063),uNight);
+  vec3 river=mix(sky,blue,.78*water);
+  vec3 paper=sceneHouse(px);
+  vec3 shallow=mix(vec3(.253,.543,.681),vec3(.048,.183,.245),uNight);
+  vec3 col=mix(paper,river,sea)+sea*(1.-sea)*(shallow-.23)*1.26;
+  float gleam=smoothstep(.485,.91,.66*ripple+.34*glints);
+  float edge=exp(-12.*abs(v-.014));
+  float run=x+.12*(ripple-.5)+.13*spread*sin(uv.y*6.-travel*3.);
+  float gold=exp(-51.*run*run)*(1.-smoothstep(.36,.98,uv.y)*.93);
+  vec3 burn=mix(vec3(.028,.29,.63),vec3(1.,.472,.103),gold);
+  vec3 dusk=mix(vec3(.12,.296,.42),vec3(.38,.181,.045),gold);
+  col+=water*lit*smoothstep(.038,.162,depth)*(
+    burn*gleam*(.21+.48*edge+.87*gold)
+    +dusk*sea*(.23+.69*gold+.47*edge)*(.14+.68*ripple)
+    +vec3(.94,.625,.222)*edge*edge*(.096+.29*gleam));
+  return mix(col,sky,smoothstep(.04,.161,P));
+}
 vec3 windSky(vec3 sky, vec2 q, float P) {
   // Focus travels on the shock. Exposure follows the bank of the camera.
   // The far side catches daylight first on the way out. The shadow over
@@ -51,18 +96,16 @@ vec3 stormGround(vec2 q, vec2 px, float P) {
   if(focus>=1.)return live+echo;
 
   float flow=smoothstep(-.20,-.027,P);
-  float x=uv.x-.5;
-  float bend=.142*sin(5.7*x-.89)*cos(7.*x+P*3.7)+.26*x*x;
-  float wave=uv.y-.86+flow*.39+1.46*P-bend+.235*smoothstep(.006,.222,P);
-  float night=smoothstep(-.256,.23,wave)*flow;
   float fold=smoothstep(.35,.75,P);
+  // The sky starts to wind into the narrowing gap just before contact.
+  float pull=smoothstep(.105,contactP,P)*(1.-smoothstep(.25,.38,P));
   float spin=smoothstep(.21,.455,P)*(1.-fold);
   vec2 pivot=.5*S;
   vec2 rel=(q-pivot)/U;
   float r=length(rel);
-  vec2 curved=rot(-.24*spin/(r+.19)-.56*fold)*rel;
+  vec2 curved=rot(-(.24*spin+.1*pull)/(r+.19)-.56*fold)*rel;
   float charge=exp(-abs(d+.036)*16.)*smoothstep(.0,.10,uStorm.z/U);
-  vec2 lens=q+mix(vec2(0.),(curved-rel)*.33*U,spin+fold);
+  vec2 lens=q+mix(vec2(0.),(curved-rel)*.33*U,spin+fold+.67*pull);
   lens+=.097*charge*U*vec2(-rel.y-rel.x,rel.x-rel.y);
   vec3 behind=vortexBlur(uTexB,lens,S,1.-focus);
   // Keep the background continuous across individual star landings.
@@ -80,38 +123,48 @@ vec3 stormGround(vec2 q, vec2 px, float P) {
     vec3 blue=mix(vec3(.067,.345,.68),vec3(.014,.37,.46),uNight);
     vec3 hot=mix(vec3(.55,.305,.132),vec3(.76,.236,.039),uNight);
     vec3 vapour=mix(blue,hot,smoothstep(-.22,.22,curved.x-.44*curved.y));
-    sky+=vapour*bank*bank*(.15+1.31*spin+.52*fold)*(1.-smoothstep(.79,.94,P))*smoothstep(.08,.315,r);
+    // Light the gas above and below the fast ejecta. Dense folds cast
+    // broken rays into the thinner, more distant layers of the same sky.
+    float age=bowAge(P);
+    if(age>0. && age<2.1){
+      float fan=bowRadius(age);
+      float shift=pos.y+.138*pos.x;
+      float height=shift/max(.16,fan);
+      float lane=abs(fan-length(vec2(pos.x,shift*2.15)));
+      float rim=exp(-abs(length(vec2(pos.x,shift*2.3))-fan*.84)*4.8);
+      vec2 dir=pos/max(.025,r);
+      float ray=noise(dir*18.+gas+age*.31);
+      float scatter=.49*gas+.51*wisps;
+      float ridges=exp(-abs(scatter+.19*ray-.64)*16.);
+      vec3 heat=mix(vec3(.04,.26,.94),vec3(1.,.33,.072),smoothstep(-.23,.21,height+.43*(scatter-.5)));
+      float peak=smoothstep(.0,.18,age)*(1.-smoothstep(.57,2.1,age))*(1.-smoothstep(.05,1.,r-fan));
+      float light=rim*(.31+.69*ridges)+.28*ray*exp(-2.*lane);
+      sky+=peak*heat*(.81*light+.29*ray*ridges)*exp(-1.45*abs(height))*smoothstep(.01,.31,r);
+    }
+    sky+=vapour*bank*bank*(.15+.65*pull+1.31*spin+.52*fold)*(1.-smoothstep(.79,.94,P))*smoothstep(.08,.315,r);
   }
-  vec3 col=sky;
-  if(night<1.){
-    vec3 basePaper=sceneHouse(px);
-    vec3 paper=basePaper;
-    // A printed resonance passes through the surface just ahead of the
-    // shadow. Tiny variations follow the grain rather than a square grid.
-    float valley=exp(-8.*abs(wave+.084))*flow;
-    float edge=wave*86.+3.*sin(wave*12.)+.68*sin(18.*x);
-    paper+=vec3(.19,.16,.135)*valley*(.57*cos(edge)+.43*cos(edge*1.54));
-    vec3 glaze=mix(vec3(.11,.34,.46),vec3(.32,.51,.66),uv.x);
-    glaze=mix(glaze,vec3(.06,.342,.86),1.-uNight);
-    col=mix(paper,sky,night)+glaze*(1.-night)*night*.67;
-    // The incoming paper is still clipped by About on a short phone.
-    // Keep the first ripples below this edge until it clears the screen.
-    float edgeY=uCard.y/S.y;
-    float visible=smoothstep(0.,.18,uv.y-edgeY+.20*smoothstep(.06,.125,P));
-    col=mix(basePaper,col,visible);
-  }
-  float bridge=smoothstep(.25,.39,P);
+  vec3 col=P<.161 ? riverSky(q,px,sky,P) : sky;
+  float bridge=smoothstep(.25,.359,P);
   if(P<.39){
     // Opposed cores of the two funnels collide at the zero crossing.
     float upper=1.-smoothstep(.44,.56,uv.y);
-    float power=mix(1.,uFormation.z,upper)*flow*(1.-bridge);
+    float lower=max(smoothstep(.56,.77,uRiver.w),smoothstep(-.002,.058,P));
+    float power=mix(lower,uFormation.z,upper)*flow*(1.-bridge);
     vec2 a=vec2(pos.x,tipDistance(uv.y)*S.y/U);
     float l=length(a);
     vec3 tint=mix(vec3(.023,.51,1.),vec3(1.,.37,.056),upper);
     col+=power*(tint*(.43*exp(-l*10.)+.86*exp(-l*33.))+vec3(1.)*exp(-l*138.));
-    vec2 delta=abs(pos);
-    float flash=exp(-abs(P-contactP)*63.);
-    col+=flash*vec3(.92,.95,1.)*(1.35*exp(-delta.x*9.-delta.y*277.)+exp(-length(delta)*38.));
+    // Incandescent gas converges on the tips. The short, bright
+    // atmospheric bloom is local to the contact, never a white frame.
+    float throat=exp(-12.*l);
+    col+=power*pull*tint*(.22+1.23*throat)*throat;
+    vec2 crosswind=vec2(pos.x,pos.y+.138*pos.x);
+    float fire=smoothstep(.224,.255,P)*(1.-smoothstep(.258,.326,P));
+    float line=abs(crosswind.y), along=abs(crosswind.x);
+    float spread=smoothstep(.241,.29,P);
+    vec3 flare=mix(vec3(.24,.61,1.),vec3(1.,.52,.17),smoothstep(-.18,.18,pos.x));
+    col+=fire*(flare*exp(-line*25.-along*3.6)+vec3(.75,.92,1.)*
+      (exp(-line*430.-along*(14.-spread*12.))*1.93+exp(-21.*r)*1.82));
   }
   col+=vec3(.13,.44,.73)*charge*.32;
   return mix(col,live,smoothstep(.41,1.,focus))+echo;

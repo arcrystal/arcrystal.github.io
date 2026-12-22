@@ -84,9 +84,9 @@ export function createCover(hero, about, header, scope) {
     excess = heroBox.top + sy + Math.max(0,heroBox.height - vh);
     const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
     lead = Math.min(.067,(padding + 1)/(top - excess));
+    const box = sketch.getBoundingClientRect();
+    target = [box.left, box.top + sy - top - shift, box.width, box.height];
     if (spacer) {
-      const box = sketch.getBoundingClientRect();
-      target = [box.left, box.top + sy - top - shift, box.width, box.height];
       const grid = inner.getBoundingClientRect();
       about.style.setProperty('--grid-top',grid.top + sy - top - shift + 'px');
       about.style.setProperty('--grid-height',grid.height + 'px');
@@ -163,5 +163,7 @@ export function createCover(hero, about, header, scope) {
   scope.on(hero,'focusin', () => {
     if (tabbing && spacer && last > .06) scrollTo({top:0,behavior:'instant'});
   });
-  return { enable, measure, size, frame, get enabled() { return !!spacer; } };
+  // Science leaves from the same measured drawing as the arriving pen.
+  return { enable, measure, size, frame, get enabled() { return !!spacer; },
+    get sketch() { return target; } };
 }

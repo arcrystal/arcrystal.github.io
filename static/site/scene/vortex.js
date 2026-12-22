@@ -1,9 +1,10 @@
 import { PULSAR_JOB, drawField, fieldPose } from './pulsar-field.js';
-import { pulsarPose } from './pulsar-model.js';
+import { DEFAULT_VIEW, HOME_PHASE, pulsarPose } from './pulsar-model.js';
 // Private colour and depth for the rotating paper. The default framebuffer
 // has no depth attachment. The original cube passes can draw directly onto
 // it if any optional lighting program or attachment fails.
-import { stormPlan, stormTurns, stormCurrents, stormRelease, stormFormation, IGNITION } from './vortex-plan.js';
+import { CONTACT, stormPlan, stormTurns, stormCurrents, stormRelease, stormFormation, IGNITION, WIND_END } from './vortex-plan.js';
+import { BOW_VS, BOW_FS, BOW_STEPS, BOW_END } from './glsl/vortex-burst.js';
 import { EJECTA_VS } from './glsl/vortex-release.js';
 import { smoothstep, transitP, vortexPlan, vortexPlanTexels } from '../lerp.js';
 import { RESONANCE_VS, RESONANCE_FS, MARKS, SHELLS } from './glsl/resonance.js';
@@ -15,6 +16,8 @@ import {
   STORM_STEEL, STEEL_FINISH,
 } from './glsl/vortex.js';
 
+const initialView = { ...DEFAULT_VIEW, phase: HOME_PHASE };
+
 export const VORTEX_JOBS = [
   { name:'resonance', vs:RESONANCE_VS, fs:RESONANCE_FS },
   { name:'stormCubes', vs:STORM_CUBES, fs:STORM_FINISH },
@@ -23,6 +26,7 @@ export const VORTEX_JOBS = [
   { name:'stormCrest', vs:STORM_CREST, fs:CREST_FINISH },
   { name:'stormSteel', vs:STORM_STEEL, fs:STEEL_FINISH, optional:true },
   PULSAR_JOB,
+  { name:'stormBow', vs:BOW_VS, fs:BOW_FS, optional:true },
   { name:'stormEjecta', vs:EJECTA_VS, fs:STEEL_FINISH, optional:true },
   { name:'stormSparks', vs:STORM_SPARKS, fs:SPARK_FINISH },
   { name:'stormIgnite', vs:IMPACT_VS, fs:IMPACT_FS },
@@ -95,6 +99,8 @@ export function createVortex(gl, programs, coarse) {
     if(U.uTurnRate)gl.uniform1f(U.uTurnRate,state.turnRate);
     if(U.uStorm)gl.uniform4fv(U.uStorm,state.wave);
     if(U.uFormation)gl.uniform4fv(U.uFormation,state.formation);
+    if(U.uRiver)gl.uniform4fv(U.uRiver,s.river ?? [0,0,f.vpW,2]);
+    if(U.uNight)gl.uniform1f(U.uNight,f.night ?? 0);
     if(U.uArc)gl.uniform3f(U.uArc,arc.phase,arc.light,arc.heat);
     if(U.uPass)gl.uniform1i(U.uPass,pass);
     if(U.uClick)gl.uniform1f(U.uClick,0);
@@ -127,12 +133,12 @@ export function createVortex(gl, programs, coarse) {
       }
       const P=transitP(s.p);
       const turns=stormTurns(P,phone);
-      // Preserve the original starting phase (P=-.2 at 50 radians per P).
+      // Keep the original entry orientation and the slow drift at rest.
       const angle=turns*Math.PI*2-10+1.4*f.time;
       // Sample the actual device-dependent spin over the longest wake.
       const turnRate=(turns-stormTurns(P-WAKE_SPAN,phone))*Math.PI*2/WAKE_SPAN;
       const formation=stormFormation(P,(s.clip?.[1] ?? 0)/h,phone);
-      const pose=pulsarPose(P,w,h,s.pulsar?.box,s.pulsar?.view,phone);
+      const pose=pulsarPose(P,w,h,s.pulsar?.box,s.pulsar?.view ?? initialView);
       state={active:true,pose,cols,rows,stars:plan.stars,P,turns,angle,turnRate,formation,wave:stormRelease(P,w,h)};
       gl.bindFramebuffer(gl.FRAMEBUFFER,surface.fb);
       gl.viewport(0,0,W,H);
@@ -150,7 +156,7 @@ export function createVortex(gl, programs, coarse) {
       if(P>0. && P<1.2)draw('stormIgnite',plan.stars.length,6);
       const aloft=P>-.105&&P<.407;
       if(aloft)draw('stormCubes',cols*rows,36);
-      const wind=P<.411;
+      const wind=P<WIND_END;
       if(wind){
         const step=phone?44:38;
         const winds=Math.max(phone?300:540,Math.round(w/step)*Math.round(h/step));
@@ -180,6 +186,10 @@ export function createVortex(gl, programs, coarse) {
       gl.depthMask(true);
       gl.disable(gl.DEPTH_TEST);
 
+      if(P>CONTACT && P<BOW_END && programs.stormBow){
+        ribbon('stormBow',soft?72:phone?108:153,BOW_STEPS);
+        draw('stormBow',soft?1850:phone?3420:6200,6,1);
+      }
       if(P>IGNITION.start&&P<IGNITION.end&&programs.stormEjecta)
         draw('stormEjecta',soft?1100:phone?2300:4900,6,3);
       if(P>.249&&P<1.19999)drawField(gl,programs.magnetosphere,pose,w,h,soft||phone,!f.night);

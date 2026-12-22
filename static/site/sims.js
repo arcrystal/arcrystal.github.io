@@ -32,4 +32,7 @@ export function mountSims(root, { scope, motion }) {
     scope.add(() => io.disconnect());
   } else figs.forEach(start);
   scope.add(() => live.forEach(api => { try { api?.destroy?.(); } catch (err) { console.error(err); } }));
+  // A long approach can prepare a figure before it reaches the viewport.
+  // Reuse the observer's guard so direct jumps and returns still mount once.
+  return start;
 }

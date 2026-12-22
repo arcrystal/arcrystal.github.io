@@ -10,6 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { launch, parseSize } from './cdp.mjs';
 import { transitP, vortexPlan } from '../../static/site/lerp.js';
 import { GIANTS, giantCount } from '../../static/site/scene/giants.js';
+import { stormTurns } from '../../static/site/scene/vortex-plan.js';
 
 const { values: o } = parseArgs({ options: {
   base: { type: 'string', default: 'http://127.0.0.1:8100' },
@@ -47,13 +48,16 @@ async function prepare() {
   };
   const gl = document.querySelector('canvas.scene')?.getContext('webgl2');
   const titleLink = band.querySelector('.band-title a');
+  const bridge = document.querySelector('.ab-plate');
   const read = () => ({
     time: performance.now(), scrollY, p: ease((scrollY - start) / travel),
     classes: document.documentElement.className, glError: gl?.getError(), lost: gl?.isContextLost(),
     band: box(band), title: box(band.querySelector('.band-title')), figure: box(figure),
+    stage: box(figure.querySelector('.sx-pulsar-stage')),
     canvas: box(figure.querySelector('canvas')), live: figure.classList.contains('is-live'),
-    phase: figure.pulsar?.phase, angle: figure.pulsar?.angle, pulse: figure.received ?? 0, flying: figure.inFlight,
+    phase: figure.pulsar?.phase, flow: figure.pulsar?.flow, angle: figure.pulsar?.angle, pulse: figure.received ?? 0, flying: figure.inFlight,
     shine: titleLink.style.getPropertyValue('--shine'),
+    windows: Number(bridge.style.getPropertyValue('--window-light')),
     projected: getScene()?.cosmosState?.(),
   });
   window.scienceCheck = { glide, seek, read };
@@ -167,10 +171,8 @@ try {
             console.log(grid, 'grid, verified', storm.stars.length, 'star landings');
             grids.add(grid);
           }
-          if (p === .85) {
-            const expected = 50 * (storm.P + .2) / (2 * Math.PI) + 1;
-            if (!(Math.abs(storm.turns - expected) < .05)) errors.push(label + ' wind rotation mismatch');
-          }
+          const expected = stormTurns(storm.P, hold.touch);
+          if (!(Math.abs(storm.turns - expected) < .001)) errors.push(label + ' wind rotation mismatch');
         }
       }
       if (!(s.pulse >= 0 && s.pulse <= 1)) errors.push(label + ' missing signal clock');
@@ -182,17 +184,31 @@ try {
     }
 
     const forward = new Map();
-    const reversePoints = [.92, .85, .51, .35, .22];
+    const reversePoints = [.92, .85, .51, .35, .22, .08, .008, 0];
     for (const p of [...new Set([...points, ...reversePoints, .999, 1])].sort((a, b) => a - b)) {
       forward.set(p, await sample('p' + p, p, points.includes(p)));
     }
     const [bottom, top, light] = forward.get(.22).projected?.formation ?? [];
+    const glow = forward.get(.008).windows;
+    if (!(forward.get(0).windows < .01 && glow > .1 && glow < .95 && forward.get(.08).windows === 1))
+      errors.push('Train windows should light gradually as the river opens');
     const [lower, upper, , opening] = forward.get(.35).projected?.formation ?? [];
     if (!(bottom > .5 && top < .5 && light > .8 && lower === .5 && upper === .5 && opening > 0 && opening < 1))
       errors.push('Expected two visible spirals followed by a joined, opening throat');
     const landed = forward.get(1), before = forward.get(.999);
     const pageY = s => s.band[1] + s.scrollY;
     if (Math.abs(pageY(before) - pageY(landed)) > 1) errors.push('Science band jumped at release');
+    // The heading still has a little way to travel when the star goes live.
+    // Its last projected centre must coincide with the stage throughout.
+    const [cx,cy] = before.projected?.pose?.centre ?? [];
+    await page.eval(() => {
+      const y = document.querySelector('.band--science').getBoundingClientRect().top;
+      scrollBy({top:Math.max(0, y-document.getElementById('site-header').offsetHeight-12), behavior:'instant'});
+    });
+    const rested = await sample('reading', null, false);
+    for (const {label,stage:[x,y,w,h]} of [landed,rested]) {
+      if (!(Math.hypot(cx-x-w/2,cy-y-h/2) < 1)) errors.push('Pulsar shifted at ' + label);
+    }
     // On very short screens the card can be below the fold after release.
     await page.eval(() => document.querySelector('.sx-band-sim').scrollIntoView({ block: 'nearest', behavior: 'instant' }));
     await page.waitFor(() => document.querySelector('.sx-band-sim.is-live canvas'), { timeout: 10000 });
@@ -201,6 +217,10 @@ try {
     const later = await sample('live2');
     if (!live.canvas || !live.live || later.angle !== 54 || later.phase === live.phase || later.flying)
       errors.push('The pulsar did not transfer to the live stage');
+    const advance = delta => (delta + 2*Math.PI) % (2*Math.PI);
+    const spin = advance(later.phase - live.phase), plasma = advance(later.flow - live.flow);
+    if (!(plasma > 0 && Math.abs(advance(4*plasma) - spin) < .001))
+      errors.push('The plasma should turn forward once per four sweeps of the pole');
     // Cross both ends rapidly, without waiting for each target to settle.
     await page.eval(async () => {
       for (const p of [.3, .94, .02, .66, 1, .46]) {
@@ -211,8 +231,10 @@ try {
     await sample('rapid', .51, false);
     for (const p of reversePoints) {
       const back = await sample('reverse' + p, p), first = forward.get(p);
-      if (Math.abs(first.scrollY - back.scrollY) > 1 ||
-          !(Math.abs(first.projected?.turns - back.projected?.turns) < .002) ||
+      if (first.windows !== back.windows || Math.abs(first.scrollY - back.scrollY) > 1)
+        errors.push('Bridge lighting changed on reversal at ' + p);
+      if (p < .12) continue;
+      if (!(Math.abs(first.projected?.turns - back.projected?.turns) < .002) ||
           JSON.stringify(first.projected?.stars) !== JSON.stringify(back.projected?.stars) ||
           JSON.stringify(first.projected?.formation) !== JSON.stringify(back.projected?.formation) ||
           JSON.stringify(first.projected?.wave) !== JSON.stringify(back.projected?.wave) ||
@@ -223,6 +245,24 @@ try {
       }
     }
     await sample('return', 1);
+    // A three-turn trace should retain two distinct, legible crests at
+    // any rotation phase. Read the canvas above the baseline and ticks.
+    const readSignal = () => page.eval(() => {
+      const fig = document.querySelector('.sx-band-sim');
+      const line = fig.querySelector('.sx-trace canvas');
+      const {width, height} = line;
+      const pixels = line.getContext('2d').getImageData(0, 0, width, Math.floor(height / 2)).data;
+      let first = width, last = -1;
+      for (let i = 3; i < pixels.length; i += 4) {
+        if (pixels[i] < 128) continue;
+        const x = (i >> 2) % width;
+        first = Math.min(first, x);
+        last = Math.max(last, x);
+      }
+      return { span: Math.max(0, last - first + 1) / width, slider: fig.querySelector('[data-view]').clientWidth };
+    });
+    const onBeam = await readSignal();
+    if (onBeam.span < .25) errors.push('Fewer than two clear peaks on the live signal');
     await page.eval(() => {
       const fig = document.querySelector('.sx-band-sim');
       fig.scrollIntoView({ block: 'nearest', behavior: 'instant' });
@@ -236,6 +276,9 @@ try {
     if(missed.angle!==15||missed.phase===away.phase||
         !(await page.eval(()=>document.querySelector('.sx-band-sim [data-reading]').textContent.includes('No pulse'))))
       errors.push('Missing the beam must not stop rotation');
+    const offBeam = await readSignal();
+    if (offBeam.span) errors.push('The trace still peaks outside the beam');
+    if (onBeam.slider !== offBeam.slider) errors.push('Viewing angle control resized during input');
   } finally {
     report.problems = page.problems();
     for (const kind of ['exceptions', 'consoleErrors', 'logErrors', 'failedRequests', 'httpErrors']) {

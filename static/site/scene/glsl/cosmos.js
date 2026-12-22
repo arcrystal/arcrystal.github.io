@@ -177,8 +177,20 @@ vec3 cosmosDrops(vec3 col, vec2 px) {
 // Leave the planet-sized silhouettes quiet behind the working diagram.
 // Gravity restores their reflections as the ice takes shape.
 float gChrome = .1;
+uniform vec4 uSkyCopy, uSkyMeter;
+float skyClearance(vec2 px, vec4 box) {
+  vec2 d = abs(px - box.xy - .5*box.zw) - .5*box.zw;
+  return smoothstep(0.,clamp(.064*R.x,31.,82.),length(max(d,0.)));
+}
 vec3 sceneCosmos(vec2 px) {
-  vec3 col = cosmosSky(px) + cosmosStars(px) + cosmosGiants(px);
+  // Extinguish only the sharp reflections in the reader's line of sight.
+  // The sky keeps all its depth, and the lights return at their original
+  // positions as the lettering moves out of the way of the next shot.
+  float clear=1.;
+  if (uSkyCopy.z>0.) clear=min(mix(.035,1.,skyClearance(px,uSkyCopy)),
+                              mix(.07,1.,skyClearance(px,uSkyMeter)));
+  float chrome = gChrome*clear;
+  vec3 col = cosmosSky(px) + (cosmosStars(px) + cosmosGiants(px))*clear;
   vec3 quiet = col;
   vec2 G;
   float F = uNoDrops > 0.5 ? 0.0 : cosmosField(px, G);
@@ -217,7 +229,7 @@ vec3 sceneCosmos(vec2 px) {
   float sy = mod(T * 60.0, R.y * 1.6) - R.y * 0.3;
   col += COS_ACCENT * exp(-pow((px.y - sy) / 30.0, 2.0)) * 0.03;
   vec2 uv = px / R;
-  vec3 sky = mix(quiet,col,gChrome);
+  vec3 sky = mix(quiet,col,chrome);
   float vignette = 1.0 - 0.3 * pow(length(uv - 0.5) * 1.2, 2.0);
   // Sunlight scatters most strongly near the left horizon. Keep the
   // nebula saturated and the metal drops reflective in the blue distance.
@@ -225,7 +237,7 @@ vec3 sceneCosmos(vec2 px) {
   float deep = 1.-smoothstep(.04,.93,dot(distanceToCloud,distanceToCloud));
   vec3 blue = mix(vec3(.75,.884,.995),vec3(.224,.553,.88),deep);
   vec3 day = blue + (1.-blue) * (sky-.025) * vec3(1.36,1.4,1.1);
-  day = mix(day,sky,inside*gChrome);
+  day = mix(day,sky,inside*chrome);
   return mix(day,sky*vignette,uNight);
 }
 `;

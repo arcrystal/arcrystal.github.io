@@ -186,7 +186,7 @@ html[data-theme="dark"] .site-header[data-studio] { color: #fff1dc; }
 [data-theme="light"] .sx-chart circle:first-of-type { stroke: #f7fdff; }
 [data-theme="light"] .sx-chart { filter: drop-shadow(0 1px 2px #0a56884d); }
 [data-theme="light"] .band--science :is(.band-head,.sx-choices a,.sx-band-sim) { text-shadow: none; }
-[data-theme="light"] .sx-band-sim .sx-pulsar-stage::before {
+[data-theme="light"] .sx-band-sim .sx-pulsar-stage:not(:has(> canvas:first-of-type:not([hidden])))::before {
   content: ""; pointer-events: none; position: absolute; inset: -18% 0 -10%;
   background: radial-gradient(ellipse, #062b5bcd 0, #07387765 34%, transparent 68%);
 }

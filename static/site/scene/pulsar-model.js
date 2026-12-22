@@ -1,9 +1,12 @@
-import { cosmosRaw, HOLD } from '../lerp.js';
+import { integratedRamp } from '../lerp.js';
+
 // Both sides of the landing use this pose. Angles are in radians except for the
 // two observer controls, which are in degrees. Positive Z points at the viewer.
 export const TAU = Math.PI * 2, RAD = Math.PI / 180;
-export const DEFAULT_VIEW = { angle: 54, tilt: 54, phase: 1.14, playing: true };
-export const ROTATION = TAU / 2.65;
+export const DEFAULT_VIEW = { angle: 54, tilt: 54, phase: 1.14, flow: .87, playing: true };
+export const ROTATION = TAU / 1.5;
+export const FLOW_RATE = ROTATION / 4;
+export const HOME_PHASE = TAU - .36*ROTATION;
 const mix = (a, b, t) => a + (b - a) * t;
 const ease = (a, b, p) => {
   const x = Math.max(0, Math.min(1, (p - a) / (b - a)));
@@ -18,32 +21,60 @@ export function signal(phase, angle, tilt) {
   return ease(Math.cos(14*RAD), 1, d) + .72*ease(Math.cos(16*RAD), 1, -d);
 }
 
-export function pulsarPose(P, w, h, rect = [0,0,w,h], view = DEFAULT_VIEW, touch = false) {
+// The large outflows follow the spin axis. Only the small magnetic
+// caps travel around that axis and sweep the observer's sightline.
+export function jetOnScreen({angle}) {
+  return [0, -Math.sin(angle)];
+}
+export function poleOnScreen({angle, tilt, phase}) {
+  return [Math.sin(phase)*Math.sin(tilt),
+    Math.cos(phase)*Math.cos(angle)*Math.sin(tilt)-Math.sin(angle)*Math.cos(tilt)];
+}
+
+// Integral of a speed plateau, measured back from the end of the shot.
+// Both ends join at equal velocity. No frame history is needed on a seek.
+function sweep(p,a,b,c,d) {
+  return integratedRamp(p,a,b) - integratedRamp(p,c,d) - .5*(c+d-a-b);
+}
+const shortest = a => Math.atan2(Math.sin(a),Math.cos(a));
+
+// Distance along both jets in field coordinates. The leading shell clears the
+// throat, the second tears through the close view, and the last catches
+// the wind on the way out. Negative distances have yet to launch.
+export function jetFronts(P) {
+  return [(P-.277)*23, (P-.466)*14.5, (P-.672)*15.8];
+}
+
+export function pulsarPose(P, w, h, rect = [0,0,w,h], view = DEFAULT_VIEW) {
   const [x,y,width,height] = rect;
   const skim = ease(.284,.514,P) * (1-ease(.529,.913,P));
   const bank = ease(.293,.582,P) * (1-ease(.58,.924,P));
   const dock = ease(.882,1.2,P), u = Math.min(w,h);
-  // Approach the final box along its tangent. Chasing the moving box directly
-  // would push the core down through the text, then yank it back up.
-  const pin = touch ? HOLD.pinTouch : HOLD.pin;
-  const travel = (1-cosmosRaw(P,pin))*(touch?3.6:4.8)*h;
-  const t = Math.max(0,Math.min(1,(P-.882)/.318));
-  const endY = y + height*.5 - travel*(1-t*t*t);
+  // Begin steering out of the bank while there is still lateral momentum.
+  // The target is the observer's resting rectangle, independent of scroll.
+  const arc = ease(.69,1.2,P);
   const radius = Math.min(.415*height, .307*width);
   const squeeze = Math.exp(-Math.pow((P-.272)/.023,2));
-  const size = u*(.309 + .38*skim - .111*squeeze);
-  // Keep the lens moving into the scrolling illustration. The world turns
-  // faster through the inside bend and coasts into the live rate at the end.
+  const rush = ease(.356,.515,P)*(1-ease(.515,.689,P));
+  const size = u*(.309 + .38*skim - .111*squeeze + .154*rush);
+  // The star spins up as the two outflows break through the funnels.
+  // The very light wind turns more slowly about the same axis. It has
+  // its own phase so the plasma never jumps when a beam completes a lap.
   const q = Math.min(1.2,P)-1.2;
-  const spin = 9.8*q - 13.6*(1-ease(.266,.94,P));
-  const phase = DEFAULT_VIEW.phase + spin + dock*Math.atan2(Math.sin(view.phase-DEFAULT_VIEW.phase),Math.cos(view.phase-DEFAULT_VIEW.phase));
+  const burst = sweep(P,.316,.433,.55,.782);
+  const coast = sweep(P,.326,.47,.742,1.044);
+  const phase = HOME_PHASE + 15.5*q + 19*burst + 13*coast +
+    ease(.69,.974,P)*shortest(view.phase-HOME_PHASE);
+  const flow = DEFAULT_VIEW.flow + 3.875*q + 6.45*sweep(P,.26,.42,.83,1.14) +
+    ease(.34,1.16,P)*shortest((view.flow ?? DEFAULT_VIEW.flow)-DEFAULT_VIEW.flow);
   return {
-    centre: [mix(w*.5+u*(.046*skim-.167*bank), x+width*.5, dock),
-      mix(h*.5+u*(.113*skim-.159*bank), endY, dock)],
-    size: mix(size, radius, dock), phase,
-    angle: mix(71-22*skim+8*bank, view.angle, dock)*RAD,
-    tilt: mix(54, view.tilt, dock)*RAD,
-    roll: -.47-.34*skim+.59*bank,
+    centre: [mix(w*.5+u*(.046*skim-.167*bank), x+width*.5, arc),
+      mix(h*.5+u*(.113*skim-.159*bank), y+height*.5, arc)],
+    size: mix(size, radius, dock), phase, flow, fronts: jetFronts(P),
+    // Skim the equator, then rise towards the observer. Holding the
+    // horizon keeps the two jets on the axis of the original funnels.
+    angle: mix(71+7*skim, view.angle, arc)*RAD,
+    tilt: mix(DEFAULT_VIEW.tilt, view.tilt, dock)*RAD,
     birth: ease(.249,.287,P), open: ease(.255,.427,P),
     close: skim, dock, spark: Math.exp(-Math.pow((P-.308)/.038,2)),
     bounds: [width,height],

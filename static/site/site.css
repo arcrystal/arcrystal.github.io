@@ -476,6 +476,11 @@ html.gl .band-art { opacity: 0; }
 .ab-band-interest { color: var(--c-fg-mute); }
 .ab-plate { display: grid; gap: clamp(6px, 1.4vh, 16px); text-align: center; }
 .ab-sketch { width: 100%; height: auto; overflow: hidden; mask-image: linear-gradient(90deg, transparent, black 9%, black 91%, transparent); }
+/* The windows warm through the ink as their reflections leave for Science. */
+#ab-car path:nth-child(2) { fill: color-mix(in srgb, #ffe48c calc(100% * var(--window-light,0)), #202f37); }
+#ab-car path:nth-child(6) { fill: color-mix(in srgb, #fff4c3 calc(100% * var(--window-light,0)), #314651); }
+.ab-plate:not(:focus-within) .ab-caption { opacity: calc(1 - var(--window-light,0)); }
+.ab-plate.on-river:not(:focus-within) .ab-caption { pointer-events: none; }
 .ab-plate figcaption { color: var(--c-fg-mute); font-size: clamp(.88rem, 1.18vw, 1.13rem); }
 .ab-caption, .band--about .band-cta a {
   display: inline-block; font-weight: 500; letter-spacing: -.01em;
@@ -526,7 +531,7 @@ html.gl .band-art { opacity: 0; }
 .sx-choices a span:last-child, .sx-choices a:hover { color: var(--c-accent); }
 .sx-choices a span:last-child { transition: translate .3s; }
 .sx-choices a:hover span:last-child { translate: 2px -2px; }
-.sx-band-sim { position: relative; margin: 0; text-shadow: 0 1px 4px #04080f; }
+.sx-band-sim { position: relative; isolation: isolate; margin: 0; text-shadow: 0 1px 4px #04080f; }
 .sx-pulsar-stage, .sx-trace { position: relative; width: 100%; }
 .sx-pulsar-stage { height: clamp(320px,min(37vw,55svh),570px); }
 .sx-trace { height: clamp(42px,6.4svh,74px); }
@@ -534,7 +539,7 @@ html.gl .band-art { opacity: 0; }
 .sx-pulsar-stage canvas, .sx-trace canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .sx-band-sim[data-flying] :is(.sx-pulsar-stage, figcaption) { visibility: hidden; }
 .sx-band-sim[data-flying] .sx-trace { opacity: var(--received,0); }
-.sx-band-sim figcaption, .sx-band-sim .sx-trace { position: relative; isolation: isolate; }
+.sx-band-sim figcaption { position: relative; }
 .sx-band-sim figcaption::before, .sx-band-sim .sx-trace::before {
   content: ""; position: absolute; z-index: -1; inset: -36px 0; pointer-events: none;
   background: radial-gradient(ellipse, #04080ff5 12%, #04080fa8 56%, transparent 72%);
@@ -545,6 +550,23 @@ html.gl .band-art { opacity: 0; }
 .sx-angle input { accent-color: var(--c-accent); height: 44px; width: 100%; margin: 0; cursor: ew-resize; }
 .sx-angle output { text-align: right; color: var(--c-accent); }
 .sx-reading { color: var(--c-accent-3); }
+/* The slider must not change length as its readout switches to “No pulse at this angle”. */
+.sx-band-sim .sx-reading { min-inline-size: 22ch; text-align: end; }
+/* A fine scale beneath the pulse, keeping the native 44px target. */
+@media (forced-colors: none) {
+  .sx-band-sim [data-view] {
+    appearance: none; color: var(--c-accent);
+    background: linear-gradient(to right, currentColor var(--view-position),
+      color-mix(in srgb,currentColor 38%,transparent) var(--view-position))
+      center / calc(100% - 12px) 2px no-repeat;
+  }
+  .sx-band-sim [data-view]::-webkit-slider-thumb {
+    appearance: none; width: 12px; height: 12px; border-radius: 50%; background: currentColor;
+  }
+  .sx-band-sim [data-view]::-moz-range-thumb {
+    width: 12px; height: 12px; border: 0; border-radius: 50%; background: currentColor;
+  }
+}
 [data-sim="pulsar"]:not(.is-live) :is(.sx-angle, .sx-transport, .sx-panel, .sx-modes) { visibility: hidden; }
 [data-sim="pulsar"].is-live .sx-still { display: none; }
 [data-sim="pulsar"] canvas[hidden] { display: none; }
@@ -557,7 +579,9 @@ html.gl .band-art { opacity: 0; }
   .sx-pulsar-stage { height: clamp(196px, min(86vw,34svh),410px); }
   .sx-choices a { padding-block: 6px; }
   .sx-trace { height: 37px; }
-  .sx-band-sim figcaption { display: grid; justify-content: stretch; }
+  .sx-band-sim .sx-trace { height: 46px; margin-top: -16px; }
+  .sx-band-sim figcaption { display: grid; justify-content: stretch; padding-bottom: 7px; }
+  .sx-band-sim figcaption::before { bottom: -9px; }
   .sx-band-sim .sx-reading { font-size: .74rem; text-align: center; }
 }
 @media (max-height: 540px) and (min-width: 660px) {
@@ -573,13 +597,16 @@ html.gl .band-art { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
   @supports (background-clip: text) {
     .band--science .band-title a.is-lit {
-      background: linear-gradient(104deg, var(--c-fg) calc(var(--shine) - 33%),
-        #ffbf68 calc(var(--shine) - 11%), white var(--shine),
-        #5ce8ed calc(var(--shine) + 14%), var(--c-fg) calc(var(--shine) + 38%));
+      --copper: #ffbb62; --ice: #62f4fa;
+      background: linear-gradient(104deg, var(--c-fg) calc(var(--shine) - 17%),
+        var(--copper) calc(var(--shine) - 5%), #fff5d5 var(--shine),
+        var(--ice) calc(var(--shine) + 5%), var(--c-fg) calc(var(--shine) + 18%));
       background-clip: text;
       color: transparent;
       text-shadow: none;
-      filter: drop-shadow(0 1px 4px #04080f);
+    }
+    [data-theme="light"] .band--science .band-title a.is-lit {
+      --copper: #944209; --ice: #005597;
     }
   }
 }

@@ -1,16 +1,35 @@
 // The sky is assembled by the original seeded permutation. Find the paper
 // cell carrying each star by running that permutation backwards once.
-import { clamp01, cosmosStorm, smoothstep } from '../lerp.js';
+import { clamp01, cosmosStorm, integratedRamp, smoothstep } from '../lerp.js';
 import { GIANTS, giantCount } from './giants.js';
 
+export const CONTACT = .25;
+// Beyond the last flight the blurred sky is the only snapshot in use.
+export const WIND_END = .411;
+
+// Transfer turns from the river to the last approach. Work in unwrapped
+// turns of the wind so the sparks, paper wakes and both funnels accelerate
+// together, even while the scroll clock stretches the middle of the shot.
+const wind = P => (P + .2) * 50 / (2 * Math.PI) + cosmosStorm(P);
+function spinProfile(start, drift, fewerTurns) {
+  const a = wind(start), b = wind(CONTACT), c = wind(.38);
+  // Each smooth speed ramp covers its width times the mean end speed.
+  // Solve for a crest near three revolutions a second on both layouts.
+  // Losing whole turns preserves the old exit orientation and velocity.
+  const peak = (c + b - 2 * fewerTurns - drift * (a + b)) / (c - a);
+  return t => drift * t + (peak - drift) * integratedRamp(t, a, b)
+    - (peak - 1) * integratedRamp(t, b, c);
+}
+const desktopSpin = spinProfile(0, .14, 1);
+const touchSpin = spinProfile(.064, .08, 2);
+
 export function stormTurns(P, touch) {
-  return (P + .2) * 50 / (2 * Math.PI) + cosmosStorm(P);
+  return (touch ? touchSpin : desktopSpin)(wind(P));
 }
 
 // Tips in fractions of viewport height, upper visibility, then the
 // opening of the joined throat. The moving edge of About Me can still
 // mask the crown on short screens. Wait until it clears before lighting it.
-export const CONTACT = .25;
 export function stormFormation(P, clipTop = 0, touch = false) {
   const rise = clamp01((P + .2) / (CONTACT + .2));
   // The shorter hold clears the header later. Start its descent just

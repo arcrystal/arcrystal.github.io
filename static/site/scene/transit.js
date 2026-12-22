@@ -16,6 +16,7 @@
 // the scene's plain seams.
 import { createOpening, OPENING_JOBS } from './opening.js';
 import { createVortex, VORTEX_JOBS } from './vortex.js';
+import { IGNITION, WIND_END } from './vortex-plan.js';
 import { createDewResources } from './dew-resources.js';
 import { createTerrainResources } from './terrain-resources.js';
 import { makeLead } from './lead-plan.js';
@@ -624,6 +625,10 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       // A held transition may reuse both faces for several seconds.
       // Relight both on the same frame, even with the scroll stationary.
       if (snap.night !== f.night) { snap.night = f.night; snap.fresh = true; }
+      // Refresh both paper and sky when a backwards seek brings the
+      // carriers back into view after the live field filled the screen.
+      const past = K.id === 'cubes' ? vortex.inspect() : null;
+      if (past?.active && past.P >= WIND_END && transitP(s.p) < WIND_END) snap.fresh = true;
       snap.used = f.now;
       if (K.id === 'dew' && (snap.planMode === undefined || (!snap.planMode && (s.p <= 0 || s.p >= 1)))) snap.planMode = dew.ready(w, h);
       // Which snapshots this frame rendered: both when fresh, else the one whose turn it is.
@@ -645,12 +650,15 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
           snap.skyAt = f.now;
           drew[0] = true;
         }
-      } else if (K.id === 'cubes' && transitP(s.p) >= .895) {
-        // Past the last throw only the blurred sky snapshot is sampled.
-        // The reveal beneath it is rendered live at full resolution.
-        snap.tick = (snap.tick ?? 0) + 1;
-        if (snap.tick % 4 === 0) {
+      } else if (past?.active && transitP(s.p) >= WIND_END) {
+        // The last paper faces leave at .407. Only the soft reflection
+        // beyond the pressure wave still samples the sky snapshot. Once
+        // the wave clears the corners, every pixel is already live.
+        const P = transitP(s.p);
+        if (P < IGNITION.end && (past.P >= IGNITION.end ||
+            Math.abs(P-past.P) > .046 || snap.skyAt == null || f.now - snap.skyAt >= 64)) {
           renderWorld(s.b, snap.fb[1], tw, th, s.region, 0);
+          snap.skyAt = f.now;
           drew[1] = true;
         }
       } else {
@@ -721,7 +729,10 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const gas = K.id === 'dew' && iceReady && renderPane && gasOn(P);
       if (gas) { gasPass(snap, s, w, h, P); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, snap.gas.t); gl.activeTexture(gl.TEXTURE0); }
       const simOn = K.id === 'cubes' && vortex.prepare(s, f, ground, plans.get('cubes').plan, snap.tex, reach);
-      const drew = drawGround({ ...s, mode: 8, h: s.p ?? 0, grid: ground, simOn, iceReady,
+      // The river starts inside the departing illustration, above the
+      // nominal seam. Keep the old clip for the basic fallback.
+      const drew = drawGround({ ...s, clip: simOn && s.river && P > -.2 ? null : s.clip,
+        mode: 8, h: s.p ?? 0, grid: ground, simOn, iceReady,
         storm: simOn ? vortex.inspect() : null });
       if (drew && simOn) {
         vortex.composite();

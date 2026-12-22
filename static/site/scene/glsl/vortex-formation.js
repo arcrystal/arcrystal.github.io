@@ -4,6 +4,7 @@ import { CONTACT } from '../vortex-plan.js';
 // and the orbiting cubes. y runs down the screen before tilt or perspective.
 export const FORMATION = /* glsl */ `
 uniform vec4 uFormation; // bottom tip, top tip, crown light, throat opening
+uniform vec4 uRiver; // engraving left, shoreline y, engraving width, screens travelled
 const float contactP=${CONTACT};
 vec2 stormBand(float P, vec2 S) {
   vec2 band=vortexBand(P,S);
@@ -19,7 +20,9 @@ float tipLight(float y) {
 }
 float tipRadius(float y) {
   float d=clamp(tipDistance(y)/.40,0.,1.);
-  return mix(.045+.955*pow(d,.86),1.,uFormation.w);
+  // Keep the contact very small. The two walls flare out immediately
+  // behind it, leaving a dense, turning shoulder below either lip.
+  return mix(.031+.969*pow(d,.76),1.,uFormation.w);
 }
 `;
 
@@ -37,12 +40,21 @@ vec3 growWind(vec3 p, float s, vec2 band) {
   float radius=tipRadius(y);
   vec2 orbit=vec2(p.x-.5*uView.x,p.z/(.8*cos(VX_TILT)));
   float pull=smoothstep(.117,contactP,uFormation.y<.5?contactP-(.5-uFormation.y)*.4:contactP);
-  orbit=rot(TAU*(1.65+.23*pull)*(s-.48)*forming)*orbit*radius*(1.-.12*pull*forming);
+  float mouth=smoothstep(.29,.48,abs(y-.5));
+  float spread=mix(2.04,1.07,mouth);
+  float roll=16.*s-1.31*uTime+2.*pull;
+  float twist=TAU*(1.24+.22*pull)*(s-.48)+.30*sin(roll);
+  orbit=rot(twist*forming)*orbit*radius*mix(1.,spread,forming);
+  // The lips are tipped in opposite directions. A travelling fold leans
+  // into the near wall as its far side passes behind the inner current.
+  float flank=mix(-1.,1.,smoothstep(.44,.56,y));
+  float shear=flank*(.108+.079*sin(roll));
   float z=orbit.y*.8*cos(VX_TILT);
   // Limit the apparent lean at the tips. A near turn shouldn't bridge
   // the gap just because it's closer to the camera than the far turn.
-  float tilt=mix(.23-(y-.5)*uView.y/FOCAL,tan(VX_TILT),uFormation.w);
+  float tilt=mix(.198-(y-.5)*uView.y/FOCAL,tan(VX_TILT),uFormation.w);
   float wobble=p.y-p.z*tan(VX_TILT)-y*uView.y;
-  return vec3(.5*uView.x+orbit.x,y*uView.y+wobble*radius+z*tilt,z);
+  float bend=orbit.x*shear+.063*z*cos(roll);
+  return vec3(.5*uView.x+orbit.x,y*uView.y+wobble*radius+z*tilt+bend*forming,z);
 }
 `;

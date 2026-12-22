@@ -16,7 +16,7 @@ export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkr
 const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uNight', 'uOrbitSeconds', 'uStorm', 'uFormation', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
   'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On',
-  'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uEasel', 'uFieldView'];
+  'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uEasel', 'uFieldView', 'uRiver', 'uSkyCopy', 'uSkyMeter'];
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
 const EFFECT_PX = 6e6;
@@ -173,6 +173,11 @@ function createScene() {
   }
 
   const easel = new Float32Array(EASEL_WORDS * 4);
+  const empty = new Float32Array(4);
+  function skyBounds(sky) {
+    gl.uniform4fv(U.uSkyCopy,sky?.copy ?? empty);
+    gl.uniform4fv(U.uSkyMeter,sky?.meter ?? empty);
+  }
   // s.clip, where given, is the part of the region to show (a held seam scrolling in or out).
   function draw(s) {
     const [x, y, w, h] = s.region;
@@ -227,7 +232,9 @@ function createScene() {
     const g = s.grid;
     gl.uniform4f(U.uGrid, g ? g[0] : 1, g ? g[1] : 1, g ? g[2] : 1, g ? g[3] : 1);
     gl.uniform1f(U.uSimOn, s.simOn ? 1 : 0);
+    if (s.a === STYLE_ID.cosmos || s.b === STYLE_ID.cosmos || s.mode === 7) skyBounds(s.sky);
     if (s.storm) {
+      gl.uniform4fv(U.uRiver, s.river ?? empty);
       gl.uniform4fv(U.uStorm, s.storm.wave);
       gl.uniform4fv(U.uFormation, s.storm.formation);
       const { centre, size, dock } = s.storm.pose;
@@ -258,6 +265,7 @@ function createScene() {
     gl.uniform4f(U.uCard, 0, 0, 0, 0);
     gl.uniform4f(U.uKeep, 0, 0, 0, 0);
     gl.uniform1f(U.uCardMix, 0);
+    if (style === STYLE_ID.cosmos) skyBounds();
     gl.uniform1f(U.uPlateOn, transit?.bindPlate() ? 1 : 0);
     const sky = typeof noDrops === 'number';
     if (sky) { gl.uniform1f(U.uNoDrops, 1); gl.uniform1f(U.uSkyP, noDrops + 10); }
