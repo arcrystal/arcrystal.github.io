@@ -1,6 +1,51 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {EXPOSURE,SKY_TURN,cameraTrack,filmPosition,siderealMotion,travel} from '../../../static/site/scene/sidereal-motion.js';
+import {readFileSync} from 'node:fs';
+import {spanOf} from '../../../static/site/scene/glsl/folio.js';
+import {sample} from '../../../static/site/scene/terrain-plan.js';
+import {decodeMountains} from '../../../static/site/scene/white-mountains.js';
+import {EXPOSURE,cameraTrack,filmPosition,ridgeFlight,siderealMotion,travel} from '../../../static/site/scene/sidereal-motion.js';
+
+test('the plate starts at the scale of the live glass and tilts continuously into the sky',()=>{
+  for(const aspect of [390/844,1,1.6,21/9]){
+    const start=ridgeFlight(0,aspect);
+    assert.equal(start.eye[3],0);
+    assert.equal(start.view[2],0);
+    assert.ok(Math.abs(start.eye[2]/start.view[3]-spanOf(aspect,1))<1e-8);
+    let pitch=Math.PI/2;
+    for(let i=10;i<=273;i++){
+      const frame=ridgeFlight(i/1000,aspect);
+      const angle=Math.atan2(frame.view[1],frame.view[0]);
+      assert.ok(angle<pitch && pitch-angle<.016,'smooth lift through '+i);
+      assert.deepEqual(ridgeFlight(i/1000,aspect),frame);
+      pitch=angle;
+    }
+  }
+});
+
+for(const [n,aspect] of [[1024,390/844],[1536,1.6]]){
+  test('the sun disappears behind the measured ridge, '+n+' terrain',async()=>{
+    const file=new URL(`../../../static/site/scene/data/whites-v1-${n}.bin`,import.meta.url);
+    const terrain=await decodeMountains(readFileSync(file),n);
+    let occulted=false;
+    for(let i=0;i<=273;i++){
+      const {eye:[x,z,y,lift],sun:[u,v,az,up]}=ridgeFlight(i/1000,aspect);
+      assert.ok(y-lift*sample(terrain,x,z)>.5,'eye clears the nearest slope');
+      if(i<130||i>171)continue;
+      assert.ok(Math.abs(u)<aspect*.46 && Math.abs(v)<.44);
+      // Follow a ray from the eye, independently of material and flare.
+      let d=.025;
+      while(d<35 && lift*sample(terrain,x+d*Math.sin(az),z+d*Math.cos(az))<y+d*up)d+=.025;
+      if(!occulted && d<35){
+        assert.ok(i>=150&&i<=161,'last light reaches the summit');
+        assert.ok(d>2&&d<4,'the nearby ridge casts the shadow');
+        occulted=true;
+      }
+      if(occulted)assert.ok(d<35,'the sun does not reappear');
+    }
+    assert.ok(occulted);
+  });
+}
 
 test('the eye moves toward the film before the camera is fully framed',()=>{
   for(const aspect of [.46,.75,1,1.33,16/9,21/9]){
@@ -14,23 +59,35 @@ test('the eye moves toward the film before the camera is fully framed',()=>{
   }
 });
 
-test('the sky turns independently as the ridge clears',()=>{
-  const before=siderealMotion(.232,16/9);
-  assert.equal(before.sky[0],0);
-  assert.equal(Math.abs(before.sky[1]),0);
-  const rotation=x=>siderealMotion(x,16/9).sky;
-  const a=rotation(.324),b=rotation(.356);
-  assert.ok(b[1]<a[1]);
-  assert.equal(b[0],a[0]);
+test('the wind rises after the eclipse and reaches focus before the iris closes',()=>{
+  for(const aspect of [.4,.74,1.6,21/9]){
+    let prior=[0,0,0];
+    for(let step=0;step<=400;step++){
+      const x=step/1000;
+      const [gust,blade,focus]=siderealMotion(x,aspect).sky;
+      assert.ok(gust>=prior[0]-1e-12 && gust<=1);
+      assert.ok(blade<=prior[1]+1e-12 && blade>=-.214);
+      assert.ok(focus>=prior[2]-1e-12 && focus<=gust+1e-12);
+      if(x<=.157)assert.equal(gust,0);
+      if(x<=.235)assert.equal(focus,0);
+      if(x>=.325)assert.ok(focus>1-1e-12);
+      if(x>=.378)assert.ok(Math.abs(blade+.214)<1e-12);
+      prior=[gust,blade,focus];
+    }
+  }
 });
 
-test('Atacama settles upright and the foreground ridge remains level',()=>{
-  for(let step=0;step<=500;step++){
-    const phase=step/1000;
-    const [ridge,sky]=siderealMotion(phase,1.6).sky;
-    assert.equal(ridge,0);
-    assert.ok(Math.abs(sky)<13*Math.PI/180);
-    if(phase>=.38)assert.ok(Math.abs(sky+SKY_TURN)<1e-12);
+test('the sunlit summit stays inside the phone as grains leave its surface',()=>{
+  const aspect=390/844;
+  for(let i=155;i<=226;i++){
+    const {eye:[x,z,y],view:[c,s,yaw,f]}=ridgeFlight(i/1000,aspect);
+    const dx=24.26-x,dz=31-z,up=3.45-y;
+    const north=dx*Math.sin(yaw)+dz*Math.cos(yaw);
+    const depth=c*north-s*up;
+    const east=dx*Math.cos(yaw)-dz*Math.sin(yaw);
+    assert.ok(depth>1);
+    assert.ok(Math.abs(f*east/depth)<.36*aspect);
+    assert.ok(Math.abs(f*(up*c+north*s)/depth)<.26);
   }
 });
 
@@ -92,20 +149,6 @@ for(const aspect of [390/844,768/1024,1,16/9,21/9]){
     assert.ok(siderealMotion(.78,aspect).peel<0);
   });
 }
-
-test('the long trails have collapsed before the nine blades close',()=>{
-  for(const aspect of [.46,1.6]){
-    let previous=1;
-    const wind=x=>siderealMotion(x,aspect).sky[2];
-    assert.ok(wind(.295)>.99);
-    for(let i=302;i<=356;i++){
-      const angle=wind(i/1000);
-      assert.ok(angle<=previous && angle>=0);
-      previous=angle;
-    }
-    assert.ok(wind(.356)<1e-12);
-  }
-});
 
 test('at the optical crossing the blades and camera are both outside the frame',()=>{
   for(const aspect of [.375,.46,.75,1,1.6,21/9]){

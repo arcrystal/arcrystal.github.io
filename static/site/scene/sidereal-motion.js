@@ -8,11 +8,43 @@ export function travel(x,a,b,c,d){
   return Math.min(1,Math.max(0,2*(distance(x,a,b)-distance(x,c,d))/(d+c-a-b)));
 }
 
-export const SKY_TURN=.214;
+// The aperture and the sky have separate frames of reference. Only the
+// nine blades turn. The stars keep the orientation of the negative.
+const BLADE_TURN=.214;
 // Frame 01 develops in close-up and lifts with the other eleven prints.
 // Its pitch is shared with the stock coordinates in reel.js.
 export const EXPOSURE={wide:1.12,tall:.98};
 export const GATE={open:.37,through:.443,flat:.594};
+
+// Eye and terrain in kilometres, east, north, up. The screen starts
+// exactly on the Outdoors plate. Drop west of Lincoln, then skim north
+// along the ridge. Start looking up while still descending, so the last
+// sun, the ridge line and the first stars all share one camera move.
+export function ridgeFlight(x,aspect){
+  const run=(...knots)=>travel(x,...knots);
+  const span=Math.min(62/1.07,71.78/aspect);
+  const west=run(0,.051,.089,.185);
+  const north=run(.104,.168,.211,.287);
+  const descent=run(.001,.048,.099,.198);
+  const lift=run(0,.028,.052,.102);
+  const pitch=Math.PI/2-1.513*run(.008,.057,.083,.174)-1.03*run(.116,.24,.274,.34);
+  // Follow the crest into the lee after the eclipse. It would otherwise
+  // slide out of the portrait crop before the spindrift clears it.
+  const yaw=.352*run(.003,.072,.102,.213)+.514*run(.16,.188,.222,.258);
+  const focal=.943-.191*run(.039,.09,.169,.27);
+  const h=span*.943;
+  const eye=[37-13.95*west+.18*north,37-10.48*west+4.54*north,
+    h*(3.065/h)**descent-.26*north+.83*run(.178,.215,.24,.276),2.17*lift];
+  const view=[Math.cos(pitch),Math.sin(pitch),yaw,focal];
+  // Project the setting sun as a distant direction, not a point glued
+  // to the viewport. Both the snow highlights and the flare use this ray.
+  const azimuth=.234;
+  const altitude=.123-.251*run(.105,.139,.169,.204);
+  const side=Math.sin(azimuth-yaw),ahead=Math.cos(azimuth-yaw),up=Math.tan(altitude);
+  const lens=focal/Math.max(.08,ahead*view[0]-up*view[1]);
+  const sun=[side*lens,(ahead*view[1]+up*view[0])*lens,azimuth,up];
+  return {eye,view,sun};
+}
 
 // Follow the rays through the re-opening pupil to the film plane. Once
 // even the corners see through the blades, the camera is behind us and
@@ -97,12 +129,11 @@ export function filmPosition(distance,aspect,peel=false,intro=distance){
 }
 export function siderealMotion(x,aspect){
   const run=(...knots)=>travel(x,...knots);
-  // The land is level throughout. Only the exposure begins to turn,
-  // arriving at the original orientation of the photograph.
-  const spin=-SKY_TURN*run(.235,.296,.31,.378);
-  // At full extension leave time to follow the outer arcs, then drain
-  // their light into the star cores before the last blades meet.
-  const wind=run(.212,.248,.269,.302)*(1-run(.291,.319,.325,.356));
+  const blade=-BLADE_TURN*run(.235,.296,.31,.378);
+  // Wind leaves the crest ahead of the light, then the lens resolves
+  // the individual grains back onto the source image.
+  const gust=run(.158,.186,.243,.301);
+  const focus=run(.235,.272,.283,.325);
   const intro=run(.454,.494,.514,.562);
   const feed=filmPosition(run(.611,.654,.73,.778),aspect,false,intro);
   const peel=filmPosition(run(.776,.814,.872,.916),aspect,true);
@@ -112,5 +143,5 @@ export function siderealMotion(x,aspect){
   const half=.5*.46/(60*20);
   const a=cameraTrack(x-half,aspect),b=cameraTrack(x+half,aspect);
   const shutter=[Math.log(a[0]/b[0]),a[1]-b[1],a[2]-b[2],a[3]-b[3]];
-  return {lens,gate:gateProjection(x,aspect,lens),sky:[0,spin,wind,feed],shutter,peel};
+  return {lens,gate:gateProjection(x,aspect,lens),sky:[gust,blade,focus,feed],shutter,peel};
 }

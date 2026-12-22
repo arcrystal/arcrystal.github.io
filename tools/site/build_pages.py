@@ -136,7 +136,7 @@ def import_map():
         files += ['athletics/calculator.js', 'static/vendor/chess/chess.js']
         # The ink atlas and its shader must use the same channels.
         files.append(f'{SITE_DIR}/scene/order/wash.webp')
-        # Both layouts use the same Atacama exposure, right down to the star trails.
+        # Both layouts measure their star positions from the same Atacama exposure.
         files.append(f'{SITE_DIR}/scene/data/atacama.jpg')
         files += [f'{SITE_DIR}/scene/data/{plate}{size}.webp'
                   for plate in ('edge', 'reflex') for size in ('', '-small')]

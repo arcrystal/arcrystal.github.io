@@ -47,7 +47,7 @@ frames. The player, scroll distances, cameras and reading intervals are shared.
 | Science | Amber water deepens to indigo. A pocket of cobalt keeps the copper beam visible against the returning blue sky. | The warm train windows reflect in dark water. Gold and turquoise catch successive folds in the wind. | The reflection curls into the poles. The last sweep leaves the live pulse in phase. |
 | Racing | Blue and peach shocks cross the daylight sky. The rings bend across a silver mirror. | The first shell lights the dust from within. The eclipsed rings break into two gold streams. | Follow the last hot glint over the infield, into the first lane and across the white start line. |
 | Outdoors | A window reflects off wet paint and snow. Warm light slips through the saddle during the thaw. | A smaller lamp gives way to blue hour, with the last warm light on the exposed ridge. | The mapped water catches the sky between ridges. Keep the selected pane as the relief settles. |
-| Photography | The outer glass and silver take a broad reflection. The prints uncover coral paper. | A cool edge crosses the blades. The film catches the burgundy wall on its reverse. | Keep the four stars inside the aperture. Let the room emerge under the lifting paper, including the third row in portrait. |
+| Photography | Gold contour lines become sunlit snow over pale mist. Copper crosses the lens and the emulsion catches the coral light. | Bronze gives way to a rose horizon and cobalt snow. A cool reflection travels along the perforations of the camera leader. | The summit eclipses the sun. The first star catches the same rays before four stars pass through the pupil. Fuji and the deer land together. |
 | Chess | The gallery shadow stretches to the water. Ivory light passes through rolling ink and into the sand. | Silver grazes the lips of the folds and the edges of dark pieces. | The gallery stays behind the moving waterline. The sand loses its last overhead reflection at the strike, then rises into four dunes. |
 
 The holds use `scene/header-light.js` to choose the lettering over each
@@ -444,9 +444,9 @@ and linked hike share one selection on the home page and in the log.
 
 The glass stays in view for the first .99 viewport heights. `siderealTime` in
 `scene/afterimage-plan.js` then measures the shot in scroll distance from
-P −.13. Light drains from the chosen summit. The high ground cools before
-the valleys. The camera lowers and tips up while the level ridge cuts into
-the last warm band of sky.
+P −.13. The player covers the whole passage in 16 seconds on desktop,
+10 on touch. The fractional scroll distance drives the camera directly
+during playback. A wheel step still settles through the scroll follower.
 
 The landscape is in New Hampshire. The negative that develops in frame 01
 shows the Atacama Desert in Chile. Both the star field and the developed
@@ -455,11 +455,31 @@ to 720 bright points. Look for a close double above two more stars, the
 right one slightly higher. The following times are fractions of the shot
 measured by `siderealTime`.
 
-- **Sky to shutter, .219–.364.** The brighter star in the double draws the
-  first arc. From .274 to .344 the lens centres the group while the outer
-  trails keep turning. `scene/glsl/sidereal.js` projects the four measured
-  centres from the photograph into the sky and maps the sky back to the
-  same image. All four still fit through the opening at .355.
+- **From glass to relief, 0–.098.** The last view of the window becomes
+  the surface of the terrain. Light spreads from the selected ruby along
+  the contours. The surface lifts as the camera descends to the west of
+  Mount Lincoln. The first shadows follow the angle of the local skyline.
+- **Last light, .098–.214.** Look north along Franconia Ridge. The sun
+  slips behind a summit near .155. Its eighteen rays come from the nine
+  edges of the iris. The flare follows the amount of sun visible over
+  the actual ridge. We look through the low clouds only as far as the
+  rock, so the near shoulder stays in focus while the valleys fill.
+  The eye is still moving north when the first stars come into view.
+- **Wind off the crest, .162–.284.** Turn with the divide just after
+  sunset. The snow catches the last warm light from the near slope to
+  the summit. Grains lift from the measured surface. The ridge hides
+  the ones still on its far side. The closest crystals soften and
+  stretch along the wind as they pass the eye.
+- **Snow to starlight, .179–.325.** A band of light travels up the
+  diagonal of the Milky Way. Three layers of dust move across it at
+  different speeds. A darker fold cuts through the bright centre.
+  One grain in each group comes to rest on a star measured in the
+  photograph. The remaining snow leaves the frame before focus locks.
+- **Into the shutter, .291–.364.** The brightest guide catches the
+  eighteen rays of the setting sun, now blue-white. Only the blades
+  turn. `scene/glsl/sidereal.js` projects the measured centres into
+  the sky and maps the sky back to the same image. All four guides
+  still fit through the opening at .355.
 - **Silver exposure, .364–.594.** All nine blades meet at .364 and open
   at .371. The camera passes through the aperture to the same four points
   in silver. Before the edges become legible, a narrow reflection travels
@@ -468,16 +488,24 @@ measured by `siderealTime`.
   flats. The same vertices reach the transport path by .594. Colour
   develops in local coordinates, starting with the denser silver grains.
 - **Film to paper, .594–.941.** Colour spreads through the held exposure.
-  At .611 the film advances again, curling into its full length by .778.
+  A reflection travels from the camera shoulder along the perforations,
+  across the bend in portrait and onto frame 01. At .611 the film
+  advances again, curling into its full length by .778.
   The twelve prints lift free in a single wave from .783 to .941.
 
 `tools/site/reel_check.mjs` also decodes the Atacama photograph and checks
 that the four guides match distinct peaks. It tests their registration and
 clearance inside the closing aperture in portrait, desktop and wide layouts.
+It also resizes the opening on the live homepage, passes through the
+lens and reverses to check that the glass still lines up with the map.
 
 `scene/afterimage.js` and `scene/sidereal-motion.js` control the shot.
 `mountain-print.js` shares the gallery layout with the outgoing ink scene.
-The prints settle into two rows, three in portrait. The earlier **Circles
+`PRINT_FEED` sets the order of the negatives, their edge codes and their
+landing places. Fuji and the deer stay next to one another at the centre
+of the first row. Their shared pool of light continues onto the first
+frame of Chess. The prints settle into two rows, three in portrait.
+The earlier **Circles
 of confusion** effect in `scene/glsl/lens.js` remains available as a fallback.
 
 The earlier sky plates used [Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851/)

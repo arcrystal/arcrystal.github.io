@@ -1119,7 +1119,7 @@ test('Sidereal leads the Photography notes and card, with lens optics for the cl
   const arrival = algorithms.filter(a => a.bands.photography === 'arrival').map(a => a.id);
   assert.deepEqual(arrival, ['instancing', ...film, 'iris'], 'scroll and click');
   const entry = id => algorithms.find(a => a.id === id);
-  assert.match(entry('sidereal').what, /White Mountains.*Earth turns.*Milky Way.*aperture.*closes.*opens/);
+  assert.match(entry('sidereal').what, /White Mountains.*snow.*720 stars.*Milky Way.*aperture.*closes.*opens/);
   assert.match(entry('sidereal').what, /vintage camera/);
   assert.match(entry('print-release').what, /twelve photographs/);
   assert.match(entry('film-strip').what, /camera prints.*strip of film.*perforations.*reverse/);

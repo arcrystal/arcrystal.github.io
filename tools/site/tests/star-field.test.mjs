@@ -12,7 +12,7 @@ function photo(background=0){
   return {width,height,data,pixel};
 }
 
-test('trail heads use top-down pixel centres and one centroid per saturated core',()=>{
+test('stars use top-down pixel centres and one centroid per saturated core',()=>{
   const sky=photo();
   sky.pixel(7,4,255);sky.pixel(8,4,255);
   sky.pixel(22,11,255);
@@ -22,7 +22,7 @@ test('trail heads use top-down pixel centres and one centroid per saturated core
   assert.ok(stars[5]>0 && stars[5]<1);
 });
 
-test('diffuse cloud and faint grain do not seed trails',()=>{
+test('diffuse cloud and faint grain do not seed stars',()=>{
   const sky=photo(102);
   sky.pixel(19,6,126);
   assert.equal(starField(sky).length,0);
@@ -30,7 +30,7 @@ test('diffuse cloud and faint grain do not seed trails',()=>{
   assert.deepEqual([...starField(sky)],[7.5/32,9.5/16,1]);
 });
 
-test('retain the strongest local contrasts in stable order within the trail budget',()=>{
+test('retain the strongest local contrasts in stable order within the star budget',()=>{
   const sky=photo();
   sky.pixel(5,6,111);
   sky.pixel(13,6,182);

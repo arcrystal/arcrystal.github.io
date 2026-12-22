@@ -56,10 +56,11 @@ export function headerLight(style, p, night, touch) {
     }
     case 'darkroom': {
       // Follow the smoothed lens clock through both shutter directions.
+      const sunset = windowAt(p,-.061,.15,.046);
       const silver = windowAt(p,.17,.59,.09);
       const peel = windowAt(p,.91,1.167,.054);
-      return { shade: night ? 1 : shade(p,-.062,1.05,.051),
-        strength: Math.max(.55*windowAt(p,-.127,1.16,.052),.68*silver,.65*peel) };
+      return { shade: night ? 1 : shade(p,-.024,1.05,.046),
+        strength: Math.max(.55*windowAt(p,-.127,1.16,.052),.69*sunset,.68*silver,.65*peel) };
     }
     case 'ink': {
       const seconds = (p+.2)/1.4*ORDER_SCENE.duration;

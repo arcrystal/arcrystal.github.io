@@ -585,7 +585,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     // Racing's plan (names kept from the ice transition this replaced; scene.js and the tools use them).
     iceReady: (w, h) => dew.ready(w, h),
     iceClickReady: (w,h) => !!programs.shards && !!programs.drops && !!programs.fieldlines && dew.clickReady(w,h),
-    preparePhotography: now => afterimage.approach(now),
+    preparePhotography: (now,atWindow) => afterimage.approach(now,atWindow),
     // Outdoors' height plate shares texture unit 7 with Racing.
     plateReady: () => terrain.plateReady(),
     bindPlate: () => terrain.bindPlate(),

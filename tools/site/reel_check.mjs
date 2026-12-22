@@ -4,6 +4,7 @@
 // back into the source photograph. Needs tools/site/serve.mjs.
 import {parseArgs} from 'node:util';
 import {launch} from './cdp.mjs';
+import {CLOCK,openHome,sleep,decode,frameDiff} from './lens-common.mjs';
 
 const {values:{base}}=parseArgs({options:{base:{type:'string',default:'http://127.0.0.1:8100'}}});
 const browser=await launch({preset:'gpu'});
@@ -119,8 +120,24 @@ try{
     const {RIBBON_VS}=await import(scene+'glsl/reel.js');
     const {ROOM}=await import(scene+'glsl/reflex.js');
     const stock=RIBBON_VS.slice(0,RIBBON_VS.indexOf('void main()'));
-    let mismatch=0,drift=0,offset=0;
+    let mismatch=0,drift=0,offset=0,rotation=0;
     for(const size of [[390,844],[1440,900],[900,390]]){
+      // The iris turns but the sky should never turn with it. Follow
+      // the long diagonal of the group throughout the change of focus.
+      for(const phase of [.19,.225,.252,.276,.291,.313,.335,.355]){
+        const frame=siderealMotion(phase,size[0]/size[1]);
+        const [a,b]=probe(BASE+`
+          out vec4 testPoint;
+          void main(){
+            vec2 uv=guide[gl_VertexID+1];
+            vec2 q=starPosition(uv)+skyCenter();
+            testPoint=vec4(q,uv*vec2(1.,-.75));
+            gl_Position=vec4(0.,0.,0.,1.);
+          }`,2,{clock:[phase],uPixels:size,uSky:frame.sky});
+        const angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
+        const reference=Math.atan2(b[3]-a[3],b[2]-a[2]);
+        rotation=Math.max(rotation,Math.abs(angle-reference));
+      }
       const x=.355,{sky,lens}=siderealMotion(x,size[0]/size[1]);
       const stars=probe(BASE+`
         out vec4 testPoint;
@@ -137,7 +154,7 @@ try{
           const dist=Math.hypot((u-points[i])*photo.naturalWidth,(v-points[i+1])*photo.naturalHeight);
           if(dist<d){d=dist;peakIndex=i;}
         }
-        if(used.has(peakIndex))throw Error('Two trail heads target the same star');
+        if(used.has(peakIndex))throw Error('Two guides target the same star');
         used.add(peakIndex);
         mismatch=Math.max(mismatch,d);drift=Math.max(drift,err);offset=Math.max(offset,r);
       }
@@ -181,10 +198,42 @@ try{
         if(phase===.94 && coverage.some(p=>p[0]>.001))throw Error('Studio still visible under prints');
       }
     }
-    return {seams:silk.length,clearance,maxSeam:peak(1),maxSlip:peak(2),beforeContact:peak(3),sourcePixels:mismatch,uvDrift:drift,pupilRadius:offset};
+    return {seams:silk.length,clearance,maxSeam:peak(1),maxSlip:peak(2),beforeContact:peak(3),sourcePixels:mismatch,uvDrift:drift,pupilRadius:offset,rotation};
   });
   console.log(result);
+  if(result.rotation>1e-5)throw Error('The sky turned during the exposure');
   if(result.maxSeam>1e-5||result.maxSlip>1e-5||result.beforeContact>5e-5||
      result.sourcePixels>.3||result.uvDrift>1e-5||result.pupilRadius>.052)throw Error('Lost registration');
+  await page.close();
+
+  // Resizing as the glass lifts can leave a desktop exposure inside
+  // the portrait view. Pass through the lens (which reuses that surface)
+  // and come back to compare it with a freshly exposed window.
+  const home=await browser.newPage({width:1200,height:750,deviceScaleFactor:1,isolate:true,
+    init:[CLOCK,"localStorage.setItem('ac-motion','playing')"]});
+  await openHome(home,base);
+  await home.eval(()=>__seek(-.2,'darkroom'));
+  await sleep(1800);
+  await home.eval(()=>__clock.freeze());
+  const at=async phase=>{
+    await home.eval(async u=>{
+      const a=__seekTop(-.13,'darkroom'),b=__seekTop(1.2,'darkroom');
+      scrollTo({top:a+u*(b-a),behavior:'instant'});
+      for(let i=0;i<6;i++)await new Promise(requestAnimationFrame);
+    },phase);
+  };
+  const frame=async()=>decode((await home.screenshot()).buffer);
+  await at(.032);
+  for(const [width,height] of [[390,844],[1460,616]]){
+    await home.setViewport({width,height,deviceScaleFactor:1});
+    await sleep(1200);
+    await at(.032);
+    const first=await frame();
+    await at(.42);
+    await at(.032);
+    const {mean}=frameDiff(first,await frame(),0,width,[84,height-84],3);
+    console.log(width,height,'glass reversal',mean);
+    if(mean>=1)throw Error('Glass changed scale after resize');
+  }
 }finally{await browser.close();}
 process.exit(0);

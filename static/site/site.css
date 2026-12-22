@@ -811,10 +811,13 @@ html.gl .band-art { opacity: 0; }
   .has-prints .band-head { left: 4%; width: 92%; }
   .has-prints .band-cta a { font-size: .91rem; }
 }
-.dr-print:is([data-frame="t-mount-fuji"],[data-frame="p10"])::after {
-  content: ""; position: absolute; pointer-events: none; inset: auto auto -14px 28%; width: clamp(23px,2.55vw,43px);
-  height: 10px; background: #ffaf7c; rotate: -7deg; opacity: var(--print-title,1);
-  clip-path: polygon(0 68%, 80% 10%,100% 29%,35% 65%,86% 55%,50% 90%);
+/* Skylight on the paper by day, a reflected safelight by night. Both
+   mounts shade this single source. order/prints.js carries it to the tray. */
+.has-prints .dr-print[data-frame="t-mount-fuji"]::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  left: 109%; top: 36%; translate: -50% -50%; width: 336%; height: 158%;
+  background: radial-gradient(ellipse closest-side, light-dark(#fffce8,#ffac7bd6),
+    light-dark(#fff4dabd,#ff664b83), light-dark(#fff7df36,#ff453527), light-dark(#fffbe500,#ff404000));
 }
 .dr-reel { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .dr-print { position: relative; aspect-ratio: 1.5; min-width: 0; }
@@ -830,7 +833,7 @@ html.gl .band-art { opacity: 0; }
   color: #fff4df; background: #1e1010f5; border: 1px solid #efab9077; padding: 6px 9px; border-radius: 3px;
   opacity: 0; pointer-events: none;
 }
-.dr-frame { font-family: var(--font-mono); color: var(--ph-light); margin-right: 4px; }
+.dr-frame { font-family: var(--font-mono); color: #ffb99e; margin-right: 4px; }
 .has-prints .dr-reel { overflow: clip; }
 .missing-print img { opacity: 0; }
 .missing-print a { background: #462820; outline: 1px solid #feb68b; }

@@ -36,7 +36,9 @@ out vec4 o;
 void main(){
  vec2 q=(gl_FragCoord.xy-uPixels*.5)/uPixels.y;
  vec2 p=q/vec2(max(.78,aspect()*.81),1.);
- float red=at(.592,.89);
+ // First the emulsion, then the reverse of the returning strip,
+ // finally the wall. Each row uncovers its own part of that wall.
+ float red=mix(at(.684,.895),at(.592,.89),uNight);
  float outwards=at(.388,.735);
  vec2 b=rot(-.394-.16*(1.-outwards))*(p+vec2(.08,0.));
  vec2 uv=vec2(.5,.5)+b*vec2(.47,.295)/(1.31+.52*outwards);
@@ -81,11 +83,11 @@ vec3 optics(vec2 v,float r,float a,float aa,vec3 sky,vec3 mirror){
  float shut=at(.302,.364);
  float open=at(.371,.411);
  float pupil=1.026*(1.-shut)+.664*open;
- float wheel=orbit()-.095*shut+.119*open;
+ float wheel=uSky.y-.095*shut+.119*open;
  float angle=a-wheel;
  float gap=r*cos(mod(angle+.5*stepAngle,stepAngle)-.5*stepAngle)-pupil;
  // The trailing edge of every leaf meets a corner of the pupil.
- // A curved outer section lets all nine seams continue the star arcs.
+ // Curve the outer section towards the retaining ring.
  float outer=max(0.,r-pupil/cos(.5*stepAngle));
  float offset=acos(clamp(pupil/max(.0001,r),0.,cos(.5*stepAngle)));
  float phase=(angle+offset+.173*outer*outer)/stepAngle;
@@ -112,8 +114,7 @@ vec3 optics(vec2 v,float r,float a,float aa,vec3 sky,vec3 mirror){
  float mask=smoothstep(-aa,aa,gap);
  if(clock>${GATE.open} && clock<${GATE.through})aperture=mask;
  vec3 col=mix(sky,metal,mask);
- // The arcs condense into the edge of the retaining ring. The glints
- // inherit the same rotation, with the galaxy still visible behind them.
+ // Light glances across the retaining ring as the lens takes focus.
  float lead=at(.253,.327)*(1.-at(.327,.38));
  float clocking=angle+.56*r;
  float thread=band(r-.842,.0019+aa)+.31*band(r-.826,.004+aa)+.13*band(r-.801,.014);
@@ -121,6 +122,14 @@ vec3 optics(vec2 v,float r,float a,float aa,vec3 sky,vec3 mirror){
  col+=vec3(.549,.736,.945)*thread*lead*(.23+.92*sheen);
  float glint=band(r-.843,.051)*lobe(clocking-1.87,26.);
  col+=pearl*glint*lead*.46;
+ // Sunset on the lower bevel breaks into individual returns from
+ // brushed metal. Keep the tracked stars clear right to closure.
+ vec3 copper=mix(vec3(1.,.64,.337),vec3(.87,.297,.238),uNight);
+ float low=lobe(a+.857,8.);
+ float facet=lobe(blade+.857+outer*.61,6.);
+ float sunset=at(.285,.341)*(1.-at(.377,.42));
+ col+=copper*sunset*(.48*band(r-.838,.022)*low+
+      mask*facet*(.238+.465*band(rim,.011))*smoothstep(.09,.48,r));
  float fresnel=at(.321,.447);
  float grooves=.5+.5*cos(516.*r)*(1.-smoothstep(.004,.016,aa));
  float key=lobe(a-2.16+.17*open,7.);

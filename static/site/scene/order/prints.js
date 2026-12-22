@@ -1,6 +1,6 @@
 // The tray is the horizon. Both sides of the surface use the same crossing in seconds.
 import { CROSSING, leads } from './passage.js';
-import { MOUNTAIN } from '../../mountain-print.js';
+import { MOUNTAIN, FUJI } from '../../mountain-print.js';
 
 export const waterline = t => Math.max(0, .92 * (1 - (Math.max(0, t) / CROSSING) ** 2.6358381667684117));
 
@@ -207,6 +207,19 @@ function print(c, p, x, y, zoom, t, pale, feed, night) {
   c.rotate(tilt);
   c.scale(zoom, zoom);
   c.translate(-width / 2, -height);
+  // Same pool of light between the two Japan prints as in the live
+  // gallery. Its reflection falls away as the camera leaves the paper.
+  if (p.id === FUJI && t < .42) {
+    c.save();
+    c.translate(1.09 * width, .36 * height);
+    c.scale(1.68 * width, .79 * height);
+    c.globalAlpha = 1 - smooth(0, .42, t);
+    c.fillStyle = ramp(c.createRadialGradient(0, 0, 0, 0, 0, 1), night
+      ? ['#ffac7bd6', '#ff664b83', '#ff453527', '#ff404000']
+      : ['#fffce8', '#fff4dabd', '#fff7df36', '#fffbe500']);
+    c.fillRect(-1, -1, 2, 2);
+    c.restore();
+  }
   // Carry the drying-line shadow down to the tray. The reflection reads
   // it from this same plate, so its footprint follows the paper on both sides.
   const stretch = smooth(.02, 1.29, t);
@@ -215,18 +228,6 @@ function print(c, p, x, y, zoom, t, pale, feed, night) {
   c.globalAlpha = 1;
   c.fillStyle = '#f2eee6';
   c.fillRect(-border, -border, width + 2 * border, height + 2 * border);
-  // The two proofreader's marks leave with the gallery caption.
-  if (p.mark && t < .3) {
-    c.save();
-    c.translate(width * .28 + p.mark * .5, height + 9);
-    c.rotate(-7 * PI / 180);
-    c.scale(p.mark / 100, .1);
-    c.translate(-50, -50);
-    c.globalAlpha = 1 - smooth(0, .3, t);
-    c.fillStyle = '#ffaf7c';
-    c.fill(p.stroke);
-    c.restore();
-  }
   if (p.crop) {
     const [left, top, cw, ch] = p.crop;
     // Emulsion accelerates down the existing image. Adjacent strips
@@ -396,7 +397,6 @@ export function createPrints(canvas, frames) {
   const gloss = document.createElement('canvas');
   const raster = gloss.getContext('2d');
   const probes = [safelight(false), safelight(true)];
-  const stroke = new Path2D('M0 68 L80 10 100 29 35 65 86 55 50 90 Z');
   let ink;
   let prints = [], lead, neighbor;
 
@@ -406,7 +406,6 @@ export function createPrints(canvas, frames) {
   const sheet = document.createElement('canvas');
   const tones = sheet.getContext('2d');
   function measure(layout, decoded) {
-    const mark = min(43, max(23, innerWidth * .0255));
     prints = frames.map((el, id) => {
       const img = el.querySelector('img');
       const { rect, tilt } = layout?.[id] ?? {
@@ -415,7 +414,6 @@ export function createPrints(canvas, frames) {
       };
       const [left, top, width, height] = rect;
       return { id, img, tilt, width, height, x: left + width / 2, y: top + height,
-        stroke, mark: el.matches('[data-frame="t-mount-fuji"],[data-frame="p10"]') ? mark : 0,
         border: max(2, min(5, min(width, height) * .034)) };
     });
     if (decoded) {

@@ -18,7 +18,7 @@ export function starField({width,height,data},limit=720){
       const sky=(light[i-r-3]+light[i-r]+light[i-r+3]+light[i-3]+light[i+3]+
                  light[i+r-3]+light[i+r]+light[i+r+3])/8;
       if(peak-sky<38)continue;
-      // A centre of light registers the trail head even between pixels.
+      // A centre of light locates the star even between pixels.
       // Include the halo to distinguish the brightest, saturated cores.
       let flux=0,dx=0,dy=0;
       for(let v=-1;v<=1;v++)for(let u=-1;u<=1;u++){
@@ -50,7 +50,7 @@ export function readStars(image){
     ctx.drawImage(image,0,0);
     return starField(ctx.getImageData(0,0,canvas.width,canvas.height));
   }catch{
-    // A browser may disallow canvas readback. Keep the sky without trails.
+    // A browser may disallow canvas readback. Keep the sky without the individual grains.
     return null;
   }
 }

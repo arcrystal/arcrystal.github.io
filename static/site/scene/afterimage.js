@@ -1,12 +1,12 @@
-// Sidereal. The spinning sky becomes a shutter, the shutter a camera.
+// Photography. The last snow becomes the stars on frame 01.
 import {HOLD} from '../lerp.js';
 import {VERTEX} from './glsl/index.js';
 import {SUMMIT_CELLS} from './glsl/folio.js';
 import {printSources,galleryLayout} from '../mountain-print.js';
-import {GATE,siderealMotion} from './sidereal-motion.js';
+import {GATE,ridgeFlight,siderealMotion} from './sidereal-motion.js';
 import {printOpacity,siderealTime} from './afterimage-plan.js';
 import {readStars} from './star-field.js';
-import {SKY,GLOW,EARTH_VS,EARTH_FS,NX,NZ,STAR_VS,STAR_FS,STAR_STEPS} from './glsl/sidereal.js';
+import {SKY,GLOW,EARTH_VS,EARTH_FS,NX,NZ,STAR_VS,STAR_FS} from './glsl/sidereal.js';
 import {REFLEX,STUDIO} from './glsl/reflex.js';
 import {TRAILS, SEGMENTS, TRAIL_VS, TRAIL_FS, SPARKS, SPARK_VS, SPARK_FS, FLARE,
  RIBBON_VS,RIBBON_FS,X,Y} from './glsl/reel.js';
@@ -210,6 +210,12 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
     bind(0,null);
     return {texture,fb,w,h,depth,pane};
   }
+  function surfaces(w,h){
+    if(glass&&w===glass.w&&h===glass.h)return;
+    freeBuffers();
+    scene=buffer(w,h,true);
+    glass=buffer(w,h,false);
+  }
   function upload(tex,source){
     bind(0,tex);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
@@ -264,6 +270,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
     const {vpW:w,vpH:h}=f;
     const phase=siderealTime(P,coarse||w<700?HOLD.pinTouch:HOLD.pin);
     const motion=siderealMotion(phase,w/h);
+    const flight=ridgeFlight(phase,w/h);
     const cw=warm?w:gl.drawingBufferWidth,ch=warm?h:gl.drawingBufferHeight;
     function use(name){
       const {p,U}=programs[name];
@@ -271,6 +278,9 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
       if(U.uPixels)gl.uniform2f(U.uPixels,cw,ch);
       if(U.uNight)gl.uniform1f(U.uNight,f.night??0);
       if(U.uSky)gl.uniform4fv(U.uSky,motion.sky);
+      if(U.uEye)gl.uniform4fv(U.uEye,flight.eye);
+      if(U.uViewRay)gl.uniform4fv(U.uViewRay,flight.view);
+      if(U.uSun)gl.uniform4fv(U.uSun,flight.sun);
       if(U.uLens)gl.uniform4fv(U.uLens,motion.lens);
       if(U.uGate)gl.uniform4fv(U.uGate,motion.gate);
       if(U.uShutter)gl.uniform4fv(U.uShutter,motion.shutter);
@@ -286,6 +296,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
         bind(2,resolve(body));gl.uniform1i(U.uBody,2);
         bind(0,glass.texture);gl.uniform1i(U.uView,0);
       }
+      if(U.uTerrainDetail)gl.uniform1i(U.uTerrainDetail,6);
       if(U.uHeight)gl.uniform1i(U.uHeight,4);
       if(U.uAspects)gl.uniform1fv(U.uAspects,sheet.aspects);
       if(U.uPrints){bind(3,prints);gl.uniform1i(U.uPrints,3);}
@@ -296,13 +307,24 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
     const over=()=>gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     const add=()=>gl.blendFunc(gl.ONE,gl.ONE);
     try{
-      if(!glass||cw!==glass.w||ch!==glass.h){
-        freeBuffers();
-        scene=buffer(cw,ch,true);
-        glass=buffer(cw,ch,false);
-      }
+      surfaces(cw,ch);
       prepArt(f.now,false);
-      if(warm||phase<.158)renderPane({region:[0,0,cw,ch],...s,clip:null,a:4,mode:10,h:0,e:0,vel:0},glass.pane,cw,ch);
+      // Expose the window once, then lift that exposure with the map.
+      // The same texture becomes the lens view later, so invalidate
+      // before reuse and take a fresh plate on reversal or theme change.
+      if(warm||phase<.098){
+        const pane=s?.glass;
+        if(warm||!glass.frame||glass.night!==f.night||glass.viewW!==w||glass.viewH!==h||
+           pane?.some((value,i)=>value!==glass.frame?.[i])){
+          // The scroll region can still describe the previous layout on
+          // the first tick of a resize. Project in the current CSS view,
+          // keeping the drawing buffer's physical pixels separate.
+          renderPane({...s,region:[0,0,w,h],clip:null,a:4,mode:10,h:0,e:0,vel:0},glass.pane,cw,ch);
+          glass.viewW=w;glass.viewH=h;
+          glass.night=f.night;
+          glass.frame=s?.region[2]===w&&s.region[3]===h?pane?.slice():null;
+        }
+      }else glass.frame=null;
       const throughLens=warm||phase>=.266;
       gl.bindFramebuffer(gl.FRAMEBUFFER,throughLens?glass.fb:scene.fb);
       gl.viewport(0,0,cw,ch);
@@ -310,26 +332,31 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
       gl.disable(gl.BLEND);
       gl.disable(gl.DEPTH_TEST);
       gl.depthMask(true);gl.clearDepth(1);gl.clear(gl.DEPTH_BUFFER_BIT);
-      if(warm||phase>.055&&phase<.869){use('nightSky');quad();}
+      if(warm){bind(4,prints);bind(6,prints);}
+      else if(phase<.353&&!terrain.bindHeight(true))return false;
+      if(warm||phase>.026&&phase<.869){use('nightSky');quad();}
       else{gl.clearColor(.032,.07,.076,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.clearColor(0,0,0,0);}
       gl.enable(gl.BLEND);
-      if(starMesh&&(warm||phase>.075&&phase<.36)){
-        add();use('sidereal');
-        gl.bindVertexArray(starMesh.vao);
-        strip(2*(STAR_STEPS+1),starMesh.count);
-        gl.bindVertexArray(null);
-      }
-      if(warm||phase<.325){
-        if(warm)bind(4,prints);
-        else if(!terrain.bind(w,h))return false;
+      if(warm||phase<.273){
         const U=use('ridge');
         if(!skyline?.isConnected)skyline=document.querySelector('[data-skyline-band] select');
         gl.uniform2fv(U.uSummit,SUMMIT_CELLS.get(skyline?.value)??SUMMIT_CELLS.get('Jackson'));
         bind(0,throughLens?prints:glass.texture);gl.uniform1i(U.uWindow,0);
         over();gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
         strip((NX+1)*2,NZ);
-        gl.disable(gl.DEPTH_TEST);terrain.unbind();
+        gl.disable(gl.DEPTH_TEST);
       }
+      if(starMesh&&(warm||phase>.16&&phase<.353)){
+        add();use('sidereal');
+        gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(false);
+        gl.bindVertexArray(starMesh.vao);
+        // Vertex zero stays with the photograph after all the snow has passed.
+        const count=phase>=.284&&!warm?1:(small?36:62);
+        gl.drawArraysInstanced(gl.POINTS,0,count,starMesh.count);
+        gl.bindVertexArray(null);
+        gl.depthMask(true);gl.disable(gl.DEPTH_TEST);
+      }
+      if(warm||phase<.353)terrain.unbind();
       if(throughLens){
         gl.bindFramebuffer(gl.FRAMEBUFFER,scene.fb);
         gl.disable(gl.BLEND);use('studio');quad();gl.enable(gl.BLEND);
@@ -393,11 +420,21 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
       draw(null,{vpW:48,vpH:32,now:performance.now(),time:0},.34,true);
       freeBuffers();
     },
-    approach(now){
+    approach(now,atWindow=false){
       requestPlates();
       if(!ready())return;
-      try{prepArt(now,true);}
-      catch(error){failed=true;dispose();console.warn('Preparing photographic plates failed.',error);}
+      try{
+        // Stagger the full-size colour and depth targets away from
+        // the image uploads and the first frame of moving terrain.
+        if(atWindow&&codes&&!glass){
+          surfaces(gl.drawingBufferWidth,gl.drawingBufferHeight);
+          gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+        }
+        prepArt(now,true);
+      }catch(error){
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+        failed=true;dispose();console.warn('Preparing photographic plates failed.',error);
+      }
     },
     sweep(now){
       if(prints&&now-used>22000)dispose();

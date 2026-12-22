@@ -370,7 +370,8 @@ function createScene() {
     if (info) {
       transit.inkBoard(inkBoardBox, cssW, cssH);
       transit.prepareChessMask(cssW, cssH);
-      if(list.some(s=>s.a===STYLE_ID.folio||s.b===STYLE_ID.folio))transit.preparePhotography(now);
+      if(list.some(s=>s.a===STYLE_ID.folio||s.b===STYLE_ID.folio))
+        transit.preparePhotography(now,!mountains&&!effect);
       for (const u of [0, 1, 2, 5, 14, 15]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); }
       gl.activeTexture(gl.TEXTURE0);
       for (const s of list) {

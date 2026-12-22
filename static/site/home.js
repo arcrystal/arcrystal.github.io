@@ -164,7 +164,7 @@ export function mount(main, ctx) {
     if (hold.sy !== frameY || dt !== undefined) {
       // During playback take the exact distance, including fractions of
       // a pixel, and keep the manual wheel filter on that same sample.
-      const carry = hold === racingHold ? playerCarry?.() : null;
+      const carry = hold.follow ? playerCarry?.() : null;
       const { y, p } = holdAt(frameY + (carry ?? 0), hold.top, hold.h, vh, hold.leadIn, hold.leadOut);
       // A chapter jump can round either way by half a CSS pixel. Leave
       // the first print clickable and release the game at the final pixel.

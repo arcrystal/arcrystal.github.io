@@ -119,9 +119,10 @@ export function createTerrainResources(gl, coarse) {
     plateReady: () => !!plate,
     // The living glass needs the same ridges after the paint and crown
     // textures have been released. Use the small plate on a cold visit.
-    bindHeight() {
+    bindHeight(withDetail = false) {
       if (!ready) return false;
       gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, tex);
+      if (withDetail) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, detail); }
       gl.activeTexture(gl.TEXTURE0);
       return true;
     },

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import { fitCaption, galleryLayout, printLayout, MOUNTAIN } from '../../../static/site/mountain-print.js';
+import { fitCaption, galleryLayout, printLayout, MOUNTAIN, FUJI, DEER, PRINT_FEED } from '../../../static/site/mountain-print.js';
 const aspects = [4/3,2000/1333,.75,2000/1248,4/3,4/3,.667,2000/1248,4/3,2000/1256,2000/1333,.75];
 const sizes = [[1440,900],[1280,800],[3440,1440],[390,844],[320,568],[844,390],[568,320],
   [768,1024],[1024,1024],[999,1000],[1001,1000]];
@@ -13,6 +13,8 @@ test('the developed sky leads the twelve live prints on the film entry side',()=
   assert.deepEqual(prints.map(([,src,w,h])=>w/h),aspects);
   assert.equal(new Set(prints.map(m=>m[1])).size,12);
   assert.match(prints[0][1],/\/atacama\.jpg\?v=/);
+  assert.match(prints[FUJI][1],/t-mount-fuji-/);
+  assert.match(prints[DEER][1],/p10-/);
   assert.ok(reel.includes('href="'+prints[0][1]+'" data-lightbox-item'));
   assert.match(prints[11][1],/t-torres-towers-/);
   assert.doesNotMatch(reel,/\/p54-/);
@@ -22,6 +24,40 @@ test('the developed sky leads the twelve live prints on the film entry side',()=
     assert.equal(prints[0].rect[0],w<h?Math.max(...top):Math.min(...top));
     assert.equal(prints[11].lane,.5);
     assert.equal(prints[11].rect[0],Math.max(...prints.filter(p=>p.lane===.5).map(p=>p.rect[0])));
+  }
+});
+
+test('the film can lift into the gallery without crossing sheets, pairing the two full Japan negatives', () => {
+  for (const [w,h] of sizes) {
+    const prints = galleryLayout(w,h,aspects);
+    const tall = w < h;
+    const lanes = tall ? [-.5, 0, .5] : [-.5, .5];
+    const order = lanes.flatMap((lane, row) => {
+      const ids = prints.map((p, i) => i).filter(i => prints[i].lane === lane);
+      ids.sort((a,b) => prints[a].rect[0]-prints[b].rect[0]);
+      if (row === 0) assert.deepEqual(ids.slice(ids.length/2-1, ids.length/2+1), [FUJI, DEER]);
+      return (row % 2 === 0) === tall ? ids.reverse() : ids;
+    });
+    assert.deepEqual(order, tall ? PRINT_FEED.tall : PRINT_FEED.wide);
+    const [x,y,fw,fh] = prints[FUJI].rect, [dx,dy,dw,dh] = prints[DEER].rect;
+    assert.equal(y,dy);
+    assert.equal(fh,dh);
+    assert.ok(Math.abs(fw/fh-aspects[FUJI]) < 1e-6 && Math.abs(dw/dh-aspects[DEER]) < 1e-6);
+    assert.ok(Math.abs(w-x-dx-dw) < .001, 'centred as one pair');
+    assert.ok(dx-x-fw > 7.99, 'room for both paper edges');
+    assert.ok(y < prints[0].rect[1], 'the pair sits higher than the frame at the entrance');
+  }
+});
+
+test('the first pours still leave adjacent prints in the lower row', () => {
+  for (const [w,h] of sizes) {
+    const prints = galleryLayout(w,h,aspects);
+    const [x,y,width,height] = prints[5].rect;
+    assert.equal(prints[5].lane,.5);
+    const right = prints.filter(({rect:[a,b,c,d]}) =>
+      a+c/2 > x+width/2 && Math.abs(b+d-y-height) < .6*height);
+    right.sort((a,b) => a.rect[0]-b.rect[0]);
+    assert.equal(right[0], prints[w<h ? 4 : 7]);
   }
 });
 

@@ -1,5 +1,6 @@
 import {EXPOSURE,GATE} from '../sidereal-motion.js';
 import {BASE} from './sidereal.js';
+import {PRINT_FEED} from '../../mountain-print.js';
 // One set of world coordinates shared by the film, glints and paper.
 // The screen tracks the lens until the camera and the strip both fit.
 // All measurements after the feed slot are in 35 mm frame pitches.
@@ -247,7 +248,16 @@ void main(){
 // a little residual slip as the strip draws taut. The pictures never
 // travel through a return bend or appear on the wrong side of the film.
 export const X=52,Y=10;
-export const RIBBON_VS=PATH+/* glsl */`
+// The exposed image, its edge number and its landing all refer to the
+// same negative. Resolve the two feed paths before the prints peel off.
+const FEED=/* glsl */`
+int negativeAt(int frame){
+ const int wide[12]=int[12](${PRINT_FEED.wide.join(',')});
+ const int portrait[12]=int[12](${PRINT_FEED.tall.join(',')});
+ return tall()?portrait[frame]:wide[frame];
+}
+`;
+export const RIBBON_VS=PATH+FEED+/* glsl */`
 uniform vec2 uViewport;
 uniform vec4 uTo[12];
 uniform vec3 uPose[12];
@@ -300,9 +310,7 @@ void main(){
  vec2 uv=vec2(gl_VertexID/2,gl_InstanceID%${Y}+gl_VertexID%2)/vec2(${X}.,${Y}.);
  float row=floor(f/cols());
  float inv=hand(row);
- // The gallery follows the first run in feed order on both layouts.
- float turn=f-row*cols();
- int index=paper?int(row+(tall()?3.:2.)*((row<.5||inv>0.)?turn:cols()-1.-turn)):0;
+ int index=paper?negativeAt(int(f)):0;
  if(uLayer==2){
    // Leave enough stock around small phone prints for the full shadow.
    vec2 margin=max(vec2(.36),vec2(94.)/uTo[index].zw);
@@ -392,7 +400,7 @@ vec3 gateLight(vec2 bend,vec2 stockPoint){
  return bend.y*(key*source+fill*returnLight+strip*pearl)*(.947+.106*grain);
 }
 `;
-export const RIBBON_FS=PATH+EMULSION+/* glsl */`
+export const RIBBON_FS=PATH+FEED+EMULSION+/* glsl */`
 uniform sampler2D uPrints,uCodes;
 uniform float uPrinted;
 uniform float uAspects[12];
@@ -435,6 +443,13 @@ void main(){
  float shine=exp(-sq((remain-.109)/.366))*(1.-at(.737,.793))*(.102+.898*running);
  float back=smoothstep(-.29,.41,N.x-.16*N.y);
  vec3 silk=railLight(.12+.85*back)*mix(.98,.84,uNight);
+ // A reflection from the camera shoulder travels down the blank
+ // leader and onto frame 01. It stays attached to the perforations
+ // when the leader folds over on the portrait return.
+ float pass=mix(-inlet()-.33,1.53,at(.548,.796));
+ float graze=exp(-sq((pos-pass+.31*vIndex.y)/.427))*at(.534,.619)*(1.-at(.766,.817));
+ vec3 skylight=mix(vec3(1.,.781,.609),vec3(.613,.784,1.),uNight);
+ float coral=at(.58,.656)*(1.-uNight);
  if(uLayer==0){
    float y=abs(vIndex.y),d=.447-y;
    float tension=(1.-smoothstep(.0,1.968,remain))*(1.-at(.726,.779));
@@ -446,10 +461,13 @@ void main(){
    float defocus=1.-at(.48,.547);
    float aa=min(.027,max(fwidth(vIndex.y),fwidth(pos))*.59+.001)+.014*defocus;
    bool verso=hand(rowIndex(pos))<0.;
-   float key=floor(u)+(verso?1.-fract(u):fract(u));
+   // Each return uses one unnumbered frame pitch.
+   float frame=floor(u),row=floor(frame/(cols()+1.));
+   bool numbered=frame>=0.&&frame<lengthFilm()&&frame-row*(cols()+1.)<cols();
+   float key=float(negativeAt(int(clamp(frame-row,0.,11.))))+(verso?1.-fract(u):fract(u));
    vec2 tx=vec2(key/16.,(.448-vIndex.y)/.896);
    if(tall())tx.y=1.-tx.y;
-   float code=texture(uCodes,tx,2.9*defocus).r;
+   float code=texture(uCodes,tx,2.9*defocus).r*float(numbered);
    if(remain<0.)discard;
    vec3 base=vec3(.013,.019,.038)+silk*(.094*light+.064*glint+.061);
    float fold=turnAt(pos);
@@ -460,6 +478,10 @@ void main(){
    base+=silk*(.084+.267*beam)*smoothstep(.303,.443,y);
    float sharp=mix(mix(246.,118.,running),82.,defocus);
    base+=pearl*.662*code+reflected*(.399*exp(-abs(cut)*sharp)+.418*exp(-abs(d)*sharp))*(1.-.68*defocus);
+   float edges=exp(-abs(cut)*45.)+.71*exp(-abs(d)*60.);
+   float leader=(1.-smoothstep(-.24,.25,pos))*running;
+   base+=skylight*(.082+.57*edges+.132*glaze)*(.39*leader+.96*graze);
+   base+=vec3(1.,.37,.263)*coral*at(.642,.734)*(.067+.196*fold+.098*glaze)*(.62+.38*back);
    base+=silk*(.39*shine+.23*beam)*(.57+1.63*smoothstep(.302,.432,y));
    base+=pearl*(1.-at(.741,.794))*(.105+.469*running)*exp(-abs(remain)*34.);
    float burn=beamPosition()-pos;
@@ -505,6 +527,7 @@ void main(){
      col=exposed*(.977+.023*p)+(1.-p)*(shade*pearl+.128*shine*silk);
    }
    col+=beam*.147*silk*(1.-p);
+   col+=(1.-p)*(.142*skylight*graze+vec3(1.,.414,.317)*.094*coral*(glint+.53*shine))*(1.-col);
    float swipe=abs(vUV.x-.32*vUV.y+1.19-3.7*p);
    col+=sin(pi*p)*(.111*pearl*exp(-12.*swipe)+.061*silk*exp(-3.8*swipe));
    vec2 edge=min(uv,1.-uv)/max(vec2(.00001),fwidth(uv));
