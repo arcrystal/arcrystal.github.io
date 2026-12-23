@@ -4,7 +4,7 @@ import {measureEtching} from './etch.js';
 import {ink,plots} from './scene/plot-palette.js';
 import {duration,openingPose,openingProgress,openingScreens,openingScrollFollower,openingStartup,release,windowStart as lift,windowEnd} from './scene/opening-plan.js';
 
-const pinAt=.79, seated=.169;
+const pinAt=14.22/duration, seated=.169;
 const step=(a,b,p)=>smoothstep((p-a)/(b-a));
 
 export function sectionCaption(band, name) {

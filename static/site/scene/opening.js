@@ -1,7 +1,7 @@
 // One mesh from the printed graph to the Boston skyline.
 import {PANEL_VS,PLOT_FS} from './glsl/critical-angle.js';
 import {duration} from './opening-plan.js';
-import {facades,columns,rows,foldPose,foldTime} from './fold-plan.js';
+import {facades,columns,rows,foldPose,foldTime,ballRotation,rulesEnd,ballEnd} from './fold-plan.js';
 import {PLOT_VS,SKY_FS,FOLD_VS,FOLD_FS} from './glsl/fold.js';
 import {CHARLES_FS} from './glsl/charles.js';
 import {compilePrograms} from './programs.js';
@@ -131,6 +131,7 @@ export function createOpening(gl,programs) {
       gl.uniform1f(U.seconds,seconds);
       gl.uniform1f(U.night,night);
       gl.uniform4fv(U.frame,frame);
+      if(U.bead)gl.uniform2fv(U.bead,pose.bead);
       for(const k of ['eye','forward','right','up'])gl.uniform3fv(U[k],pose[k]);
       for(const k of ['focal','phone','open','curl','bloom','shore','river','rise'])gl.uniform1f(U[k],pose[k]);
       return U;
@@ -159,11 +160,13 @@ export function createOpening(gl,programs) {
       }
       gl.bindVertexArray(null);
       gl.disable(gl.DEPTH_TEST);
-      if(warm||seconds<1.47){
+      if(warm||seconds<ballEnd){
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-        use('plot');
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,74,40);
+        const plot=use('plot');
+        gl.uniform4fv(plot.attitude,ballRotation(seconds,pose.bead));
+        if(seconds<rulesEnd)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,74,40);
+        else gl.drawArrays(gl.TRIANGLE_STRIP,74,4);
         gl.disable(gl.BLEND);
       }
       if(!warm && seconds<8.5){

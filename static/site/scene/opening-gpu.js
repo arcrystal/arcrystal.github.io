@@ -3,7 +3,7 @@
 // shoreline, scroll clock and shader sources.
 import { shaders } from './opening-wgsl.js';
 import { duration } from './opening-plan.js';
-import { facades, columns, rows, foldPose, foldTime } from './fold-plan.js';
+import { facades, columns, rows, foldPose, foldTime, ballRotation, rulesEnd, ballEnd } from './fold-plan.js';
 import { ink, rgb } from './plot-palette.js';
 
 const papers = [rgb(ink.day), rgb(ink.night)];
@@ -179,6 +179,7 @@ function makeRenderer(canvas, context, device, format, layout, riverLayout, prog
     frame.set([w,h,seconds,night]);
     frame.set(rect,4);
     frame.set([pose.focal,pose.phone,pose.open,pose.curl,pose.bloom,pose.shore,pose.river,pose.rise,0,trainShift],8);
+    frame.set(pose.bead,18);
     frame.set(pose.eye,20);
     frame.set(pose.forward,24);
     frame.set(pose.right,28);
@@ -186,7 +187,9 @@ function makeRenderer(canvas, context, device, format, layout, riverLayout, prog
     frame.set(paper ?? papers[+!!night],36);
     frame.set([x,y,vpW,vpH],40);
     frame.set(beam || [0,0,0,0],44);
-    if (lines) frame.set(lines,48);
+    // The marker has joined the sky before the first text beam starts.
+    if (seconds<ballEnd) frame.set(ballRotation(seconds,pose.bead),48);
+    else if (lines) frame.set(lines,48);
     const cast = pose.shore === 1;
     if (cast) { data.set(frame,64); data[64+16]=1; }
     device.queue.writeBuffer(buffer,0,cast ? data : frame);
@@ -206,9 +209,10 @@ function makeRenderer(canvas, context, device, format, layout, riverLayout, prog
     pass.setPipeline(programs.fold);
     pass.setVertexBuffer(0,mesh);
     pass.draw(2*columns,rows);
-    if (seconds<1.47) {
+    if (seconds<ballEnd) {
       pass.setPipeline(programs.plot);
-      pass.draw(74,40);
+      if(seconds<rulesEnd)pass.draw(74,40);
+      else pass.draw(4,1,74);
     }
     if (cast) {
       pass.setBindGroup(0,shadow);

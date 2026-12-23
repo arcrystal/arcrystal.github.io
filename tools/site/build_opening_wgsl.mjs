@@ -14,6 +14,7 @@ const uniforms = `layout(std140,set=0,binding=0) uniform Params {
   float seconds,night;
   vec4 frame;
   float focal,phone,open,curl,bloom,shore,river,rise,projectShadow,trainShift;
+  vec2 bead;
   vec3 eye,forward,right,up,paper;
   vec4 windowPx,beam,lines[4];
 };`;
@@ -21,7 +22,9 @@ const uniforms = `layout(std140,set=0,binding=0) uniform Params {
 function desktop(source, vertex) {
   let input = 0, output = 0;
   // Assign explicit locations in interface order, retaining flat varyings.
-  let s = source.replace('#version 300 es','#version 450\n'+uniforms)
+  // The plot and river use the same final four vectors at different times.
+  const params=source.includes('uniform vec4 attitude;') ? uniforms.replace('lines[4]','attitude') : uniforms;
+  let s = source.replace('#version 300 es','#version 450\n'+params)
     .replace(/^precision .*;$/gm,'')
     .replace(/^uniform (?!sampler).*;$/gm,'')
     .replace(/^(flat )?(in|out) (\w+) ([\w,]+);$/gm, (_,flat,io,type,names) =>

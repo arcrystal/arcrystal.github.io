@@ -5,7 +5,7 @@ import {columns,rows} from '../fold-plan.js';
 export const view=/* glsl */`#version 300 es
 precision highp float;
 precision highp int;
-uniform vec2 size;
+uniform vec2 size,bead;
 uniform float seconds,night,focal,phone,open,curl,bloom,shore,river,rise,projectShadow;
 uniform vec3 eye,forward,right,up;
 const vec3 ink=vec3(.004,.008,.024),blue=vec3(.022,.089,.196);
@@ -23,21 +23,20 @@ float waterline(){
 }
 float bridgeScale(){return (1.+.20*(1.-river))*(1.-.36*phone);}
 vec2 sunrise(){
-  vec2 sun=vec2(.126+.018*rise,-.05+.437*rise)*bridgeScale();
-  return sun+vec2(0.,waterline());
+  // The last ridge rolls the bead up to this point. Use one centre for
+  // the disc, its reflected light, the shadows and the writing rays.
+  vec2 ridge=vec2(.145,.065)*(1.-.36*phone);
+  vec2 high=vec2(.144,.387)*(1.-.36*phone)+vec2(0.,waterline());
+  return mix(ridge,high,beat(12.9,15.6));
+}
+float solarRadius(){
+  return (.029+.082*beat(12.81,15.38))*(1.-.36*phone);
 }
 `;
 
 // Each row rolls up from its tip. The two ends advance at different
 // times, so the fan can open while the inside of the shell still turns.
-export const PLOT_VS=plotVertex(view);
-export const FOLD_VS=view+SADDLE+BREAKER+/* glsl */`
-layout(location=0) in vec4 back;
-layout(location=1) in vec4 front;
-out vec3 world,normal;
-out vec2 uv;
-out vec3 relief;
-flat out float pane;
+const surface=view+SADDLE+BREAKER+/* glsl */`
 vec2 shell(float a,float r){
   const float k=.12;
   vec2 u=vec2(cos(a),sin(a));
@@ -113,6 +112,15 @@ vec3 graph(vec2 q){
   return vec3(xy,z);
 }
 
+`;
+export const PLOT_VS=plotVertex(surface);
+export const FOLD_VS=surface+/* glsl */`
+layout(location=0) in vec4 back;
+layout(location=1) in vec4 front;
+out vec3 world,normal;
+out vec2 uv;
+out vec3 relief;
+flat out float pane;
 // Treat the far and near elevations as two panels of a pop-up book.
 // Row 64 is their first roof. Row 80 is both the end of its return
 // panel and the foot of the skyline. The hinge travels out from centre.
@@ -197,11 +205,11 @@ void main(){
     dawn+=vec3(1.,.19,.12)*(.28+.22*haze)*gauss((sky-.4)*4.8);
     dawn+=gold*(.34+.39*rise)*aura+gold*rise*(.19+.24*haze+.19*low);
     dawn+=vec3(1.,.68,.34)*(.16+.64*rise)*gauss(d.y*5.)*(.32+.42*haze);
-    float R=(.079+.032*rise)*bridgeScale();
-    float sun=(1.-smoothstep(R-.001,R+.001,r))*beat(13.97,14.51);
+    float R=solarRadius();
+    float sun=(1.-smoothstep(R-.001,R+.001,r))*beat(13.2,13.52);
     dawn+=gold*gauss((r-R)*19.)*.15*rise;
-    dawn=mix(min(dawn,vec3(1.,.89,.55)),pearl+vec3(0.,.02,.08),sun);
-    c=mix(c,dawn,shore);
+    c=mix(c,min(dawn,vec3(1.,.89,.55)),shore);
+    c=mix(c,pearl+vec3(0.,.02,.08),sun);
   }
   if(seconds<9.62){
     float air=beat(.27,2.);
@@ -312,6 +320,15 @@ vec3 enamel(vec3 n,vec3 face){
     film+=foldLight*(iris*(.72*rim+.29*meridian+.39*soft+.17*hair)+gold*seam*(.64+.44*etch)+pearl*line(iso,.005));
     vec3 wire=vec3(.361,.263,0.)+vec3(.98,.91,.73)*hair*.81*beat(.43,1.47);
     body=mix(mix(wire,film,bright),body,beat(7.15,9.62));
+  }
+  // Contact light travels in the material, including around the folded
+  // lip where a screen-space halo alone would spill into empty sky.
+  if(seconds<13.2){
+    vec2 nearBall=(uv*2.-1.-bead)*vec2(1.53,1.);
+    float d2=dot(nearBall,nearBall);
+    float lit=beat(.46,1.62)*(1.-beat(12.7,13.2));
+    float pool=exp(-d2*67.);
+    body+=lit*(amber*pool*(.43+.46*hair+.25*major)+gold*exp(-d2*460.)*.71);
   }
   return body;
 }

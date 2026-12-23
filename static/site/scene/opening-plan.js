@@ -3,10 +3,11 @@
 // Touch uses the same framing and its previous 10/14 playback ratio.
 import {clamp01,smoothstep,scrollFollower,stretch} from '../lerp.js';
 
-export const duration=18, crossing=15.6;
+export const crossing=15.6;
+const written=19.1;
 // Keep the last .4 s interactive. Centering the rail beneath the fixed
 // header can scroll a little back into the tail of the opening.
-export const release=1-.4/duration;
+export const duration=written+.4, release=written/duration;
 export const glassPhase=p=>p*duration/14;
 export const windowStart=.065, windowEnd=.19;
 export const openingScreens=touch=>(touch ? 6 : 8.4)*duration/14;
@@ -16,6 +17,9 @@ export const openingScreens=touch=>(touch ? 6 : 8.4)*duration/14;
 // Restore the full range once, never advancing it against a reversal.
 export function openingStartup(){
   const start=10.5/duration;
+  // Compress the remaining scroll to the three seconds before the
+  // bridge enters at 13.59 s, even when the text reveal gets longer.
+  const hold=1-3/(duration-10.5);
   let previous=0, ready=1;
   return (travel,dt,riverReady)=>{
     if(!riverReady)ready=0;
@@ -23,8 +27,7 @@ export function openingStartup(){
     else if(travel>=previous)ready=Math.min(1,ready+dt/.18);
     previous=travel;
     if(travel<=start || travel>=1 || ready===1)return travel;
-    // End at 13.5 s, just before the bridge enters at 13.59 s.
-    return travel-(travel-start)*.6*(1-smoothstep(ready));
+    return travel-(travel-start)*hold*(1-smoothstep(ready));
   };
 }
 // Smooth short wheel steps once the plot fills the canvas. Direct seeks
@@ -41,29 +44,30 @@ export function openingScrollFollower(touch){
 export const openingProgress=(y,top,excess)=>clamp01(1-y/(top-Math.max(0,excess)));
 export const openingPhase=p=>clamp01(p);
 export function openingPose(travel,y,h,stacked=false) {
-  const p=openingPhase(travel), glass=glassPhase(p);
-  const early=(a,b)=>smoothstep((glass-a)/(b-a)), ease=(a,b)=>smoothstep((p-a)/(b-a));
+  const p=openingPhase(travel), glass=glassPhase(p), t=p*duration;
+  const early=(a,b)=>smoothstep((glass-a)/(b-a)), ease=(a,b)=>smoothstep((t-a)/(b-a));
   const d=Math.max(0,y);
   // Ease the last few pixels of the page into place, reaching native
   // scroll speed over the final pixel.
   const glide=.8*d/Math.hypot(.8,d)+.001*h*d*d/(d*d+(.15*h)**2);
-  const t=p*duration;
   // The push into the plot is answered by the retreat into the frame.
   // Bring the left edge clear of the writing head as it starts moving.
   const dock=stretch(t,crossing,16.12,16.75,17.6);
   // In a single column the skyline has to clear the *bottom* of the
   // last line before the first column of letters can be exposed.
   const lower=stacked ? stretch(t,crossing,15.92,16.18,16.48) : dock;
-  const write=stacked ? stretch(t,16.4,16.62,17.33,17.6) : stretch(t,16.1,16.39,17.27,17.6);
-  const shade=early(.055,.111)*(1-ease(.876,.924));
-  const night=early(.112,.125)*(1-ease(.869,.908));
-  const tone=p<.86 ? +(night>.5) : .46*night+.54*(night>.5);
+  // Run the whole pen motion at half speed, including acceleration and
+  // braking. Both layouts finish together after the city has settled.
+  const write=stacked ? stretch(t,16.7,17.14,18.56,written) : stretch(t,16.1,16.68,18.44,written);
+  const shade=early(.055,.111)*(1-ease(15.768,16.632));
+  const night=early(.112,.125)*(1-ease(15.642,16.344));
+  const tone=t<15.48 ? +(night>.5) : .46*night+.54*(night>.5);
   return {
     phase:p,glass,cover:1-early(windowStart,windowEnd),exit:early(.028,.09),
     shade,night,tone,
-    shift:(glide-d)*ease(.65,.725),
-    dock,lower,write,controls:ease(16.8/duration,release),
-    rays:smoothstep((t-crossing)/.48)*(1-smoothstep((t-17.15)/.45)),
+    shift:(glide-d)*ease(11.7,13.05),
+    dock,lower,write,controls:ease(17.5,written),
+    rays:ease(crossing,16.08)*(1-ease(18.2,written)),
     caption:early(.19,.224)*(1-early(.45,.504)),
   };
 }

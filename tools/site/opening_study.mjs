@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Isolated art study. For end-to-end checks and recordings use opening_check.mjs.
-// node tools/site/opening_study.mjs --size 1440x900@2 --at .14778,.29789,.416111,.504,.515,.55,.63333,.704,.752,.87,.91,.96 --out /tmp/study
+// node tools/site/opening_study.mjs --size 1440x900@2 --out /tmp/study
 // --range .4,.76,19 takes 19 equally spaced samples, including both endpoints.
 // --verify-only --range 0,1,1001 checks each .001 step in both directions
 // without saving a thousand full-resolution stills.
@@ -8,12 +8,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { launch, parseSize, REPO_ROOT } from './cdp.mjs';
+import { crossing, duration } from '../../static/site/scene/opening-plan.js';
+
+const phase = t => +(t / duration).toFixed(6);
+const review = [2.66,5.35,7.49,8.33,8.64,8.82,9,9.07,9.27,9.9,10.8,11.4,12.06,12.67,13.54,
+  13.86,14.35,15.3,15.66,16.38,17.6,18.72].map(phase);
 
 const { values: o } = parseArgs({ options: {
   base: { type: 'string', default: 'http://127.0.0.1:8100' },
   size: { type: 'string', default: '1280x800@1' },
   out: { type: 'string', default: '/tmp/study' },
-  at: { type: 'string', default: '0,.05056,.084,.14778,.29789,.416111,.46278,.48,.49,.5,.504,.515,.55,.60,.63333,.67,.704,.752,.77,.797,.824,.85,.87,.89,.91,.96,1' },
+  at: { type: 'string', default: [0,phase(.91),phase(1.51),...review,phase(14.83),phase(16.02),1].sort((a,b)=>a-b).join(',') },
   theme: { type: 'string', default: 'light' }, 'verify-only': { type: 'boolean' },
   range: { type: 'string' }, time: { type: 'string', default: '7' }, roundtrip: { type: 'boolean' },
 } });
@@ -44,7 +49,7 @@ ${index.match(/<link rel="stylesheet"[^>]+>/g).join('')}
 <main data-page="home" data-style="house">${intro}</div></main></body></html>`;
 
 async function mount(baseTime) {
-  const [{createOpening, OPENING_JOBS}, {openingScreens, exposeCity}, {createCover}, {scope}] = await Promise.all([
+  const [{createOpening, OPENING_JOBS}, {openingScreens, exposeCity, duration}, {createCover}, {scope}] = await Promise.all([
     import('/static/site/scene/opening.js'), import('/static/site/scene/opening-plan.js'),
     import('/static/site/cover.js'), import('/static/site/lib/util.js'),
   ]);
@@ -149,13 +154,14 @@ async function mount(baseTime) {
         }
       return peak;
     }
-    if(p===.14778 && peakWhite(.5*W,.5*H,.34)<200)
+    const t=p*duration, at=seconds=>Math.abs(t-seconds)<.00001;
+    if(at(2.66) && peakWhite(.5*W,.5*H,.34)<200)
       throw Error('The gold ring is missing at full bleed');
-    if(p===.416111 && peakWhite(.5*W,.53*H,.18)<215)
+    if(at(7.49) && peakWhite(.5*W,.53*H,.18)<215)
       throw Error('The wave crest did not catch the moving highlight');
     // A blank canvas can pass a two-way hash check. Verify the actual
     // glint, blue shell, golden fan, folding bank and golden hour.
-    if(p>=.14778 && p<1){
+    if((at(2.66) || t>=2.66) && p<1){
       let dark=0, bright=0, gold=0, cyan=0;
       for(let i=0;i<pixels.length;i+=4){
         const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
@@ -167,12 +173,12 @@ async function mount(baseTime) {
       }
       const n=W*H;
       if(bright<.00018*n)throw Error('Lost the grid or its light at '+p);
-      if(p>.45 && p<.54 && (dark>.965*n || cyan<.012*n))
+      if(t>8.1 && t<9.72 && (dark>.965*n || cyan<.012*n))
         throw Error('Lost the surface between wave and shell at '+p);
-      if(p>=.9 && gold<.003*n)throw Error('Sunset disappeared during docking at '+p);
-      if(p===.63333 && cyan<.012*n)throw Error('Lost the shell');
-      if((p===.704 || p===.87) && gold<.001*n)throw Error('Lost the warm highlights at '+p);
-      if(p===.87 && dark<.025*n)throw Error('Lost the foreground at sunrise');
+      if(t>=16.2 && gold<.003*n)throw Error('Sunset disappeared during docking at '+p);
+      if(at(11.4) && cyan<.012*n)throw Error('Lost the shell');
+      if((at(12.67) || at(15.66)) && gold<.001*n)throw Error('Lost the warm highlights at '+p);
+      if(at(15.66) && dark<.025*n)throw Error('Lost the foreground at sunrise');
     }
     return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',pixels))).join(',');
   };
@@ -220,7 +226,6 @@ try {
   await page.goto(url);
   console.log(await page.eval(mount, +o.time));
   const forward = new Map();
-  const review=[.14778,.29789,.416111,.46278,.48,.49,.5,.504,.515,.55,.60,.63333,.67,.704,.752,.77,.797,.85,.87,.91,.96];
   if (o.roundtrip || o['verify-only']) {
     for (const p of points) forward.set(p, await page.eval(p => window.hashOpening(p),p));
     for (const [i,p] of points.slice().reverse().entries()) {
@@ -248,7 +253,7 @@ try {
     for(const p of review) {
       const hash=await page.eval(p=>window.hashOpening(p),p);
       // Only the retreat uses the live geometry of the destination.
-      if(p<=15.6/18 && hash!==forward.get(p))throw Error('Early rendering depends on the destination artwork at '+p);
+      if(p<=crossing/duration && hash!==forward.get(p))throw Error('Early rendering depends on the destination artwork at '+p);
     }
     await page.eval(()=>window.checkPaper());
     console.log('Verified crest lighting, folded grid contrast, empty destination and CSS colour change');

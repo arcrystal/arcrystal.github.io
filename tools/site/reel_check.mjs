@@ -24,7 +24,7 @@ try{
     const points=readStars(photo);
     const gl=document.querySelector('canvas').getContext('webgl2');
     // Read geometry before perspective division, with rasterization off.
-    function probe(src,count,uniforms={},instances=1,facade=null,projected=false){
+    function probe(src,count,uniforms={},instances=1,facade=null,projected=false,first=0){
       const p=gl.createProgram();
       for(const [type,text] of [[gl.VERTEX_SHADER,src],[gl.FRAGMENT_SHADER,
         '#version 300 es\nprecision highp float;out vec4 c;void main(){c=vec4(0.);}']]){
@@ -60,7 +60,7 @@ try{
       }
       gl.enable(gl.RASTERIZER_DISCARD);
       gl.beginTransformFeedback(gl.POINTS);
-      gl.drawArraysInstanced(gl.POINTS,0,count,instances);
+      gl.drawArraysInstanced(gl.POINTS,first,count,instances);
       gl.endTransformFeedback();
       gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER,0,out);
       gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,null);
@@ -123,6 +123,31 @@ try{
     }
     if(!(plateError<.001 && gridError<.001))
       throw Error('Plot registration error '+JSON.stringify({plateError,gridError}));
+
+    // Read the four-corner draw used after the wire drawing recedes.
+    // The ball has to fit on a phone even at the outside of the turn.
+    // Both discs must coincide before the buildings rise in front.
+    const bead=PLOT_VS.replace('void main()', 'void plotVertex()')+`
+      out vec4 testPoint;
+      void main(){
+        plotVertex();
+        vec2 centre=(.5+vec2(.5,-.5)*gl_Position.xy)*size-offset;
+        float error=distance(field(centre/size),sunrise())*size.y+abs(weight-solarRadius()*size.y);
+        testPoint=vec4(centre,weight,marker>0.?error:-1.);
+      }`;
+    for(const [w,h] of [[1440,900],[390,844],[320,800]]){
+      for(const t of [2.66,3.7,4.5,5.67,6.9,7.49,8.64,9.2,10.35,11.1,11.7,12.8,13.3,13.7,14.1]){
+        const seconds=foldTime(t);
+        const params={...foldPose(seconds,w/h),seconds,size:[w,h],frame:[0,0,180,120]};
+        const pts=probe(bead,4,params,1,null,false,74);
+        const [x,y,r,error]=pts[0];
+        if(error<0 || r<4 || Math.min(x,w-x,y,h-y)<r)
+          throw Error('Bead left the frame at '+[w,h,t,x,y,r]);
+        if(seconds>=13.2 && error>.001)
+          throw Error('Sun and bead diverged at '+[w,h,t,error]);
+        samples+=pts.length;
+      }
+    }
 
     // Capture the production shader's world and UV outputs directly.
     // Drawing points retains strip order, including both copies of a seam.

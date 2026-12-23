@@ -9,9 +9,12 @@ import { parseArgs } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launch, parseSize } from './cdp.mjs';
 import { checkHeaderContrast, decode } from './lens-common.mjs';
-import { duration, openingScreens, release } from '../../static/site/scene/opening-plan.js';
+import { crossing, duration, openingScreens, release } from '../../static/site/scene/opening-plan.js';
 
-const dock = 15.6 / duration, write = 16.1 / duration, controls = 16.8 / duration;
+const phase = t => +(t / duration).toFixed(6);
+const dock = phase(crossing), write = phase(16.1), controls = phase(17.5);
+const shots = [0,.35,.91,1.4,2.1,2.66,3.5,4.27,5.35,6.23,7.07,7.49,7.91,8.12,8.4,8.82,9,9.07,9.27,9.9,10.8,
+  11.4,12.06,12.67,13.54,13.86,14.35,14.83,15.3,crossing,16.1,16.7,17.5,18.2,18.72,19.1,duration];
 
 const { values: o } = parseArgs({ options: {
   base: { type: 'string', default: 'http://127.0.0.1:8100' },
@@ -19,7 +22,7 @@ const { values: o } = parseArgs({ options: {
   out: { type: 'string', default: '/tmp/opening' },
   film: { type: 'boolean' }, perf: { type: 'boolean' }, cpu: { type: 'string', default: '1' },
   theme: { type: 'string' }, lighting: { type: 'boolean' }, resize: { type: 'boolean' }, wheel: { type: 'boolean' },
-  at: { type: 'string', default: '0,.01944,.05056,.07778,.11667,.14778,.19444,.23722,.29789,.34611,.39278,.416111,.43944,.45111,.46667,.49,.50,.504,.515,.55,.60,.63333,.67,.704,.752,.77,.797,.824,.85,.87,.89,.91,.94,.96,.98,1' },
+  at: { type: 'string', default: shots.map(phase).join(',') },
   wait: { type: 'string', default: '150' },
 } });
 const size = parseSize(o.size), points = o.at.split(',').map(Number);
@@ -266,7 +269,7 @@ function summarize(data) {
     const pct = p => times[Math.floor(times.length * p)] ?? null;
     return { samples: times.length, p50: pct(.5), p90: pct(.9), worst: times.at(-1) ?? null };
   }
-  const beats = [0,.05056,.14778,.23722,.34611,.416111,.46667,.504,.60,.647,.719,.826,dock,write,controls,release,1];
+  const beats = [...[0,.91,2.66,4.27,6.23,7.49,8.4,9.07,10.8,11.65,12.94,14.87].map(phase),dock,write,controls,release,1];
   const stages = beats.slice(0,-1).map((start,i) => {
     const end=beats[i+1];
     const inStage = ({p}) => p>=start && (end===1 || p<end);
@@ -390,7 +393,7 @@ try {
           errors.push(label + ' controls appeared before the text sweep');
         if (s.written > .05 && s.written < .95 && s.copyAlpha < .99)
           errors.push(label + ' text rows faded separately during the sweep');
-        if (s.p > .795 && s.p < release-.001 && !s.pinned)
+        if (s.p > phase(14.31) && s.p < release-.001 && !s.pinned)
           errors.push(label + ' About Me grid unpinned during the reveal');
         if (s.drawingTransform !== 'none') errors.push(label + ' destination artwork transformed during the shot');
       }
@@ -436,10 +439,10 @@ try {
 
     // Revisit the crest, the folding grid and the live drawing after Science has
     // reused the canvas. All samples are fractions of scroll travel.
-    const key = [.14778,.29789,.416111,.43944,.515,.55,.63333,.704,.752,.85,.87,.91,.96];
-    const arrival = [.87,.89,.90,.91,.92,.93,.94,.95,.96,.97,.98,.99];
-    const checks = [...new Set([.0105,.05056,.063,.112,.126,.19444,.23722,.34611,.39278,.45111,.46667,.504,.60,.67,.797,.824,.89,
-      .995,.997,...arrival,...key])].sort((a,b) => a-b);
+    const key = [2.66,5.35,7.49,7.91,9.27,9.9,11.4,12.67,13.54,15.3,15.66,16.38,18.72].map(phase);
+    const arrival = Array.from({length:20},(_,i)=>(80+i)/100);
+    const checks = [...new Set([...shots.map(phase).filter(p=>p>0 && p<.99),
+      phase(.19),phase(1.13),phase(2.02),phase(2.27),.995,.997,...arrival,...key])].sort((a,b) => a-b);
     const forward = new Map();
     for (const p of [...new Set([...points, ...checks, 0, 1])].sort((a, b) => a - b))
       forward.set(p, await sample('p' + p, p, points.includes(p)));
@@ -478,7 +481,7 @@ try {
           report.lighting.push({p, theme: current.theme, delta, contrast});
           // The skyline has its own light. Both the original glass and
           // the landing must still change with the page's colour scheme.
-          const themed = p <= .43944 || p >= .96;
+          const themed = p <= phase(7.91) || p >= .96;
           if (back ? delta >= 2 : themed && delta <= 5) errors.push('Unexpected lighting change at ' + p + ': ' + delta);
         }
       }
@@ -495,12 +498,12 @@ try {
     await sample('science');
     report.science = await page.eval(async () => (await import('/static/site/scene/scene.js')).getScene()?.cosmosState());
     if (!report.science?.active || !(report.science.P > .12 && report.science.P < .8)) errors.push('Science storm did not start');
-    await page.eval(async () => {
-      for (const p of [.04, .87, .14778, 1, .416111, .752, .63333, .02, 1]) {
+    await page.eval(async positions => {
+      for (const p of positions) {
         window.openingCheck.seek(p);
         await new Promise(requestAnimationFrame);
       }
-    });
+    }, [.72,15.66,2.66,duration,7.49,13.54,11.4,.36,duration].map(phase));
     await sample('rapid', 1);
     for (const p of checks.reverse()) {
       const back = await sample('reverse' + p, p), first = forward.get(p);

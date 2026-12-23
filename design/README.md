@@ -87,8 +87,8 @@ work if the scripts or the graphics context are unavailable.
 
 ### Critical Angle
 
-The desktop player takes 18 seconds. On touch screens the same
-choreography takes 12.86 seconds. Manual scroll and playback share
+The desktop player takes 19.5 seconds. On touch screens the same
+choreography takes 13.93 seconds. Manual scroll and playback share
 one continuous camera. The camera turns towards Boston and moves
 forward throughout the shot. A wheel reversal brakes the camera even
 between wheel events on a faster display. Once the river is ready,
@@ -100,27 +100,37 @@ a long seek goes straight to its pose.
    from orthographic to perspective as a gold ring radiates from the bead.
 3. **2.66–5.35 s**. A double rotation in four dimensions rolls the
    three-lobed ripple inside out. A bright seam runs through the throat
-   as it opens in front of the lens. The middle turns ahead of the rim.
+   as it opens in front of the lens. The bead rolls around the inside
+   of the turn, lighting the grid beneath it.
 4. **5.35–9.62 s**. The last turn completes at 6.69 s. Its outer
    rim is already bending forward, throwing a wave across the
-   camera. A streak of light crosses its crest at 7.49 seconds. From
+   camera. The bead rides the crest through the flash at 7.49 seconds. From
    7.78 seconds, the receding crest and the two new ripple fields overlap.
    The near edge stays in view as the first corner starts to roll.
 5. **9.62–12.78 s**. The far corner pulls the sheet into a fluted
-   logarithmic shell. Its trailing edge opens into a fan. The gold
-   follows the raised ribs out from the inside of the shell.
+   logarithmic shell. Its trailing edge opens into a fan. The bead
+   circles the lip and climbs the last gold ridge.
 6. **12.78–15.6 s**. The fan folds up into two banks of buildings.
-   Sunrise catches the river, then the train reaches midspan.
-7. **15.6–17.6 s**. The camera holds that view inside a shrinking frame.
-   Rays fan out from the sun. Each tip follows its own letter strokes
-   as the whole fan sweeps right. On narrow screens, the city moves below
-   the copy. The last 0.4 seconds are already the interactive section.
+   The bead rises clear of the sheet and grows into the sun. Its
+   reflection catches the river, then the train reaches midspan.
+7. **15.6–19.1 s**. The view settles into its frame by 17.6 seconds.
+   Rays fan out from the sun and trace the letters together from left
+   to right. The sweep takes three seconds from 16.1 to 19.1. A stacked
+   layout gives the city time to clear the copy and starts writing at
+   16.7 seconds. The last 0.4 seconds are already interactive.
 
 `scene/glsl/critical-angle.js` projects the original saddle and shapes
 the breaking wave. It lifts the grid to a 3-sphere in four dimensions
 and rotates points in the XY and WZ planes. Both angles increase over
 one revolution. The projection stays finite even when the fourth
 coordinate reaches its minimum.
+
+The bead and the sheet share the same surface and camera equations.
+`scene/fold-plan.js` follows the printed descent, then interpolates a
+path in the grid's coordinates. Distance along that path determines the
+rotation of the gold inlay, including on a reverse seek. The last ridge
+brings the bead to the sun's centre and radius before the skyline
+passes in front of it.
 
 `scene/opening.js` and `scene/opening-gpu.js` carry one depth-tested
 mesh through the sequence. WebKit starts compiling the shaders from the
@@ -174,7 +184,7 @@ position when the reader scrolls on.
 `node tools/site/opening_study.mjs --verify-only --range 0,1,1001`
 compares the WebGL pixels on the way back after releasing GPU resources.
 To save the key frames instead, run
-`node tools/site/opening_study.mjs --at .14778,.29789,.416111,.49,.5,.55,.63333,.704,.752,.77,.797,.87,.91,.96 --out /tmp/critical-angle`.
+`node tools/site/opening_study.mjs --out /tmp/critical-angle`.
 Use `--size` and `--theme` for each layout and palette. For a timed run
 use `node tools/site/opening_check.mjs --size 1440x900@2 --perf --wheel --resize`
 and repeat with `390x844@3`. Both commands expect the local site on port
@@ -219,7 +229,7 @@ widths below 700 CSS pixels use the touch timing.
 
 | Chapter | Destination | Desktop screens | Desktop time | Touch screens | Touch time |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Critical Angle | About Me | 10.8 | 18 s | 7.71 | 12.86 s |
+| Critical Angle | About Me | 11.7 | 19.5 s | 8.36 | 13.93 s |
 | Resonance | Science | 4.8 | 8 s | 3.6 | 6 s |
 | Gravity | Racing | 11.1 | 18.5 s | 8.1 | 13.5 s |
 | The mountains rise | Outdoors | 9.6 | 16 s | 6.6 | 11 s |

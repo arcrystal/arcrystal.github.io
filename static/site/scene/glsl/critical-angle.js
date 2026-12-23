@@ -1,9 +1,10 @@
 // One parameter square runs from the first yellow rule to the last
 // windows on the Pru. Start with the coordinates printed in plots.mjs.
-import {descent, slope, S, DEPTH} from '../fit-plan.js';
+import {slope, S, DEPTH} from '../fit-plan.js';
+import {plotTrace,ballRadius,rulesEnd,ballEnd} from '../fold-plan.js';
 import {ink, plots, vec} from '../plot-palette.js';
 
-const trace=descent().filter((_,i)=>i%8===0).map(p=>'vec2('+p.map(x=>x.toFixed(6))+')');
+const trace=plotTrace.map(p=>'vec2('+p.map(x=>x.toFixed(6))+')');
 export const SADDLE=/* glsl */`
 uniform vec4 frame;
 float loss(vec2 v){
@@ -98,20 +99,20 @@ vec3 breaker(vec2 p){
 }
 `;
 
-// Retain the through-lines of the wire drawing while its surface gains
-// opacity. The marker and the trace both travel on the actual saddle.
-export const plotVertex=view=>view+SADDLE+/* glsl */`
+// One last instance draws the marker over the wire drawing. Once the
+// rules are gone only its four corners need to run the surface equation.
+export const plotVertex=surface=>surface+/* glsl */`
 const vec2 trace[33]=vec2[33](${trace});
 out vec3 pen;
 out float alpha,weight;
 out vec2 offset;
+flat out float marker;
 vec2 rule(int id,float u){
   float i=float(id%19-9)/9.;
   vec2 p=id<19?vec2(i,u):vec2(u,i);
-  if(id>=38){
-    float j=clamp((id==38?.5*(u+1.):beat(.14,1.2))*32.,0.,32.);
-    vec2 v=mix(trace[int(j)],trace[min(int(j)+1,32)],fract(j));
-    p=(v+vec2(.38,0.))/vec2(1.125,.9);
+  if(id==38){
+    float j=clamp((u+1.)*16.,0.,32.);
+    p=mix(trace[int(j)],trace[min(int(j)+1,32)],fract(j));
   }
   vec4 proj=camera(saddle(p));
   return size*(.5+.5*proj.xy/proj.w*vec2(1.,-1.));
@@ -119,31 +120,91 @@ vec2 rule(int id,float u){
 void main(){
   int id=gl_InstanceID;
   float u=float(gl_VertexID/2)/18.-1.;
-  vec2 v=rule(id,u);
-  vec2 delta=rule(id,min(1.,u+.018))-rule(id,max(-1.,u-.018));
-  vec2 n=normalize(vec2(-delta.y,delta.x)+vec2(1.e-6));
-  float reveal=beat(.25,1.58);
-  weight=mix(frame.z/360.*(id>=38?1.65:.8),id>=38?1.3:.61,reveal);
-  offset=n*(weight+1.2)*float((gl_VertexID%2)*2-1);
-  vec3 printed=mix(${vec(ink.paper)},${vec(plots.about[0])},.65);
-  pen=id>=38?${vec(ink.lemon)}:printed;
-  alpha=1.-beat(.43,1.47);
-  if(id==39){
-    weight=mix(frame.z/30.,7.,reveal);
-    offset=vec2(u,float((gl_VertexID%2)*2-1))*(weight+1.);
+  float edge=float((gl_VertexID%2)*2-1);
+  vec2 v;
+  // The compact draw starts at vertex 74. Geometry, not a rounded
+  // time uniform, distinguishes it from the full 37-pair strip.
+  bool compact=gl_VertexID>=74;
+  if(id==39 || compact){
+    marker=1.;
+    vec4 proj=camera(graph(.5+.5*bead));
+    v=size*(.5+.5*proj.xy/proj.w*vec2(1.,-1.));
+    float roundness=beat(.36,1.59);
+    float launch=beat(12.76,13.2);
+    float radius=${ballRadius}*size.y*focal/sqrt(proj.w*2.85);
+    weight=mix(frame.z/30.,radius,beat(.78,2.58));
+    v.y-=weight*.76*roundness;
+    v=mix(v,.5*size+sunrise()*vec2(size.y,-size.y),launch);
+    weight=mix(weight,solarRadius()*size.y,launch);
+    float x=compact ? float((gl_VertexID-74)/2)*2.-1. : u;
+    offset=vec2(x,edge)*(weight*3.8+1.);
+    // The bead is white-hot before the towers rise in front of it.
+    // The identical disc in the sky now receives their silhouettes.
+    pen=vec3(roundness,beat(11.88,13.44),beat(12.2,13.35));
+    alpha=1.-beat(13.54,${ballEnd});
+  }else{
+    marker=0.;
+    v=rule(id,u);
+    vec2 delta=rule(id,min(1.,u+.018))-rule(id,max(-1.,u-.018));
+    vec2 n=normalize(vec2(-delta.y,delta.x)+vec2(1.e-6));
+    weight=mix(frame.z/360.*(id==38?1.65:.8),id==38?1.3:.61,beat(.25,1.58));
+    offset=n*(weight+1.2)*edge;
+    vec3 printed=mix(${vec(ink.paper)},${vec(plots.about[0])},.65);
+    pen=id==38?${vec(ink.lemon)}:printed;
+    alpha=1.-beat(.43,${rulesEnd});
   }
   gl_Position=vec4(((v+offset)/size-.5)*vec2(2.,-2.),0.,1.);
 }`;
 
 export const PLOT_FS=/* glsl */`#version 300 es
 precision highp float;
+uniform vec4 attitude;
 in vec3 pen;
 in float alpha,weight;
 in vec2 offset;
+flat in float marker;
 out vec4 color;
 void main(){
-  float a=alpha*(1.-smoothstep(weight-.55,weight+.55,length(offset)));
-  color=vec4(pen*a,a);
+  float distancePx=length(offset)-weight;
+  float disc=1.-smoothstep(-.55,.55,distancePx);
+  if(marker<.5){
+    color=vec4(pen,1.)*(alpha*disc);
+    return;
+  }
+  vec2 p=offset/weight;
+  float r2=dot(p,p);
+  float lit=pen.x, fire=pen.y;
+  vec3 yellow=${vec(ink.lemon)};
+  // Rotate only the gold inlay. The moving reflections and the point
+  // of contact stay in the light's frame as the ball turns beneath them.
+  vec3 ball=yellow;
+  if(disc>0.){
+    vec3 n=vec3(p.x,-p.y,sqrt(max(0.,1.-r2)));
+    vec3 q=-attitude.xyz;
+    vec3 local=n+2.*cross(q,cross(q,n)+attitude.w*n);
+    float seam=abs(local.x+.16*local.z*local.y);
+    float band=1.-smoothstep(.065,.14,abs(seam-.44));
+    float glint=1.-smoothstep(.005,.067,abs(seam-.52));
+    float light=clamp(dot(n,vec3(-.48,.73,.49)),0.,1.);
+    vec3 shell=mix(vec3(1.,.40,.025),yellow,sqrt(light));
+    shell+=vec3(.025,.25,.52)*exp(-7.*n.z);
+    shell+=vec3(.0,.25,.14)*max(0.,-n.y)*.59;
+    shell+=vec3(.0,.13,.28)*glint-vec3(.018,.135,.06)*band;
+    float shine=max(0.,dot(n,vec3(-.38,.52,.765)));
+    shell+=vec3(.16,.28,.51)*(pow(shine,8.)+.85*pow(shine,56.));
+    ball=mix(yellow,shell,lit);
+    ball=mix(ball,vec3(1.,1.,.93),fire);
+  }
+  // The printed hairline becomes a luminous rim, then a solar corona.
+  float rim=1.-smoothstep(.0,1.,abs(distancePx)-max(.0,.071*weight-.42));
+  float warm=lit*(1.-fire);
+  float glow=lit*exp(-r2*.39)*(.53+pen.z*.52);
+  vec3 halo=vec3(1.,.42,.045)*glow;
+  vec2 foot=(p-vec2(0.,.92))*vec2(1.24,3.1);
+  float contact=.68*exp(-dot(foot,foot))*warm;
+  float a=max(disc,rim);
+  vec3 c=mix(ball,vec3(1.,1.,.87),rim);
+  color=alpha*vec4(c*a+halo*(1.-a),a+contact*(1.-a));
 }`;
 
 export const PANEL_VS=/* glsl */`#version 300 es

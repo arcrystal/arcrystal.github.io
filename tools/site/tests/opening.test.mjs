@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { duration, release, crossing, exposeCity, glassPhase, openingScreens, openingProgress, openingPose, openingPhase, openingScrollFollower, openingStartup } from '../../../static/site/scene/opening-plan.js';
-import { facades, columns, rows, foldPose, foldTime } from '../../../static/site/scene/fold-plan.js';
+import { facades, columns, rows, foldPose, foldTime, ballAt, ballRotation } from '../../../static/site/scene/fold-plan.js';
 import { createOpening, OPENING_JOBS } from '../../../static/site/scene/opening.js';
 import { descent, gradient, height, plate } from '../../../static/site/scene/fit-plan.js';
 import { createCover } from '../../../static/site/cover.js';
-import { SCREENS_PER_SECOND } from '../../../static/site/lerp.js';
+import { SCREENS_PER_SECOND, stretch } from '../../../static/site/lerp.js';
 
 const distance=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
@@ -27,6 +27,29 @@ test('the sample starts on the saddle and follows the negative gradient to a min
   for(let i=1;i<path.length;i++)assert.ok(height(...path[i])<height(...path[i-1]));
   const [x,y]=plate(...start);
   assert.ok(x>0 && x<180 && y>0 && y<120);
+});
+
+test('the bead rolls from the printed trace through the last ridge and unwinds on reversal',()=>{
+  const route=descent();
+  const pose=t=>{
+    const bead=ballAt(t);
+    return {bead,rotation:ballRotation(t,bead)};
+  };
+  for(const [time,[x,y]] of [[0,route[0]],[.67,route[128]],[1.2,route.at(-1)]])
+    assert.ok(distance(ballAt(time),[(x+.38)/1.125,y/.9])<1e-8);
+  const path=Array.from({length:1321},(_,i)=>pose(i/100));
+  let travel=0, turn=0;
+  for(let i=path.length-1;i>0;i--){
+    const {bead,rotation}=path[i],prev=path[i-1];
+    assert.deepEqual(pose(i/100),path[i]);
+    assert.ok(bead.every(v=>Math.abs(v)<1));
+    assert.ok(Math.abs(Math.hypot(...rotation)-1)<1e-10);
+    const d=Math.hypot(1.53*(bead[0]-prev.bead[0]),bead[1]-prev.bead[1]);
+    assert.ok(d<.026,'Marker jumped at '+i);
+    travel+=d;
+    turn+=2*Math.acos(Math.min(1,dot(rotation,prev.rotation)));
+  }
+  assert.ok(travel>4 && Math.abs(turn*.042-travel)<.01,'The gold inlay slipped');
 });
 
 test('the last folds follow the two engraved Boston rooflines',()=>{
@@ -51,7 +74,7 @@ test('the last folds follow the two engraved Boston rooflines',()=>{
 });
 
 test('the roll borrows time continuously and rejoins the skyline at full speed',()=>{
-  for(const t of [7.49,8.988,9,13.64,14.46,18]) assert.equal(foldTime(t),t);
+  for(const t of [7.49,8.988,9,13.64,14.46,duration]) assert.equal(foldTime(t),t);
   const dt=.001, speed=t=>(foldTime(t+dt)-foldTime(t-dt))/(2*dt);
   assert.ok(speed(10.1)<.85 && speed(12.1)>1.15);
   for(let i=8900;i<14500;i++){
@@ -132,7 +155,8 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
     }
   });
   test(view + ' opening gives a tall cover room before the flight', () => {
-    assert.equal(duration,18);
+    assert.equal(duration,19.5);
+    assert.equal(release*duration,19.1);
     assert.ok(Math.abs(length/(h*SCREENS_PER_SECOND)-duration*(touch ? 10/14 : 1)) < 1e-8);
     for (const excess of [0,100,320]) {
       const top = length+excess;
@@ -186,13 +210,15 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
     const stages=['dock','write','controls'];
     for(const key of stages){
       assert.ok(at(15.6)[key]<1e-12);
-      assert.equal(at(17.6)[key],1,key+' unfinished at release');
+      assert.equal(at(19.1)[key],1,key+' unfinished at release');
     }
     assert.ok(at(16.1).dock>0 && at(16.1).write===0);
     assert.equal(at(16.1).rays,1);
-    assert.ok(at(16.7).write>.25 && at(16.7).write<.5);
-    assert.equal(at(16.7).controls,0);
-    assert.equal(at(17.6).rays,0);
+    assert.equal(at(17.5).controls,0);
+    assert.equal(at(17.6).dock,1);
+    assert.ok(at(17.6).write>.5 && at(17.6).write<.52);
+    assert.equal(at(17.6).rays,1);
+    assert.equal(at(19.1).rays,0);
     for (let i=1; i<=1000; i++) {
       const pose=at(duration*i/1000), before=at(duration*(i-1)/1000);
       assert.ok(pose.write<=pose.dock+1e-8,'The city occluded the text');
@@ -223,10 +249,10 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
     assert.ok(at(7.49).up[1]>.95);
     assert.ok(at(8.988).open>.5);
     let prev=start;
-    for(let i=1;i<=1800;i++){
+    for(let i=1;i<=duration*100;i++){
       const pose=at(i/100);
       assert.deepEqual(pose,at(i/100));
-      assert.equal(openingPhase(i/1800),i/1800);
+      assert.equal(openingPhase(i/(duration*100)),i/(duration*100));
       const step=pose.eye.map((x,k)=>x-prev.eye[k]);
       const axis=pose.forward.map((x,k)=>(x+prev.forward[k])/2);
       assert.ok(dot(step,axis)>-1e-9,'Camera backed up at '+i);
@@ -236,7 +262,7 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
         assert.ok(distance(pose[key],prev[key])<.05,'Camera jumped at '+i);
       prev=pose;
     }
-    assert.deepEqual(at(15.6),at(18),'Sun and camera should remain registered with the train');
+    assert.deepEqual(at(15.6),at(duration),'Sun and camera should remain registered with the train');
   });
 
   test(view + ' the grid opens, curls, fans out and folds before the sun clears the towers',()=>{
@@ -284,7 +310,7 @@ test('a cold seek keeps moving before the river is ready and follows a reversal 
   for(const hz of [30,60,120]){
     const startup=openingStartup(), dt=1/hz;
     let p=0;
-    for(const t of [1,3,7.49,8.49,9.9,10.5,11,12,14,15.6,16,16.2,17.9]){
+    for(const t of [1,3,7.49,8.49,9.9,10.5,11,12,14,15.6,16,16.2,17.9,19.1,duration-.001]){
       const next=startup(t/duration,dt,false);
       if(t<=10.5)assert.equal(next,t/duration);
       assert.ok(next>p && foldTime(next*duration)<13.59);
@@ -302,17 +328,22 @@ test('a cold seek keeps moving before the river is ready and follows a reversal 
   }
 });
 
-test('a stacked skyline clears the copy before the beams write the first column',()=>{
-  const at=t=>openingPose(t/duration,0,844,true);
-  assert.equal(at(crossing).write,0);
-  assert.ok(at(16.4).lower>.98);
-  assert.ok(at(16.4).write<1e-10);
-  for(let t=16.5;t<17.6;t+=.01){
-    const {write,lower,rays}=at(t);
-    assert.equal(lower,1);
-    assert.ok(write>0 && write<1 && rays>0);
+test('the rays track the same columns at half speed on both layouts',()=>{
+  for(const stacked of [false,true]){
+    const at=t=>openingPose(t/duration,0,844,stacked);
+    const start=stacked ? 16.7 : 16.1;
+    const original=stacked ? [16.4,16.62,17.33,17.6] : [16.1,16.39,17.27,17.6];
+    assert.equal(at(crossing).write,0);
+    assert.equal(at(start).write,0);
+    if(stacked)assert.equal(at(start).lower,1,'Stacked skyline still covers the first column');
+    for(let i=1;i<300;i++){
+      const dt=(19.1-start)*i/300;
+      const {write,rays}=at(start+dt);
+      assert.ok(write>0 && write<1 && rays>0);
+      assert.ok(Math.abs(write-stretch(original[0]+dt/2,...original))<1e-12);
+    }
+    assert.equal(at(19.1).write,1);
   }
-  assert.equal(at(17.6).write,1);
 });
 
 test('the final frame is retained until the train changes position',()=>{
@@ -428,7 +459,7 @@ test('the wave, grid, city and landing share one reusable WebGL target', () => {
     checkFramebufferStatus:()=>2, bindRenderbuffer:noop, framebufferRenderbuffer:noop,
     renderbufferStorage:noop, blitFramebuffer:noop, useProgram(name){program=name;}, viewport:noop, clear:noop, clearColor:noop,
     colorMask(...rgba){mask=rgba;}, depthMask:noop, depthFunc:noop, blendFunc(...args){factors=args;},
-    uniform1i:record, uniform1f:record, uniform2f:noop, uniform2fv:noop, uniform3fv:record, uniform4fv:record, uniform4f:noop,
+    uniform1i:record, uniform1f:record, uniform2f:noop, uniform2fv:record, uniform3fv:record, uniform4fv:record, uniform4f:noop,
     enable(key){if(key===this.DEPTH_TEST)depth=true; if(key===this.BLEND)blending=true;},
     disable(key){if(key===this.DEPTH_TEST)depth=false; if(key===this.BLEND)blending=false;},
     drawArrays:draw, drawArraysInstanced:draw,
@@ -463,7 +494,9 @@ test('the wave, grid, city and landing share one reusable WebGL target', () => {
   assert.deepEqual(seek(.1),['dawn','fold','plot']);
   assert.deepEqual(draws.map(d=>d.depth),[false,true,false]);
   assert.deepEqual(draws[2].blend,[gl.ONE,gl.ONE_MINUS_SRC_ALPHA]);
-  assert.deepEqual(seek(7.49),['dawn','fold']);
+  assert.deepEqual(seek(7.49),['dawn','fold','plot']);
+  assert.equal(draws[2].count,4);
+  assert.deepEqual(uniforms.attitude,ballRotation(7.49,uniforms.bead));
   assert.ok(draws[1].depth);
   assert.equal(live.size,5,'One framebuffer, colour and depth attachments, and the warmed mesh');
   gl.drawingBufferHeight=720;
@@ -474,8 +507,9 @@ test('the wave, grid, city and landing share one reusable WebGL target', () => {
   assert.equal(live.size,0);
   uploads.length=0;
   for(const seconds of [9.08,9.95,11.4,12.68,13.78,14.3]){
-    assert.deepEqual(seek(seconds),['dawn','fold','charles']);
-    assert.deepEqual(draws.map(d=>d.depth),[false,true,false]);
+    const bead=seconds<14.14;
+    assert.deepEqual(seek(seconds),bead?['dawn','fold','plot','charles']:['dawn','fold','charles']);
+    assert.deepEqual(draws.map(d=>d.depth),bead?[false,true,false,false]:[false,true,false]);
     assert.equal(draws[1].blend,null);
     assert.equal(draws[1].instances,rows);
     assert.equal(draws[1].count,columns*2);
@@ -497,8 +531,8 @@ test('the wave, grid, city and landing share one reusable WebGL target', () => {
   assert.deepEqual(uniforms,folded);
   assert.deepEqual(uploads[0],uploads[1]);
   renderer.sweep(5100);
-  assert.deepEqual(seek(8.4),['dawn','fold']);
-  assert.deepEqual(draws.map(d=>d.depth),[false,true]);
+  assert.deepEqual(seek(8.4),['dawn','fold','plot']);
+  assert.deepEqual(draws.map(d=>d.depth),[false,true,false]);
   assert.equal(live.size,5);
   renderer.dispose();
   renderer.dispose();
