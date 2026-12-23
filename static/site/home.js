@@ -33,7 +33,7 @@ export function mount(main, ctx) {
   const marks = hero.querySelectorAll('.reel-marks i');
   const bands = [...main.querySelectorAll('.band')];
   const cover = createCover(hero, bands[0], header, scope);
-  mountTrain(bands[0],scope,motion);
+  mountTrain(bands[0],scope,motion,cover.moveTrain);
   const apis = [];
 
   // The last airborne sheet and the first paper print share a pose.
@@ -81,10 +81,25 @@ export function mount(main, ctx) {
   const stage = telescope?.querySelector('.sx-pulsar-stage');
   const scienceTitle = main.querySelector('.band--science .band-title a');
   const bridge = main.querySelector('.ab-plate');
-  let windowLight = 0, skyCopy, skyMeter;
+  const trip = bridge?.querySelector('.ab-trip');
+  const sketch = bridge?.querySelector('.ab-sketch');
+  let windowLight = 0, skyCopy, skyMeter, riverBox;
+  // The optional stop control takes some of the margin below the bridge.
+  // Keep the shoreline in place for the departure into Science.
+  function sizeBridge(h) {
+    if (!cover.enabled || !trip?.isConnected) {
+      bands[0].style.removeProperty('--trip-room');
+      return;
+    }
+    const stacked = matchMedia('(max-width:849px) and (orientation:portrait)').matches;
+    const gap = parseFloat(getComputedStyle(trip.parentElement).rowGap) || 0;
+    const height = trip.getBoundingClientRect().height;
+    const room = stacked ? Math.floor(height) : Math.round((height+gap)/2);
+    bands[0].style.setProperty('--trip-room',Math.min(room,Math.round(h*.12))+'px');
+  }
   function riverLight(top) {
-    const box = cover.sketch;
-    if (!box) return;
+    const box = riverBox;
+    if (!box || !bridge) return;
     // The river runs along y=455 in the engraved 1000 × 600 bridge.
     // Travel is in screen heights so the train and water leave together
     // even though the two devices give the vortex different clocks.
@@ -203,12 +218,16 @@ export function mount(main, ctx) {
     const passageIndex = sections.findIndex(s => s.hold?.passage);
     const resized = vw !== main.clientWidth || vh !== innerHeight;
     const resume = resized ? sections[passageIndex]?.hold?.raw : null;
+    const opening = resized && cover.enabled && chapterTimes?.[0];
+    const progress = opening && (scrollY-opening.start)/(opening.end-opening.start);
     vw = main.clientWidth; vh = innerHeight; headH = header?.offsetHeight || 64;
     main.classList.toggle('large-type', parseFloat(getComputedStyle(root).fontSize) > 21);
     placePrints(vw, vh);
-    if (!holdVh || vw !== holdVw || Math.abs(vh - holdVh) > 140) { holdVh = vh; holdVw = vw; }
+    const resizeHolds = !holdVh || vw !== holdVw || !coarse.matches || Math.abs(vh - holdVh) > 140;
+    if (resizeHolds) { holdVh = vh; holdVw = vw; }
     const pin = coarse.matches || vw < 700 ? HOLD.pinTouch : HOLD.pin;
     cover.size(holdVh, pin === HOLD.pinTouch);
+    sizeBridge(holdVh);
     // Allow some ordinary travel while all twelve links are still live.
     // Size this before reading scrollY so scroll anchoring during a
     // rotation cannot displace the first frame of the ink pour.
@@ -271,7 +290,13 @@ export function mount(main, ctx) {
       return { el: b, id: b.dataset.band, style: b.dataset.style, top: r.top + sy, h: r.height, seam: 0,
         hold: hr ? { top: hr.top + sy, h: hr.height } : null, board: boardBox, card: raceBox, keep };
     });
-    cover.measure(sections[0], hr, vh, sy);
+    const drawing = sketch?.getBoundingClientRect();
+    riverBox = drawing?.width && drawing.height
+      ? [drawing.left, drawing.top + sy - sections[0].top - cover.shift, drawing.width, drawing.height] : null;
+    // Use the spacer's stable phone height for both ends of the opening.
+    // Only the drawing area should change when the address bar retracts.
+    const coverVh = cover.enabled ? holdVh : vh;
+    cover.measure(sections[0], hr, coverVh, sy);
     photoHold = sections.find(s => s.el === archive)?.hold;
     if (photoHold) photoHold.follow = darkroomScrollFollower(pin);
     headerY = undefined;
@@ -299,7 +324,7 @@ export function mount(main, ctx) {
     // the lead-in before each sticky region and the final camera lift on Chess.
     chapterTimes = sections.map(({ hold, top, stick }, i) => {
       if (!hold) {
-        const start = i ? sections[i - 1].top : heroTop + Math.max(0, heroH - vh);
+        const start = i ? sections[i - 1].top : heroTop + Math.max(0, heroH - coverVh);
         return { start, end: top, rest: !i && cover.enabled ? top : undefined };
       }
       const end = hold.top + hold.h - vh + hold.leadOut * vh;
@@ -308,7 +333,10 @@ export function mount(main, ctx) {
       return { start: hold.top - hold.leadIn * vh, end,
         rest: Math.max(end, top - headH - 12), room: stick?.room || 0 };
     });
-    if (resume > 0 && resume < 1 && sections[passageIndex]?.hold?.passage) {
+    if (resizeHolds && progress > 0 && progress < 1) {
+      const {start, end} = chapterTimes[0];
+      scrollTo({top:start+progress*(end-start), behavior:'instant'});
+    } else if (resume > 0 && resume < 1 && sections[passageIndex]?.hold?.passage) {
       const { start, end } = chapterTimes[passageIndex];
       scrollTo({ top: start + resume * (end - start), behavior: 'instant' });
     }
@@ -330,7 +358,7 @@ export function mount(main, ctx) {
   const boardCard = main.querySelector('.band--chess .pv-board-wrap');
   if (boardCard) ro.observe(boardCard);
   ro.observe(main.querySelector('.r-band-race'));
-  for (const band of bands) ro.observe(band.querySelector('.band-inner'));
+  for (const band of bands) ro.observe(band.querySelector('.band-inner') || band);
   scope.add(() => { ro.disconnect(); cancelAnimationFrame(measureFrame); });
   scope.on(window, 'resize', scheduleMeasure);
   scope.on(coarse, 'change', scheduleMeasure);
@@ -438,7 +466,7 @@ export function mount(main, ctx) {
   // ---- each band's piece -------------------------------------------------------------------------
   const pieceCtx = { scope, motion };
   main.querySelectorAll('[data-skyline]').forEach(el => apis.push(skyline(el, pieceCtx)));
-  const prepareFigure = mountSims(main, pieceCtx);
+  let prepareFigure;
 
   // One demonstration clock positions the SVG and the live board. The
   // initial set belongs to the ink flight until the sand has settled.
@@ -621,11 +649,11 @@ export function mount(main, ctx) {
   }
   let entry, plotState, paperState;
   if (scene) {
-    // The hero: the printed sheet and its descent.
+    // The printed sheet and its fold.
     scope.add(scene.add({
       update(dt) {
         frame(dt);
-        entry = cover.frame(frameY, vh);
+        entry = cover.frame(frameY, vh, dt, playerCarry?.(), scene.openingStarting(), scene.riverReady());
         if (entry) {
           if (plotState?.opening !== entry)
             plotState = { region:[0,0,vw,vh], mode:7, a:0, hover:-1, e:0, opening:entry };
@@ -644,7 +672,16 @@ export function mount(main, ctx) {
     bands.forEach((b, i) => scope.add(scene.add({
       update() {
         const s = sections[i];
-        if (!s || (i === 0 && entry)) return null;
+        if (!s) return null;
+        if (i === 0 && entry) {
+          // A direct reverse seek can skip the frames where the outgoing
+          // chapter normally clears its header mask.
+          if (s.edge !== null) {
+            s.edge = null;
+            b.style.removeProperty('--band-edge');
+          }
+          return null;
+        }
         // Until its release the vortex renders the entire live sky, including
         // underneath the incoming text. Avoid shading that region twice.
         if (s.style === 'cosmos' && s.hold &&
@@ -683,6 +720,7 @@ export function mount(main, ctx) {
         const at = arrived.get(b);
         const e = at && !motion.paused ? clamp((performance.now() - at) / ARRIVE_MS) : 0;
         const st = { region: [0, y, vw, h], mode: 0, a: STYLE_ID[s.style] ?? 0, vel: clamp(vel, -3, 3), e: e < 1 ? e : 0, keep: keepAt(s) };
+        if (i===0) st.print=cover.pendingPrint();
         if (s.style === 'cosmos') st.sky = skyAt(s);
         if (s.style === 'folio') {
           st.glass = glass;
@@ -752,9 +790,9 @@ export function mount(main, ctx) {
             let river;
             if (c.style === 'cosmos') {
               lightScience(transitP(p), chapterTimes[i].rest);
-              // Give the live field the bridge's reading interval to
-              // prepare its second WebGL context, ahead of the bank.
-              if (!c.warm && telescope && frameY >= a.top && raw < 1) {
+              // Let About land before creating a second WebGL context.
+              // The bridge still gives the live field time to warm up.
+              if (!c.warm && telescope && frameY >= a.top + .1*vh && raw < 1) {
                 c.warm = true;
                 prepareFigure?.(telescope);
               }
@@ -872,9 +910,18 @@ export function mount(main, ctx) {
     scope.add(onTick(frame));
   }
 
-  // The holds are there while the scene draws with motion on (html.gl, not .motion-paused), and come
-  // and go keeping whatever is on screen where it was.
-  const wantHolds = () => !!scene && root.classList.contains('gl') && !root.classList.contains('motion-paused');
+  // The opening can already be playing when the other chapters finish compiling.
+  const fallback = () => !scene || root.classList.contains('no-gl');
+  function syncHolds() {
+    const active = !fallback() && !root.classList.contains('motion-paused') && !racingReduced.matches;
+    // Before the chapter spacers are installed, Science can be inside
+    // the preview margin at the exact instant the city lands. Creating
+    // its WebGL context would wait on the entire WebKit compile queue.
+    if (!prepareFigure && (fallback() || root.classList.contains('gl') || !scene.openingStarting() && !scene.openingReady()))
+      prepareFigure = mountSims(main, pieceCtx);
+    if (scene) cover.useSurface(scene.openingSurface());
+    setHolds(active && root.classList.contains('gl'), active && (scene.openingReady() || scene.openingStarting()));
+  }
   // Show the destination and scroll progress at the foot of each hold.
   const captions = new Map();   // band index → { el, p, hidden }
   function hideCaption(cap, hidden) {
@@ -882,10 +929,8 @@ export function mount(main, ctx) {
     cap.hidden = hidden;
     cap.el.style.visibility = hidden ? 'hidden' : '';
   }
-  function setHolds(on) {
-    on = on && !racingReduced.matches;
+  function setHolds(on, flight = false) {
     if (!on) journey.hide();
-    const flight = on && scene.openingReady();
     const same = on === (holds.size > 0);
     if (same && cover.enabled === flight) return;
     // The initial anchor is the cover. Compensating for the new spacer at
@@ -901,20 +946,22 @@ export function mount(main, ctx) {
     const anchor = contact && (atEnd || contact.getBoundingClientRect().top < vh / 2)
       ? contact : bands.find(b => b.getBoundingClientRect().bottom > vh / 2);
     const before = anchor?.getBoundingClientRect().top ?? 0;
-    const inside = cover.enabled && anchor === bands[0] && before >= innerHeight && scrollY > heroH * .5;
-    const onCover = anchor === bands[0] && before > headH && scrollY < heroH * .5;
+    const leaving = !flight && cover.enabled && anchor === bands[0] && before >= innerHeight && scrollY > heroH * .5;
+    // A wheel or swipe can move most of the cover before the shaders
+    // arrive. Inserting the opening must not count as scrolling through it.
+    // A fragment link or keyboard focus in About already chose that band.
+    const keepOpening = flight && (cover.enabled || !bands[0].matches(':target, :focus-within'));
+    const onCover = anchor === bands[0] && before > headH && (keepOpening || scrollY < heroH * .5);
     // If the opening finishes preparing after the other holds were inserted,
     // the sticky band's own top may be pinned at zero for several screens.
     // Its wrapper stays in document flow and records the full change.
     const flow = same && (anchor?.closest('.seam-wrap') || anchor);
     const flowTop = flow && flow.getBoundingClientRect().top;
+    // The heading determines the mobile board's measured position. Set its
+    // type with the first spacer so it won't trigger a reflow at the landing.
+    if ((flight || on) && !cover.enabled) main.querySelector('#band-chess')?.classList.add('faces');
     cover.enable(flight);
-    if (same) {
-      measure();
-      if (flow && !onCover) scrollBy({ top: flow.getBoundingClientRect().top - flowTop, behavior: 'instant' });
-      return;
-    }
-    if (on) {
+    if (!same && on) {
       bands.forEach((b, i) => {
         if (b.dataset.style === 'ink' && root.classList.contains('ink-static')) return;
         if (!i || bands[i - 1].dataset.style === b.dataset.style) return;
@@ -932,19 +979,17 @@ export function mount(main, ctx) {
           wrap.className = 'seam-wrap';
           b.before(wrap);
           wrap.append(b, el);
-          // The mobile heading and caption determine the live board position.
-          if (b.dataset.style === 'ink') b.classList.add('faces');
           b.classList.add('is-held');
           holdFocus(b, true);
           b.style.setProperty('--surface', '0');
         } else b.before(el);
         holds.set(i, el);
       });
-    } else {
+    } else if (!same) {
       lightScience(null);
       windowLight = 0;
-      bridge.style.removeProperty('--window-light');
-      bridge.classList.remove('on-river');
+      bridge?.style.removeProperty('--window-light');
+      bridge?.classList.remove('on-river');
       holds.forEach(el => {
         const wrap = el.parentElement?.classList.contains('seam-wrap') ? el.parentElement : null;
         if (wrap) {
@@ -971,8 +1016,10 @@ export function mount(main, ctx) {
       holds.clear();
       captions.clear();
     }
+    if (scope.disposed) return;
     measure();
-    if (inside) scrollTo({top: heroTop + heroH, behavior:'instant'});
+    if (leaving) scrollTo({top: heroTop + heroH, behavior:'instant'});
+    else if (flow && !onCover) scrollBy({ top: flow.getBoundingClientRect().top - flowTop, behavior: 'instant' });
     else if (on && sections[bands.indexOf(anchor)]?.stick) {
       // Keep the track, prints and chessboard at the end of their new
       // spacers. Restoring the sticky top would rewind the entire transition.
@@ -981,19 +1028,23 @@ export function mount(main, ctx) {
     }
     else if (anchor && !onCover) scrollBy(0, anchor.getBoundingClientRect().top - before);
   }
-  setHolds(wantHolds());
-  scope.on(document, 'opening:ready', () => setHolds(wantHolds()));
-  scope.on(document, 'ink:static', () => { setHolds(false); setHolds(wantHolds()); });
-  scope.on(racingReduced, 'change', () => { setHolds(false); setHolds(wantHolds()); });
-  const mo = new MutationObserver(() => setHolds(wantHolds()));
+  syncHolds();
+  scope.on(document, 'opening:ready', syncHolds);
+  scope.on(document, 'ink:static', () => { setHolds(false, cover.enabled); syncHolds(); });
+  scope.on(racingReduced, 'change', syncHolds);
+  const mo = new MutationObserver(syncHolds);
   mo.observe(root, { attributes: true, attributeFilter: ['class'] });
   scope.add(() => { mo.disconnect(); setHolds(false); });
 
   playerCarry = mountPlayer(main, {
     scope, motion,
     chapters: () => chapterTimes,
-    ready: () => !scene || root.classList.contains('no-gl') ||
-      (root.classList.contains('gl') && (scene.openingReady() || scene.openingFailed())),
+    ready: () => fallback() || cover.enabled || (holds.size > 0 && scene.openingFailed()),
+    layoutReady: () => {
+      if (fallback() || holds.size) return true;
+      scene.requestChapters();
+      return false;
+    },
     chapterReady: i => !scene || !sections[i]?.hold ||
       (sections[i].hold.passage ? journey.prepare() : scene.chapterReady(sections[i].style)),
   });
@@ -1003,6 +1054,6 @@ export function mount(main, ctx) {
 
       for (const frame of [...windows, ...marks]) frame.classList.remove('is-on');
     },
-    setMotion(paused) { setHolds(wantHolds()); apis.forEach(api => api?.setMotion?.(paused)); },
+    setMotion(paused) { syncHolds(); apis.forEach(api => api?.setMotion?.(paused)); },
   };
 }

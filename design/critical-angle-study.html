@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Critical Angle · Material study</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#003b36;--rule:#96bbb5;--paper:#f9fcfa}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 "Helvetica Neue",Arial,sans-serif}
+main{width:min(1480px,91%);margin:auto;padding:clamp(18px,4vh,60px) 0}
+header,footer,.control{display:flex;align-items:center;justify-content:space-between;gap:1em}
+header,footer,small,output,.index{font:500 12px/1.4 "SFMono-Regular",Consolas,monospace;letter-spacing:.06em}
+header,footer{text-transform:uppercase}
+header{padding-bottom:1.25em;border-bottom:1px solid var(--rule)}
+header span:first-child{display:flex;align-items:center;gap:10px}
+header i{background:#055b53;width:30px;height:15px;box-shadow:inset 15px 0 #b9f478}
+article{display:grid;grid-template-columns:minmax(0,2.5fr) minmax(260px,1fr);gap:clamp(25px,4vw,70px);margin:clamp(24px,5vh,74px) 0}
+figure{margin:0;align-self:center}
+.stage{position:relative;background:#031218;outline:1px solid var(--ink)}
+.stage:before,.stage:after{content:"";position:absolute;height:9px;width:9px;top:-5px;left:-5px;background:#007467;box-shadow:0 0 0 1px #f9fcfa}
+.stage:after{top:auto;left:auto;bottom:-5px;right:-5px}
+canvas{display:block;width:100%;aspect-ratio:50/31}
+.control{margin-top:16px}
+output{min-width:5.5em;text-align:right}
+input{width:100%;margin:0;min-width:50px;accent-color:#007468;cursor:ew-resize;height:35px}
+h1{font-weight:500;margin:0 0 16px;font-size:clamp(36px,4vw,68px);letter-spacing:-.065em;line-height:1}
+p{margin:0 0 24px;max-width:37ch}
+nav{border-top:1px solid var(--rule)}
+button{display:flex;align-items:center;width:100%;gap:14px;border:0;border-bottom:1px solid var(--rule);color:inherit;text-align:left;background:none;padding:12px 10px;font:inherit;cursor:pointer}
+button:hover{background:#e3f5f1}
+button[aria-pressed=true]{background:#004f49;color:white}
+button[aria-pressed=true] .index{color:#c0ff88}
+button[aria-pressed=true]:after{content:"";margin-left:auto;width:8px;height:8px;background:#c0ff88}
+button:focus-visible,input:focus-visible{outline:3px solid #31877d;outline-offset:3px}
+footer{border-top:1px solid var(--rule);padding-top:16px;font-size:11px}
+@media(max-width:850px){article{grid-template-columns:1fr;margin:22px auto;gap:14px}
+h1{font-size:38px;margin-bottom:10px}p{font-size:15px;max-width:55ch;margin-bottom:18px}
+header,footer{font-size:10px;letter-spacing:.03em}button{padding-block:10px}header i{display:none}body{font-size:15px}}
+</style>
+<main>
+<header><span><i></i>About Me &nbsp;/&nbsp; Motion study</span><span>01 &nbsp;·&nbsp; Material &amp; light</span></header>
+<article>
+  <figure>
+    <div class="stage"><canvas width="1000" height="620" aria-label="A ruled emerald surface folds into a luminous right angle, turns edge on and opens in gold."></canvas></div>
+    <div class="control"><small>0.190</small>
+      <input type="range" min="190" max="890" step="1" value="535" aria-label="Transition phase">
+      <output>P 0.535</output>
+    </div>
+    <noscript>Enable JavaScript to render the material study.</noscript>
+  </figure>
+  <section>
+    <h1>Critical Angle</h1>
+    <p>Choose a frame or drag the slider. Follow the lime line around the corner, then watch the same fold open on its gold side.</p>
+    <nav aria-label="Key frames">
+      <button data-p="190"><span class="index">01</span>The ruling</button>
+      <button data-p="383"><span class="index">02</span>Along the lip</button>
+      <button data-p="535" aria-pressed="true"><span class="index">03</span>The right angle</button>
+      <button data-p="675"><span class="index">04</span>In profile</button>
+      <button data-p="718"><span class="index">05</span>One hairline</button>
+      <button data-p="780"><span class="index">06</span>Gold underside</button>
+      <button data-p="851"><span class="index">07</span>Paper</button>
+    </nav>
+  </section>
+</article>
+<footer><span>Scroll phase 0.190 – 0.890</span><span>Daylight &nbsp; / &nbsp; Study frames</span></footer>
+</main>
+<script>
+// Orthographic cross sections, projected far to near. A fold can cover a previous sample.
+// The same material coordinates carry the rulings, the crest, and the flash.
+function study(w,h,t) {
+  const {sin,cos,sqrt,abs,exp,round,min,max}=Math;
+  const sat=v=>min(1,max(0,v));
+  const ramp=(a,b,v=t)=>{const x=sat((v-a)/(b-a));return x*x*(3-2*x)};
+  const bell=x=>exp(-x*x);
+  const stripe=(x,w)=>bell((x-round(x))/w);
+  const data=new Uint8ClampedArray(w*h*4), n=round(h*2.1);
+  const row=new Float32Array(n+2),prev=new Float32Array(n+2);
+  const back=t>.718, open=ramp(.718,.81),flat=ramp(.79,.89);
+  const pinch=ramp(.56,.71)-ramp(.718,.805);
+  const A=ramp(.19,.43)*(1-flat), rake=ramp(.20,.36), pull=ramp(.36,.56);
+  const edge=1-ramp(.614,.711)+ramp(.725,.806);
+  const warm=ramp(.699,.739);
+  const yaw=.38+.2*rake+.16*sin(t*13), tilt=1-.42*rake+.23*pull, sm=sin(yaw),cm=cos(yaw);
+  const m=1+.72*bell((t-.394)/.073)+.15*open;
+  const aim=.645+.402*bell((t-.378)/.08)-.13*pinch-.25*open;
+  const at=.27+.38*rake-.014*pull+.01*open;
+  const bend=.001+.027*A;
+  const spot=(t-.535)*6.6;
+  const gain=h*m;
+  const compression=sqrt(edge),herald=1-ramp(.0,.19,edge);
+  const axis=h*.52;
+  // The exposure and the edge sweep share the same clock as the geometry.
+  if(edge<1){
+    for(let x=0;x<w;x++){
+      const hit=bell((x/w-(t-.688)/.059)*12)*herald;
+      for(let y=0;y<h;y++){
+        const d=y+.5-axis;
+        const e=(bell(d/1.05)+.22*bell(d/(.014*h)))*(.82+hit*1.27)*herald;
+        const golden=ramp(-.1,.1,(t-.688)/.059-x/w);
+        const spill=bell(d/(.13*h))*hit*.32;
+        const k=4*(y*w+x);
+        data[k]=3+e*(137+116*golden)+191*spill;
+        data[k+1]=15+227*e+174*spill;
+        data[k+2]=19+e*(205-117*golden)+103*spill;
+        data[k+3]=255;
+      }
+    }
+  }
+  if(edge===0)return data;
+  for(let i=0;i<w;i++) {
+    const x=(i-w*aim)/gain;
+    const right=x*cm/sm,left=-x*sm/cm;
+    const f=tilt*(right+left+sqrt((right-left)**2+bend*bend))/2;
+    const sine=sin(5*x+4*t),slope=.113+.03*sine;
+    for(let j=0;j<n+2;j++) {
+      const v=(j/h-.64-at)/m, q=v-f, b=q/slope;
+      const a=14*q+1.46*sin(6*x+3.7*t)+1.64*x;
+      const b2=22*q-1.8*sin(8*x-9*t)+.94*sin(a);
+      const wave=.054*sin(a)+.032*cos(b2)+.016*cos(32*q+3*x+sin(b2))+.004*sin(62*q+8*x);
+      const lip=(.283+.071*sine)*bell(b)-.036*bell((b+1.6)*2);
+      const fringe=(1-.9*bell(q/.13))*bell(q/.56);
+      const lag=bell((x-spot+.135)*8)*ramp(.43,.5);
+      row[j]=A*((1-pinch)*lip*(1-.093*lag)+fringe*wave*(1-.6*pinch)+.016*sin(8*x+5*q+9*t));
+    }
+    if(!i)prev.set(row);
+    const pivot=back?h-axis:axis;
+    let yLast=pivot+(-.64*h-pivot)*edge-row[0]*gain*compression;
+    for(let j=1;j<=n;j++) {
+      const vv=(j/h-.64-at)/m;
+      const y=pivot+((vv*m+at)*h-pivot)*edge-row[j]*gain*compression;
+      const y0=max(0,round(yLast)),y1=min(h,round(y));
+      const last=yLast; yLast=y;
+      if(y1<=y0)continue;
+      for(let yy=y0; yy<y1; yy++){
+        const mix=(y-yy-.5)/(y-last);
+        const v=vv-mix/gain,q=v-f;
+        const sx=((row[j]-prev[j])*(1-mix)+(row[j-1]-prev[j-1])*mix)*gain;
+        const sy=((row[j+1]-row[j-1])*(1-mix)+(row[j]-row[max(0,j-2)])*mix)*gain*.5;
+        const norm=1/sqrt(1+sx*sx+sy*sy);
+        const nx=-sx*norm,ny=-sy*norm,nz=norm;
+        const r=.8*ny-.34*nx+.21*nz+.13*sin(7*x+13*q+2*t)+.095*sin(6*q-5*x+5*t);
+        const vein=.42*ny-.52*nx+.53*nz+.18*sin(17*q+2.7*x-12*t)+.09*sin(24*q+15*x-9*t);
+        const k=bell((r-.38)*4.8), spec=bell((r-.48)*22),thin=bell((r-.534)*90);
+        const side=nx*.6+ny*.23+nz*.73-.13*sin(8*x+5*t+3*q);
+        const trim=bell((side-.49)*72)+.22*bell((side-.44)*85),copper=bell((side-.51)*7);
+        const wave=bell(q/.55), rim=bell(q/.12);
+        const dead=.5+.5*cos(36*q+6*x+2*sin(8*x+5*q)+4*r);
+        const strata=.5+.5*cos(132*q+4*r+8*sin(2*x+7*q)+sin(33*q+4*x));
+        const fine=.5+.5*cos(1340*q+10*x+2*r);
+        const acid=bell((q+.003)*gain/1.28)+.4*bell(q*103)+.13*bell(q*16);
+        const fire=bell((x-spot)*21)*bell(q*51)*ramp(.45,.5);
+        const key=.21+.47*wave+.35*rim;
+        const light=A*wave*(.69+.25*dead+.17*strata)*(.92+.08*fine);
+        const milk=light*(.70*spec+.86*thin+.07*k+.58*bell((vein-.304)*60));
+        const green=light*(k*.74+.11*dead+.094*strata+.11*rim+.64*bell((vein-.26)*10));
+        const gold=light*(.18*copper+.93*trim);
+        const u=x*cm+v/tilt*sm, b=x*sm-v/tilt*cm;
+        const gc=(1-A*.94)*(1-warm*.78);
+        const w0=max(.009,1/gain*10);
+        const grid=gc*(stripe(u*13,w0)+stripe(b*13,w0))*.32;
+        const grid4=gc*(stripe(u*3.25,w0*.39)+stripe(b*3.25,w0*.39))*.5;
+        const density=sat(.24+f*.08)*.055;
+        const contours=stripe(q*32,.043+.008*A+density)*(.82-.58*A)+stripe(q*64,.08)*.18;
+        const caustic=(stripe(8*(u-.146*nx),.04)+stripe(8*(b-.092*ny),.04))*.27*A*wave*bell((q-.18)*5);
+        const engraved=contours*(.23+.52*wave)+grid+grid4+caustic;
+        const ice=key*engraved;
+        const glint=bell((x-spot)*82)*bell(q*19)*ramp(.45,.5);
+        const line=acid*(.69+.28*sin(4*x+6*t));
+        const salt=(sin(i*139.1+yy*27.3)*15453.2%1)*1.07;
+        let R=3+2*green+149*milk+250*gold+146*line+129*ice+salt+240*fire+248*glint;
+        let G=13+54*gc+116*green+166*milk+176*gold+217*line+221*ice+salt+198*fire+235*glint;
+        let B=18+45*gc+109*green+186*milk+98*gold+47*line+218*ice+salt+136*fire+232*glint;
+        if(back){
+          const light=green+milk+.29*line;
+          const rim=bell((q-.035)*6);
+          const reflect=bell((r-.34)*3.8);
+          const shade=(.19*dead+.84*rim+.48*reflect)*(1-flat);
+          const bronze=gold+.53*ice;
+          R=108+149*light+178*bronze-86*shade+82*rim;
+          G=65+148*light+143*bronze-80*shade+53*rim;
+          B=12+93*light+104*bronze-48*shade+32*rim;
+          const paper=.048+.952*flat;
+          const rule=.08*flat*(1-flat)*(line+ice);
+          R+=(255-R)*paper-145*rule;
+          G+=(243-G)*paper-155*rule;
+          B+=(184-B)*paper-117*rule;
+        }
+        const off=4*((back?h-1-yy:yy)*w+i);
+        if(edge<1){
+          const blend=(1-herald)*ramp(0,.1,edge);
+          const shine=bell((v*m+at-.54)*3)*(1-edge)*.68;
+          R=(R+106*shine)*blend+data[off]*(1-blend);
+          G=(G+(back?83:145)*shine)*blend+data[off+1]*(1-blend);
+          B=(B+(back?12:145)*shine)*blend+data[off+2]*(1-blend);
+        }
+        data[off]=R; data[off+1]=G; data[off+2]=B; data[off+3]=255;
+      }
+    }
+    prev.set(row);
+  }
+  return data;
+}
+
+// This plate renders individual poses on demand. Keep its CPU renderer out of the site.
+const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+const phase=document.querySelector('input'), out=document.querySelector('output');
+const buttons=[...document.querySelectorAll('button')];
+let worker, pending, active, qualityTimer, revision=0;
+function render(job) {
+  const {w,h,t}=job;
+  return {...job,pixels:study(w,h,t)};
+}
+function complete(result){
+  active=null;
+  // Never starve continuous drags while a more recent pose is queued.
+  if(result.rev===revision||result.w===350){
+    canvas.width=result.w;
+    canvas.height=result.h;
+    ctx.putImageData(new ImageData(result.pixels,result.w,result.h),0,0);
+  }
+  run();
+}
+function run(){
+  if(active||!pending)return;
+  active=pending;pending=null;
+  if(worker)worker.postMessage(active);
+  else requestAnimationFrame(()=>complete(render(active)));
+}
+function init(){
+  if(!window.Worker)return;
+  const src=[study.toString(),render.toString(),
+    "self.onmessage=e=>{const out=render(e.data);self.postMessage(out,[out.pixels.buffer])}"].join('\n');
+  const uri=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+  try{
+    worker=new Worker(uri);
+    worker.onmessage=e=>complete(e.data);
+    worker.onerror=()=>{
+      worker.terminate();
+      worker=null;
+      pending=pending||active;
+      active=null;
+      run();
+    };
+  }catch{worker=null}
+  finally{URL.revokeObjectURL(uri)}
+}
+function seek(){
+  // An idle high-resolution pass can be slow. Let a new drag take priority.
+  if(worker&&active?.w>350){
+    worker.terminate();worker=null;active=null;pending=null;init();
+  }
+  const t=Number(phase.value)/1000, rev=++revision;
+  out.value='P '+t.toFixed(3);
+  phase.setAttribute('aria-valuetext',t.toFixed(3));
+  for(const button of buttons)button.setAttribute('aria-pressed',String(button.dataset.p===phase.value));
+  const request=w=>{pending={w,h:Math.round(w*.62),t,rev}; run()};
+  clearTimeout(qualityTimer);
+  request(350);
+  qualityTimer=setTimeout(()=>request(Math.min(1400,Math.max(750,Math.round(canvas.clientWidth*devicePixelRatio)))),180);
+}
+for(const button of buttons)button.onclick=()=>{phase.value=button.dataset.p;seek()};
+phase.oninput=seek;
+init();
+seek();
+</script>
+</html>

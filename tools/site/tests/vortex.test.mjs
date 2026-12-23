@@ -130,6 +130,14 @@ for (const [device, pin] of [['desktop', HOLD.pin], ['phone', HOLD.pinTouch]]) {
     const run = Array.from({length: frames + 1}, (_, i) => sample(i));
     assert.ok(run.some(([bottom, top, light]) => light > .9 && bottom < 1 && bottom - top > .15),
       'Both tips should be visible with open space between them');
+    // The crown can still be in shadow, but the two eyes are already
+    // moving when the ripples leave the bridge. Neither waits to catch up.
+    for (let i = Math.ceil(.86 * frames / screens); i < frames; i++) {
+      const [bottom, top] = run[i - 1], [b, t] = run[i];
+      if (b === .5) break;
+      assert.ok(b < bottom && t > top, 'A current stalled before contact');
+      assert.ok(bottom - b < .006 && t - top < .006, 'A tip jumped during its approach');
+    }
     assert.deepEqual(stormFormation(CONTACT), [.5, .5, 1, 0]);
     assert.equal(run.at(-1)[3], 1);
     for (let i = frames; i > 0; i--) {

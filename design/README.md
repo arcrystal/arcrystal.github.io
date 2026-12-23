@@ -15,8 +15,9 @@ Scroll on and the illustration becomes the first frame of the next chapter.
 
 ## Daylight and night
 
-The cover starts on graph paper, near white by day and deep teal at night. A pool of yellow light behind the Boston skyline
-introduces About Me, becoming deep gold at night. The six marks above each
+The cover starts on graph paper, near white by day and deep teal at night.
+One corner lifts into a wave of glass. The grid rolls into a shell,
+fans out and folds into the Boston skyline at sunrise. The six marks above each
 title follow the reading order of the six plots. The raised mark shows the current
 chapter. The circle and its fine graduations recur at different scales,
 from the sun behind the Boston skyline to the shutter under the glacier print.
@@ -31,7 +32,7 @@ Science sky, Outdoors glass and Photography paper carry dark lettering on
 sky blue, spring green and coral. At night pale lettering returns over
 the deep sky, forest and safelight. The Science instruments keep a dark
 ground for faint points of light. The homepage signal changes ink with the
-sky. The shader uniform `uNight` also reaches the opening and underwater sand, so
+sky. The theme also reaches the opening and underwater sand, so
 a change of light leaves the camera and the scroll position in place.
 
 ### Light through the six homepage transitions
@@ -43,7 +44,7 @@ frames. The player, scroll distances, cameras and reading intervals are shared.
 
 | Destination | Daylight | Night | Watch across the join |
 |---|---|---|---|
-| About Me | Green glass catches a broad cyan light. The horizon warms to butter yellow. | The silk keeps deep shadows and the river carries thin gold lines. | Follow the bead from the saddle to the core of the print, then to the train’s headlight. |
+| About Me | A cyan reflection crosses emerald glass. Rings of gold spread across butter yellow paper. | Violet and mint curves glow against deep teal. The red train crosses the bridge in bronze light. | Follow a gridline from the wave through the spiral to the vertical edge of a tower. |
 | Science | Amber water deepens to indigo. A pocket of cobalt keeps the copper beam visible against the returning blue sky. | The warm train windows reflect in dark water. Gold and turquoise catch successive folds in the wind. | The reflection curls into the poles. The last sweep leaves the live pulse in phase. |
 | Racing | Blue and peach shocks cross the daylight sky. The rings bend across a silver mirror. | The first shell lights the dust from within. The eclipsed rings break into two gold streams. | Follow the last hot glint over the infield, into the first lane and across the white start line. |
 | Outdoors | A window reflects off wet paint and snow. Warm light slips through the saddle during the thaw. | A smaller lamp gives way to blue hour, with the last warm light on the exposed ridge. | The mapped water catches the sky between ridges. Keep the selected pane as the relief settles. |
@@ -82,35 +83,78 @@ work if the scripts or the graphics context are unavailable.
   profiles remain available.
 * The paper stays on its own layer. The expanding window clips the
   moving WebGL canvas above it, leaving the six detailed reliefs intact.
-  The opening limits the drawing buffer to 1.92 megapixels. During the
-  pullback the illustration and the train each move on their own layer.
+  The opening limits the drawing buffer to 1.92 megapixels.
 
-### Following the bead
+### Critical Angle
 
-1. **0–.17.** The name plate and notes slide behind the grid. The selected
-   frame expands out of the first drawing. Five curves stretch toward its
-   surface. The printed saddle and its moving projection share a camera
-   and the frame’s actual bounds.
-2. **.17–.34.** The lens tips into perspective and follows the descending
-   bead. `scene/fit-plan.js` follows the negative gradient from a small
-   perturbation at the stationary saddle. It resamples the path at equal
-   distances. The green trace records the route on the surface.
-3. **.34–.54.** Closer to the surface, the mesh resolves into two-ply glass.
-   The vertex shader projects the strands along the displaced surface.
-   A second fold catches light across the near strands. The bead dents the
-   cloth as the camera sweeps through.
-4. **.54–.70.** The lens rises. The tilt of the basin and the paired phase
-   defects turn the contour lines into the whorl of a fingerprint. The
-   shader multiplies complex directions and takes one angle after the last
-   pair. The pairs merge as the basin shallows.
-5. **.70–.86.** At a depth of 0.34√e the minimum and saddle coincide.
-   Once the height increases everywhere along y, each level has one
-   crossing at every x. A bounded Newton iteration follows the crossings.
-   The same 61 paths rise into a city. Five still carry the chapter colours.
-6. **.86–1.** The core runs along the track and becomes a headlamp.
-   `cover.js` uses the measured drawing for the last camera move. The rail
-   is at 360 and the water at 455 in the 1000 × 600 picture. Science uses
-   those same anchors for the departing reflections.
+The desktop player takes 18 seconds. On touch screens the same
+choreography takes 12.86 seconds. Manual scroll and playback share
+one continuous camera. The camera turns towards Boston and moves
+forward throughout the shot. A wheel reversal brakes the camera even
+between wheel events on a faster display. Once the river is ready,
+a long seek goes straight to its pose.
+
+1. **0–1.2 s**. The yellow bead follows the plotted descent into the
+   well. The wire grid starts in the exact projection of the cover tile.
+2. **1.2–2.66 s**. The tile expands around the well. The camera moves
+   from orthographic to perspective as a gold ring radiates from the bead.
+3. **2.66–5.35 s**. A double rotation in four dimensions rolls the
+   three-lobed ripple inside out. A bright seam runs through the throat
+   as it opens in front of the lens. The middle turns ahead of the rim.
+4. **5.35–9.62 s**. The last turn completes at 6.69 s. Its outer
+   rim is already bending forward, throwing a wave across the
+   camera. A streak of light crosses its crest at 7.49 seconds. From
+   7.78 seconds, the receding crest and the two new ripple fields overlap.
+   The near edge stays in view as the first corner starts to roll.
+5. **9.62–12.78 s**. The far corner pulls the sheet into a fluted
+   logarithmic shell. Its trailing edge opens into a fan. The gold
+   follows the raised ribs out from the inside of the shell.
+6. **12.78–15.6 s**. The fan folds up into two banks of buildings.
+   Sunrise catches the river, then the train reaches midspan.
+7. **15.6–17.6 s**. The camera holds that view inside a shrinking frame.
+   Rays fan out from the sun. Each tip follows its own letter strokes
+   as the whole fan sweeps right. On narrow screens, the city moves below
+   the copy. The last 0.4 seconds are already the interactive section.
+
+`scene/glsl/critical-angle.js` projects the original saddle and shapes
+the breaking wave. It lifts the grid to a 3-sphere in four dimensions
+and rotates points in the XY and WZ planes. Both angles increase over
+one revolution. The projection stays finite even when the fourth
+coordinate reaches its minimum.
+
+`scene/opening.js` and `scene/opening-gpu.js` carry one depth-tested
+mesh through the sequence. WebKit starts compiling the shaders from the
+homepage head and crops the expanding tile inside the render pass. When
+the water shader finishes, the next chapter can start compiling during
+normal playback. A fast first scroll or a reversal defers that work until
+the camera settles, the shot ends or the viewer selects a chapter.
+
+If a jump reaches Boston before the water shader is ready, scroll still moves
+through the shell and fan. The full range returns over 180 ms after the
+shader finishes. Reversing pauses that adjustment.
+
+`scene/fold-plan.js` reads the rooflines from the About illustration
+and sets the camera. Its `foldTime` gives the outer lip a quarter second
+more to roll. Both renderers use this time for the camera, surface and
+lighting, returning to player speed before sunrise.
+`scene/glsl/fold.js` deforms one grid with
+649 columns and 144 strips. The grid coordinates stay fixed on the
+surface through the ripples, shell and fan. Three creases at rows
+48, 64 and 80 form the shoreline, the first row of roofs and the foot
+of the far towers. The other edge of the sheet becomes the skyline.
+Projecting the uprights along the sun’s rays into the framebuffer’s
+alpha channel records which parts of the river lie in shadow.
+
+`scene/glsl/charles.js` reflects the camera view in the river and
+breaks up the sunlight across the ripples. The bridge and train share a shader
+with their reflection. `etch.js` measures the wrapped words and samples
+a small ink mask once per layout. Each beam follows the strokes at the
+current column until the last glyph of its own line. The same column
+clips the live heading, paragraphs and link. At rest the
+section keeps the last exposure in its own canvas. Changing the stop
+redraws the train and its reflection with the same bridge shader.
+The SVG still supplies the drag targets, the reduced-motion illustration
+and the departure into Science.
 
 ### At rest
 
@@ -125,16 +169,19 @@ rates of 1.0 and 1.4 m/s² and an 18 m/s limit. They compare the time
 spent cruising with the full trip time. The train returns to its original
 position when the reader scrolls on.
 
+### Checking the opening
+
 `node tools/site/opening_study.mjs --verify-only --range 0,1,1001`
-checks the WebGL pixels in both directions after evicting the textures.
+compares the WebGL pixels on the way back after releasing GPU resources.
+To save the key frames instead, run
+`node tools/site/opening_study.mjs --at .14778,.29789,.416111,.49,.5,.55,.63333,.704,.752,.77,.797,.87,.91,.96 --out /tmp/critical-angle`.
 Use `--size` and `--theme` for each layout and palette. For a timed run
-use `node tools/site/opening_check.mjs --size 1440x900@2 --perf --cpu 4`
+use `node tools/site/opening_check.mjs --size 1440x900@2 --perf --wheel --resize`
 and repeat with `390x844@3`. Both commands expect the local site on port
 8100 unless a different address is supplied with `--base`.
-`tools/site/reel_check.mjs` compares the GLSL height function and the
-level solver with their JavaScript equivalents. The player, fallback and
-live landing have separate checks in `opening_check.mjs` and
-`opening_fallback_check.mjs`.
+`tools/site/reel_check.mjs` probes the opening geometry on the GPU.
+The player, fallback and live landing have separate checks in
+`opening_check.mjs` and `opening_fallback_check.mjs`.
 
 ## Transitions between destinations
 
@@ -172,7 +219,7 @@ widths below 700 CSS pixels use the touch timing.
 
 | Chapter | Destination | Desktop screens | Desktop time | Touch screens | Touch time |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Best fit | About Me | 8.4 | 14 s | 6 | 10 s |
+| Critical Angle | About Me | 10.8 | 18 s | 7.71 | 12.86 s |
 | Resonance | Science | 4.8 | 8 s | 3.6 | 6 s |
 | Gravity | Racing | 11.1 | 18.5 s | 8.1 | 13.5 s |
 | The mountains rise | Outdoors | 9.6 | 16 s | 6.6 | 11 s |
@@ -228,10 +275,15 @@ as the section comes to rest. Racing starts on the same outlying giant.
 - **Leaving the bridge.** The four carriages light up as the caption
   clears. In `home.js` the river follows the same measured drawing as
   the arriving train. Gold gathers beneath the windows, blue in the nearer ripples.
-  Each current has 224 marks. Their short horizontal reflections turn
-  with the water and curl into two broad funnels. The near walls lean
-  in opposite directions and the outermost strands bend in the same
-  wind as the grains inside them. The bank rises through
+  Each current has 224 marks. In `scene/glsl/vortex-formation.js`,
+  `fromRiver` lifts the reflections, wind and sparks together from the
+  same bow of water. That lift follows the distance the bridge has
+  travelled, including on touch. In daylight the bank dips beneath
+  the first gold curl so its edge is visible against deeper water.
+  Both funnels feed from a broad lip towards a narrow eye. The gold
+  stream descends and the blue climbs. Both gain turns as they draw
+  inwards. A slower bend passes through each wall, leaving its eye
+  centred on the point of light. The bank rises through
   the navigation, which changes ink as the last daylight leaves it.
   The live instrument prepares during the bridge's reading interval.
   `stormTurns` in `scene/vortex-plan.js` winds the reflections, filaments

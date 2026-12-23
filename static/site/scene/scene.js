@@ -8,6 +8,7 @@
 // their cover and behind it for their reveal.
 import { onTick, motion } from '../lib/util.js';
 import { smoothstep, transitP } from '../lerp.js';
+import { exposeCity } from './opening-plan.js';
 import { orbitDrift } from './track-plan.js';
 import { EASEL, EASEL_WORDS, easelPose } from './easel-plan.js';
 import { startSlots } from './staunton.js';
@@ -51,6 +52,13 @@ function createScene() {
 
   // Leave the shader sources and simulation planners off the CSS path.
   // Fetch in parallel with mounting the page, including on a cold visit.
+  const apple = navigator.vendor === 'Apple Computer, Inc.';
+  const home = document.body.dataset.page === 'home';
+  const earlyCover = apple && home && !motion.paused && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canPrime = home && apple && typeof OffscreenCanvas !== 'undefined' && typeof Worker !== 'undefined';
+  const gpuModule = earlyCover && navigator.gpu
+    ? import('./opening-gpu.js').catch(() => null) : null;
+  const openingModule = import('./opening.js').catch(() => null);
   const modules = Promise.all([
     import('./glsl/index.js'), import('./transit.js'), import('./board3d.js'),
   ]).catch(error => {
@@ -65,6 +73,16 @@ function createScene() {
   const hosts = new Set();
   let program = null, U = {}, ready = false, drewLast = false, transit = null, board3d = null, inkBoardBox = null;
   let effect = null, stopTick = null;
+  let opening = null, openingSurface = canvas, generation = 0, starting = earlyCover;
+  // Insert both fixed surfaces in the initial layout. Appending a second
+  // canvas mid-gesture invalidates WebKit's composited cover and header.
+  if (gpuModule) {
+    openingSurface = document.createElement('canvas');
+    openingSurface.className = 'opening-surface';
+    openingSurface.setAttribute('aria-hidden', 'true');
+    canvas.after(openingSurface);
+  }
+  let requestChapters;
   let cssW = 0, cssH = 0, dpr = 1, scale = 1, slow = 0, fast = 0, iceDetail = 1, slowShare = 0;
   // The tile is measured in CSS pixels. Follow the canvas's painted box too:
   // a scrollbar can change its width without a window resize at handoff.
@@ -80,22 +98,106 @@ function createScene() {
   let drift = 0;
   let time = 7, ptrX = innerWidth * 0.62, ptrY = innerHeight * 0.4, tx = ptrX, ty = ptrY, ptrOn = 0, ptrTarget = 0;
 
+  // On WebKit, COMPLETION_STATUS_KHR can be true several seconds
+  // before the driver finishes compiling the first draw of the site.
+  // Keep native scrolling available while that pipeline warms up.
+  function primeWebKit(vertex, fragment, jobs) {
+    return new Promise(resolve => {
+      let worker;
+      const finish = event => {
+        canvas.removeEventListener('webglcontextlost', finish);
+        clearTimeout(timer);
+        worker?.terminate();
+        resolve(event?.data === true);
+      };
+      const timer = setTimeout(finish, !vertex ? 2500 : jobs ? 30000 : 10000);
+      canvas.addEventListener('webglcontextlost', finish);
+      try {
+        const src = import.meta.resolve?.('./prime-worker.js') ?? new URL('./prime-worker.js', import.meta.url);
+        worker = new Worker(src);
+        worker.onmessage = worker.onerror = finish;
+        worker.postMessage({ vertex, fragment, jobs });
+      } catch { finish(); }
+    });
+  }
+
   // ---- program ------------------------------------------------------------------------------
   async function compile(restored = false) {
+    const current = ++generation;
+    const stale = () => current !== generation || gl.isContextLost();
+    // WebKit serializes WebGL draws with Metal compilation even when
+    // compilation runs in a worker. WebGPU has an independent queue.
+    if (gpuModule && !restored) {
+      const gpu = await gpuModule;
+      if (stale()) return false;
+      if (gpu) {
+        const lost = async error => {
+          if (stale()) return;
+          console.warn('Switching the opening to WebGL.', error);
+          clearOpening();
+          const first = await openingModule;
+          if (!stale() && first) opening = first.prepareOpening(gl);
+        };
+        try {
+          const renderer = await gpu.createGPUOpening(openingSurface, lost);
+          if (stale()) { renderer?.dispose(); return false; }
+          if (renderer) {
+            opening = renderer;
+            document.dispatchEvent(new Event('opening:ready'));
+            // Let Metal finish the first shot before starting the much
+            // larger WebGL worker batch on the same cold compiler.
+            await renderer.compiled;
+            if (stale()) return false;
+          }
+        } catch (error) { console.warn('Using the WebGL opening.', error); }
+      }
+    }
+    if (!opening) {
+      if (openingSurface !== canvas) {
+        openingSurface.remove();
+        openingSurface = canvas;
+      }
+      const first = await openingModule;
+      if (stale() || !first) return false;
+      if (earlyCover && canPrime && !restored) {
+        // Older WebKit still has a worker WebGL context. Give it only
+        // the draws needed for the opening before the first scroll.
+        await primeWebKit(null, null, first.openingPipelines());
+        if (stale()) return false;
+      }
+      opening = first.prepareOpening(gl);
+    }
     const sources = await modules;
-    if (!sources || gl.isContextLost()) return false;
+    if (!sources || stale()) return false;
+    // WebGL shares a queue with the opening and must wait until it ends.
+    // WebGPU can compile ahead during playback, but the worker competes
+    // for CPU during a cold flick. Let that gesture settle first.
+    if (earlyCover && !restored && hosts.size && document.body.dataset.page === 'home' &&
+        (openingSurface === canvas || performance.now() - lastRush < 160)) {
+      await new Promise(resolve => { requestChapters = resolve; });
+      requestChapters = null;
+      if (stale()) return false;
+    }
     const [{ VERTEX, fragment }, { createTransit }, { createBoard3D }] = sources;
+    const source = fragment(quality);
+    let primed = false;
+    if (!restored && canPrime) {
+      const jobs = openingSurface !== canvas ? await import('./prime-jobs.js').then(m => m.collectPrimeJobs()).catch(() => null) : null;
+      if (stale()) return false;
+      primed = await primeWebKit(VERTEX, source, jobs || undefined);
+      if (stale() || ready) return false;
+    }
     return new Promise(resolve => {
       const ext = gl.getExtension('KHR_parallel_shader_compile');
       const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
       const vs = make(gl.VERTEX_SHADER, VERTEX);
-      const fs = make(gl.FRAGMENT_SHADER, fragment(quality));
+      const fs = make(gl.FRAGMENT_SHADER, source);
       const p = gl.createProgram();
       gl.attachShader(p, vs);
       gl.attachShader(p, fs);
       gl.linkProgram(p);
       const check = () => {
-        if (gl.isContextLost()) return resolve(false);
+        if (stale()) return resolve(false);
         if (ext && !gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)) { setTimeout(check, 16); return; }
         if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
           console.warn('The scene shader did not build; the pages keep their CSS art.', gl.getShaderInfoLog(fs) || gl.getProgramInfoLog(p));
@@ -121,21 +223,56 @@ function createScene() {
         // (Outdoors → Photography: the window's field and the lens's discs, bound by transit.js while it draws.)
         gl.uniform1i(U.uLensField, 14);
         gl.uniform1i(U.uLensAcc, 15);
-        // Draw once, off screen, so the driver finishes the work before the first visible frame.
-        gl.viewport(0, 0, 1, 1);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        // Use the same target as the worker for the first Metal draw.
+        // Never clear the visible WebGL opening with a trial pixel.
+        if (openingSurface !== canvas || !openingState) {
+          gl.viewport(0, 0, 1, 1);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+        transit = createTransit(gl, { renderWorld, renderPane, coarse, board3d: () => board3d, restored, primed });
         ready = true;
-        transit = createTransit(gl, { renderWorld, renderPane, coarse, board3d: () => board3d, restored });
         // Chess uses the live board for playback and link navigation.
         board3d = createBoard3D(gl, { coarse });
-        requestAnimationFrame(() => { if (ready && !gl.isContextLost()) root.classList.add('gl'); });
+        // Adding five sticky chapters involves layout and repaint. A
+        // playing cover has its own canvas and needs none of that work.
+        function reveal() {
+          if (!ready || stale()) return;
+          if (openingSurface !== canvas && openingState && performance.now() - lastMove < 160) {
+            requestAnimationFrame(reveal);
+            return;
+          }
+          root.classList.add('gl');
+        }
+        requestAnimationFrame(reveal);
         resolve(true);
       };
       check();
     });
   }
 
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); ready = false; effect?.abort?.(); transit?.dispose(); transit = null; board3d?.dispose(); board3d = null; root.classList.remove('gl'); });
+  function clearOpening() {
+    starting = false;
+    requestChapters?.();
+    opening?.dispose();
+    openingSurface.classList.remove('is-opening');
+    if (openingSurface !== canvas) openingSurface.remove();
+    openingSurface = canvas;
+    opening = openingState = still = null;
+    document.dispatchEvent(new Event('opening:ready'));
+  }
+
+  canvas.addEventListener('webglcontextlost', e => {
+    e.preventDefault();
+    generation++;
+    ready = false;
+    effect?.abort?.();
+    transit?.dispose();
+    transit = null;
+    board3d?.dispose();
+    board3d = null;
+    root.classList.remove('gl');
+    clearOpening();
+  });
   canvas.addEventListener('webglcontextrestored', () => { compile(true); });
 
   // ---- input ---------------------------------------------------------------------------------
@@ -149,11 +286,12 @@ function createScene() {
   // ---- drawing --------------------------------------------------------------------------------
   function resize(opening, wetGlass, mountains) {
     const w = vpW, h = vpH;
-    let d = Math.min(devicePixelRatio || 1, w < 900 ? 1.25 : 1.5) * scale;
-    // One framebuffer budget from the first plot to the final ridges.
+    const density = Math.min(devicePixelRatio || 1, w < 900 ? 1.25 : 1.5);
+    let d = density * scale;
+    // One framebuffer budget from the first plot to the last reflection.
     // Changing resolution mid-flight can stall the close-up on Retina.
     if (opening)
-      d = Math.min(Math.max(1,d),Math.sqrt(OPENING_PX/Math.max(1,w*h)));
+      d = Math.min(Math.max(1,density),Math.sqrt(OPENING_PX/Math.max(1,w*h)));
     // A click's transition is all motion: on big screens it draws at no more than about 6 megapixels.
     if (effect) d = Math.min(d, Math.sqrt(EFFECT_PX / Math.max(1, w * h)));
     if (wetGlass || mountains) {
@@ -169,11 +307,13 @@ function createScene() {
       if (mountains) budget = Math.min(budget, Math.max(area, DEW_PX_BIG));
       d = Math.min(d, Math.sqrt(budget / area));
     }
-    if (w === cssW && h === cssH && d === dpr) return;
+    const surface = opening ? openingSurface : canvas;
+    const width = Math.max(1, Math.round(w * d)), height = Math.max(1, Math.round(h * d));
+    if (w === cssW && h === cssH && d === dpr && surface.width === width && surface.height === height) return;
     still = null;
     cssW = w; cssH = h; dpr = d;
-    canvas.width = Math.max(1, Math.round(w * d));
-    canvas.height = Math.max(1, Math.round(h * d));
+    surface.width = width;
+    surface.height = height;
   }
 
   const easel = new Float32Array(EASEL_WORDS * 4);
@@ -305,7 +445,7 @@ function createScene() {
     gl.enable(gl.SCISSOR_TEST);
   }
 
-  let openingState = null, still = null, lastNight;
+  let openingState = null, still = null, lastNight, lastMove = -Infinity, lastRush = -Infinity;
   function tick(dt) {
     const paused = motion.paused;
     if (!paused) time += dt;
@@ -319,12 +459,53 @@ function createScene() {
       if (s && s.region) states.push(s);
     }
     if (effect) effect.step(dt);
-    if (!ready || gl.isContextLost()) return;
+    if (gl.isContextLost() || root.classList.contains('no-gl')) return;
+    // The opening fills the viewport and has its own depth and colour
+    // attachments. Keep its frame and scroll clock through scene startup.
+    const plot = !effect && !paused && states[0]?.opening && states[0];
+    if (requestChapters && (!plot || opening?.unavailable() ||
+        (openingSurface !== canvas && performance.now() - lastMove >= 160))) requestChapters();
+    if (plot && opening?.ready()) {
+      resize(true, false, false);
+      const now = performance.now(), night = root.dataset.theme === 'dark' ? 1 : 0;
+      transit?.sweep(now);
+      if (plot === still && night === lastNight) return;
+      if (plot.opening.phase !== openingState?.p) {
+        // Normal playback takes at least 12 s. A reverse or a forward
+        // sweep faster than 8 s gets priority over background compilation.
+        const step = plot.opening.phase - (openingState?.p ?? 0);
+        if (step < 0 || step > dt / 8) lastRush = now;
+        lastMove = now;
+      }
+      const view={ now, night, vpW: cssW, vpH: cssH };
+      exposeCity(opening,openingSurface,plot.opening.print,view);
+      if (opening.draw(plot, view)) {
+        still = plot;
+        lastNight = night;
+        if (!openingState) openingSurface.classList.add('is-opening');
+        openingState = { active: true, p: plot.opening.phase, frame: plot.opening.frame, paper: plot.opening.paper };
+        drewLast = true;
+        return;
+      }
+    }
+    // Direct links may bypass the entire landing. A stop change needs
+    // only the train updated, leaving the page and other bands in flow.
+    if (!effect && !paused && states[0]?.print && opening?.ready() &&
+        (opening.riverReady?.() ?? true)) {
+      if(openingSurface!==canvas || !cssW)resize(true,false,false);
+      exposeCity(opening,openingSurface,states[0].print,{now:performance.now()});
+    }
+    if (openingState) {
+      openingSurface.classList.remove('is-opening');
+      openingState = still = null;
+    }
+    if (!ready) return;
+    opening?.sweep(performance.now());
     const seam = !effect && states.find(s => s.mode === 6 && s.p > 0 && s.p < 1 &&
       (s.a === STYLE_ID.glass || s.b === STYLE_ID.glass));
     const wetGlass = effect ? effect.racing : seam?.a === STYLE_ID.cosmos && seam.b === STYLE_ID.glass;
     const mountains = seam?.a === STYLE_ID.glass && seam.b === STYLE_ID.folio;
-    resize(!effect && states[0]?.opening, wetGlass, mountains);
+    resize(false, wetGlass, mountains);
     const front = effect?.front ? effect.state() : null;
     const behind = !front && effect?.behind ? effect.state() : null;
     // (A reveal under the page it uncovers keeps clear the text that page's host keeps: the host draws
@@ -335,13 +516,11 @@ function createScene() {
     // their poses until a scroll or measurement. Keep running the hosts,
     // touch tour and cleanup while retaining the last presented frame.
     const hero = !effect && list.length === 1 && list[0].mode === 7 ? list[0] : null;
-    const opening = hero?.opening;
     const night = root.dataset.theme === 'dark' ? 1 : 0;
     if (night !== lastNight) { still = null; lastNight = night; }
-    const reusable = hero && (!opening || !paused) &&
-      transit.canHoldFrame();
+    const reusable = hero && !hero.opening;
     if (reusable && still === hero) {
-      transit.sweep(performance.now(), !!opening);
+      transit.sweep(performance.now());
       adapt(dt, false);
       return;
     }
@@ -408,20 +587,9 @@ function createScene() {
     gl.uniform2f(U.uOrigin, 0, 0);
     drewLast = false;
     const boards = [];
-    openingState = null;
     for (const s of list) {
-      if (s.opening && info) {
-        const drawn = transit.opening.draw(s, info);
-        restoreMain();
-        if (drawn) {
-          if (reusable) still = hero;
-          openingState = { active:true, p:s.opening.p, rail:s.opening.rail };
-          drewLast = true;
-          continue;
-        }
-      }
       const drew = s.transit ? transit.draw(s, info, drawGround, restoreMain) : draw(s);
-      if (reusable && !opening && drew) still = hero;
+      if (reusable && drew) still = hero;
       if (drew && s.units) { transit.drawEffect(s, info); restoreMain(); }
       if (drew && s.boardOk && (s.board.alpha ?? 1) > 0) boards.push(s);
       drewLast = drew || drewLast;
@@ -475,7 +643,13 @@ function createScene() {
     return best;
   }
   function wake() { if (!stopTick) stopTick = onTick(tick); }
-  function sleepIfIdle() { if (!hosts.size && !effect && stopTick) { stopTick(); stopTick = null; } }
+  function sleepIfIdle() {
+    if (!hosts.size && !effect && stopTick) {
+      requestChapters?.();
+      stopTick();
+      stopTick = null;
+    }
+  }
 
   // ---- effects ----------------------------------------------------------------------------
   // A two-act run in the shape effects.js uses: covered resolves once the cover fills the screen;
@@ -604,13 +778,18 @@ function createScene() {
     get ready() { return ready; },
     compiled: null,
     // Background readiness is independent of opening playback and navigation.
-    loadingStatus: () => ready && transit && !gl.isContextLost()
+    loadingStatus: () => ready && transit && root.classList.contains('gl') && !gl.isContextLost() &&
+      (document.body.dataset.page !== 'home' || opening?.ready() || opening?.unavailable())
       ? transit.loadingStatus(vpW, vpH, document.body.dataset.page === 'home')
       : { stage: 'light', ready: false, failed: root.classList.contains('no-gl') },
     add(host) { hosts.add(host); wake(); return () => { hosts.delete(host); sleepIfIdle(); }; },
     open,
-    openingReady: () => !!transit?.opening.ready(),
-    openingFailed: () => root.classList.contains('no-gl') || !!transit?.opening.unavailable(),
+    requestChapters: () => requestChapters?.(),
+    openingSurface: () => openingSurface,
+    riverReady: () => opening?.riverReady?.() ?? true,
+    openingStarting: () => starting && !opening?.ready() && !opening?.unavailable(),
+    openingReady: () => !!opening?.ready() && !root.classList.contains('no-gl'),
+    openingFailed: () => root.classList.contains('no-gl') || !!opening?.unavailable(),
     chapterReady: style => root.classList.contains('no-gl') || !!transit?.chapterReady(style, vpW, vpH),
     openingState: () => openingState,
     cosmosState: () => transit?.cosmosState(),
@@ -627,7 +806,8 @@ function createScene() {
       still = null;
     },
   };
-  // Compile once the page has painted.
-  api.compiled = new Promise(r => requestAnimationFrame(() => setTimeout(() => compile().then(r), 0)));
+  // Submit the small opening programs while the homepage is mounting.
+  api.compiled = document.body.dataset.page === 'home' ? compile()
+    : new Promise(r => requestAnimationFrame(() => setTimeout(() => compile().then(r), 0)));
   return api;
 }

@@ -1,0 +1,147 @@
+import {NOISE} from './common.js';
+import {STOCK} from './house.js';
+import {ink,vec} from '../plot-palette.js';
+import {view} from './fold.js';
+import {BRIDGE} from './charles-bridge.js';
+
+export const CHARLES_FS=view+NOISE+/* glsl */`
+#define uNight night
+#define uView windowPx.zw
+uniform vec4 windowPx,beam,lines[4];
+${STOCK}
+${BRIDGE}
+uniform vec3 paper;
+uniform float trainShift;
+uniform sampler2D scene;
+in vec2 screen;
+out vec4 color;
+
+vec3 at(vec2 uv){
+  return texture(scene,.5+uv*vec2(size.y/size.x,1.)).rgb;
+}
+vec3 crossRiver(vec2 uv,float tide,float train,float pixel){
+  float bank=tide;
+  vec2 q=uv;
+  float y=q.y-bank;
+  vec4 front=texture(scene,.5+uv*vec2(size.y/size.x,1.));
+  float enter=beat(13.59,14.54);
+  float depth=max(0.,-y);
+  float scale=bridgeScale();
+  // The bridge moves past more quickly than the distant city.
+  float drift=.34*(1.-river)+.036*(1.-beat(14.66,15.6));
+  float sunX=sunrise().x;
+  vec2 shore=q;
+  float wave=0.;
+  float grain=0.;
+  if(y<0.){
+    float speed=min(seconds,15.6)-14.48;
+    float inv=1./(.13+depth);
+    vec2 p=vec2(q.x*inv,-inv)*vec2(3.,11.);
+    float swell=noise(p+vec2(.0,speed*3.));
+    float chop=noise(p*vec2(2.8,4.1)+vec2(4.,speed*7.+swell));
+    grain=noise(uv*vec2(96.,693.)+vec2(speed*2.,swell*3.-speed*13.));
+    wave=.49*swell+.32*chop+.19*grain;
+    float amp=.008+.32*depth;
+    shore=vec2(q.x+(chop-.5)*amp,bank+depth*.88+(wave-.5)*amp*2.9);
+  }
+  vec3 c=front.rgb;
+  if(y<0.){
+    c=at(shore);
+    float flood=beat(14.06,15.37);
+    float path=1.-smoothstep(-.065,.065,depth+.067-flood*.68);
+    float x=q.x-sunX;
+    float reflection=gauss((x+(wave-.5)*depth*.95)/(.024+.13*depth));
+    float highlights=gauss(x/(.092+.29*depth));
+    float glints=smoothstep(.46,.77,wave*.7+grain*.3);
+    float glare=reflection*(.45+1.8*glints)+highlights*(glints*.98+.22);
+    c=mix(c*(.87-.27*depth),ink+blue*(.38+.73*wave),.24);
+    float line=abs(q.x-.031-.16*depth);
+    float runway=gauss(line/(.027+.24*depth));
+    c=mix(ink+blue*.32+c*.28+gold*runway*glints*.71,c,river);
+    // Diffuse skylight remains in the shadows of the far bank.
+    float direct=mix(.40,1.,front.a);
+    c*=mix(.68,1.,front.a);
+    c+=gold*glints*.12+path*(gold*glare+pearl*reflection*glints)*direct;
+  }
+  if(river>0.){
+    // The viaduct is nearer than the far shore. Clear its leading edge
+    // before the train arrives, and reflect it about its own footings.
+    float pier=bank-mix(1.05,.151-.025*phone,river);
+    float dy=q.y-pier;
+    vec2 p=vec2(q.x+drift,dy);
+    if(dy<0.)p=vec2(shore.x+drift,-dy+(wave-.5)*(.03-dy));
+    c+=river*amber*gauss((y+.038)*13.)*(.22+.47*wave)*(.5+.5*gauss((q.x-sunX)*4.));
+    vec3 line=bridge(c,p/scale,train,(sunX+drift)/scale,pixel/scale);
+    c=mix(c,line,dy<0.?.41:1.);
+  }
+  return mix(front.rgb,c,enter);
+}
+
+// Each line has a separate beam. At the moving cut its tip follows
+// measured ink, from the cap to the crossbar to the foot of the glyph.
+vec3 burn(vec3 c,vec2 px,vec2 sun){
+  vec2 v=px-sun;
+  vec2 edge=px-vec2(beam.x,beam.y);
+  vec3 amberLight=vec3(1.,.58,.14);
+  c+=beam.w*amberLight*.57*gauss(length(v)/(.34*size.y));
+  // Only fragments within reach of a ray need to scan the text lines.
+  vec2 lo=min(sun,beam.xy)-vec2(52.,28.);
+  vec2 hi=max(sun,beam.xz)+vec2(52.,28.);
+  if(any(lessThan(px,lo))||any(greaterThan(px,hi)))return c;
+  float mist=0., core=0., tips=0., ember=0.;
+  for(int i=0;i<16;i++){
+    float h=lines[i/4][i%4];
+    if(h<=0.)continue;
+    vec2 end=vec2(edge.x,edge.y-h);
+    vec2 segment=v-end;
+    float along=clamp(dot(segment,v)/max(dot(segment,segment),1.),0.,1.);
+    vec2 d=v-segment*along;
+    float r=dot(d,d);
+    // A tight hot core and a wider, fainter shaft of scattered light.
+    float pulse=.82+.18*sin(15.*seconds+float(i)*2.37+along*26.);
+    core=max(core,exp(-r*1.83)*pulse);
+    mist=max(mist,exp(-r*.08)*(.42+.58*along)*pulse+.13*exp(-r*.004));
+    if(abs(end.x)<52. && abs(end.y)<28.){
+      float star=gauss(end.x*.065)*gauss(end.y*1.65)+gauss(end.x*1.52)*gauss(end.y*.124);
+      float spark=exp(-dot(end,end)*.21);
+      tips=max(tips,1.32*spark+.86*star);
+      ember=max(ember,exp(-dot(end,end)*.025)+.31*gauss(end.x*.27)*gauss(end.y*.061));
+    }
+  }
+  c=mix(c,vec3(1.,.25,.005),beam.w*min(.92,.71*mist+.91*ember));
+  return c+beam.w*(amberLight*.15*mist+vec3(1.,.95,.65)*(core+tips));
+}
+void main(){
+  vec2 px=screen*windowPx.zw;
+  vec2 local=px-windowPx.xy;
+  vec2 uv=field(local/size);
+  float pixel=fwidth(uv.y);
+  vec2 sun=sunrise();
+  vec2 source=windowPx.xy+size*.5+sun*vec2(size.y,-size.y);
+  vec3 c;
+  if(min(min(local.x,local.y),min(size.x-local.x,size.y-local.y))<0.){
+    vec3 stock=mix(${vec(ink.day)},${vec(ink.night)},night);
+    c=paper+aboutPaper(px)-stock;
+  }else{
+    // When the train is halfway across the span, hold that exposure.
+    // Ease the last few metres to zero speed. The lead lamp stops at
+    // x=726 in the 1000-unit viewBox used by the distance control.
+    float brake=max(0.,15.6-seconds);
+    float travel=brake<.32?brake*brake/.64:brake-.16;
+    float train=.58+(.226*(5./3.)-.144-.311-travel*1.46+trainShift/600.)/2.48;
+    c=seconds>13.59?crossRiver(uv,waterline(),train,pixel):at(uv);
+    vec2 texel=vec2(1.)/size.y;
+    vec3 light=vec3(0.);
+    for(int i=0;i<8;i++){
+      float a=float(i)*2.39996;
+      vec2 offset=texel*vec2(cos(a),sin(a))*(1.8+float(i)*1.24);
+      light+=max(at(uv+offset)-vec3(.51,.41,.26),0.);
+    }
+    vec3 tone=c+light*(.072-.041*shore);
+    tone*=1.-min(.39,dot(uv,uv)*.32);
+    tone+=.018*(hash(floor(local))-.5);
+    c=mix(c,tone,beat(8.5,9.45));
+  }
+  if(beam.w>0.)c=burn(c,px,source);
+  color=vec4(c,1.);
+}`;

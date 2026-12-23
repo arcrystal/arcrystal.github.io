@@ -45,7 +45,7 @@ export function readStars(image){
   try{
     const canvas=document.createElement('canvas');
     canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
-    const ctx=canvas.getContext('2d');
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
     if(!ctx)return null;
     ctx.drawImage(image,0,0);
     return starField(ctx.getImageData(0,0,canvas.width,canvas.height));

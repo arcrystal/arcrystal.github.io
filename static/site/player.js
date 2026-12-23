@@ -31,7 +31,7 @@ export function chapterAt(chapters, y) {
   return { index, progress };
 }
 
-export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady }) {
+export function mountPlayer(main, { scope, motion, chapters, ready, layoutReady, chapterReady }) {
   const play = main.querySelector('[data-autoscroll]');
   if (!play) return;
   const hero = play.parentElement, next = play.nextSibling;
@@ -39,7 +39,9 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
   const root = document.documentElement;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const bands = [...main.querySelectorAll('[data-band]')];
-  const names = bands.map(el => el.querySelector('.band-title a').textContent.trim());
+  const plots = main.querySelectorAll('.plot-title');
+  const names = bands.map((el, i) => el.querySelector('.band-title a')?.textContent.trim()
+    || el.getAttribute('aria-label') || plots[i]?.textContent.trim() || el.dataset.band);
 
   const player = document.createElement('div');
   player.hidden = true;
@@ -88,10 +90,11 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
     if (player.hidden) play.removeAttribute('title');
     else play.title = text;
   }
-  let reading = 0;
+  let reading = 0, pendingSeek = null;
   function pause() {
     cancelAnimationFrame(raf);
     raf = last = waiting = reading = 0;
+    pendingSeek = null;
     player.removeAttribute('data-waiting');
     setLabel();
   }
@@ -112,8 +115,9 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
     // The end of the contact sheet is also the first frame of the dive.
     // Leave the label on Photography while the viewer is reading it.
     const landing = reading ? list.findIndex(c => Math.ceil(c.rest) === scrollY) : -1;
-    const { index: current, progress } = landing < 0 ? chapterAt(list, scrollY) : { index: landing, progress: 1 };
-    const bottom = scrollY + innerHeight >= root.scrollHeight - 2;
+    const { index: current, progress } = pendingSeek != null ? { index: pendingSeek, progress: 0 } :
+      landing < 0 ? chapterAt(list, scrollY) : { index: landing, progress: 1 };
+    const bottom = pendingSeek == null && scrollY + innerHeight >= root.scrollHeight - 2;
     if (ended !== bottom) {
       ended = bottom;
       if (ended) pause();
@@ -132,6 +136,13 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
     if (status.textContent !== title) status.textContent = title;
   }
   function step(t) {
+    // A chapter chosen during the opening may not have a scroll position
+    // yet. Resolve its start only after the real spacers are in the page.
+    if (pendingSeek != null) {
+      if (layoutReady()) seek(pendingSeek);
+      else raf = requestAnimationFrame(step);
+      return;
+    }
     // A direct chapter jump can beat the background preparation of a later
     // effect. Hold only this playback, briefly, with every control still live.
     if (waiting) {
@@ -167,15 +178,15 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
   function start(i) {
     cancelAnimationFrame(raf);
     last = carry = reading = 0;
-    waiting = chapterReady && !chapterReady(i) ? performance.now() + MAX_WAIT : 0;
+    waiting = pendingSeek != null || (chapterReady && !chapterReady(i)) ? performance.now() + MAX_WAIT : 0;
     player.toggleAttribute('data-waiting', !!waiting);
     raf = requestAnimationFrame(step);
     setLabel();
     sync();
   }
   function seek(i) {
-    const top = i === 0 ? 0 : chapters()[i].start;
-    scrollTo({ top, behavior: 'instant' });
+    pendingSeek = i > 0 && !layoutReady() ? i : null;
+    if (pendingSeek == null) scrollTo({ top: i === 0 ? 0 : chapters()[i].start, behavior: 'instant' });
     start(i);
   }
   function toggle() {
@@ -228,7 +239,8 @@ export function mountPlayer(main, { scope, motion, chapters, ready, chapterReady
     play.hidden = motion.paused || reduced.matches;
     play.disabled = !play.hidden && !ready();
     if (play.hidden || play.disabled) exit();
-    if (player.hidden) label.textContent = play.disabled ? 'Preparing' : 'Play the page';
+    const text = play.disabled ? 'Preparing' : 'Play the page';
+    if (player.hidden && label.textContent !== text) label.textContent = text;
   }
   const changes = new MutationObserver(availability);
   changes.observe(root, { attributes: true, attributeFilter: ['class'] });

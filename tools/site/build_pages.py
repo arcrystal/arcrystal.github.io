@@ -212,6 +212,20 @@ def head(title, description, canonical, theme_color, styles, preload=(), extra='
     links += [f'<link rel="stylesheet" href="{esc(versioned(s))}" data-page-style>' for s in styles]
     fonts = ['dm-sans-latin-1.woff2', *preload]
     preloads = '\n'.join(f'<link rel="preload" as="font" href="/static/fonts/{f}" type="font/woff2" crossorigin>' for f in fonts)
+    # Only request playback modules when the page can execute them.
+    hints = ''
+    if card == 'home':
+        modules = [versioned(path) for path in (SHELL, f'{SITE_DIR}/home.js', f'{SITE_DIR}/scene/opening.js')]
+        gpu = [versioned(f'{SITE_DIR}/scene/{name}.js') for name in ('opening-gpu', 'opening-wgsl')]
+        hints = (f'\n<script>(()=>{{const files={json.dumps(modules)};'
+                 'if(navigator.gpu && navigator.vendor==="Apple Computer, Inc." && '
+                 '!document.documentElement.classList.contains("motion-paused") && '
+                 'matchMedia("(prefers-reduced-motion: no-preference)").matches){'
+                 f'files.push({json.dumps(gpu[1])});'
+                 'const adapter=navigator.gpu.requestAdapter().catch(()=>null);'
+                 f'import({json.dumps(gpu[0])}).then(m=>m.primeOpening(adapter)).catch(()=>{{}})}}'
+                 'for(const href of files){const link=document.createElement("link");'
+                 'link.rel="modulepreload";link.href=href;document.head.append(link)}})()</script>')
     nl = '\n'
     return f'''<!DOCTYPE html>
 <html lang="en">
@@ -238,7 +252,7 @@ def head(title, description, canonical, theme_color, styles, preload=(), extra='
 {extra}{preloads}
 {nl.join(links)}
 <script>{boot_script()}</script>
-<script type="importmap">{import_map()}</script>
+<script type="importmap">{import_map()}</script>{hints}
 </head>'''
 
 

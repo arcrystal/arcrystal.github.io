@@ -8,15 +8,18 @@ import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launch, parseSize } from './cdp.mjs';
-import { decode } from './lens-common.mjs';
+import { checkHeaderContrast, decode } from './lens-common.mjs';
+import { duration, openingScreens, release } from '../../static/site/scene/opening-plan.js';
+
+const dock = 15.6 / duration, write = 16.1 / duration, controls = 16.8 / duration;
 
 const { values: o } = parseArgs({ options: {
   base: { type: 'string', default: 'http://127.0.0.1:8100' },
   size: { type: 'string', default: '1280x800@1' },
   out: { type: 'string', default: '/tmp/opening' },
   film: { type: 'boolean' }, perf: { type: 'boolean' }, cpu: { type: 'string', default: '1' },
-  theme: { type: 'string' }, lighting: { type: 'boolean' }, resize: { type: 'boolean' },
-  at: { type: 'string', default: '0,.025,.05,.1,.15,.17,.2,.25,.28,.3,.34,.4,.46,.5,.54,.58,.63,.66,.7,.72,.75,.78,.8,.82,.86,.9,.94,.97,.99,1' },
+  theme: { type: 'string' }, lighting: { type: 'boolean' }, resize: { type: 'boolean' }, wheel: { type: 'boolean' },
+  at: { type: 'string', default: '0,.01944,.05056,.07778,.11667,.14778,.19444,.23722,.29789,.34611,.39278,.416111,.43944,.45111,.46667,.49,.50,.504,.515,.55,.60,.63333,.67,.704,.752,.77,.797,.824,.85,.87,.89,.91,.94,.96,.98,1' },
   wait: { type: 'string', default: '150' },
 } });
 const size = parseSize(o.size), points = o.at.split(',').map(Number);
@@ -78,14 +81,19 @@ function installTimers() {
 async function prepare() {
   const { getScene } = await import('/static/site/scene/scene.js');
   const hero = document.querySelector('[data-home-hero]'), about = document.querySelector('#band-about');
-  const title = about.querySelector('.band-title a'), role = about.querySelector('.ab-band-role');
+  const head = about.querySelector('.band-head');
+  const title = head.querySelector('.band-title a'), role = head.querySelector('.ab-band-role');
+  const copy = [title, role, head.querySelector('.ab-band-interest'), head.querySelector('.band-cta a')];
   const rail = about.querySelector('svg.ab-sketch'), caption = about.querySelector('a.ab-caption');
-  if (!title || !role) throw Error('Missing About Me link or role');
+  const control = about.querySelector('.ab-trip input');
+  if (copy.some(el => !el)) throw Error('Missing About Me text or link');
+  if (!control) throw Error('Missing About Me train control');
   if (!rail || !caption || caption.pathname !== '/about/' || caption.hash !== '#hills')
     throw Error('Missing About Me rail sketch or link to the transit idea');
   if (hero.querySelector('.crystal-still,.spring-frame') || hero.querySelectorAll('.ph > svg.plot').length!==6)
     throw Error('Expected six static plots');
-  if (!rail.querySelector('.ab-cars') || rail.getAttribute('viewBox')!=='0 0 1000 600')
+  const drag = rail.querySelector('.trip-rail rect');
+  if (!drag || !rail.querySelector('.ab-cars') || rail.getAttribute('viewBox')!=='0 0 1000 600')
     throw Error('The live bridge lost the Science coordinate system');
   if (!hero.nextElementSibling?.matches('[data-opening]')) throw Error('No opening after the cover');
   const start = Math.max(0, hero.offsetHeight - innerHeight);
@@ -101,6 +109,12 @@ async function prepare() {
     const r = el.getBoundingClientRect();
     return [r.x, r.y, r.width, r.height];
   };
+  const field = box(hero.querySelector('.plot-field'));
+  // On a mid-shot resize the printed sheet is still translated underneath
+  // the canvas. Compare the camera origin with its unshifted position.
+  const plate = hero.querySelector('.fit-cover');
+  const drift = parseFloat(getComputedStyle(plate).translate.split(' ')[1]) || 0;
+  field[1] += scrollY - start - drift;
   // The headings, drawing and caption can fade on different ancestors.
   function opacity(el) {
     let alpha = 1;
@@ -114,11 +128,48 @@ async function prepare() {
   // Test a real line of text even when the link wraps on a phone.
   const hit = el => [...el.getClientRects()].some(r =>
     el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)));
+  // Read the shared reveal edge in the browser's resolved CSS. A fade on
+  // each line would give the same endpoint but never expose a partial column.
+  function written() {
+    if (!opacity(head)) return 0;
+    const path = getComputedStyle(head).clipPath;
+    if (path === 'none') return 1;
+    if (!path.startsWith('inset(')) throw Error('Unexpected text mask '+path);
+    const [top, right = top] = path.slice(6,-1).match(/calc\([^)]+\)|\S+/g);
+    const width = head.getBoundingClientRect().width;
+    const terms = CSSNumericValue.parse(right).toSum().values;
+    const hidden = [...terms].reduce((sum, v) => sum + v.value / (v.unit === 'percent' ? 100 : width), 0);
+    return Math.max(0, Math.min(1, 1 - hidden));
+  }
+  // Verify there is a sunlit picture in the resting canvas. A canvas with
+  // the correct geometry can still be empty after a seek or resize.
+  function landed() {
+    const city = about.querySelector('canvas.ab-sunrise');
+    if (!city || !city.width || !city.height || opacity(city) < .99) return null;
+    const probe = document.createElement('canvas');
+    probe.width = 32; probe.height = 20;
+    const ctx = probe.getContext('2d');
+    ctx.drawImage(city, 0, 0, probe.width, probe.height);
+    const {data} = ctx.getImageData(0, 0, probe.width, probe.height);
+    let sunshine = 0, shadow = 0;
+    for (let i=0; i<data.length; i+=4) {
+      if (data[i+3] < 245) continue;
+      if (data[i] > 175 && data[i+1] > 105 && data[i] - data[i+2] > 35) sunshine++;
+      if (data[i] < 105 && data[i+1] < 100) shadow++;
+    }
+    return { box: box(city), sunshine, shadow };
+  }
   const read = () => {
+    const p = (scrollY - start) / travel;
     return {
-      scrollY, p: (scrollY - start) / travel, rendered: getScene()?.openingState?.(), theme: document.documentElement.dataset.theme,
+      scrollY, p, rendered: getScene()?.openingState?.(), theme: document.documentElement.dataset.theme,
       hero: box(hero), about: box(about), title: box(title), role: box(role), rail: box(rail), caption: box(caption),
+      written: written(), copyAlpha: Math.min(...copy.map(opacity)),
+      city: p >= .989 && p < 1.002 ? landed() : null, dragHit: hit(drag),
+      drawingTransform: getComputedStyle(rail).transform,
+      buffer: [gl?.drawingBufferWidth, gl?.drawingBufferHeight],
       titleAlpha: opacity(title), roleAlpha: opacity(role), railAlpha: opacity(rail), captionAlpha: opacity(caption),
+      controlAlpha: opacity(control), pinned: getComputedStyle(about.querySelector('.band-inner')).position === 'fixed',
       titleHit: hit(title), titlePath: title.pathname, captionHit: hit(caption),
       oldMarks: !!about.querySelector('.signed-hello, .thread-wave'),
       glError: gl?.getError(), lost: gl?.isContextLost(), scrollWidth: document.documentElement.scrollWidth,
@@ -129,12 +180,53 @@ async function prepare() {
     scrollTo({ top: p === 1 ? Math.ceil(y) : y, behavior: 'instant' });
   };
   window.openingCheck = { seek, read };
-  return { start, travel, scrollY, touch, width: innerWidth, height: innerHeight,
+  return { start, travel, scrollY, touch, field, width: innerWidth, height: innerHeight,
     screens: travel / innerHeight, seconds: travel / (.6 * innerHeight),
     holds: [...document.querySelectorAll('.seam-hold')].map(el => el.dataset.to) };
 }
 
 const sameBox = (actual, target) => actual.every((v, i) => Math.abs(v - target?.[i]) <= .6);
+
+// Exercise real wheel steps and the stationary frames between them. A
+// steady rAF playback can look perfect while each wheel notch skips a shot.
+async function wheelCheck(page,hold) {
+  await page.eval(async () => {
+    const scene = (await import('/static/site/scene/scene.js')).getScene();
+    window.openingCheck.seek(.62);
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const samples = [];
+    function tick(t) {
+      samples.push({t, y:scrollY, p:scene.openingState()?.p});
+      id = requestAnimationFrame(tick);
+    }
+    let id = requestAnimationFrame(tick);
+    window.openingCheck.endSteps = () => { cancelAnimationFrame(id); return samples; };
+  });
+  const step = Math.min(110,Math.round(hold.height*.18));
+  await sleep(100);
+  for (const sign of [1,-1]) {
+    for (let i=0; i<5; i++) {
+      await page.wheel(sign*step,{x:hold.width/2,y:hold.height/2});
+      await sleep(65);
+    }
+    await sleep(300);
+  }
+  const samples = await page.eval(() => window.openingCheck.endSteps());
+  let moving=0, steps=0, largest=0;
+  for (const [i,s] of samples.entries()) {
+    if (!Number.isFinite(s.p)) throw Error('Missing opening during wheel input');
+    if (!i) continue;
+    const prev=samples[i-1], distance=Math.abs(s.p-prev.p)*hold.travel;
+    if (s.y!==prev.y) steps++;
+    if (distance>.1) moving++;
+    largest=Math.max(largest,distance);
+  }
+  const first=samples[0], last=samples.at(-1);
+  if (!steps || moving<=steps || Math.abs(last.y-first.y)>1 ||
+      Math.abs(last.p*hold.travel+hold.start-last.y)>.1)
+    throw Error('Wheel movement skipped intermediate frames or failed to settle on reversal');
+  return {samples,steps,moving,largest};
+}
 
 async function play({ start, travel, seconds }, measure) {
   const timer = measure && window.openingTimer, cadence = [];
@@ -174,7 +266,7 @@ function summarize(data) {
     const pct = p => times[Math.floor(times.length * p)] ?? null;
     return { samples: times.length, p50: pct(.5), p90: pct(.9), worst: times.at(-1) ?? null };
   }
-  const beats = [0,.05,.17,.34,.54,.70,.86,1];
+  const beats = [0,.05056,.14778,.23722,.34611,.416111,.46667,.504,.60,.647,.719,.826,dock,write,controls,release,1];
   const stages = beats.slice(0,-1).map((start,i) => {
     const end=beats[i+1];
     const inStage = ({p}) => p>=start && (end===1 || p<end);
@@ -249,7 +341,7 @@ try {
     if (o.theme && report.theme !== o.theme) errors.push('Unexpected opening theme');
     console.log('Opening', o.size, hold.screens.toFixed(3), 'screens', hold.seconds.toFixed(2), 's');
     if (hold.scrollY > 1) errors.push('The opening skipped the front page');
-    if (Math.abs(hold.screens - (hold.touch ? 6 : 8.4)) > .005) errors.push('Unexpected travel');
+    if (Math.abs(hold.screens - openingScreens(hold.touch)) > .005) errors.push('Unexpected travel');
     if (hold.holds.join() !== 'cosmos,glass,folio,darkroom,ink') errors.push('Unexpected later holds');
     const rewind = async () => {
       await page.eval(() => window.openingCheck.seek(0));
@@ -265,7 +357,14 @@ try {
       if (perf.glError || (perf.available && (perf.disjoint || perf.pending || !perf.gpu.samples))) errors.push('Invalid WebGL timing run');
     }
     if (o.film) { await rewind(); await record(page, hold); }
+    if (o.wheel) {
+      await rewind();
+      const {samples,...wheel} = await wheelCheck(page, hold);
+      save('wheel.json', {samples,...wheel});
+      console.log('Wheel',wheel);
+    }
 
+    const landing = ['written','copyAlpha','captionAlpha','controlAlpha'];
     async function sample(label, p, capture = false) {
       if (p != null) await page.eval(p => window.openingCheck.seek(p), p);
       await sleep(+o.wait);
@@ -281,12 +380,32 @@ try {
       if (s.p > .002 && s.p < .998 && (!s.rendered?.active || !(Math.abs(s.rendered.p - s.p) < .002)))
         errors.push(label + ' missing or stale opening');
       if (s.oldMarks) errors.push(label + ' retired signature or wave still present in About Me');
-      if (s.p >= .88 && s.p < .998 && !sameBox(s.rail, s.rendered?.rail))
-        errors.push(label + ' drawing misses the live rail sketch');
-      if (p >= .94 && !(s.titleAlpha > .1 && s.roleAlpha > .1 &&
+      if (s.p > .002 && s.p < .998) {
+        if (!sameBox(hold.field, s.rendered?.frame)) errors.push(label + ' source misses the printed frame');
+        const [w,h] = s.buffer;
+        if (!w || !h || (w-.5)*(h-.5)>1.92e6) errors.push(label + ' unexpected buffer size '+s.buffer);
+        if (s.p < write-.001 && s.written > .001)
+          errors.push(label + ' text appeared before the sun reached it');
+        if (s.p < controls-.001 && (s.controlAlpha > .001 || s.captionAlpha > .001))
+          errors.push(label + ' controls appeared before the text sweep');
+        if (s.written > .05 && s.written < .95 && s.copyAlpha < .99)
+          errors.push(label + ' text rows faded separately during the sweep');
+        if (s.p > .795 && s.p < release-.001 && !s.pinned)
+          errors.push(label + ' About Me grid unpinned during the reveal');
+        if (s.drawingTransform !== 'none') errors.push(label + ' destination artwork transformed during the shot');
+      }
+      if (p >= .97 && !(s.written > .8 && s.copyAlpha > .99 &&
           s.title[1] < hold.height && s.role[1] < hold.height))
-        errors.push(label + ' About Me and the role did not arrive together');
-      if (p === .94) {
+        errors.push(label + ' About Me text arrived late');
+      if (p >= release+.001 && (s.pinned || landing.some(name => s[name] < .99)))
+        errors.push(label + ' incomplete About Me release');
+      if (p >= .99) {
+        if (!s.city || !sameBox(s.city.box, s.rail) || s.city.sunshine < 8 || s.city.shadow < 8)
+          errors.push(label + ' missing or misaligned Boston sunrise');
+        if (s.rail[1] + s.rail[3] <= hold.height && !s.dragHit)
+          errors.push(label + ' sunrise blocked the live train control');
+      }
+      if (p === .85 || p === .96) {
         // Scroll once before the canvas redraws. The entire grid must stay pinned.
         const next = await page.eval(dy => {
           const top = scrollY;
@@ -299,8 +418,6 @@ try {
           errors.push(label + ' About Me moved ahead of the canvas during scrolling');
       }
       if (p === 1) {
-        if (!(s.titleAlpha > .9 && s.roleAlpha > .9 && s.railAlpha > .1 && s.captionAlpha > .1))
-          errors.push(label + ' incomplete About Me landing');
         // On short screens the drawing may continue below the fold.
         for (const name of ['role', 'rail', 'caption']) {
           const [x,y,w,h] = s[name];
@@ -317,16 +434,28 @@ try {
       return s;
     }
 
-    // Revisit the cloth, print, skyline and rail after Science has reused
-    // the canvas. These are fractions of scroll travel on both layouts.
-    const checks = [.015,.05,.09,.16,.17,.18,.24,.28,.34,.42,.46,.54,.66,.7,.72,.75,.8,.82,.86,.88,.91,.94,.975,.997], forward = new Map();
+    // Revisit the crest, the folding grid and the live drawing after Science has
+    // reused the canvas. All samples are fractions of scroll travel.
+    const key = [.14778,.29789,.416111,.43944,.515,.55,.63333,.704,.752,.85,.87,.91,.96];
+    const arrival = [.87,.89,.90,.91,.92,.93,.94,.95,.96,.97,.98,.99];
+    const checks = [...new Set([.0105,.05056,.063,.112,.126,.19444,.23722,.34611,.39278,.45111,.46667,.504,.60,.67,.797,.824,.89,
+      .995,.997,...arrival,...key])].sort((a,b) => a-b);
+    const forward = new Map();
     for (const p of [...new Set([...points, ...checks, 0, 1])].sort((a, b) => a - b))
       forward.set(p, await sample('p' + p, p, points.includes(p)));
-    // Only compare the material itself. The theme button and navigation
+    // Follow the exposed width of the actual text block. Every visible
+    // line should be readable up to the same moving edge.
+    const reveal = arrival.map(p => forward.get(p));
+    if (reveal.filter(s => s.written > .03 && s.written < .97).length < 3 ||
+        reveal.some((s,i) => i && s.written < reveal[i-1].written))
+      errors.push('The text did not sweep continuously from left to right');
+    if (!reveal.some(s => s.controlAlpha > .01 && s.controlAlpha < .99 && s.written > s.controlAlpha))
+      errors.push('Train controls did not arrive behind the text sweep');
+    // Only compare the central field. The theme button and navigation
     // would change even if a cached frame stayed on screen.
     if (o.lighting) {
       report.lighting = [];
-      for (const p of [.18,.28,.34,.46,.55,.66,.72,.82]) {
+      for (const p of key) {
         const first = await sample('lighting' + p, p);
         const clip = { x: hold.width*.2, y: first.scrollY+hold.height*.2,
           width: hold.width*.6, height: hold.height*.6, scale: .25 };
@@ -336,13 +465,21 @@ try {
           await page.eval(() => document.querySelector('[data-theme-toggle]').click());
           const current = await sample((back ? 'restored' : 'changed') + p);
           if ((current.theme === first.theme) !== back || current.scrollY !== first.scrollY ||
-              !first.rendered || !sameBox(first.rendered.rail, current.rendered?.rail)) errors.push('Theme or pose mismatch at ' + p);
+              !first.rendered || !sameBox(first.rendered.frame, current.rendered?.frame)) errors.push('Theme or pose mismatch at ' + p);
+          const paper = current.rendered?.paper;
+          if (!first.rendered?.paper || !paper || paper.length !== 3 || !paper.every(Number.isFinite) ||
+            (paper.every((v,i)=>Math.abs(v-first.rendered.paper[i])<.002) !== back))
+            errors.push('Destination did not follow the theme at ' + p);
+          const contrast = await checkHeaderContrast(page,p);
           const rgb = await capture();
           let sum = 0;
           for (let i=0; i<original.length; i++) sum += Math.abs(original[i] - rgb[i]);
           const delta = sum/original.length;
-          report.lighting.push({p, theme: current.theme, delta});
-          if (!(back ? delta < 2 : delta > 5)) errors.push('Unexpected lighting change at ' + p + ': ' + delta);
+          report.lighting.push({p, theme: current.theme, delta, contrast});
+          // The skyline has its own light. Both the original glass and
+          // the landing must still change with the page's colour scheme.
+          const themed = p <= .43944 || p >= .96;
+          if (back ? delta >= 2 : themed && delta <= 5) errors.push('Unexpected lighting change at ' + p + ': ' + delta);
         }
       }
     }
@@ -359,7 +496,7 @@ try {
     report.science = await page.eval(async () => (await import('/static/site/scene/scene.js')).getScene()?.cosmosState());
     if (!report.science?.active || !(report.science.P > .12 && report.science.P < .8)) errors.push('Science storm did not start');
     await page.eval(async () => {
-      for (const p of [.04, .85, .17, 1, .57, .02, 1]) {
+      for (const p of [.04, .87, .14778, 1, .416111, .752, .63333, .02, 1]) {
         window.openingCheck.seek(p);
         await new Promise(requestAnimationFrame);
       }
@@ -372,12 +509,15 @@ try {
         first[name].some((v, i) => Math.abs(v - back[name][i]) > 1);
       if (Math.abs(first.scrollY - back.scrollY) > 1 || ['about','title','role','rail','caption'].some(changed) ||
           !(Math.abs(first.rendered?.p - back.rendered?.p) < .002)) errors.push('Geometry changed on reversal at ' + p);
+      for (const name of [...landing,'titleAlpha','roleAlpha','railAlpha']) {
+        if (Math.abs(first[name] - back[name]) > .001) errors.push(name + ' changed on reversal at ' + p);
+      }
     }
     await sample('return', 0);
     if (o.resize) {
       // Change aspect ratio while the rail is pinned. Leave the script
       // running in the same document with the same WebGL context.
-      await sample('before-resize', .94);
+      await sample('before-resize', .96);
       report.resize = [];
       const rotated = size.mobile ? { ...size, width:size.height, height:size.width } :
         { ...size, width:Math.round(size.width*.72), height:Math.round(size.height*.87) };
@@ -385,17 +525,15 @@ try {
         await page.setViewport(viewport);
         await sleep(450);
         const next = await page.eval(prepare);
-        if (next.width !== viewport.width || Math.abs(next.screens-(next.touch?6:8.4))>.005)
+        if (next.width !== viewport.width || Math.abs(next.screens-openingScreens(next.touch))>.005)
           errors.push('Incorrect travel after resize at '+viewport.width);
-        const read = await page.eval(async () => {
-          window.openingCheck.seek(.94);
-          for (let i=0; i<5; i++) await new Promise(requestAnimationFrame);
-          return window.openingCheck.read();
-        });
+        // Inspect the preserved position before any corrective seek.
+        const read = await page.eval(() => window.openingCheck.read());
         report.resize.push({ viewport, ...read });
-        if (read.glError || read.lost || !read.rendered?.active || !(Math.abs(read.rendered.p-.94)<.002) ||
-          read.scrollWidth>next.width || !sameBox(read.rail, read.rendered.rail))
-          errors.push('Rail or renderer slipped after resize at '+viewport.width);
+        if (read.glError || read.lost || !read.rendered?.active || !(Math.abs(read.rendered.p-.96)<.002) ||
+          read.scrollWidth>next.width || !sameBox(next.field, read.rendered.frame) ||
+          read.drawingTransform !== 'none' || read.written <= .1 || read.copyAlpha < .99 || !read.pinned)
+          errors.push('Opening or landing slipped after resize at '+viewport.width);
       }
       await sample('after-resize', 1);
     }

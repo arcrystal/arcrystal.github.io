@@ -109,7 +109,8 @@ export function createVortex(gl, programs, coarse) {
     if(U.uTexB)gl.uniform1i(U.uTexB,1);
     if(U.carriers)gl.uniform1i(U.carriers,2);
     if(U.uReach)gl.uniform1i(U.uReach,5);
-    gl.drawArraysInstanced(primitive,0,verts,n);
+    // A single instance exercises the same pipeline during startup.
+    gl.drawArraysInstanced(primitive,0,verts,f.warm ? 1 : n);
   }
   function prepare(s,f,grid,flight,tex,reach) {
     if(!available())return false;
@@ -192,7 +193,7 @@ export function createVortex(gl, programs, coarse) {
       }
       if(P>IGNITION.start&&P<IGNITION.end&&programs.stormEjecta)
         draw('stormEjecta',soft?1100:phone?2300:4900,6,3);
-      if(P>.249&&P<1.19999)drawField(gl,programs.magnetosphere,pose,w,h,soft||phone,!f.night);
+      if(P>.249&&P<1.19999&&(!f.warm||P>.8))drawField(gl,programs.magnetosphere,pose,w,h,soft||phone||f.warm,!f.night);
       gl.disable(gl.BLEND);
       gl.bindFramebuffer(gl.FRAMEBUFFER,light.fb);
       gl.viewport(0,0,light.w,light.h);
@@ -232,19 +233,29 @@ export function createVortex(gl, programs, coarse) {
     gl.disable(gl.BLEND);
     bind(1,null);bind(0,null);
   }
-  function warm(){
-    if(warmed||!available())return;
+  function warm(scratch){
+    if(!scratch||warmed||surface||!available())return;
     warmed=true;
-    const f={vpW:128,vpH:96,time:0,scale:1,now:performance.now()};
+    const f={vpW:128,vpH:96,time:0,scale:1,now:performance.now(),warm:true};
     const flight=vortexPlan(8,6);
     const reach=texture(8,6,vortexPlanTexels(flight),gl.RGBA),paper=texture(2,2);
-    for(const p of [.28,.5,.817]){
-      if(prepare({p},f,[8,6,16,16],flight,[paper,paper],reach)){
-        gl.scissor(0,0,1,1);composite();
+    try {
+      for(const p of [.28,.5,.817]){
+        if(!prepare({p},f,[8,6,16,16],flight,[paper,paper],reach))break;
+        gl.bindFramebuffer(gl.FRAMEBUFFER,scratch.buffer);
+        gl.viewport(0,0,1,1);
+        gl.disable(gl.SCISSOR_TEST);
+        composite();
       }
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.depthFunc(gl.LESS);
+      bind(5,null);bind(1,null);bind(0,null);
+      gl.deleteTexture(reach);gl.deleteTexture(paper);
+      dispose();
     }
-    gl.deleteTexture(reach);gl.deleteTexture(paper);
-    dispose();
   }
   return {warm,prepare,composite,dispose,inspect:()=>state,
     sweep(now){if(surface&&now-lastUse>4000)dispose();}};

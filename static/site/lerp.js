@@ -238,7 +238,9 @@ export const lensRaw = (P, pin = HOLD.pin) => lensTable(pin).inverse(P);
 // Ramp in the original lens distance, which the camera follows. Cutting
 // travel directly in P would accelerate the bank at each lens pace change.
 // The first .99 screens still show the window at rest.
-function stretch(P,a,b,c,d) {
+export function stretch(P,a,b,c,d) {
+  if (P <= a) return 0;
+  if (P >= d) return 1;
   return (integratedRamp(P,a,b)-integratedRamp(P,c,d))/((c+d-a-b)*.5);
 }
 export function afterimageRaw(P, pin = HOLD.pin) {
@@ -287,19 +289,42 @@ export const cosmosEase = (raw, pin = HOLD.pin) => invertHold(raw, pin, cosmosRa
 const cosmosTouchEase = raw => cosmosEase(raw, HOLD.pinTouch);
 // Exact critically damped response to a scroll step. Discard momentum
 // away from the target, including on a reversal partway through a step.
-function scrollFollower(omega,limit,weight){
+export function scrollFollower(omega,limit,weight,{settle=0,track=0}={}){
   const jumped=(a,b)=>Math.abs(a-b)>limit;
-  let position=0,velocity=0,previous=null;
+  let position=0,velocity=0,previous=null,rest=0,run=0,lastDelta=0,braking=false;
   return (target,dt)=>{
     const blend=weight(target);
+    const delta=previous===null ? 0 : target-previous;
+    rest=delta===0 ? rest+dt : 0;
+    // A wheel can report at a fraction of the display refresh rate.
+    // Hold the brake between reversed samples until the next input
+    // or a short pause. A repeated scrollY alone shouldn't release it.
+    if(track && delta) braking=delta*(position-target)>0;
     if(previous===null || !blend || jumped(previous,target) || dt>.25 || dt<=1e-6){
       position=target;velocity=0;
+      run=lastDelta=0;
+      braking=false;
+    }else if(braking && rest<.05){
+      // The finger has turned back but hasn't crossed the displayed frame
+      // yet. Don't spend the remaining spring travel in the old direction.
+      velocity=run=lastDelta=0;
     }else{
       const error=position-target;
       if(velocity*error>=0)velocity=0;
       const c=velocity+omega*error,decay=Math.exp(-omega*dt);
       position=target+(error+c*dt)*decay;
       velocity=(velocity-omega*c*dt)*decay;
+      // Smooth isolated wheel steps. A continuous drag already supplies
+      // intermediate positions, so shed the lag before the next turn.
+      if(track){
+        run=delta*lastDelta>0 && Math.abs(delta)<=2*Math.abs(lastDelta) ? run+dt : 0;
+        lastDelta=delta;
+      }
+      if(run || (settle && rest>settle/2)){
+        const tail=run ? smoothstep(1-run/track) : smoothstep(2-2*rest/settle);
+        position=target+(position-target)*tail;
+        velocity*=tail;
+      }
       if((position-target)*error<=0 || Math.abs(position-target)<1e-7){
         position=target;velocity=0;
       }

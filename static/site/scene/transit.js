@@ -14,7 +14,8 @@
 // Only seams on screen do any work, and only rows of units that can be in flight are drawn. The
 // grids coarsen on touch screens and when the scene's resolution has dropped; reduced motion keeps
 // the scene's plain seams.
-import { createOpening, OPENING_JOBS } from './opening.js';
+import { createWarmupTarget } from './opening.js';
+import { compilePrograms, later } from './programs.js';
 import { createVortex, VORTEX_JOBS } from './vortex.js';
 import { IGNITION, WIND_END } from './vortex-plan.js';
 import { createDewResources } from './dew-resources.js';
@@ -49,7 +50,7 @@ function layerGrid(k, w, h) {
   return [Math.max(3, Math.floor(w / ((h / rows) * 0.9) + 0.5)), rows];
 }
 
-export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, restored = false }) {
+export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, restored = false, primed = false }) {
   // When this transit replaces one lost with its context (scene.js), and from when: see prepare.
   const born = performance.now();
   const dew = createDewResources(gl, coarse);
@@ -75,50 +76,24 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     return [cr.left, cr.top - br.top, cr.width, cr.height];
   };
   const programs = {};
-  const opening = createOpening(gl, programs, renderPane);
-  // Decode the six images while their shaders link. Later chapters can
-  // still be compiling or running their workers when the reel is usable.
-  opening.prepare();
   const afterimage = createAfterimage(gl, programs, renderPane, coarse, terrain);
   const vortex = createVortex(gl, programs, coarse);
   const snaps = new Map();
+  const scratch = createWarmupTarget(gl);
 
   // ---- programs, compiled off the main thread where the driver allows ------------------------------
-  const ext = gl.getExtension('KHR_parallel_shader_compile');
-  function link(vs, fs) {
-    const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-    const v = mk(gl.VERTEX_SHADER, vs), f = mk(gl.FRAGMENT_SHADER, fs);
-    const p = gl.createProgram();
-    gl.attachShader(p, v);
-    gl.attachShader(p, f);
-    gl.linkProgram(p);
-    return { p, v, f };
-  }
-  function locations(p) {
-    const U = {};
-    const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < n; i++) {
-      const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, '');
-      U[name] = gl.getUniformLocation(p, name);
-    }
-    return U;
-  }
-  function settle(name, L) {
-    if (!gl.getProgramParameter(L.p, gl.LINK_STATUS)) {
-      console.warn(`The ${name} transit did not build; its seam stays plain.`, gl.getShaderInfoLog(L.v) || gl.getShaderInfoLog(L.f) || gl.getProgramInfoLog(L.p));
-      return null;
-    }
-    gl.deleteShader(L.v);
-    gl.deleteShader(L.f);
-    const prog = { p: L.p, U: locations(L.p) };
-    const def = UNIT_PROGRAMS[name];
-    if (def) warm(prog, def);
-    return prog;
-  }
-  // Draw once, a pixel, in the state the seam will use: the driver builds its pipeline now, while
-  // nothing is on screen, rather than on the first frame the seam appears.
-  function warm({ p, U }, def) {
+  function endWarmup() {
+    gl.disable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  // Background compilation can finish while the visitor is looking at a
+  // stationary frame. Keep all of its trial draws on a private surface.
+  function warm({ p, U }, def) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, scratch.buffer);
     gl.disable(gl.SCISSOR_TEST);
     gl.viewport(0, 0, 1, 1);
     gl.useProgram(p);
@@ -128,55 +103,26 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     gl.uniform2f(U.uView, 1, 1);
     if (def.blend !== 'opaque') { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, def.blend === 'add' ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); }
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, 1);
-    gl.disable(gl.BLEND);
+    endWarmup();
   }
   const jobs = [
-    ...OPENING_JOBS,
     ...VORTEX_JOBS,
     ...AFTERIMAGE_JOBS,
     ...Object.entries(UNIT_PROGRAMS).map(([name, def]) => ({ name, vs: def.vs, fs: def.fs, def })),
   ];
   let completed = 0;
-  function finish(j, L) {
-    programs[j.name] = settle(j.name,L);
+  const stopCompiling = compilePrograms(gl, jobs, (name, prog) => {
+    const def = UNIT_PROGRAMS[name];
+    if (!primed && prog && def && scratch) warm(prog, def);
+    programs[name] = prog;
     completed++;
-    if (OPENING_JOBS.includes(j) && (programs[j.name] === null || opening.ready())) {
-      queueMicrotask(() => document.dispatchEvent(new Event('opening:ready')));
-    }
-  }
-  const later = window.requestIdleCallback ? cb => requestIdleCallback(cb, { timeout: 600 }) : cb => setTimeout(cb, 40);
-  if (ext) {
-    const linked = jobs.map(j => ({ j, L: link(j.vs, j.fs) }));
-    const poll = () => {
-      if (gl.isContextLost()) return;
-      const waiting = linked.filter(({ j, L }) => {
-        if (programs[j.name] !== undefined) return false;
-        if (!gl.getProgramParameter(L.p, ext.COMPLETION_STATUS_KHR)) return true;
-        finish(j,L);
-        return false;
-      });
-      if (waiting.length) setTimeout(poll, 50);
-    };
-    poll();
-  } else {
-    // One program per idle moment, so no single frame pays for them all.
-    const next = () => {
-      const j = jobs.find(x => programs[x.name] === undefined);
-      if (!j || gl.isContextLost()) return;
-      finish(j,link(j.vs, j.fs));
-      later(next);
-    };
-    later(next);
-  }
+  }, { stagger: primed });
 
   // The scene's own shader drawing into a snapshot is a new pipeline too: warm it the same way.
   later(() => {
-    if (gl.isContextLost()) return;
-    const t = texture(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE), fb = target(t);
-    renderWorld(0, fb, 1, 1, [0, 0, 1, 1], 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.deleteFramebuffer(fb);
-    gl.deleteTexture(t);
+    if (!scratch || gl.isContextLost()) return;
+    renderWorld(0, scratch.buffer, 1, 1, [0, 0, 1, 1], 0);
+    endWarmup();
   });
 
   const kindOf = s => KINDS[`${s.a}-${s.b}`] || null;
@@ -382,13 +328,13 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       else lensPending = false;
     });
   }
-  // Its pipelines, built at rest like the snapshots' above: the field is the scene's whole shader drawn into
-  // a half float (tier A), a format nothing else draws it into, which a cold shader cache takes seconds to
-  // build; then its mipmaps, and the discs into the acc and onto the canvas in their three blends. Left to
-  // the hold, the first frame waits for them all (on a phone, 5 s at P −0.13).
-  (function warmLens() {
+  // Photography's fallback lens uses a unique half-float target.
+  // Even a trial draw can block WebKit for seconds. Give the normal
+  // photographs until Outdoors to decode before warming this path.
+  let lensQueued = false;
+  function warmLens() {
     later(() => {
-      if (gl.isContextLost() || afterimage.ready() || lens.failed() || programs.lensDiscs === null) return;
+      if (!scratch || gl.isContextLost() || afterimage.ready() || lens.failed() || programs.lensDiscs === null) return;
       if (!programs.lensDiscs || AFTERIMAGE_JOBS.some(j => programs[j.name] === undefined)) { warmLens(); return; }
       const t = texture(2, 2, lens.tier ? gl.RGBA16F : gl.RGBA8, gl.RGBA, lens.tier ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE), fb = target(t);
       renderPane({ mode: 9, a: 4, b: 5, region: [0, 0, 1, 1], clip: null, h: 0, e: 0, vel: 0, lensTier: lens.tier + 1 }, fb, 2, 2);
@@ -397,19 +343,19 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       gl.useProgram(programs.lensDiscs.p);
       gl.disable(gl.SCISSOR_TEST);
       gl.enable(gl.BLEND);
-      for (const [into, b] of [[fb, gl.ONE], [null, gl.ONE], [null, gl.ONE_MINUS_SRC_COLOR], [null, gl.ONE_MINUS_SRC_ALPHA]]) {
-        if (into && !lens.tier) continue;
+      const out = scratch.buffer;
+      for (const [into, b] of [[fb, gl.ONE], [out, gl.ONE], [out, gl.ONE_MINUS_SRC_COLOR], [out, gl.ONE_MINUS_SRC_ALPHA]]) {
+        if (into === fb && !lens.tier) continue;
         gl.bindFramebuffer(gl.FRAMEBUFFER, into);
         gl.viewport(0, 0, 1, 1);
         gl.blendFunc(gl.ONE, b);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, 1);
       }
-      gl.disable(gl.BLEND);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      endWarmup();
       gl.deleteFramebuffer(fb);
       gl.deleteTexture(t);
     });
-  })();
+  }
   // The seam: the window's field when it is due, then the ground over it. The field is drawn while the
   // window shows (−0.13 < P < 0.86): every frame as the lens opens, every other frame after (or at once,
   // if the scroll has run on), and once for the night photograph (0.556–0.74), where it barely changes.
@@ -550,14 +496,11 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     gl.enable(gl.SCISSOR_TEST);
   }
   return {
-    // A fallback lens or an unfinished unit can still warm the default buffer.
-    canHoldFrame: () => completed === jobs.length && afterimage.ready(),
     // A direct seek can beat a worker to its chapter. Wait only for that
     // chapter's resources, and accept the existing fallbacks on failure.
     chapterReady(style, w, h) {
       const settled = job => programs[job.name] !== undefined;
       switch (style) {
-        case 'house': return opening.ready() || opening.unavailable();
         case 'cosmos': return VORTEX_JOBS.every(settled) && programs.cubes !== undefined && programs.flow !== undefined;
         case 'glass': return dew.failed(w, h) || (dew.ready(w, h) &&
           [...KINDS['3-2'].units, 'drops'].every(name => programs[name] !== undefined));
@@ -569,8 +512,9 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     },
     loadingStatus(w, h, home) {
       if (completed < jobs.length) return { stage: 'light', ready: false, percent: 4 + (home ? 10 : 94) * completed / jobs.length };
-      if(home) { opening.warm(); vortex.warm(); afterimage.warm(); }
-      const failed = jobs.some(j => !programs[j.name] && !OPENING_JOBS.includes(j) && !VORTEX_JOBS.includes(j) &&
+      if (home && !primed && scratch) vortex.warm(scratch);
+      if (home && !primed) afterimage.warm();
+      const failed = jobs.some(j => !programs[j.name] && !VORTEX_JOBS.includes(j) &&
         !AFTERIMAGE_JOBS.includes(j) && !(j.name === 'lensDiscs' && afterimage.ready()));
       if (!home || failed) return { stage: 'ready', ready: !failed, failed };
       if (terrain.failed() || dew.failed(w, h)) return { stage: 'ready', ready: false, failed: true };
@@ -585,7 +529,13 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     // Racing's plan (names kept from the ice transition this replaced; scene.js and the tools use them).
     iceReady: (w, h) => dew.ready(w, h),
     iceClickReady: (w,h) => !!programs.shards && !!programs.drops && !!programs.fieldlines && dew.clickReady(w,h),
-    preparePhotography: (now,atWindow) => afterimage.approach(now,atWindow),
+    preparePhotography(now, atWindow) {
+      afterimage.approach(now, atWindow);
+      if (!lensQueued && !afterimage.ready()) {
+        lensQueued = true;
+        warmLens();
+      }
+    },
     // Outdoors' height plate shares texture unit 7 with Racing.
     plateReady: () => terrain.plateReady(),
     bindPlate: () => terrain.bindPlate(),
@@ -593,12 +543,11 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     bindIce: (w, h) => dew.bind(w, h, undefined, true),
     iceStats: (w, h) => dew.stats(w, h),
     prepareChessMask,
-    opening,
     cosmosState: vortex.inspect,
     // The board for a click into Chess: where it stands, and its ink (null until drawn).
     inkClick: (W, H) => (inkB.mask ? { box: inkB.at || inkBox(W, H), mask: inkB.mask } : null),
     inkBoard(box, W, H) { inkB.box = box; inkB.W = W; inkB.H = H; },
-    dispose() { opening.dispose(); vortex.dispose(); afterimage.dispose(); document.removeEventListener('dew:card', updateCard); dew.dispose(); terrain.dispose(); lens.dispose(); snaps.forEach(dropSnap); snaps.clear(); plans.forEach(p=>gl.deleteTexture(p.t)); if (lead) gl.deleteTexture(lead.t); lead = null; },
+    dispose() { stopCompiling(); scratch?.dispose(); vortex.dispose(); afterimage.dispose(); document.removeEventListener('dew:card', updateCard); dew.dispose(); terrain.dispose(); lens.dispose(); snaps.forEach(dropSnap); snaps.clear(); plans.forEach(p=>gl.deleteTexture(p.t)); if (lead) gl.deleteTexture(lead.t); lead = null; },
     // What a click's cover reads (opens.js), made once per click from its origin O and far corner:
     // the maze (house), the lead's run (Outdoors); null for processes computed on the fly.
     bakeEffect(style, O, far, w, h) {
@@ -855,9 +804,8 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     },
 
     // Let go of the snapshots of seams that have been off screen for a while.
-    sweep(now, showingOpening = false) {
+    sweep(now) {
       if (++frame % 120) return;
-      if (!showingOpening) opening.sweep(now);
       vortex.sweep(now);
       lens.sweep(now);
       afterimage.sweep(now);

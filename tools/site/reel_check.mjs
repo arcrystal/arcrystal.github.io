@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Probe the real opening and darkroom shaders on the GPU. Read back the
-// plotted heights before rasterization and project the selected sky cores
+// plotted rules before rasterization and project the selected sky cores
 // back into the source photograph. Needs tools/site/serve.mjs.
 import {parseArgs} from 'node:util';
 import {launch} from './cdp.mjs';
@@ -15,8 +15,8 @@ try{
   await page.goto(url);
   const result=await page.eval(async()=>{
     const scene='/static/site/scene/';
-    const [{FIT,FIT_MATH},{BASE},{readStars},{siderealMotion},{params,height,gradient,CRITICAL,S}]=await Promise.all([
-      'glsl/fit-math.js','glsl/sidereal.js','star-field.js','sidereal-motion.js','fit-plan.js',
+    const [{PLOT_VS,FOLD_VS},{BASE},{readStars},{siderealMotion},{plate,descent},{columns,rows,facades,foldPose,foldTime}]=await Promise.all([
+      'glsl/fold.js','glsl/sidereal.js','star-field.js','sidereal-motion.js','fit-plan.js','fold-plan.js',
     ].map(src=>import(scene+src)));
     const photo=new Image();
     photo.src=scene+'data/atacama.jpg';
@@ -24,7 +24,7 @@ try{
     const points=readStars(photo);
     const gl=document.querySelector('canvas').getContext('webgl2');
     // Read geometry before perspective division, with rasterization off.
-    function probe(src,count,uniforms={}){
+    function probe(src,count,uniforms={},instances=1,facade=null,projected=false){
       const p=gl.createProgram();
       for(const [type,text] of [[gl.VERTEX_SHADER,src],[gl.FRAGMENT_SHADER,
         '#version 300 es\nprecision highp float;out vec4 c;void main(){c=vec4(0.);}']]){
@@ -33,138 +33,207 @@ try{
         if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
         gl.attachShader(p,sh);
       }
-      gl.transformFeedbackVaryings(p,['testPoint'],gl.INTERLEAVED_ATTRIBS);
+      const varyings=projected?['gl_Position']:facade?['world','uv']:['testPoint'];
+      gl.transformFeedbackVaryings(p,varyings,gl.INTERLEAVED_ATTRIBS);
       gl.linkProgram(p);
       if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
       gl.useProgram(p);
-      for(const [key,x] of Object.entries(uniforms))gl['uniform'+x.length+'fv'](gl.getUniformLocation(p,key),x);
-      const out=new Float32Array(count*4);
+      for(const [key,x] of Object.entries(uniforms)){
+        const location=gl.getUniformLocation(p,key);
+        if(typeof x==='number')gl.uniform1f(location,x);
+        else gl['uniform'+x.length+'fv'](location,x);
+      }
+      const out=new Float32Array(count*instances*(varyings.length===2?5:4));
       const buffer=gl.createBuffer();
       gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,buffer);
       gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER,out.byteLength,gl.STREAM_READ);
+      let vertices;
+      if(facade){
+        vertices=gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER,vertices);
+        gl.bufferData(gl.ARRAY_BUFFER,facade,gl.STATIC_DRAW);
+        for(let i=0;i<2;i++){
+          gl.enableVertexAttribArray(i);
+          gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);
+          gl.vertexAttribDivisor(i,0);
+        }
+      }
       gl.enable(gl.RASTERIZER_DISCARD);
-      gl.beginTransformFeedback(gl.POINTS);gl.drawArrays(gl.POINTS,0,count);gl.endTransformFeedback();
+      gl.beginTransformFeedback(gl.POINTS);
+      gl.drawArraysInstanced(gl.POINTS,0,count,instances);
+      gl.endTransformFeedback();
       gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER,0,out);
       gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,null);
       gl.deleteBuffer(buffer);
+      if(vertices){
+        for(let i=0;i<2;i++)gl.disableVertexAttribArray(i);
+        gl.deleteBuffer(vertices);
+      }
       gl.deleteProgram(p);
       if(gl.getError()||!out.every(Number.isFinite))throw Error('Invalid geometry');
-      return Array.from({length:count},(_,i)=>out.subarray(4*i,4*i+4));
+      if(facade)return out;
+      return Array.from({length:count*instances},(_,i)=>out.subarray(4*i,4*i+4));
     }
 
-    // Sample world positions and coefficients in the shader with transform
-    // feedback. The reference uses the JS generator that placed the first
-    // wireframe. Include the fold bifurcation and both sides of the handoff.
-    const phases = [0,.28,.46,.54,.56,.59,.615,.66,.70,.72,.74,.76,.78,.805,.82,.90,1];
-    const trials = [...phases.map(p=>params(p)),...[1.01,1,.99,.8,.799].map(k=>[0,k*CRITICAL,1])];
-    const at = `#version 300 es
-      precision highp float;
-      ${FIT_MATH}
-      uniform vec3 testCoefficients;
+    const data=facades(), folds=[], stride=2*columns*5;
+    if(data.length!==2*columns*8)throw Error('Incomplete facade attributes');
+    const project=(size,seconds,frame=[0,0,180,120])=>probe(FOLD_VS,2*columns,
+      {...foldPose(seconds,size[0]/size[1]),size,seconds,frame},rows,data,true);
+    // Recover the printed line centres. The trace has 33 samples, resampled
+    // in the saddle's parameter space before the camera projects it.
+    const plot=PLOT_VS.replace('void main()', 'void plotVertex()')+`
       out vec4 testPoint;
-    `;
-    let samples=0, maxHeightError=0, maxSlopeError=0;
-    for(const coefficients of trials){
-      const rows=probe(at+`
-        void main(){
-          vec2 xy=vec2(gl_VertexID%81-40,gl_VertexID/81-30)*.0625;
-          vec2 e=vec2(.002,0.);
-          float z=landscape(xy,testCoefficients);
-          float dy=landscape(xy+e.yx,testCoefficients)-landscape(xy-e.yx,testCoefficients);
-          testPoint=vec4(xy,z,dy/(2.*e.x));
-          gl_Position=vec4(0.,0.,0.,1.);
-        }`,81*61,{testCoefficients:coefficients});
-      for(const [x,y,z,dy] of rows){
-        const expected=height(x,y,coefficients), slope=gradient(x,y,coefficients)[1];
-        maxHeightError=Math.max(maxHeightError,Math.abs(z-expected));
-        maxSlopeError=Math.max(maxSlopeError,Math.abs(dy-slope));
-        if(coefficients[1]<=.8*CRITICAL && !(dy>.19))
-          throw Error('A closed curve survived into the ribbon pass at '+[x,y]);
-        samples++;
-      }
-    }
-    // Reconstruct the critical point on the actual GPU. At A*, the
-    // vertical derivative has its zero at -s. The same sample is negative
-    // just before cancellation and positive just afterwards.
-    const slopes=probe(at+`
       void main(){
-        vec2 xy=vec2(0.,-testCoefficients.x);
-        vec2 e=vec2(0.,.001);
-        vec3 c=vec3(0.,testCoefficients.y*(1.01-.01*float(gl_VertexID)),1.);
-        float dy=landscape(xy+e,c)-landscape(xy-e,c);
-        testPoint=vec4(dy/(2.*e.y),xy,1.);
-        gl_Position=vec4(0.,0.,0.,1.);
-      }`,3,{testCoefficients:[S,CRITICAL,1]}).map(v=>v[0]);
-    if(!(slopes[0]<-.009 && Math.abs(slopes[1])<.0002 && slopes[2]>.009))
-      throw Error('The GPU minimum and saddle did not cancel at A*: '+slopes);
-    if(maxHeightError>1e-5 || maxSlopeError>.002)throw Error('GPU/JS landscape mismatch '+[maxHeightError,maxSlopeError]);
-
-    // Compare the coordinates of every vertex used to print the actual
-    // 19-by-19 cover mesh with its first live projection. Vary the plate
-    // size and its location independently of the screen's aspect ratio.
-    const {plate,lens:fitLens}=await import(scene+'fit-plan.js');
-    let plateError=0, contactDrift=0;
-    for(const [w,h,source] of [[1440,900,[535,142,182,182*2/3]],[390,844,[19,113,112,112*2/3]],[900,390,[279,97,120,80]]]){
-      const wire=probe(FIT+`
-        out vec4 testPoint;
-        void main(){
-          vec2 xy=vec2(gl_VertexID%19-9,gl_VertexID/19-9)*vec2(.125,.1)-vec2(.38,0.);
-          vec4 pos=project(xy,landscape(xy,coeff));
-          vec2 pixel=(.5+pos.xy/pos.w*vec2(.5,-.5))*size;
-          testPoint=vec4(xy,pixel);
-          gl_Position=pos;
-        }`,19*19,{size:[w,h],t:[0],coeff:params(0),...fitLens(0,w,h,source)});
-      for(const [x,y,u,v] of wire){
-        const [a,b]=plate(x,y);
-        plateError=Math.max(plateError,Math.hypot(u-source[0]-a*source[2]/180,v-source[1]-b*source[3]/120));
-      }
-
-      // At the print's full impression, the warped glass point beneath
-      // the bead must meet the exact same coordinate in the ridge shader.
-      for(const phase of [.635,.65,.66,.68,.694]){
-        const [[distance]]=probe(FIT+`
-          out vec4 testPoint;
-          void main(){
-            vec4 pos=project(bead.xy,bead.z);
-            vec2 pixel=(.5+pos.xy/pos.w*vec2(.5,-.5))*size;
-            testPoint=vec4(distance(printMap(pixel),bead.xy)*radius(),pixel,1.);
-            gl_Position=pos;
-          }`,1,{size:[w,h],t:[phase],coeff:params(phase),...fitLens(phase,w,h,source)});
-        contactDrift=Math.max(contactDrift,distance);
+        plotVertex();
+        vec2 px=(.5+vec2(.5,-.5)*gl_Position.xy)*size;
+        testPoint=vec4(px,float(gl_InstanceID),float(gl_VertexID/2));
+      }`;
+    const trace=descent().filter((_,i)=>i%8===0);
+    const sample=j=>{
+      const a=j*32/36, index=Math.floor(a);
+      return trace[index].map((v,k)=>v+(trace[Math.min(32,index+1)][k]-v)*(a-index));
+    };
+    let plateError=0, gridError=0, samples=0;
+    for(const [w,h,frame] of [[1440,900,[535,142,182,182*2/3]],[390,844,[19,113,112,112*2/3]],[900,390,[279,97,120,80]]]){
+      for(const seconds of [0,1.03]){
+        const size=[w,h], mesh=project(size,seconds,frame);
+        const vertices=probe(plot,74,{...foldPose(seconds,w/h),size,seconds,frame},40);
+        for(let i=0;i<vertices.length;i+=2){
+          const [left,top,id,j]=vertices[i], [right,bottom]=vertices[i+1];
+          // Instance 39 is a disk. The middle pair straddles the bead.
+          if(id===39 && j!==18)continue;
+          const x=(left+right)/2, y=(top+bottom)/2;
+          const k=id%19-9, u=j/18-1;
+          if(!seconds){
+            const [a,b]=id>=38 ? plate(...sample(id===39?0:j)) : id<19 ?
+              plate(k*.125-.38,u*.9) : plate(1.125*u-.38,k*.1);
+            plateError=Math.max(plateError,Math.hypot(x-frame[0]-a*frame[2]/180,y-frame[1]-b*frame[3]/120));
+          }
+          if(id<38){
+            // Every half division of the print coincides with a vertex
+            // of the full sheet, even while the yellow frame is growing.
+            const col=(id<19?2*id:j)*(columns-1)/36, row=(id<19?j:2*(id-19))*rows/36;
+            const n=8*(Math.min(row,rows-1)*columns+col)+(row===rows?4:0);
+            const px=w*.5*(1+mesh[n]/mesh[n+3]), py=h*.5*(1-mesh[n+1]/mesh[n+3]);
+            gridError=Math.max(gridError,Math.hypot(x-px,y-py));
+          }
+          samples++;
+        }
       }
     }
-    if(plateError>.001 || contactDrift>.5)
-      throw Error('Printed surface registration error in CSS pixels '+[plateError,contactDrift]);
+    if(!(plateError<.001 && gridError<.001))
+      throw Error('Plot registration error '+JSON.stringify({plateError,gridError}));
 
-    // Use the production vertex solver (including its iteration budget).
-    // At the exchange each of the 61 ribbons should sit at the phase zero
-    // of the corresponding fragment ridge, even at the old saddle.
-    const {CITY_VS}=await import(scene+'glsl/fit-print.js');
-    const {levelY,cancellation}=await import(scene+'fit-plan.js');
-    const city=CITY_VS.slice(0,CITY_VS.indexOf('void main()'));
-    let levelError=0, phaseError=0;
-    for(const size of [[390,844],[1440,900]])for(const t of [.756,.76,.765,.78,.805]){
-      const coeff=params(t);
-      if(cancellation(t)!==0)throw Error('Forks have not closed at the handoff');
-      const lines=probe(city+`
-        out vec4 testPoint;
-        void main(){
-          int i=gl_VertexID/501, j=gl_VertexID%501;
-          float c=float(36-i)*lambda;
-          float u=float(j)/500.;
-          float x=(u-.5)*size.x/size.y*60.*lambda;
-          float y=solve(x,c);
-          vec2 px=vec2(u,.6-y/(60.*lambda))*size;
-          float err=abs(landscape(printMap(px),coeff)-c)/lambda;
-          testPoint=vec4(x,y,c,err);
-          gl_Position=vec4(0.,0.,0.,1.);
-        }`,61*501,{size,coeff,t:[t]});
-      for(const [x,y,c,err] of lines){
-        levelError=Math.max(levelError,Math.abs(y-levelY(x,c,coeff[1])));
-        phaseError=Math.max(phaseError,err);
+    // Capture the production shader's world and UV outputs directly.
+    // Drawing points retains strip order, including both copies of a seam.
+    const profiles=[];
+    for(const size of [[1440,900],[390,844]]){
+      const frame=time=>{
+        const seconds=foldTime(time);
+        return probe(FOLD_VS,2*columns,{...foldPose(seconds,size[0]/size[1]),seconds,size},rows,data);
+      };
+      const history=[];
+      for(const seconds of [1.9,3.6,5.7,7.49,8.5,8.988,9.4,9.9,11.45,12.55,13.8,15.5]){
+        const mesh=frame(seconds), prev=history.at(-1)?.mesh;
+        const label=size.join('x')+' at '+seconds+'s';
+        let change=0;
+        for(let r=0;r<rows;r++)for(let x=0;x<columns;x++){
+          const i=r*stride+x*10;
+          if(r>0)for(let k=0;k<5;k++){
+            if(mesh[i+k]!==mesh[i-stride+5+k])throw Error('Open fold at '+[x,r]+' on '+label);
+          }
+          for(let side=0;side<2;side++){
+            const j=i+5*side, u=x/(columns-1), v=(r+side)/rows;
+            if(Math.abs(mesh[j+3]-u)>1e-5 || Math.abs(mesh[j+4]-v)>1e-5)
+              throw Error('Grid registration failed at '+[x,r]+' on '+label);
+          }
+          if(prev)for(let k=0;k<3;k++)change+=(mesh[i+k]-prev[i+k])**2;
+        }
+        change=Math.sqrt(change/(columns*rows));
+        if(prev && change<.05)throw Error('Stationary mesh on '+label);
+        // A tilted plane also has depth range. Measure displacement out
+        // of the plane through three interior vertices in world space.
+        const point=(u,v)=>{
+          const i=Math.round((columns-1)*u)*10+Math.round(rows*v)*stride;
+          return mesh.subarray(i,i+3);
+        };
+        const a=point(.25,.25),b=point(.75,.25),c=point(.25,.75);
+        const [x,y,z]=b.map((v,i)=>v-a[i]),[u,v,w]=c.map((v,i)=>v-a[i]);
+        const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u;
+        let variance=0;
+        for(let i=0;i<mesh.length;i+=10)
+          variance+=((mesh[i]-a[0])*nx+(mesh[i+1]-a[1])*ny+(mesh[i+2]-a[2])*nz)**2;
+        const relief=Math.sqrt(variance/(columns*rows))/Math.hypot(nx,ny,nz);
+        if(!(relief>.05))throw Error('Flat grid on '+label);
+        const stats={size:size.join('x'),seconds,relief,change};
+        if(seconds===7.49){
+          // The crest rolls over physically. Look for triangles that face
+          // back down towards the water, independent of the moving camera.
+          let overturned=0;
+          for(let i=0;i<mesh.length;i+=10){
+            if(i%stride===stride-10)continue;
+            const dx=mesh[i+10]-mesh[i], dz=mesh[i+12]-mesh[i+2];
+            if(dx*(mesh[i+7]-mesh[i+2])>dz*(mesh[i+5]-mesh[i]))overturned++;
+          }
+          if(overturned<.001*columns*rows)throw Error('Lost the plunging crest on '+label);
+          stats.overturned=overturned;
+        }
+        if(seconds===15.5){
+          // Recover the far roofline in the About print's coordinates.
+          // Measure from the shoreline crease up to the very last row.
+          const roofs=[[216,193],[322,155.5],[386,124],[456,103],[488,45],[490,19],[650,145],[706,176]];
+          let error=0;
+          for(const [x,y] of roofs){
+            const j=(x+148)/2*10, roof=(rows-1)*stride+j+5, base=80*stride+j;
+            const X=493+mesh[roof]/.00290, Y=328-(mesh[roof+1]-mesh[base+1])/.00292;
+            error=Math.max(error,Math.hypot(x-X,y-Y));
+          }
+          if(!(error<.01))throw Error('Boston roof error '+error+' on '+label);
+          stats.roofError=error;
+          // All cast vertices should land on the river along parallel
+          // rays from the rising sun, starting at those very same roofs.
+          const shadow=probe(FOLD_VS,2*columns,
+            {...foldPose(seconds,size[0]/size[1]),size,seconds,projectShadow:1},1,data);
+          let direction;
+          for(let j=0;j<stride;j+=10){
+            const roof=(rows-1)*stride+j+5;
+            const h=mesh[roof+1]+.243;
+            const ray=[(shadow[j+5]-mesh[roof])/h,(shadow[j+7]-mesh[roof+2])/h];
+            if(Math.abs(shadow[j+6]+.2427)>.0001 || ray[1]<1)
+              throw Error('A ray missed the river at '+j);
+            direction??=ray;
+            if(Math.hypot(ray[0]-direction[0],ray[1]-direction[1])>.0001)
+              throw Error('Shadow direction depends on roof position at '+j);
+          }
+        }
+        folds.push(stats);
+        history.push({seconds,mesh});
+      }
+      // Sample the projected surface on both sides of the 4D turn,
+      // change of lens, ripple onset and breaker handoff.
+      for(const seconds of [1.32,3.24,5.35,6.69,7.78,8.5,8.988,9.62]){
+        const before=project(size,seconds-.0001), after=project(size,seconds+.0001);
+        let jump=0, low=1, high=-1;
+        for(let i=0;i<before.length;i+=4){
+          const x=before[i]/before[i+3], y=before[i+1]/before[i+3];
+          if(before[i+3]<=0 || Math.abs(x)>1 || Math.abs(y)>1)continue;
+          const dx=(x-after[i]/after[i+3])*size[0]/2, dy=(y-after[i+1]/after[i+3])*size[1]/2;
+          jump=Math.max(jump,Math.hypot(dx,dy));
+          low=Math.min(low,y);
+          high=Math.max(high,y);
+        }
+        const height=(high-low)/2;
+        // At the start of the rotation the drawing is still inside
+        // the expanding tile, about one sixth of a portrait viewport.
+        const minHeight=seconds===1.32?.14:.2;
+        if(!(height>minHeight && jump<1))throw Error('Fold lost continuity '+JSON.stringify({size,seconds,height,jump}));
+        profiles.push({size:size.join('x'),seconds,height,jump});
+      }
+      for(const {seconds,mesh} of history.reverse()){
+        const repeat=frame(seconds);
+        if(!repeat.every((v,i)=>v===mesh[i]))throw Error('Fold changed on reversal at '+seconds+'s');
       }
     }
-    if(levelError>1e-5 || phaseError>.001)throw Error('Ridge handoff slipped '+[levelError,phaseError]);
 
     // Compare against an independent decode of the real image, and
     // check each light still fits within the closing aperture at .355.
@@ -249,7 +318,7 @@ try{
         if(phase===.94 && coverage.some(p=>p[0]>.001))throw Error('Studio still visible under prints');
       }
     }
-    return {samples,maxHeightError,maxSlopeError,slopes,plateError,contactDrift,levelError,phaseError,sourcePixels:mismatch,uvDrift:drift,pupilRadius:offset,rotation};
+    return {samples,plateError,gridError,folds,profiles,sourcePixels:mismatch,uvDrift:drift,pupilRadius:offset,rotation};
   });
   console.log(result);
   if(result.rotation>1e-5)throw Error('The sky turned during the exposure');

@@ -8,7 +8,7 @@
   background: var(--c-panel); color: var(--c-fg);
   font: 500 clamp(.77rem, 1.06vw, .92rem)/1.28 var(--font);
   font-variant-numeric: tabular-nums; text-align: start;
-  opacity: calc(clamp(0, 3 * var(--about-train, 1) - 2, 1) * (1 - var(--window-light, 0)));
+  opacity: calc(1 - var(--window-light, 0));
 }
 .ab-plate.on-river .ab-trip, .from-cover:is(.in-flight,.pressing) .ab-trip { pointer-events: none; }
 .ab-plate.on-river .ab-trip:has(:focus-visible) { opacity: 1; }

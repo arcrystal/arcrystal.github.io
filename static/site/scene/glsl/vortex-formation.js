@@ -14,10 +14,6 @@ vec2 stormBand(float P, vec2 S) {
 float tipDistance(float y) {
   return max(y-uFormation.x,uFormation.y-y);
 }
-float tipLight(float y) {
-  float visible=y>.5?1.:uFormation.z;
-  return mix(visible*smoothstep(-.006,.022,tipDistance(y)),1.,uFormation.w);
-}
 float tipRadius(float y) {
   float d=clamp(tipDistance(y)/.40,0.,1.);
   // Keep the contact very small. The two walls flare out immediately
@@ -26,8 +22,74 @@ float tipRadius(float y) {
 }
 `;
 
-// Deform the two ends of the same 3D spiral. Twist tightens at the tips
-// and unwinds as the throat opens, so the strands line up at contact.
+// Material coordinate q runs from the eye (0) to the outer lip (1).
+// Both banks trail the spin. Moving inwards advances the same turn on
+// either bank, even though one current climbs and the other falls.
+export const FUNNEL = /* glsl */ `
+float mouthRadius(){
+  return min(.53*uView.x,.77*uView.y);
+}
+float catchLight(float side){
+  return smoothstep(.40,.90,uRiver.w) * (side<0. ? .79+.21*uFormation.z : 1.);
+}
+float pickup(float side){
+  return smoothstep(.108,side>0.?.806:.852,uRiver.w);
+}
+// The whole flow rolls out of the same narrow line of water. At first
+// the near and far sides have almost no vertical separation. Their
+// turning radius grows ahead of the lift of the two eyes.
+vec3 fromRiver(vec3 p,float q,float side,float turn){
+  float lift=pickup(side);
+  if(lift>=1.)return p;
+  float blue=.5+.5*side;
+  float x=mix(.166+.56*q,.046+.908*q,blue);
+  float S=min(uView.x,uView.y);
+  float row=.1035+blue*(.043+.091*smoothstep(.04,1.,uRiver.w));
+  vec3 water=vec3(uRiver.xy+uRiver.z*vec2(x,.026)+vec2(0.,S*row),0.);
+  float arc=turn-TAU*q+side;
+  vec2 bow=vec2(.091*side+.19*cos(arc),.06+.05*sin(arc));
+  water.xy+=4.*lift*S*bow;
+  return mix(water,p,lift);
+}
+vec3 funnel(float q, float side, float turn, float width, float phase, float P, out vec2 tangent){
+  float eye=side>0.?uFormation.x:uFormation.y;
+  float lip=side>0.?.94:.088;
+  float open=smoothstep(.23,1.08,uRiver.w);
+  float pull=smoothstep(-.035,contactP,P);
+  // A rounded, flaring mouth turning into a drawn-out, narrow stem.
+  // The extra winding builds from within. The lip keeps its momentum.
+  float wall=q*(1.+.27*(1.-q));
+  float y=mix(eye,lip,wall);
+  float curl=1.-q;
+  float a=turn+phase+curl*(7.3+3.1*open+3.25*pull+1.8*q);
+  float roll=10.*q+1.65*uTime+side+5.*P;
+  a+=.135*sin(roll)+.056*sin(2.3*roll+phase);
+  vec2 radial=vec2(cos(a),sin(a));
+  float waist=mix(.355,.457,smoothstep(1.,2.,uView.y/uView.x));
+  float radius=q*mix(waist,1.,q*q);
+  float r=mouthRadius()*radius*width*mix(.72,1.,open);
+  r*=1.+.086*sin(roll+phase)+.067*sin(2.*a-1.1*uTime);
+  // Lean the banks in opposite directions. Cancel the perspective drag
+  // on their centre lines so the eye stays exactly on the point of light.
+  float depth=.56*r;
+  float z=depth*radial.y;
+  float lean=side*(.056+.057*sin(roll));
+  float tilt=mix(.14,.263,open);
+  float bend=r*(lean*radial.x+.03*sin(roll+2.*a));
+  // A slow bend through the whole funnel, shared by neighbouring fibres.
+  float bow=mouthRadius()*.27*q*curl*smoothstep(.0,.32,q);
+  float sway=5.1*q+side*1.3+1.59*uTime+6.*P;
+  float drift=bow*sin(sway);
+  z+=.47*bow*cos(sway);
+  tangent=vec2(-radial.y,.56*tilt*radial.x-lean*radial.y);
+  vec3 p=vec3(.5*uView.x+r*radial.x+drift,
+    y*uView.y+z*(tilt-(y-.5)*uView.y/FOCAL)+bend,z);
+  return fromRiver(p,q,side,turn);
+}
+`;
+
+// The cubes pass through the lower skirt and then climb the full column
+// as the throat opens. Keep their through-route separate from the inflow.
 export const GROW_WIND = FORMATION + /* glsl */ `
 float windY(float s, vec2 band) {
   float t=pow(min(s/.85,1.),1.15);

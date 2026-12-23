@@ -31,14 +31,14 @@ export function stormTurns(P, touch) {
 // opening of the joined throat. The moving edge of About Me can still
 // mask the crown on short screens. Wait until it clears before lighting it.
 export function stormFormation(P, clipTop = 0, touch = false) {
-  const rise = clamp01((P + .2) / (CONTACT + .2));
-  // The shorter hold clears the header later. Start its descent just
-  // as the space opens so a fully formed funnel never pops into view.
-  const start = touch ? .068 : -.014;
-  const drop = clamp01((P - start) / (CONTACT - start));
-  const bottom = .5 + .515 * (1 - rise) * (1 - .48 * rise);
-  const top = .5 - .415 * (1 - drop) * (1 + .36 * drop);
-  const light = smoothstep(drop * 4) * (1 - smoothstep(clipTop / .048));
+  // The eddies are already open on the water. Draw the two centres
+  // out of those shallow bowls together, gaining reach right up to contact.
+  const rise = clamp01((P + .18) / (CONTACT + .18));
+  const reach = rise * rise * (1.79 - .79 * rise);
+  const bottom = .5 + .35 * (1 - reach);
+  const top = .5 - .327 * (1 - reach);
+  const glow = touch ? smoothstep((P - .045) / .078) : smoothstep((P + .067) / .146);
+  const light = glow * (1 - smoothstep(clipTop / .048));
   return [bottom, top, light, smoothstep((P - CONTACT) / .114)];
 }
 

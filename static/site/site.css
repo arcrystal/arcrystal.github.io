@@ -75,7 +75,7 @@ html.js { scrollbar-gutter: stable; }
   .site-header:is([data-science-paper], [data-cosmos]) .site-nav { text-shadow: none; }
 }
 html[data-scrolled] body:not([data-page="home"]) .site-header,
-html[data-scrolled]:is(:not(.gl), .motion-paused) body[data-page="home"] .site-header {
+html[data-scrolled]:is(:not(.gl), .motion-paused) body[data-page="home"]:not(:has(> .is-opening)) .site-header {
   color: var(--c-fg);
   text-shadow: none;
   background: color-mix(in oklab, var(--c-bg) 82%, transparent);
@@ -177,10 +177,10 @@ body:has(.large-type) .brand-mark { display: block; }
 
 /* Behind every page; in front only while an expand covers the screen. Sections it draws behind
    (the hero, the bands, a destination's hero, the next card) go transparent once it is ready. */
-.scene { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 600ms linear; }
-html.gl .scene { opacity: 1; }
+.scene, .opening-surface { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 600ms linear; }
+html.gl .scene, .scene.is-opening, .opening-surface.is-opening { opacity: 1; }
 /* The live reel replaces its SVG on the very same frame. */
-html.gl body[data-page="home"] .scene { transition: none; }
+body[data-page="home"] .scene, .opening-surface { transition: none; }
 .scene.is-front { z-index: 100; transition: none; opacity: 1; }
 .xp-wait--scene { position: fixed; z-index: 101; }
 html[data-xp-reveal] main > :not(.d-hero), html[data-xp-reveal] .contact, html[data-xp-reveal] .site-foot { opacity: 0; }
@@ -217,8 +217,8 @@ main > *, .contact, .site-foot { transition: opacity 420ms var(--ease-out); }
 /* And one that follows a transition: its heading arrives as soon as the transition is done. */
 .seam-hold + .band { padding-top: clamp(28px, 4vh, 48px); align-items: start; }
 .band-art { position: absolute; inset: 0; z-index: -1; overflow: hidden; transition: opacity 600ms linear; }
-html.gl .band { background: transparent; }
-html.gl .band-art { opacity: 0; }
+html.gl .band, .is-opening ~ main .band.from-cover { background: transparent; }
+html.gl .band-art, .is-opening ~ main .from-cover .band-art { opacity: 0; }
 .band-inner { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(32px, 5vw, 72px); }
 @media (min-width: 900px) { .band-inner { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); align-items: center; } }
 .band-head { display: grid; gap: var(--s-3); align-content: start; }
@@ -964,7 +964,7 @@ body[data-page="home"] .contact::before {
 /* ---- Print ------------------------------------------------------------------------------------- */
 
 @media print {
-  .site-header, .scene, .crystal, .band-art, .hero-cue, .d-hero-art, .d-next, .site-foot, .skip-link, .xp { display: none !important; }
+  .site-header, .scene, .opening-surface, .crystal, .band-art, .hero-cue, .d-hero-art, .d-next, .site-foot, .skip-link, .xp { display: none !important; }
   body, .d-hero, .contact { background: #fff !important; color: #000 !important; }
   .d-hero { min-height: 0; padding: 0 0 24px; }
   a { color: inherit; }
@@ -986,30 +986,21 @@ body[data-page="home"] .contact::before {
 .band--about.from-cover {
   min-height: calc(117svh - var(--trip-room,0px));
   padding-block: calc(var(--header-h) + clamp(12px, 4svh, 40px)) calc(22svh - var(--trip-room,0px));
-  --about-title: 0; --about-body: 0; --about-train: 0;
 }
-.band--about.from-cover .band-info { top: calc(var(--header-h) + 8px); opacity: var(--about-body); }
+.band--about.from-cover .band-info { top: calc(var(--header-h) + 8px); }
 .band--about.in-flight { pointer-events: none; }
 .js:not(.motion-paused) .band.from-cover > .band-inner > * {
   transition: none; translate: none; opacity: 1;
 }
 @media screen {
-  /* Pin the grid only during the exchange of canvas ink and vector ink. */
+  /* Pin the grid only while the live page settles onto its paper. */
   .from-cover.pressing::before { content: ""; height: var(--grid-height); }
   .from-cover.pressing > .band-inner { position: fixed; inset: var(--grid-top) 0 auto; }
   .from-cover.pressing > .band-info { position: fixed; }
-  .from-cover .band-head {
-    clip-path:inset(0 calc(100% - 100% * var(--about-title)) 0 0);
-    translate:calc((var(--about-body) - 1) * 70px) 0 !important;
-  }
-  .from-cover .ab-plate figcaption { opacity:clamp(0,3 * var(--about-train) - 2,1); }
-  .from-cover .ab-sketch {
-    transform-origin:50% 60%; opacity:0;
-  }
 }
 @media print {
   [data-opening], .hero-play { display: none !important; }
-  .hero-inner, .band.from-cover :is(.band-inner,.band-head,.band-body,.ab-sketch) {
+  .hero-inner, .band.from-cover :is(.band-inner,.band-head,.band-body) {
     translate: none !important; mask-image: none !important; opacity: 1 !important;
   }
 }

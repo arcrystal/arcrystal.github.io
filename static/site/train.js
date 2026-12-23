@@ -60,7 +60,7 @@ export const trainControls = `<div class="ab-trip" role="group" aria-label="Two 
 // back along the rail and release it to run the quicker trip to that lamp.
 const arrival = 726, span = 576;
 
-export function mountTrain(about, scope, motion) {
+export function mountTrain(about, scope, motion, moveTrain) {
   const panel = about.querySelector('.ab-trip');
   const sketch = about.querySelector('.ab-sketch');
   const cars = sketch?.querySelector('.ab-cars');
@@ -89,6 +89,11 @@ export function mountTrain(about, scope, motion) {
     frame = 0;
     panel.classList.remove('trip-running');
     cars.style.removeProperty('translate');
+    moveTrain(0);
+  }
+  function position(x){
+    cars.style.translate=x+'px';
+    moveTrain(x);
   }
   function show() {
     const d = range.valueAsNumber;
@@ -105,7 +110,7 @@ export function mountTrain(about, scope, motion) {
   function preview() {
     rest();
     show();
-    if (!still()) cars.style.translate = -scale * range.valueAsNumber + 'px';
+    if (!still()) position(-scale * range.valueAsNumber);
   }
   function run() {
     rest();
@@ -122,7 +127,7 @@ export function mountTrain(about, scope, motion) {
         const { x, speed } = atTime(journey, t);
         dots[i].style.left = 100 * x / journey.distance + '%';
         dots[i].style.bottom = 100 * speed / LIMIT + '%';
-        if (i === 1) cars.style.translate = scale * (x - journey.distance) + 'px';
+        if (i === 1) position(scale * (x - journey.distance));
       });
       frame = requestAnimationFrame(tick);
     }

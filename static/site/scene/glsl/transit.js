@@ -41,6 +41,11 @@ vec3 riverSky(vec2 q, vec2 px, vec3 sky, float P) {
   float glints=noise(p*vec2(2.4,3.44)+vec2(roll,ripple*3.));
   float swell=(roll-.47)*.103+(ripple-.5)*.043;
   float horizon=max(uRiver.y/uView.y+.112,.12-.35*smoothstep(-.01,.153,P));
+  // In daylight let the reflected bank turn under the first gold curl.
+  // Leave a light margin behind the masthead until the sky takes over.
+  float trough=smoothstep(.27,.75,travel)*(1.-smoothstep(.0,.10,P));
+  float cover=smoothstep(.04,.16,uv.y+.37*swell);
+  horizon-=.139*trough*cover*(1.-uNight);
   float v=uv.y-horizon-.11*x*x+swell;
   float sea=smoothstep(.0,.17,travel)*smoothstep(-.092,.202,v-.56*(1.-smoothstep(.0,.48,travel)));
   sea*=smoothstep(.0,.072,depth);
@@ -148,7 +153,7 @@ vec3 stormGround(vec2 q, vec2 px, float P) {
   if(P<.39){
     // Opposed cores of the two funnels collide at the zero crossing.
     float upper=1.-smoothstep(.44,.56,uv.y);
-    float lower=max(smoothstep(.56,.77,uRiver.w),smoothstep(-.002,.058,P));
+    float lower=max(smoothstep(.665,.878,uRiver.w),smoothstep(-.002,.058,P));
     float power=mix(lower,uFormation.z,upper)*flow*(1.-bridge);
     vec2 a=vec2(pos.x,tipDistance(uv.y)*S.y/U);
     float l=length(a);

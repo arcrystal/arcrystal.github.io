@@ -5,7 +5,8 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { launch } from './cdp.mjs';
-const {values:o}=parseArgs({options:{base:{type:'string',default:'http://localhost:8100'},size:{type:'string',default:'1440x900'},out:{type:'string',default:'/tmp/scene-opening'},mode:{type:'string',default:'normal'}}});
+import { decode, frameStats } from './lens-common.mjs';
+const {values:o}=parseArgs({options:{webgpu:{type:'boolean'},base:{type:'string',default:'http://localhost:8100'},size:{type:'string',default:'1440x900'},out:{type:'string',default:'/tmp/scene-opening'},mode:{type:'string',default:'normal'}}});
 const [width,height]=o.size.split('x').map(Number),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const passageModes=['direct-ink','slow-ink','ink-context','ink-resize','failed-ink','lost-ink-context'];
 assert.ok(['normal','skip','low-refresh','no-gl','paused','reduced','failed-worker','failed-shell',...passageModes].includes(o.mode), 'Unknown loading check '+o.mode);
@@ -13,6 +14,11 @@ fs.mkdirSync(o.out,{recursive:true});
 const browser=await launch({preset:o.mode==='no-gl'?'nowebgl':'gpu'});
 try {
  const page=await browser.newPage({width,height,deviceScaleFactor:1,mobile:width<600});
+ // Exercise WebKit's code path with the CDP browser's real GPU device.
+ // WebKit timing still needs to be measured in the native engine.
+ if (o.webgpu) await page.send('Page.addScriptToEvaluateOnNewDocument', {
+   source: "Object.defineProperty(navigator, 'vendor', {value:'Apple Computer, Inc.'})",
+ });
  // Hold back the renderer independently of the worker for a later chapter.
  // A cold visitor can explore while either request is still pending.
  let allowScene, allowRacing;
@@ -46,6 +52,8 @@ try {
    await page.intercept('*/site/scene/order/wash.webp*',async()=>{requested=true;await gate;return 'continue';});
  }
  const start=Date.now();await page.goto(new URL('/',o.base).href,{waitUntil:allowScene?'domcontentloaded':'load'});
+ if(allowScene)await page.waitFor(()=>!!document.querySelector('canvas.is-opening') &&
+   !!document.querySelector('[data-opening]') && !document.querySelector('[data-autoscroll]').disabled);
  await sleep(700);await page.screenshot(path.join(o.out,'loading.png'));
  const initial=await page.eval(()=>({
    blocked:!!document.querySelector('#site-loading,main[inert],.site-header[inert]'),
@@ -71,16 +79,82 @@ try {
    'All six plots and captions must be complete before the renderer is ready');
  if(allowScene){
    assert.equal(initial.ready,false);
-   assert.equal(initial.playDisabled,true);
-   await page.wheel(600,{x:width/2,y:height/2});
+   assert.equal(initial.playDisabled,false);
+   assert.equal(await page.eval(()=>document.documentElement.classList.contains('gl') || !!document.querySelector('.seam-hold')),false,
+     'The opening must work before the shared scene or chapter spacers are ready');
+   await page.eval(()=>document.querySelector('[data-autoscroll]').click());
    await page.waitFor(()=>scrollY>0,{timeout:2500});
-   if(o.mode==='skip')await page.click('[data-motion-toggle]');
-   else await page.eval(()=>document.querySelector('#band-racing').scrollIntoView({behavior:'instant'}));
-   allowScene();
-   if(o.mode==='normal'){
-     await page.waitFor(()=>!!document.querySelector('[data-opening]') && !document.querySelector('[data-autoscroll]').disabled);
+   const early=await page.eval(()=>{
+     const y=scrollY;
+     document.querySelector('[data-chapter="racing"]').click();
+     return y;
+   });
+   assert.ok(await page.eval(y=>scrollY===y && !!document.querySelector('[data-player][data-waiting]'),early),
+     'A chapter selection must wait for the full scroll layout');
+   await page.wheel(600,{x:width/2,y:height/2});
+   await page.waitFor(y=>scrollY>y && !document.querySelector('[data-player][data-waiting]'),{args:[early],timeout:2500});
+   await page.eval(()=>document.querySelector('[data-close-player]').click());
+   if(o.webgpu && o.mode==='normal'){
+     // Reproduce sunrise before the rest of the chapter spacers exist.
+     // Stay past the font observer's grace period, then reverse to the wave.
+     await page.eval(()=>{
+       const end=document.querySelector('#band-about').getBoundingClientRect().top+scrollY;
+       scrollTo({top:.91*end,behavior:'instant'});
+     });
+     await sleep(1300);
+     assert.ok(await page.eval(()=>document.querySelector('#band-about.faces.from-cover') &&
+       !document.querySelector('#band-science.faces,#band-racing.faces,#band-outdoors.faces')),
+       'A later chapter changed fonts during the opening');
+   }
+   // Stop at the crest with transit.js still blocked. Sample the compositor
+   // away from the header so a blank canvas cannot pass on metadata alone.
+   const wave=await page.eval(async()=>{
+     const {duration}=await import('/static/site/scene/opening-plan.js');
+     const start=Math.max(0,document.querySelector('[data-home-hero]').offsetHeight-innerHeight);
+     const end=document.querySelector('#band-about').getBoundingClientRect().top+scrollY;
+     const p=7.5/duration, y=Math.round(start+(end-start)*p);
+     scrollTo({top:y,behavior:'instant'});
+     return {p,y};
+   });
+   await page.waitFor(async p=>{
+     const scene=(await import('/static/site/scene/scene.js')).getScene();
+     return scene.openingReady() && !scene.ready && Math.abs(scene.openingState()?.p-p)<.001;
+   },{args:[wave.p]});
+   if (o.webgpu) assert.ok(await page.eval(()=>!!document.querySelector('.opening-surface.is-opening')),
+     'Expected the live WebGPU opening');
+   const clip={x:width*.15,y:wave.y+height*.25,width:width*.7,height:height*.55,scale:.5};
+   const capture=async name=>decode((await page.screenshot(path.join(o.out,name+'.png'),{clip})).buffer);
+   const before=await capture('wave-before'), stats=frameStats(before);
+   assert.ok(stats.p995-stats.mean>35,'No wave visible before scene startup');
+   if(o.mode==='skip'){
+     await page.click('[data-motion-toggle]');
+     allowScene();
+     await page.waitFor(()=>document.documentElement.classList.contains('gl'));
+     assert.equal(await page.eval(()=>!!document.querySelector('[data-opening],.seam-hold,canvas.is-opening')),false,
+       'The delayed scene restarted motion after it was switched off');
+   }else{
+     const handoff=page.eval(async ({y})=>{
+       const scene=(await import('/static/site/scene/scene.js')).getScene();
+       const p=scene.openingState().p;
+       let frames=0;
+       while(frames<3){
+         await new Promise(requestAnimationFrame);
+         const shot=scene.openingState();
+         if(scrollY!==y || !shot?.active || shot.p!==p || !document.querySelector('canvas.is-opening'))
+           throw Error('Opening moved during startup at y='+scrollY+' phase='+shot?.p);
+         if(document.documentElement.classList.contains('gl'))frames++;
+       }
+     },wave);
+     allowScene();
+     await handoff;
+     assert.ok(before.rgb.equals((await capture('wave-after')).rgb),'The wave changed when the scene took over');
      assert.equal(await page.eval(()=>document.documentElement.classList.contains('visuals-ready')),false,
        'Play should not wait for Racing');
+     assert.equal(await page.eval(()=>document.querySelector('[data-autoscroll]').disabled),false);
+     await page.eval(()=>{
+       const hold=document.querySelector('.seam-hold[data-to="glass"]');
+       scrollTo({top:scrollY+hold.parentElement.getBoundingClientRect().top+hold.offsetHeight,behavior:'instant'});
+     });
      await page.waitFor(()=>{
        const link=document.querySelector('#band-racing .band-title a'),r=link.getBoundingClientRect();
        return link.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));

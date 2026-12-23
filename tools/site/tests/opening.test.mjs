@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openingScreens, openingProgress, openingPose, openingPhase } from '../../../static/site/scene/opening-plan.js';
-import { printSketch } from '../../../static/site/cover.js';
-import {beadAt,descent,gradient,height,lens,levelY,params,plate,CRITICAL,S,PERIOD,ridgePairs,cancellation} from '../../../static/site/scene/fit-plan.js';
+import { duration, release, crossing, exposeCity, glassPhase, openingScreens, openingProgress, openingPose, openingPhase, openingScrollFollower, openingStartup } from '../../../static/site/scene/opening-plan.js';
+import { facades, columns, rows, foldPose, foldTime } from '../../../static/site/scene/fold-plan.js';
+import { createOpening, OPENING_JOBS } from '../../../static/site/scene/opening.js';
+import { descent, gradient, height, plate } from '../../../static/site/scene/fit-plan.js';
+import { createCover } from '../../../static/site/cover.js';
+import { SCREENS_PER_SECOND } from '../../../static/site/lerp.js';
 
+const distance=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]));
+const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
+// The printed cover is still a saddle. Its animated successor starts on
+// this 180 × 120 plate and leaves the point in the top rule.
 test('the sample starts on the saddle and follows the negative gradient to a minimum',()=>{
   const path=descent(),start=path[0],finish=path.at(-1);
   assert.deepEqual(start,[-1,0]);
@@ -18,59 +25,131 @@ test('the sample starts on the saddle and follows the negative gradient to a min
   const lengths=path.slice(1).map(length);
   assert.ok(Math.max(...lengths)/Math.min(...lengths)<1.002);
   for(let i=1;i<path.length;i++)assert.ok(height(...path[i])<height(...path[i-1]));
-  assert.deepEqual(beadAt(0).slice(0,2),start);
-  assert.ok(Math.hypot(...gradient(...beadAt(.66).slice(0,2),params(.66)))<1e-6);
+  const [x,y]=plate(...start);
+  assert.ok(x>0 && x<180 && y>0 && y<120);
 });
-test('surface derivatives agree with finite differences through the change in topology',()=>{
-  for(let x=-1.7;x<1.7;x+=.13)for(let y=-1;y<=1;y+=.11)for(let p of [.24,.552,.626,.7,.763,.82]){
-    const c=params(p),[dx,dy]=gradient(x,y,c),e=1e-6;
-    assert.ok(Math.abs(dx-(height(x+e,y,c)-height(x-e,y,c))/(2*e))<1e-7);
-    assert.ok(Math.abs(dy-(height(x,y+e,c)-height(x,y-e,c))/(2*e))<1e-7);
+
+test('the last folds follow the two engraved Boston rooflines',()=>{
+  const data=facades();
+  assert.deepEqual(data,facades());
+  assert.equal(data.length,columns*16);
+  assert.ok(data.every(Number.isFinite));
+  for(let i=0;i<columns;i++){
+    const j=i*16;
+    assert.deepEqual(data.slice(j,j+8),data.slice(j+8,j+16),'Strip ends have different profiles');
+    assert.equal(data[j],data[j+4]);
+    assert.equal(data[j],2*i-148);
+    assert.ok(data[j+2]<data[j+6],'Rear elevation in front of the near roof');
+    assert.ok(data[j+1]>0 && data[j+5]>0);
+  }
+  for(const [x,y] of [[216,193],[386,124],[476,60],[490,19],[502,66],[650,145],[706,176]]){
+    assert.equal(data[8*(x+148)+1],328-y,'Far landmark at '+x);
+  }
+  for(const [x,y] of [[278,246],[392,222],[540,226],[640,233]]){
+    assert.equal(data[8*(x+148)+5],328-y,'Near roof at '+x);
   }
 });
-test('the minimum and saddle merge at s√e before the last closed contour opens',()=>{
-  assert.ok(Math.abs(CRITICAL-.560565)<1e-5);
-  const slope=(y,a)=>gradient(0,y,[0,a,1])[1];
-  assert.ok(Math.abs(slope(-S,CRITICAL))<1e-14);
-  assert.ok(slope(-S,CRITICAL+.01)<0&&slope(-2*S,CRITICAL+.01)>0&&slope(0,CRITICAL+.01)>0);
-  for(let y=-2;y<=2;y+=.002)assert.ok(slope(y,.9999*CRITICAL)>0);
-});
-test('paired phase defects cancel before the solver threshold',()=>{
-  for(const phone of [false,true]){
-    const set=ridgePairs(phone);
-    assert.deepEqual(ridgePairs(phone),set);
-    assert.equal(set.length*2,phone?14:24);
-    for(const [x,y,dx,dy] of set)assert.ok(Math.hypot(x,y)<1 && Math.hypot(dx,dy)>.02);
-  }
-  for(let i=700;i<=805;i++)if(params(i/1000)[1]<=.8*CRITICAL)assert.equal(cancellation(i/1000),0);
-  assert.equal(cancellation(.66),1);
-});
-test('all 61 levels have an accurate, ordered solution across the full width',()=>{
-  for(let j=0;j<=24;j++){
-    const a=.8*CRITICAL*j/24;
-    for(let k=-100;k<=100;k++){
-      const x=k*.032;
-      let previous=-Infinity;
-      for(let i=-24;i<=36;i++){
-        const h=PERIOD*i,y=levelY(x,h,a);
-        assert.ok(Math.abs(height(x,y,[0,a,1])-h)<1e-7);
-        assert.ok(y>previous);
-        previous=y;
-      }
-    }
+
+test('the roll borrows time continuously and rejoins the skyline at full speed',()=>{
+  for(const t of [7.49,8.988,9,13.64,14.46,18]) assert.equal(foldTime(t),t);
+  const dt=.001, speed=t=>(foldTime(t+dt)-foldTime(t-dt))/(2*dt);
+  assert.ok(speed(10.1)<.85 && speed(12.1)>1.15);
+  for(let i=8900;i<14500;i++){
+    const t=i*dt;
+    assert.ok(speed(t)>.8 && speed(t)<1.2);
+    assert.ok(Math.abs(speed(t+dt)-speed(t))<.0005);
   }
 });
+
 for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
-  const length = openingScreens(touch) * h;
-  const poseAt = y => openingPose(openingProgress(y,length,0),y,h,0,touch);
+  const w = touch ? 390 : 1440, length = openingScreens(touch) * h;
+  const poseAt = y => openingPose(openingProgress(y,length,0),y,h);
+  test(view + ' wheel steps settle, reverse and leave seeks and live controls exact',()=>{
+    const follow=openingScrollFollower(touch);
+    const dt=1/60, start=.63, next=start+110/length;
+    assert.equal(follow(start,dt),start);
+    let last=start;
+    for(let i=0;i<4;i++){
+      const p=follow(next,dt);
+      assert.ok(p>last && p<next && (p-last)*length<35);
+      last=p;
+    }
+    for(let i=0;i<30;i++){
+      const p=follow(start,dt);
+      assert.ok(p<=last && p>=start);
+      last=p;
+    }
+    assert.equal(last,start);
+    assert.equal(follow(.71,0),.71,'Playback applied the wheel filter');
+    assert.equal(follow(.9,dt),.9,'A large seek should be immediate');
+    assert.equal(follow(release,dt),release);
+    assert.equal(follow(1,dt),1);
+    assert.equal(follow(.08,dt),.08);
+    assert.equal(follow(.09,dt),.09);
+  });
+  test(view + ' quick reversals brake during catch-up and settle on the exact scroll sample',()=>{
+    for(const hz of [30,60,120])for(const sign of [-1,1]){
+      const dt=1/hz, follow=openingScrollFollower(touch);
+      let target=.62, shown=follow(target,0);
+      for(let i=0;i<2;i++) shown=follow(target+=sign*85/length,dt);
+      // The first reversed input is smaller than the pending travel.
+      assert.ok((target-shown)*sign*length>20);
+      for(const pixels of [20,45,65,100,110,110,110]){
+        const next=follow(target-=sign*pixels/length,dt);
+        assert.ok((next-shown)*sign<=0,'Continued in the old direction at '+hz+' Hz');
+        shown=next;
+      }
+      for(let i=0;i<hz*.15;i++) shown=follow(target,dt);
+      assert.equal(shown,target);
+      // A fast swipe followed by a much slower reverse drag should move
+      // on the very first reversed sample, even on a high-refresh display.
+      for(let i=0;i<hz*.3;i++) shown=follow(target+=sign*4*h*dt/length,dt);
+      const turn=follow(target-sign*h*dt/length,dt);
+      assert.ok((turn-shown)*sign<0,'Stalled at the turn at '+hz+' Hz');
+    }
+    const follow=openingScrollFollower(touch);
+    const start=.47, end=start+h/length;
+    follow(start,0);
+    const late=follow(end,.077);
+    assert.ok(late>start && late<(start+end)/2,'A dropped frame turned a flick into a seek');
+    assert.equal(follow(end,.4),end);
+  });
+  test(view + ' a slower wheel cannot restart the camera between reversed samples',()=>{
+    for(const hz of [30,60,120])for(const sign of [-1,1]){
+      const follow=openingScrollFollower(touch);
+      const at=x=>follow(.37+sign*x/length,1/hz);
+      at(0);
+      let shown=at(160);
+      for(const x of [120,110,90,45,0]){
+        for(let n=0;n<=hz/30;n++){
+          const next=at(x);
+          assert.ok(sign*(next-shown)<=1e-10,'Drift at '+hz+' Hz');
+          shown=next;
+        }
+      }
+      for(let i=0;i<hz*.2;i++)shown=at(0);
+      assert.equal(shown,.37);
+    }
+  });
   test(view + ' opening gives a tall cover room before the flight', () => {
-    assert.ok(Math.abs(length/(h*.6)-(touch ? 10 : 14)) < 1e-8);
+    assert.equal(duration,18);
+    assert.ok(Math.abs(length/(h*SCREENS_PER_SECOND)-duration*(touch ? 10/14 : 1)) < 1e-8);
     for (const excess of [0,100,320]) {
       const top = length+excess;
       assert.equal(openingProgress(top,top,excess),0);
       assert.equal(openingProgress(length,top,excess),0);
       assert.equal(openingProgress(length/2,top,excess),.5);
       assert.equal(openingProgress(-h,top,excess),1);
+    }
+  });
+
+  test(view + ' preserves the original scroll distance through the wave',()=>{
+    const oldTravel=(touch?6:8.4)*h;
+    for(let i=0;i<=640;i++){
+      const glass=i/1000;
+      const pose=poseAt(length-glass*oldTravel);
+      assert.ok(Math.abs(pose.glass-glass)<1e-12);
+      assert.equal(pose.glass,glassPhase(pose.phase));
     }
   });
 
@@ -81,53 +160,44 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
       assert.deepEqual(actual, poses[i]);
       for (const [k,v] of Object.entries(actual)) {
         assert.ok(Number.isFinite(v));
-        if (k !== 'shift') assert.ok(v >= 0 && v <= 1);
+        if (k !== 'shift') assert.ok(v >= 0 && v <= (k==='glass'?duration/14:1));
       }
     }
     assert.equal(poses[500].cover,1);
-    assert.equal(poses[500].body,0);
+    assert.equal(poses[500].write,0);
     assert.ok(poses[440].night > .36);
     assert.equal(poses[215].night,1);
-    assert.equal(poses[300].caption,1);
-    assert.equal(poses[215].title,0);
-    assert.equal(poses[0].body,1);
-    assert.equal(poses[0].train,1);
+    assert.equal(poses[360].caption,1);
+    assert.equal(poses[215].write,0);
+    assert.equal(poses[0].write,1);
+    assert.equal(poses[0].dock,1);
     assert.equal(poses[0].cover,0);
     assert.equal(poses[0].caption,0);
   });
 
-  test(view + ' the bead reaches the rail before the copy arrives', () => {
-    const poses = Array.from({length:1001}, (_, i) => poseAt(length*(1-i/1000)));
-    const at = phase => poses.find(pose => pose.phase >= phase);
-    assert.equal(at(.077).night,0);
-    assert.equal(at(.125).night,1);
-    assert.equal(at(.775).sketch,0);
-    assert.equal(at(.777).night,1);
-    assert.equal(at(.777).shade,1);
-    assert.equal(at(.88).night,0);
-    assert.ok(at(.893).sketch > 0 && at(.893).sketch < 1);
-    assert.equal(at(.88).title,0);
-    assert.ok(at(.93).title > .4 && at(.93).title < .8);
-    assert.equal(at(.968).title,1);
-    assert.equal(at(.99).train,1);
-    const width = touch ? 390 : 1440, rect = [width*.2, h*.46, width*.58, width*.348];
-    const style = {head:{setProperty(){}},plate:{setProperty(){}},sketch:{},cars:{},info:{}};
-    const frame = pose => printSketch(style,pose,null,rect,0,width,h);
-    const [x,y,w,ht] = frame(at(.837));
-    assert.ok(Math.abs(x+.5*w-.5*width) < 1e-5);
-    assert.ok(Math.abs(y+.6*ht-.539*h) < 1e-5);
-    assert.match(style.sketch.transform,/scale/);
-    assert.match(style.cars.transform,/translateX\(-/);
-    assert.deepEqual(frame(at(.979)),rect);
-    assert.equal(style.sketch.transform,'');
-    assert.equal(style.sketch.opacity,1);
-    assert.equal(style.info.opacity,1);
-    assert.equal(style.cars.transform,'translateX(0%)');
-    for (let i=1; i<poses.length; i++) {
-      const pose=poses[i], before=poses[i-1];
-      assert.ok(pose.title>=pose.body);
+  test(view + ' the city docks as one sweep writes every line', () => {
+    const at = t => poseAt(length*(1-t/duration));
+    assert.equal(at(.84).cover,1);
+    assert.equal(at(2.66).cover,0);
+    assert.equal(at(1).night,0);
+    assert.equal(at(2).night,1);
+    assert.equal(at(15.6).night,1);
+    assert.equal(at(16.8).night,0);
+    const stages=['dock','write','controls'];
+    for(const key of stages){
+      assert.ok(at(15.6)[key]<1e-12);
+      assert.equal(at(17.6)[key],1,key+' unfinished at release');
+    }
+    assert.ok(at(16.1).dock>0 && at(16.1).write===0);
+    assert.equal(at(16.1).rays,1);
+    assert.ok(at(16.7).write>.25 && at(16.7).write<.5);
+    assert.equal(at(16.7).controls,0);
+    assert.equal(at(17.6).rays,0);
+    for (let i=1; i<=1000; i++) {
+      const pose=at(duration*i/1000), before=at(duration*(i-1)/1000);
+      assert.ok(pose.write<=pose.dock+1e-8,'The city occluded the text');
       if (pose.phase>.74) assert.ok(pose.night<=before.night);
-      for (const key of ['title','rail','train','sketch']) assert.ok(pose[key]>=before[key]);
+      for (const key of stages) assert.ok(pose[key]>=before[key]);
     }
   });
 
@@ -144,21 +214,293 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
     const last = length/1000;
     assert.ok(last + poseAt(last).shift < 2, 'The last .001 must register with the live plate');
   });
-  test(view+' starts at the printed saddle point and retraces the lens at every .001 step',()=>{
-    const w=touch?390:1440,src=[.04*w,.12*h,w*.2,w*.2*2/3];
-    const at=i=>lens(i/1000,w,h,src);
-    const all=Array.from({length:1001},(_,i)=>at(i));
-    const v=all[0],[x,y]=plate(-1,0),[a,b]=v.lens;
-    assert.ok(Math.abs(a-.62*.8*v.center[3]-src[0]-x*src[2]/180)<.001);
-    assert.ok(Math.abs(b+.62*.3*v.center[3]-.8660254*v.bead[2]*v.center[3]-src[1]-y*src[3]/120)<.001);
-    for(let i=1000;i>=0;i--){
-      assert.deepEqual(at(i),all[i]);
-      assert.equal(openingPhase(i/1000),i/1000);
+
+  test(view + ' camera pushes forward on one arc from the print through the curl to Boston',()=>{
+    const at=t=>foldPose(foldTime(t),w/h);
+    const start=at(0);
+    assert.ok(distance(start.right,[.8,0,.6])<1e-6);
+    assert.ok(distance(start.up,[.3,Math.sqrt(.75),-.4])<1e-6);
+    assert.ok(at(7.49).up[1]>.95);
+    assert.ok(at(8.988).open>.5);
+    let prev=start;
+    for(let i=1;i<=1800;i++){
+      const pose=at(i/100);
+      assert.deepEqual(pose,at(i/100));
+      assert.equal(openingPhase(i/1800),i/1800);
+      const step=pose.eye.map((x,k)=>x-prev.eye[k]);
+      const axis=pose.forward.map((x,k)=>(x+prev.forward[k])/2);
+      assert.ok(dot(step,axis)>-1e-9,'Camera backed up at '+i);
+      assert.ok(pose.right[2]<=prev.right[2] && pose.forward[1]>=prev.forward[1],'Orbit reversed at '+i);
+      assert.ok(pose.focal>=prev.focal,'Lens pulled back at '+i);
+      for(const key of ['eye','forward','right','up'])
+        assert.ok(distance(pose[key],prev[key])<.05,'Camera jumped at '+i);
+      prev=pose;
+    }
+    assert.deepEqual(at(15.6),at(18),'Sun and camera should remain registered with the train');
+  });
+
+  test(view + ' the grid opens, curls, fans out and folds before the sun clears the towers',()=>{
+    const at=t=>foldPose(t,w/h);
+    const times=[7.78,9.95,11.4,12.72,14.46,15.05,15.99];
+    const stages=['open','curl','bloom','shore','river','rise'];
+    for(const [i,key] of stages.entries()){
+      assert.equal(at(times[0])[key],0,key);
+      assert.equal(at(times[i+1])[key],1,key);
+    }
+    assert.ok(at(13.8).shore>0 && at(13.8).rise>0);
+    assert.equal(at(12.66).shore,0);
+    assert.equal(at(11.4).bloom,0);
+    assert.ok(at(14.46).rise<.6,'Sun cleared the skyline before it rose');
+  });
+
+  test(view + ' a continuous camera frame retraces the entire fold',()=>{
+    const sample=i=>foldPose(foldTime(9+i/100),w/h);
+    const yaw=p=>Math.atan2(p.right[2],p.right[0]);
+    const poses=Array.from({length:(duration-9)*100+1},(_,i)=>sample(i));
+    assert.ok(yaw(poses[0])>0 && yaw(poses[0])<yaw(foldPose(0,w/h)));
+    assert.equal(yaw(poses.at(-1)),0);
+    for(let i=poses.length-1;i>=0;i--){
+      const pose=sample(i);
+      assert.deepEqual(pose,poses[i]);
+      assert.ok(Object.values(pose).flat().every(Number.isFinite));
+      assert.ok(pose.focal>0);
+      const axes=[pose.forward,pose.right,pose.up];
+      for(const a of axes)for(const b of axes)
+        assert.ok(Math.abs(dot(a,b)-(a===b?1:0))<1e-10,'Camera basis lost orthonormality at '+i);
       if(!i)continue;
-      for(const k of ['bead','view','lens','center'])all[i][k].forEach((v,j)=>{
-        const pixels=(k==='center'&&j===3)||(k==='lens'&&j<2);
-        assert.ok(Math.abs(v-all[i-1][k][j])<(pixels?Math.max(w,h)*.025:.043),k+' at '+i);
-      });
+      const prev=poses[i-1];
+      // The horizontal angle closes continuously on the skyline, even
+      // while the camera climbs above the ripples and descends again.
+      assert.ok(yaw(pose)>=0 && yaw(pose)<=yaw(prev),'Camera turned back at '+i);
+      for(const key of ['eye','forward','right','up'])
+        assert.ok(distance(pose[key],prev[key])<.05,'Camera jumped at '+i);
+      for(const k of ['open','curl','bloom','shore','river','rise'])
+        assert.ok(pose[k]>=prev[k] && pose[k]-prev[k]<.02,k+' discontinuity');
     }
   });
 }
+
+test('a cold seek keeps moving before the river is ready and follows a reversal through compilation',()=>{
+  for(const hz of [30,60,120]){
+    const startup=openingStartup(), dt=1/hz;
+    let p=0;
+    for(const t of [1,3,7.49,8.49,9.9,10.5,11,12,14,15.6,16,16.2,17.9]){
+      const next=startup(t/duration,dt,false);
+      if(t<=10.5)assert.equal(next,t/duration);
+      assert.ok(next>p && foldTime(next*duration)<13.59);
+      p=next;
+    }
+    for(const t of [17.84,17.78,17.6,17,16.2,16,15.8,15.7,15.6]){
+      const next=startup(t/duration,dt,t<=17.6);
+      assert.ok(next<p,'Compilation pushed the pose against the gesture');
+      p=next;
+    }
+    for(let i=0;i<hz*.25;i++)p=startup(15.6/duration,dt,true);
+    assert.equal(p,15.6/duration);
+    assert.equal(startup(.94,dt,true),.94);
+    assert.equal(startup(1,dt,false),1,'A jump to the next section must release');
+  }
+});
+
+test('a stacked skyline clears the copy before the beams write the first column',()=>{
+  const at=t=>openingPose(t/duration,0,844,true);
+  assert.equal(at(crossing).write,0);
+  assert.ok(at(16.4).lower>.98);
+  assert.ok(at(16.4).write<1e-10);
+  for(let t=16.5;t<17.6;t+=.01){
+    const {write,lower,rays}=at(t);
+    assert.equal(lower,1);
+    assert.ok(write>0 && write<1 && rays>0);
+  }
+  assert.equal(at(17.6).write,1);
+});
+
+test('the final frame is retained until the train changes position',()=>{
+  const calls=[],copies=[];
+  const renderer={draw({opening},view){calls.push({opening,view});return true;}};
+  const surface={width:1280,height:800};
+  const canvas={width:0,getContext:()=>({drawImage:(...args)=>copies.push(args)})};
+  const print={canvas,offset:0};
+  const refresh=()=>exposeCity(renderer,surface,print,{now:100});
+  refresh();refresh();
+  assert.equal(calls.length,1);
+  assert.deepEqual(copies[0],[surface,0,0,1280,768]);
+  const {opening,view}=calls[0];
+  assert.equal(opening.phase,crossing/duration);
+  assert.equal(view.vpW/view.vpH,5/3);
+  print.offset=-254;
+  refresh();refresh();
+  assert.deepEqual(calls[1].opening,{...opening,trainShift:-254});
+  print.offset=0;
+  refresh();
+  assert.deepEqual(calls[0],calls[2]);
+  assert.equal(copies.length,3);
+});
+
+test('an empty landing releases normally and follows a mid-turn CSS colour change', t => {
+  // No heading, inner wrapper, control or illustration. A tall cover
+  // still supplies the starting rectangle after its natural overrun.
+  function element(){
+    const classes=new Set();
+    return {
+      classList:{add:k=>classes.add(k), remove:(...keys)=>keys.forEach(k=>classes.delete(k)),
+        toggle:(k,on)=>on ? classes.add(k) : classes.delete(k), contains:k=>classes.has(k)},
+      style:{setProperty(k,v){this[k]=v;}, removeProperty(k){delete this[k];}},
+      dataset:{}, querySelector:()=>null, querySelectorAll:()=>[], setAttribute(){}, removeAttribute(){},
+      append(){}, remove(){},
+    };
+  }
+  const hero=element(), band=element(), canvas=element(), sheet=element();
+  const field={getBoundingClientRect:()=>({left:32,top:268+(parseFloat(sheet.style.translate?.split(' ')[1])||0),width:120,height:80})};
+  let colour='rgb(20, 75, 124)', themechange;
+  globalThis.document={createElement:element, createElementNS:element, querySelector:()=>canvas};
+  globalThis.getComputedStyle=(node,pseudo)=>{
+    assert.equal(node,band);
+    return {backgroundColor:pseudo ? colour : 'rgba(0, 0, 0, 0)'};
+  };
+  t.after(()=>{delete globalThis.document; delete globalThis.getComputedStyle;});
+  hero.clientWidth=390;
+  hero.querySelector=k=>({'.plot-field':field,'.fit-cover':sheet,'.plot-title':{textContent:'First'}}[k]);
+  hero.after=spacer=>{hero.spacer=spacer;};
+  const cover=createCover(hero,band,null,{
+    add:cleanup=>t.after(cleanup),
+    on(_,event,listener){if(event==='themechange')themechange=listener;},
+  });
+  const h=844, excess=126, travel=h*openingScreens(true);
+  cover.enable(true);
+  cover.size(h,true);
+  assert.equal(hero.spacer.style.height,Math.round(travel-h)+'px');
+  cover.measure({top:travel+excess},{top:0,height:h+excess},h,0);
+  const seek=p=>cover.frame(excess+p*travel,h);
+  assert.deepEqual(seek(.06*14/duration).frame,[32,142,120,80]);
+  assert.ok(canvas.classList.contains('plot-window'));
+  assert.deepEqual(seek(.535).paper,[20,75,124].map(v=>v/255));
+  assert.ok(!canvas.classList.contains('plot-window'));
+  const wheelY=excess+.535*travel+110;
+  const start=cover.frame(wheelY,h,1/60);
+  cover.measure({top:travel+excess},{top:0,height:h+excess},h,0);
+  const next=cover.frame(wheelY,h,1/60);
+  assert.ok(start.phase<next.phase && next.phase<.535+110/travel);
+  for(let i=0;i<30;i++)cover.frame(wheelY,h,1/60);
+  const still=cover.frame(wheelY,h,1/60);
+  assert.equal(still,cover.frame(wheelY,h,1/60),'Redrew a stationary frame');
+  assert.ok(Math.abs(still.phase-(.535+110/travel))<1e-10);
+  assert.ok(Math.abs(cover.frame(wheelY,h,1/60,.75).phase-still.phase-.75/travel)<1e-10);
+  colour='rgb(243, 208, 96)';
+  themechange();
+  assert.deepEqual(seek(.535).paper,[243,208,96].map(v=>v/255));
+  assert.deepEqual(seek(.94).paper,[243,208,96].map(v=>v/255));
+  assert.ok(band.classList.contains('in-flight'));
+  assert.ok(!band.classList.contains('pressing'),'Nothing to pin in an empty section');
+  assert.equal(seek(1),null);
+  assert.ok(!band.classList.contains('in-flight'));
+  // Centering the rail under the header can rewind the scroll by 98px.
+  seek(1-98/travel);
+  assert.ok(!band.classList.contains('in-flight'),'Centering the rail must leave it draggable');
+  assert.deepEqual(seek(.535).frame,[32,142,120,80]);
+  assert.ok(band.classList.contains('in-flight'));
+  cover.enable(false);
+  assert.equal(seek(.535),null);
+  assert.ok(!band.classList.contains('from-cover'));
+});
+
+test('the wave, grid, city and landing share one reusable WebGL target', () => {
+  const live = new Set(), noop = () => {};
+  const allocate = () => { const handle = {}; live.add(handle); return handle; };
+  const release = handle => assert.ok(live.delete(handle),'Releasing a stale WebGL handle');
+  const draws = [], uploads = [];
+  let mask=[true,true,true,true];
+  let uniforms, program, depth=false, blending=false, factors, vao=null, texture=null, framebuffer=null;
+  const draw=(_,first,count,instances)=>{
+    draws.push({program,first,count,instances,depth,mask,blend:blending?factors:null});
+  };
+  const record = (key,value) => { uniforms[key]=value; };
+  const gl = {
+    drawingBufferWidth:1440, drawingBufferHeight:900, DEPTH_TEST:1, FRAMEBUFFER_COMPLETE:2,
+    BLEND:3, ONE:1, ONE_MINUS_SRC_ALPHA:4, ONE_MINUS_DST_ALPHA:5, SRC_ALPHA:6,
+    createFramebuffer:allocate, createRenderbuffer:allocate, deleteFramebuffer:release, deleteRenderbuffer:release,
+    createTexture:allocate, createBuffer:allocate, createVertexArray:allocate,
+    deleteTexture:release, deleteBuffer:release, deleteVertexArray:release,
+    bindFramebuffer(_,handle){framebuffer=handle;}, bindTexture(_,handle){texture=handle;},
+    bindVertexArray(handle){vao=handle;}, bindBuffer:noop, bufferData(_,data){uploads.push(data);},
+    enableVertexAttribArray:noop, vertexAttribPointer:noop, vertexAttribDivisor:noop,
+    activeTexture:noop, texStorage2D:noop, texParameteri:noop, framebufferTexture2D:noop,
+    checkFramebufferStatus:()=>2, bindRenderbuffer:noop, framebufferRenderbuffer:noop,
+    renderbufferStorage:noop, blitFramebuffer:noop, useProgram(name){program=name;}, viewport:noop, clear:noop, clearColor:noop,
+    colorMask(...rgba){mask=rgba;}, depthMask:noop, depthFunc:noop, blendFunc(...args){factors=args;},
+    uniform1i:record, uniform1f:record, uniform2f:noop, uniform2fv:noop, uniform3fv:record, uniform4fv:record, uniform4f:noop,
+    enable(key){if(key===this.DEPTH_TEST)depth=true; if(key===this.BLEND)blending=true;},
+    disable(key){if(key===this.DEPTH_TEST)depth=false; if(key===this.BLEND)blending=false;},
+    drawArrays:draw, drawArraysInstanced:draw,
+  };
+  const U=new Proxy({},{get:(_,key)=>key});
+  const programs=Object.fromEntries(OPENING_JOBS.map(({name})=>[name,{p:name,U}]));
+  const renderer=createOpening(gl,programs);
+  const frame=[370,184,180,120], paper=[.23,.79,.62];
+  const seek=seconds=>{
+    const phase=seconds/duration;
+    draws.length=0;
+    uniforms={};
+    const opening=new Proxy({phase,frame,paper,box:undefined,beam:null,lines:null,trainShift:0},{get(source,key){
+      assert.ok(Object.hasOwn(source,key),'Renderer read a page-specific field: '+String(key));
+      return source[key];
+    }});
+    assert.ok(renderer.draw({opening},{now:100,vpW:1440,vpH:900,night:0}));
+    assert.deepEqual(mask,[true,true,true,true],'Stale colour mask');
+    assert.equal(depth,false,'Depth testing leaked into the next pass');
+    assert.equal(blending,false,'Blending leaked into the next pass');
+    assert.deepEqual([vao,texture,framebuffer],[null,null,null]);
+    assert.deepEqual(uniforms.frame,frame);
+    if(seconds>=8.5)assert.deepEqual(uniforms.paper,paper);
+    assert.equal(uniforms.seconds,foldTime(phase*duration));
+    for(const [k,v] of Object.entries(foldPose(uniforms.seconds,1440/900)))assert.deepEqual(uniforms[k],v);
+    return draws.map(d=>d.program);
+  };
+  uniforms={};
+  renderer.warm();
+  assert.deepEqual(new Set(draws.map(d=>d.program)),new Set(OPENING_JOBS.map(j=>j.name)));
+  assert.equal(live.size,5);
+  assert.deepEqual(seek(.1),['dawn','fold','plot']);
+  assert.deepEqual(draws.map(d=>d.depth),[false,true,false]);
+  assert.deepEqual(draws[2].blend,[gl.ONE,gl.ONE_MINUS_SRC_ALPHA]);
+  assert.deepEqual(seek(7.49),['dawn','fold']);
+  assert.ok(draws[1].depth);
+  assert.equal(live.size,5,'One framebuffer, colour and depth attachments, and the warmed mesh');
+  gl.drawingBufferHeight=720;
+  seek(.565*14);
+  assert.equal(live.size,5,'Resize must release the old attachments while retaining the mesh');
+  assert.equal(uploads.length,1,'Resize must preserve the warm mesh');
+  renderer.sweep(5100);
+  assert.equal(live.size,0);
+  uploads.length=0;
+  for(const seconds of [9.08,9.95,11.4,12.68,13.78,14.3]){
+    assert.deepEqual(seek(seconds),['dawn','fold','charles']);
+    assert.deepEqual(draws.map(d=>d.depth),[false,true,false]);
+    assert.equal(draws[1].blend,null);
+    assert.equal(draws[1].instances,rows);
+    assert.equal(draws[1].count,columns*2);
+    assert.equal(live.size,5,'The surface adds a vertex array and its buffer');
+  }
+  const folded=uniforms;
+  for(const seconds of [14.65,15.8,16.81]){
+    assert.deepEqual(seek(seconds),['dawn','fold','fold','charles']);
+    assert.equal(draws[1].count,columns*2);
+    assert.equal(draws[1].instances,rows);
+    assert.equal(draws[2].count,draws[1].count);
+    assert.deepEqual(draws[2].mask,[false,false,false,true]);
+  }
+  assert.deepEqual(uploads,[facades()],'Turning the grid must not rebuild its mesh');
+  assert.deepEqual(seek(17.6),['dawn','fold','fold','charles']);
+  renderer.sweep(5100);
+  assert.equal(live.size,0);
+  seek(14.3);
+  assert.deepEqual(uniforms,folded);
+  assert.deepEqual(uploads[0],uploads[1]);
+  renderer.sweep(5100);
+  assert.deepEqual(seek(8.4),['dawn','fold']);
+  assert.deepEqual(draws.map(d=>d.depth),[false,true]);
+  assert.equal(live.size,5);
+  renderer.dispose();
+  renderer.dispose();
+  assert.equal(live.size,0);
+});

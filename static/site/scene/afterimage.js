@@ -272,6 +272,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
     const motion=siderealMotion(phase,w/h);
     const flight=ridgeFlight(phase,w/h);
     const cw=warm?w:gl.drawingBufferWidth,ch=warm?h:gl.drawingBufferHeight;
+    let pixel=null;
     function use(name){
       const {p,U}=programs[name];
       gl.useProgram(p);
@@ -289,26 +290,37 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
       if(U.uGalaxy){
         // The camera body occupies unit 2 only in the reflex pass.
         const unit=U.uBody?3:2;
-        bind(unit,resolve(field));gl.uniform1i(U.uGalaxy,unit);
+        bind(unit,pixel??resolve(field));gl.uniform1i(U.uGalaxy,unit);
       }
       if(U.uBody){
-        bind(1,resolve(edge));gl.uniform1i(U.uEdge,1);
-        bind(2,resolve(body));gl.uniform1i(U.uBody,2);
+        bind(1,pixel??resolve(edge));gl.uniform1i(U.uEdge,1);
+        bind(2,pixel??resolve(body));gl.uniform1i(U.uBody,2);
         bind(0,glass.texture);gl.uniform1i(U.uView,0);
       }
       if(U.uTerrainDetail)gl.uniform1i(U.uTerrainDetail,6);
       if(U.uHeight)gl.uniform1i(U.uHeight,4);
       if(U.uAspects)gl.uniform1fv(U.uAspects,sheet.aspects);
-      if(U.uPrints){bind(3,prints);gl.uniform1i(U.uPrints,3);}
+      if(U.uPrints){bind(3,pixel??prints);gl.uniform1i(U.uPrints,3);}
       return U;
     }
     const quad=()=>gl.drawArrays(gl.TRIANGLES,0,3);
-    const strip=(n,m)=>gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,n,m);
+    const strip=(n,m)=>gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,warm?4:n,warm?1:m);
     const over=()=>gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     const add=()=>gl.blendFunc(gl.ONE,gl.ONE);
     try{
       surfaces(cw,ch);
-      prepArt(f.now,false);
+      if(warm){
+        // This timer can run during the opening. Exercise the pipelines
+        // with one texel, leaving the full uploads to approach() during
+        // Outdoors or to the first real draw on a direct seek.
+        pixel=gl.createTexture();
+        if(!pixel)return false;
+        bind(0,pixel);
+        gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,1,1);
+        setFilters(gl.LINEAR);
+        if(stars?.length&&!starMesh)uploadStars();
+        used=f.now;
+      }else prepArt(f.now,false);
       // Expose the window once, then lift that exposure with the map.
       // The same texture becomes the lens view later, so invalidate
       // before reuse and take a fresh plate on reversal or theme change.
@@ -332,7 +344,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
       gl.disable(gl.BLEND);
       gl.disable(gl.DEPTH_TEST);
       gl.depthMask(true);gl.clearDepth(1);gl.clear(gl.DEPTH_BUFFER_BIT);
-      if(warm){bind(4,prints);bind(6,prints);}
+      if(warm){bind(4,pixel);bind(6,pixel);}
       else if(phase<.353&&!terrain.bindHeight(true))return false;
       if(warm||phase>.026&&phase<.869){use('nightSky');quad();}
       else{gl.clearColor(.032,.07,.076,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.clearColor(0,0,0,0);}
@@ -341,7 +353,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
         const U=use('ridge');
         if(!skyline?.isConnected)skyline=document.querySelector('[data-skyline-band] select');
         gl.uniform2fv(U.uSummit,SUMMIT_CELLS.get(skyline?.value)??SUMMIT_CELLS.get('Jackson'));
-        bind(0,throughLens?prints:glass.texture);gl.uniform1i(U.uWindow,0);
+        bind(0,throughLens?(pixel??prints):glass.texture);gl.uniform1i(U.uWindow,0);
         over();gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
         strip((NX+1)*2,NZ);
         gl.disable(gl.DEPTH_TEST);
@@ -352,7 +364,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
         gl.bindVertexArray(starMesh.vao);
         // Vertex zero stays with the photograph after all the snow has passed.
         const count=phase>=.284&&!warm?1:(small?36:62);
-        gl.drawArraysInstanced(gl.POINTS,0,count,starMesh.count);
+        gl.drawArraysInstanced(gl.POINTS,0,warm?1:count,warm?1:starMesh.count);
         gl.bindVertexArray(null);
         gl.depthMask(true);gl.disable(gl.DEPTH_TEST);
       }
@@ -374,7 +386,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
         gl.uniform2f(U.uViewport,w,h);
         gl.uniform1f(U.uPrinted,printOpacity(P));
         gl.uniform4fv(U.uTo,bounds.to);gl.uniform3fv(U.uPose,bounds.pose);
-        bind(1,codes);gl.uniform1i(U.uCodes,1);
+        bind(1,pixel??codes);gl.uniform1i(U.uCodes,1);
         if(phase<.944||warm){gl.uniform1i(U.uLayer,0);strip(2*(X+1),Y*(single?3:16));}
         if(warm||phase>.769){
           gl.disable(gl.DEPTH_TEST);
@@ -405,6 +417,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
       gl.disable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);
       gl.disable(gl.BLEND);
       bind(3,null); bind(2,null); bind(1,null); bind(0,null);
+      if(pixel)gl.deleteTexture(pixel);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
       gl.enable(gl.SCISSOR_TEST);
@@ -414,7 +427,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
     ready,draw,dispose,
     warm(){
       requestPlates();
-      if(warmed||!ready())return;
+      if(warmed||glass||!ready())return;
       warmed=true;
       sheet??=contactSheet();
       draw(null,{vpW:48,vpH:32,now:performance.now(),time:0},.34,true);
@@ -437,7 +450,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
       }
     },
     sweep(now){
-      if(prints&&now-used>22000)dispose();
+      if((prints||starMesh)&&now-used>22000)dispose();
       else if(glass&&now-used>4500)freeBuffers();
     },
   };

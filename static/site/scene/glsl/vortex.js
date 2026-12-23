@@ -7,7 +7,7 @@ import { VORTEX } from '../../lerp.js';
 import { NOISE } from './common.js';
 import { FLIGHT } from './flight.js';
 import { FOLD, WAVE } from './vortex-release.js';
-import { GROW_WIND } from './vortex-formation.js';
+import { FUNNEL, GROW_WIND } from './vortex-formation.js';
 
 const CURRENT = /* glsl */ `
 uniform float uTurn;  // wind angle including the extra turns in the longer middle
@@ -46,14 +46,21 @@ vec4 stormProject(vec2 xy, float w) {
 }
 `;
 
-// Two continuous, counterposed filaments run around the centre of each
-// stream of cubes. The wider inner flow travels just inside those orbits.
-// Use the same curve for the main ribbons, satellites and sparks.
-const HELIX = HOT_WIRE + /* glsl */ `
-float windCover(float P, float s){
-  float winding=smoothstep(-.126,.022,P)*(1.-smoothstep(.23,.411,P));
-  return .84*winding;
+// Ribbons and sparks age in the same direction on both walls. Preserve
+// the upper/lower position of each grain through the contraction.
+const INFLOW = HOT_WIRE + FUNNEL + /* glsl */ `
+float windCover(float P, float bank){
+  return .84*catchLight(bank)*(1.-smoothstep(.23,.411,P));
 }
+vec3 inflow(float age, float bank, float phase, float width, float P){
+  vec2 tangent;
+  float q=1.-age;
+  vec3 pos=funnel(q,bank,uTurn,width,phase,P,tangent);
+  return foldWind(pos,.5-.5*bank*q,mouthRadius(),P);
+}
+`;
+
+const HELIX = HOT_WIRE + /* glsl */ `
 vec3 helixAt(float s, float R, float phase, vec2 band, float P, float turn) {
   float k=min(1.,s/.85);
   float rim=smoothstep(.78,1.,s);
@@ -341,93 +348,82 @@ void main(){
 
 export const WIND_STEPS = 44;
 export const BRAID_STEPS = 224;
-export const STORM_WIND = VHEAD + WIND_PATH + CURRENT + FOLD + HELIX + RIBBON + /* glsl */ `
+export const STORM_WIND = VHEAD + WIND_PATH + CURRENT + FOLD + INFLOW + RIBBON + /* glsl */ `
 out vec3 vCol;
 out vec4 vField;
-vec3 windAt(float s, float r, float angle, float turns, vec2 band, float P){
-  if(uPass==1){
-    // Twist the thin satellites about their parent, leaving the spine
-    // fixed so the brightest grains continue to track it precisely.
-    float filament=floor(float(gl_InstanceID)/2.);
-    float twist=39.*s-3.1*uTime+2.4*filament;
-    float offset=.011*filament;
-    return helixAt(s,r*(1.+offset*cos(twist)),angle+offset*sin(twist),band,P,uTurn);
-  }
-  vec3 p=flowAt(s,r,angle,turns,band.y,band.x,uView.x*.5);
-  return foldWind(growWind(p,s,band),s,r,P);
+vec3 windAt(float s, float bank, float width, float phase, float shear, float P){
+  float twist=28.*s-2.4*uTime+phase;
+  return inflow(s,bank,phase+shear*sin(twist),width*(1.+.49*shear*cos(twist)),P);
 }
 void main(){
   float id=float(gl_InstanceID);
   float r1=hash(vec2(id,1.3)),r2=hash(vec2(id,2.9)),r3=hash(vec2(id,4.1)),r4=hash(vec2(id,6.7));
   vec2 S=uView;
   float P=transitP(uH);
-  gSpin=uTurn;
-  vec2 band=stormBand(P,S);
-  float span=band.y-band.x;
-  float life=smoothstep(-.2,-.134,P)*(1.-smoothstep(.929,1.081,P));
+  float bank=gl_InstanceID%2==0 ? 1. : -1.;
+  float upper=.5-.5*bank;
+  float life=windCover(P,bank);
   if(life<=0.){gl_Position=GONE;return;}
   bool guide=uPass==1;
   float steps=guide?float(${BRAID_STEPS}):float(${WIND_STEPS});
-  // Three banks of closely spaced fibres hold their shape as they climb.
+  // Three groups of closely spaced fibres hold their shape as they turn.
   // Leave the remaining strands free to drift between them.
   bool braid=gl_InstanceID<96;
   bool glint=gl_InstanceID<32;
-  float arm=mod(id,2.);
   float strand=floor(id/2.);
   float initial=braid ? floor(id/32.)*TAU/3.+.26*(r4-.5) : r4*TAU;
-  float turns=braid ? 2.87+.12*r2 : 1.5+2.5*r2;
-  float R0=vortexWide(band,S);
-  gBuf=r3;
+  float radius=1.;
+  float shear=braid?.16:.21;
   float trail=braid?.29:.21;
   float speed=.11+.09*r2;
   float t0=(1.+trail)*fract((uTime*speed+P*1.5)/(1.+trail)+r3);
   if(guide){
     // Companion threads slip in and out of the two broad sweeps.
-    initial=PI*arm+strand*(r2-.5)*.076;
-    R0*=1.+strand*(r1-.5)*.051;
+    initial=(strand>2.?PI:0.)+.095*strand*(r2-.5);
+    shear=.042*strand;
+    radius+=strand*(r1-.5)*.068;
     trail=1.;
     t0=1.;
-  }else R0*=braid?.94+.13*r1:.34+1.02*r1;
+  }else radius=braid?.84+.29*r1:.4+.97*r1;
+  initial+=upper*2.26;
   vec2 off=ribbonUV(steps);
   float t=off.x;
   float du=trail/steps;
   float s=t0-(1.-t)*trail;
   float sc=clamp(s,0.,1.);
-  vec3 p=windAt(sc,R0,initial,turns,band,P);
+  vec3 p=windAt(sc,bank,radius,initial,shear,P);
   vec3 centre=onScreen(p);
-  vec2 before=onScreen(windAt(max(0.,sc-du),R0,initial,turns,band,P)).xy;
-  vec2 after=onScreen(windAt(min(1.,sc+du),R0,initial,turns,band,P)).xy;
+  vec2 before=onScreen(windAt(max(0.,sc-du),bank,radius,initial,shear,P)).xy;
+  vec2 after=onScreen(windAt(min(1.,sc+du),bank,radius,initial,shear,P)).xy;
   vec2 dir=after-before;
   dir=dot(dir,dir)>1e-4 ? normalize(dir) : vec2(1.,0.);
   float spin=smoothstep(.08,.6,sc)*(1.-smoothstep(.85,1.,sc)*.5);
   float side=off.y;
-  float h=1.-(band.y-pow(min(sc/.85,1.),1.15)*span)/S.y;
-  float angle=atan(p.z/.73,p.x-S.x*.5+.001);
+  float h=.5-.5*bank*(1.-sc);
+  float angle=atan(p.z/.56,p.x-S.x*.5+.001);
   float front=smoothstep(-.65,.72,sin(angle));
   float pulse=goldCurrent(P,h,angle);
-  float y=windY(sc,band);
   float forming=1.-uFormation.w;
-  float upper=(1.-smoothstep(.45,.55,y))*forming;
-  life*=windCover(P,sc)*tipLight(y);
+  // Modulate whole bundles as a surge travels inwards. The broader
+  // veil keeps turning between the faster knots of luminous material.
+  float surge=.5+.5*cos(12.*sc-4.3*uTime-22.*P+initial);
+  life*=mix(.48,1.,smoothstep(.35,1.18,uRiver.w))*(.67+.74*surge);
   // As the jet breaks through, leave a clear path between the remnants
   // of the funnels. The outer walls still carry the original colours.
   float release=smoothstep(.25,.31,P);
   life*=1.-release*(1.-smoothstep(.045,.33,abs(p.x-.5*S.x)/min(S.x,S.y)));
   if(guide){
-    float width=(strand==0.?13.:2.3)*mix(.64,1.,smoothstep(340.,1140.,S.x));
+    float width=(strand==0.?15.:strand==3.?7.:2.3)*mix(.64,1.,smoothstep(340.,1140.,S.x));
     width*=mix(.55,1.,front);
-    // Blend the highlights, so changing direction never races through
-    // several turns of the pattern while the throat opens.
-    vec2 flow=42.*vec2(sc,1.-sc)-uTime*5.-P*49.+arm*PI;
-    vec2 shinePair=.5+.5*sin(flow+sin(7.*sc+uTime));
-    vec2 accentPair=.5+.5*cos(flow*.54+strand*2.5);
-    float shine=mix(shinePair.x,shinePair.y,upper);
-    float accent=strand==0.?1.:.77*pow(mix(accentPair.x,accentPair.y,upper),2.);
+    // Both currents carry highlights from the mouth towards the eye.
+    float flow=42.*sc-uTime*5.-P*49.+upper*PI;
+    float shine=.5+.5*sin(flow+sin(7.*sc+uTime));
+    float accent=strand==0.?1.:.77*pow(.5+.5*cos(flow*.54+strand*2.5),2.);
     float light=life*smoothstep(.0,.068,sc)*(1.-smoothstep(.93,1.,sc));
     light*=mix(.19,1.,front)*(.75+.25*shine)*accent;
     vec3 ice=mix(vec3(.015,.93,1.),vec3(.10,.46,1.),spin);
     vec3 amber=mix(vec3(1.,.30,.034),vec3(1.,.68,.21),shine);
-    vCol=mix(ice,amber,max(arm,.55*pulse));
+    vCol=mix(ice,amber,max(upper,.55*pulse));
     vCol=mix(vCol,mix(ice,amber,upper),forming*.68);
     vField=vec4(side,light,pow(shine,5.),strand);
     gl_Position=stormProject(centre.xy+vec2(-dir.y,dir.x)*side*width/centre.z,centre.z);
@@ -441,13 +437,17 @@ void main(){
   // A broad, quiet skirt with an ice-blue core to each filament.
   float width=mix(3.4,1.64,spin)*(braid?1.74:.69+.49*r2);
   // Soft wakes between the finer strands give the far wall some depth.
-  float wake=(braid?0.:smoothstep(.77,1.,r3))*forming;
-  width*=1.+wake*9.7;
+  float wake=(braid?0.:smoothstep(.68,1.,r3))*forming;
+  // A broad wake seen end-on used to fold over its own edge, leaving
+  // a rectangular glint. Foreshorten it with the projected curve.
+  float across=abs(dir.x);
+  width*=1.+wake*mix(6.,13.,smoothstep(390.,1060.,S.x))*across*across;
   width*=1.+sheen*(braid?.94:.60);
   width*=mix(.69,1.,front)*(.38+.62*sqrt(t));
   float tip=smoothstep(.94,1.,t);
   width*=1.-.86*tip;
-  vec2 xy=centre.xy+vec2(-dir.y,dir.x)*side*width/centre.z;
+  vec2 wing=vec2(-dir.y*(1.-.91*wake),dir.x);
+  vec2 xy=centre.xy+wing*side*width/centre.z;
   vec3 teal=mix(vec3(.015,.45,.52),vec3(.09,.94,.96),front);
   vec3 indigo=mix(vec3(.034,.062,.24),vec3(.15,.48,1.),front);
   vec3 core=mix(vec3(.53,.155,.045),vec3(1.,.66,.22),front);
@@ -458,7 +458,7 @@ void main(){
   float a=life*pow(t,.88)*smoothstep(.0,.035,sc)*(1.-smoothstep(.95,1.,sc));
   a*=(.26+.59*front)*(braid?1.05:.76)*(.77+.23*r4)/(1.+wake*3.8);
   // Narrow directional highlights run along the head of a spiral.
-  float hot=pow(.5+.5*cos(11.*sc+initial+uTime*2.3),5.)*(.35+.65*front);
+  float hot=pow(.5+.5*cos(11.*sc+initial-uTime*2.3),5.)*(.35+.65*front);
   // Deeper pigment over paper, a brighter rim as the background darkens.
   float night=smoothstep(.15,.73,P);
   vCol=base*(mix(.77,1.15,night)+sheen*(braid?.55:.32));
@@ -493,18 +493,24 @@ void main(){
 // along the flared crown, the second rides the cubes, and the last winds
 // up the turquoise skirt. Both the strand and the metal it sheds use the
 // same position, including the lean and the perspective of the wind.
-const CURRENT_PATH = VHEAD + WIND_PATH + HOT_WIRE + FOLD + /* glsl */ `
+const CURRENT_PATH = VHEAD + WIND_PATH + HOT_WIRE + FUNNEL + FOLD + /* glsl */ `
 uniform vec3 uArc; // unwrapped head angle, light, spark energy
 vec3 currentPoint(float P, float a, float lag, float spread, float seed) {
   vec2 band = stormBand(P,uView);
   float R = vortexWide(band,uView);
+  if(uPass==0){
+    // The hot crest follows the outside of the same descending wall.
+    vec2 tangent;
+    float weave=sin(a*2.+seed*TAU+uTime*2.);
+    return funnel(.81+.029*lag,-1.,a,1.+.051*spread*weave,.12*spread*weave,P,tangent);
+  }
   float r,y;
   if (uPass==1) {
     vec2 wire=wirePoint(P,lag,band,R);
     y=wire.x;
     r=wire.y;
   } else {
-    float s = uPass==0 ? .969-.034*lag : .274-.034*lag;
+    float s = .274-.034*lag;
     float k = min(s/.85,1.);
     float rim = smoothstep(.78,1.,s);
     y = mix(band.y,band.x,pow(k,1.15))-rim*.07*uView.y;
@@ -515,7 +521,6 @@ vec3 currentPoint(float P, float a, float lag, float spread, float seed) {
   r *= 1.+.066*wobble*spread;
   y += ((seed-.5)*22.+wobble*6.)*spread;
   vec3 p=spun(y,r,a);
-  if(uPass==0)return growWind(p,.969-.034*lag,band);
   return uPass==2 ? foldWind(p,.274-.034*lag,R,P) : p;
 }
 `;
@@ -691,7 +696,7 @@ void main(){
 // Half of the grains spill off the two outer helices. The rest are carried
 // by the inner eddies and the expanding skirt. A short projected tangent
 // gives each fast grain a tail even when scrolling reverses or stops.
-export const STORM_SPARKS = VHEAD + WIND_PATH + CURRENT + FOLD + HELIX + /* glsl */ `
+export const STORM_SPARKS = VHEAD + WIND_PATH + CURRENT + FOLD + INFLOW + /* glsl */ `
 out vec2 local;
 flat out vec4 energy;
 flat out float trail;
@@ -734,11 +739,10 @@ void main(){
   float initial=TAU*hash(vec2(id,1.7));
   float age=fract((.11+.1*r1)*uTime+P*1.75+r3);
   bool ribbon=gl_InstanceID%4<2, ring=gl_InstanceID%4==2;
-  // The same grains descend from the crown, scatter at contact, then
-  // rejoin the skirt. Their tails point back toward the emitting rim.
-  bool down=ring && P<contactP;
-  if(down){
-    age=1.-age;
+  // Half the grains belong to the descending gold current. At
+  // contact one set leaves it to ride the outgoing pressure wave.
+  bool spray=ring && P<contactP;
+  if(spray){
     ring=false;
     ribbon=true;
   }else if(ring && P<.36){
@@ -746,30 +750,30 @@ void main(){
     return;
   }
   float s=ring?.21*age*age:age;
-  float light=smoothstep(-.17,.014,P)*(1.-smoothstep(.94,1.081,P));
-  float y=windY(s,band);
-  light*=windCover(P,s)*tipLight(y);
-  if(down)light*=smoothstep(.50,.55,1.-y)*(1.-smoothstep(contactP-.03,contactP,P));
+  float bank=(spray || gl_InstanceID%4==1) ? -1. : 1.;
+  float light=windCover(P,bank)*smoothstep(.49,1.06,uRiver.w);
+  if(spray)light*=1.-smoothstep(contactP-.03,contactP,P);
   if(ring)light*=smoothstep(.36,.74,P);
   if(light<=0.){gl_Position=GONE;return;}
   vec2 drift=hash2(vec2(id,5.61));
-  float arm=down?step(.5,r1):mod(id,2.);
+  float arm=.5-.5*bank;
   vec3 pos;
   vec2 dir=vec2(1.,0.);
   trail=0.;
-  if(ribbon){
-    float scatter=.035+.54*drift.x*drift.x;
-    float r=R*(1.+scatter*cos(initial));
-    float phase=PI*arm+scatter*sin(initial)*1.48;
-    pos=helixAt(s,r,phase,band,P,uTurn);
-    vec3 ahead=helixAt(s+.001,r,phase,band,P,uTurn);
-    vec2 tangent=onScreen(ahead).xy-onScreen(pos).xy;
-    dir=normalize(tangent+vec2(.00001))*(down?-1.:1.);
-    trail=pow(drift.y,4.)*min(14.,2.+4.*length(tangent));
+  if(ring){
+    pos=flowAt(s,R*(.33+.74*sqrt(r1)),initial,1.7+2.6*r2,band.y,band.x,S.x*.5);
+    pos=foldWind(growWind(pos,s,band),s,R,P);
   }else{
-    float r=R*(.33+.74*sqrt(r1));
-    pos=flowAt(s,r,initial,1.7+2.6*r2,band.y,band.x,S.x*.5);
-    pos=foldWind(growWind(pos,s,band),s,r,P);
+    float scatter=.035+.52*drift.x*drift.x;
+    float width=ribbon ? 1.+scatter*cos(initial) : .43+.83*sqrt(r1);
+    float phase=ribbon ? 2.26*arm+scatter*sin(initial)*1.48+PI*step(.66,r2) : initial;
+    pos=inflow(s,bank,phase,width,P);
+    if(ribbon){
+      vec3 ahead=inflow(min(1.,s+.001),bank,phase,width,P);
+      vec2 tangent=onScreen(ahead).xy-onScreen(pos).xy;
+      dir=normalize(tangent+vec2(.00001));
+      trail=pow(drift.y,4.)*min(14.,2.+4.*length(tangent));
+    }
   }
   vec3 centre=onScreen(pos);
   float near_=smoothstep(-.20,.18,pos.z/R);
@@ -780,7 +784,7 @@ void main(){
   float size=(.48+.61*r2*r2+.94*spark)/centre.z;
   float fall=smoothstep(0.,.085,age)*(1.-smoothstep(.88,1.,age));
   float heat=ribbon?arm:clamp(hot+.97*r1,0.,1.);
-  heat=mix(y<.5?1.:0.,heat,.18+.82*uFormation.w);
+  heat=mix(arm,heat,.18+.82*uFormation.w);
   vec3 col=mix(vec3(.16,.75,1.),vec3(1.,.48,.085),heat);
   float alpha=light*fall*(.19+.8*near_)*(.53+.76*speck+spark);
   grain(centre,dir,size,(col+.36*spark)*alpha,spark);

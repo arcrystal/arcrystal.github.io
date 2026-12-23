@@ -3,14 +3,14 @@
 // poles so scrubbing never swaps particles.
 import { VHEAD, FHEAD } from './units.js';
 import { FOLD } from './vortex-release.js';
-import { FORMATION } from './vortex-formation.js';
+import { FORMATION, FUNNEL } from './vortex-formation.js';
 
 import { FIELD } from '../pulsar-field.js';
 
 export const MARKS = 224;
 export const SHELLS = 3;
 
-export const RESONANCE_VS = VHEAD + FOLD + FORMATION + FIELD + /* glsl */ `
+export const RESONANCE_VS = VHEAD + FOLD + FORMATION + FUNNEL + FIELD + /* glsl */ `
 uniform float uTurn, uTurnRate;
 uniform float uNight;
 out vec2 uv;
@@ -33,8 +33,9 @@ void main(){
   float opening=smoother((P-.245)/.157);
   float upper=band==1?1.:0.;
   float launch=smoothstep(.082+.045*t,.32+.043*t,travel);
-  float curl=band==2?1.:smoother((travel-.19-.16*t)/.89);
-  float gathered=smoothstep(-.036,.141,P);
+  float spread=mark?0.:pow(pair.x,2.8);
+  float curl=band==2?1.:pickup(side);
+  float gathered=curl*smoothstep(.34,1.04,travel);
   float live=band==2?smoothstep(.128,.305,P):launch;
   if(!mark) live*=mix(.27*smoothstep(.18,.57,travel),1.,gathered);
   live*=1.-smoothstep(mark?.45:.51,.81,P);
@@ -43,35 +44,31 @@ void main(){
   float drift=mark?0.:(rnd.y-.5)/float(count);
   // Strip a little spray off each fast wall and pull it through the
   // throat. Retain the original t as its destination on the field line.
-  float slip=mark?0.:smoothstep(.64,.99,pair.y)*smoothstep(.128,.263,P);
-  float path=t*(1.-.83*slip);
+  float slip=mark?0.:smoothstep(.46,.99,pair.y)*smoothstep(-.045,.263,P);
+  float path=t*(1.-.81*slip);
   float phase=(path+drift)*TAU;
-  float a=-side*phase*1.70+uTurn+k*2.26;
-  float spread=mark?0.:pow(pair.x,2.8);
   float fleck=(rnd.x-.5)*spread;
   // These draws include thousands of tiny grains. Compute only the
   // shape in use before and after the crossover.
   vec3 point=vec3(0.);
   vec2 normal=vec2(1.,0.);
+  vec2 tangent=vec2(1.,0.);
   if(opening<1.){
-    // The ripples fan out into the same two wide mouths as the spirals.
-    // Let widescreen compositions run well past the shorter dimension.
-    float span=min(.49*uView.x,.79*S);
-    float rad=mix(.016*S,span,pow(path,.94));
-    float end=upper>.5?uFormation.y:uFormation.x;
-    float y=mix(end,upper>.5?.108:.936,path);
-    float converge=smoothstep(.146,.26,P);
-    rad*=mix(.76,1.,path)*(1.-.25*converge*(1.-path));
-    rad*=1.+fleck*.82+.14*slip;
-    float z=.51*rad*sin(a);
-    float lift=mix(.143,.193,converge)-(y-.5)*uView.y/FOCAL;
-    float bend=side*rad*cos(a)*(.107+.063*sin(12.*t-1.31*uTime));
-    vec3 coil=vec3(rad*cos(a),uView.y*(y-.5)+z*lift+bend+S*.17*fleck*smoothstep(0.,.26,t),z);
-    // Carry the widest reflections through the same contraction as the
-    // wind. Let them linger just beyond its rim as the field catches them.
-    vec3 spiral=vec3(.5*uView,0.)+coil;
-    vec3 pulled=foldWind(spiral,.5-.5*side*t,span,P);
-    point=mix(spiral,pulled,.68);
+    // The windows, spray and bright threads ride the same turning wall.
+    // Spread the spray across its thickness without detaching a second ring.
+    float width=1.+fleck*.71+.095*slip;
+    float lane=mark?0.:.52*(rnd.y-.5)+fleck+2.42*smoothstep(.72,.89,pair.y);
+    vec3 spiral=funnel(path,side,uTurn,width,k*2.26+lane,P,tangent);
+    if(mark){
+      // Take the direction from the projected curve, including pitch and
+      // perspective. At the sides of a turn the radius is still changing.
+      vec2 unused;
+      vec3 next=funnel(path+.001,side,uTurn,width,k*2.26,P,unused);
+      tangent=(next.xy-.5*uView)/(1.-min(700.,next.z)/FOCAL)
+             -(spiral.xy-.5*uView)/(1.-min(700.,spiral.z)/FOCAL);
+    }
+    spiral.y+=S*.093*fleck*smoothstep(0.,.4,path);
+    point=mix(spiral,foldWind(spiral,.5-.5*side*path,mouthRadius(),P),.68);
   }
   if(opening>0.){
     // The old phase index becomes latitude on a closed field line.
@@ -93,40 +90,16 @@ void main(){
     float age=opening*(1.-.51*t*(1.-opening));
     point=mix(point,target,age);
   }
-  vec2 tangent=vec2(1.,0.);
-  if(band!=2 && gathered<1.){
-    // Preserve the spacing of the four carriages across the top strand.
-    // Reflection has a different origin and parallax on every ripple.
-    float windowX=.166+.14*floor(4.*t)+.005+.127*fract(4.*t);
-    float sourceX=mix(.046+.908*t,windowX,upper);
-    float delay=.117+.089*t+.071*spread;
-    float depth=smoothstep(.04,1.,travel);
-    float row=rnd.x*.054+.039*pair.x+(.043+.091*depth)*(1.-upper);
-    vec2 source=vec2(uRiver.x+uRiver.z*(sourceX+.016*(rnd.y-.5)),
-                     uRiver.y+uRiver.z*.026+S*(.057+row));
-    // A shallow bank of water catches the window light. The near side
-    // turns down towards the viewer, the distant side winds upwards.
-    float fold=smoother((travel-delay)/mix(.54,.656,upper));
-    float head=mix(uFormation.x,.295,upper);
-    float sweep=phase*1.28+side*(1.12-3.35*fold-1.13*travel);
-    float across=cos(sweep);
-    float along=sin(sweep);
-    float radius=(.007+.412*t)*S;
-    float pitch=mix(.957-head,-.167,upper);
-    vec3 run=vec3(.5*uView.x+radius*across,
-      uView.y*(head+pitch*t)+.19*radius*along,
-      .44*radius*along);
-    float fan=4.*fold*(1.-fold);
-    run.xy+=vec2((rnd.x-.5)*.054,(pair.x-.5)*.073)*S*(.15+fan+spread);
-    vec3 arc=mix(vec3(source,0.),run,fold);
-    arc.y+=S*fan*(.136+side*.089*cos(phase*1.2)+.04*fleck);
-    float arrive=mix(curl,gathered,upper*.67);
-    point=mix(arc,point,arrive);
-    tangent=normalize(vec2(.412*across-8.04*radius/S*along,
-        pitch*uView.y/S+.19*(.412*along+8.04*radius/S*across))+.001);
-    tangent*=sign(tangent.x);
-    tangent=normalize(mix(vec2(1.,0.),tangent,fold)+.001);
+  if(curl<1.){
+    // The individual dashes begin under the four carriages. Fold their
+    // uneven spacing and the breadth of the ripple into the turning wall.
+    float carriage=(.005-.013*fract(4.*t))*upper;
+    float row=(rnd.x-.5)*.054+(pair.x-.5)*.039;
+    float fan=4.*curl*(1.-curl);
+    point.xy+=(1.-curl)*vec2(uRiver.z*(carriage+.016*(rnd.y-.5)),S*row);
+    point.xy+=fan*S*vec2(.049*(rnd.x-.5),.043*fleck);
   }
+  live*=mix(.39+.61*smoothstep(.0,.42,t),1.,gathered);
   // The last turn before contact stretches the loose grains into
   // exposures tangent to the actual orbit, longest on the near wall.
   float speed=smoothstep(15.,104.,uTurnRate);
@@ -152,13 +125,7 @@ void main(){
     // Each mark still has two distinct ends, even when seen edge-on.
     // The bright dashes bend with the current, picking up speed across
     // the nearer turns. Leave a little of the old crosswise texture.
-    vec2 coilDir=normalize(vec2(.37*cos(a)+side*sin(a)*t*6.,
-      side*(.37-.53*t*cos(a)))+.001);
-    vec2 reflected=vec2(-tangent.y,tangent.x);
-    vec2 dir=normalize(mix(reflected,coilDir*sign(dot(reflected,coilDir)),gathered)+.001);
-    if (gathered==1.) dir=coilDir;
-    // Shorten the marks as their axes turn edge-on, avoiding any
-    // discontinuity at the branch cut of a polar angle.
+    vec2 dir=normalize(tangent+vec2(.00001));
     vec2 mixed=mix(dir,normal,opening);
     float facing=max(.001,length(mixed));
     dir=mixed/facing;
@@ -166,12 +133,13 @@ void main(){
     // The reflection breaks into short, irregular dashes before turning
     // edge-on and taking the original rhythm of the magnetic filaments.
     float glint=mix(1.3,.011*S,rnd.y)*(.84+.59*pair.x);
-    halfWidth=mix(glint*(1.+.87*curl),halfWidth,gathered);
+    halfWidth=mix(.42+.68*pair.y,halfWidth,gathered);
     float taper=pow(max(0.,sin(PI*t)),.65);
     float beat=taper*abs(.46*sin(2.1*phase-.7)-.40*cos(1.36*phase-.24));
-    float length=mix(.42+.68*pair.y,S*(.002+.039*beat),gathered);
+    float length=mix(glint,S*(.002+.028*beat),gathered);
     length*=facing*mix(1.,.48+.65*nearBead,opening)*(1.-.93*opening);
-    point.xy+=uv.y*dir*length+uv.x*vec2(-dir.y,dir.x)*halfWidth;
+    vec2 dash=mix(vec2(1.,0.),dir,curl);
+    point.xy+=uv.y*dash*length+uv.x*vec2(-dash.y,dash.x)*halfWidth;
     float lit=.42+.53*front+.52*nearBead;
     vec3 reflection=mix(mix(vec3(.015,.287,.56),vec3(.11,.76,1.),uNight),
                         vec3(1.,.733,.267),upper);
@@ -183,7 +151,7 @@ void main(){
     // Exposure along the current joins a few grains into filaments,
     // leaving the suspended dust between them individually resolved.
     float thread=(1.-gathered)*smoothstep(.31,.83,travel)*pow(pair.y,5.);
-    vec2 v=vec2(-sin(a),.19*cos(a)-side*.11*sin(a));
+    vec2 v=tangent;
     float exposure=racing*path*(.0011+.016*pow(pair.x,3.))*(.56+.44*front);
     point.xy+=size*(uv+2.1*thread*uv.x*tangent)+S*exposure*uv.x*v;
     float l=(.39+.61*front)*(.16+.58*pair.y+.25*twinkle*twinkle);

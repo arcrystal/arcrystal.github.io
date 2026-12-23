@@ -1090,7 +1090,7 @@ const repo = f => readFileSync(new URL(`../../../${f}`, import.meta.url), 'utf8'
 test('a lost context mid-seam: the lens re-uploads the plan it kept, and the rebuilt transit does not latch plain while it re-links', () => {
   const transit = src('transit.js'), scene = src('scene.js'), res = src('lens-resources.js');
   assert.match(scene, /canvas\.addEventListener\('webglcontextrestored', \(\) => \{ compile\(true\); \}\);/);
-  assert.match(scene, /createTransit\(gl, \{ renderWorld, renderPane, coarse, board3d: \(\) => board3d, restored \}\)/);
+  assert.match(scene, /createTransit\(gl, \{[^}]*\brestored\b[^}]*\}\)/);
   assert.match(transit, /const settling = restored && !whole && f\.now - born < SETTLE_MS;/);
   assert.match(transit, /tiers\.set\(K\.id, \{ whole, seen: settling \? -Infinity : f\.now \}\);/);
   assert.match(res, /^let kept = null;$/m, 'the plan outlives the lens that made it');
@@ -1102,7 +1102,9 @@ test('a lost context mid-seam: the lens re-uploads the plan it kept, and the reb
 test('reduced motion: Photography\'s band is not held (its seam plays plain) and a direct visit skips motion', () => {
   const home = repo('static/site/home.js'), expand = repo('static/site/expand.js');
   // The same motion preference now guards every transition, including Photography.
-  assert.match(home, /function setHolds\(on\) \{\s*on = on && !racingReduced\.matches;[\s\S]*?if \(on\) \{\s*bands\.forEach[\s\S]*?el\.className = 'seam-hold';/, 'no hold under reduced motion');
+  assert.match(home, /const active = [^;]*&& !racingReduced\.matches;/);
+  assert.match(home, /setHolds\(active && [^,]+, active && /, 'both the later holds and the opening respect reduced motion');
+  assert.match(home, /function setHolds\(on,[\s\S]*?if \(!same && on\) \{\s*bands\.forEach[\s\S]*?el\.className = 'seam-hold';/, 'no hold under reduced motion');
   const turn = repo('static/site/turn-page.js');
   assert.match(expand, /motion\.paused \|\| matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\)\s*return register\(intent, 'page', pageTurn/);
   assert.match(turn, /matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches/);

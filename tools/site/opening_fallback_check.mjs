@@ -1,21 +1,22 @@
 #!/usr/bin/env node
-// node tools/site/opening_fallback_check.mjs [--only noscript|nowebgl|reduced|shader|pause|anchor|navigation|context] [--size 390x844@2]
+// node tools/site/opening_fallback_check.mjs [--only noscript|nowebgl|reduced|shader|cold|pause|anchor|navigation|context] [--size 390x844@2]
 // Independent sessions exercise entry at the top, deep links and a missing renderer.
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
 import { setTimeout as wait } from 'node:timers/promises';
 import { launch, parseSize } from './cdp.mjs';
 import { useChessFixtures } from './fixtures/chess/index.mjs';
+import { OPENING_JOBS } from '../../static/site/scene/opening.js';
 
 const { values: { base, only, size } } = parseArgs({ options: {
   base: { type: 'string', default: 'http://127.0.0.1:8100' },
   size: { type: 'string' }, only: { type: 'string' },
 } });
-const cases = ['noscript','nowebgl','reduced','shader','pause','anchor','navigation','context'];
+const cases = ['noscript','nowebgl','reduced','shader','cold','pause','anchor','navigation','context'];
 const expectedHolds = ['cosmos', 'glass', 'folio', 'darkroom', 'ink'];
 if (only && !cases.includes(only)) throw Error('Use --only ' + cases.join(', '));
 
-function inject(mode) {
+function inject(mode, openingShader) {
   if (mode === 'nowebgl') {
     const get = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (name, ...args) {
@@ -26,7 +27,7 @@ function inject(mode) {
     window.rejectedOpening = 0;
     const api = WebGL2RenderingContext.prototype, source = api.shaderSource;
     api.shaderSource = function (shader, code) {
-      if (!window.rejectedOpening && /float\s+landscape\s*\(/.test(code)) {
+      if (!window.rejectedOpening && code === openingShader) {
         window.rejectedOpening++;
         code += '\n#error unavailable_opening\n';
       }
@@ -51,11 +52,23 @@ function state() {
   const reachable = el => visible(el) && !el.closest('[inert]') && [...el.getClientRects()].some(r =>
     el.contains(document.elementFromPoint(r.left + r.width/2, r.top + r.height/2)));
   const gl = document.querySelector('canvas.scene')?.getContext('webgl2');
+  // The live bridge uses the same x coordinate for the lamp as the
+  // drawing, but the lower angle of the camera puts it at y=427.
+  const city=about.querySelector('canvas.ab-sunrise');
+  function litTrain(){
+    if(!city?.width || !visible(city))return false;
+    const ctx=city.getContext('2d');
+    const lamp=ctx.getImageData(Math.floor(city.width*.72),Math.floor(city.height*.70),
+      Math.ceil(city.width*.012),Math.ceil(city.height*.024)).data;
+    for(let i=0;i<lamp.length;i+=4)
+      if(lamp[i]>227 && lamp[i+1]>170 && lamp[i+3]===255)return true;
+    return false;
+  }
   return {
     oldMarks: !!about.querySelector('.signed-hello, .thread-wave'),
     sketchCount: about.querySelectorAll('svg.ab-sketch').length,
     railVisible: visible(rail), roleVisible: visible(role),
-    train: about.classList.contains('from-cover') ? Number(rail.closest('.ab-plate').style.getPropertyValue('--about-train')) : 1,
+    trainVisible: visible(rail.querySelector('.ab-cars')) || litTrain(),
     captionTarget: caption?.pathname === '/about/' && caption.hash === '#hills',
     captionBelow: caption?.getBoundingClientRect().bottom > innerHeight,
     captionHit: reachable(caption),
@@ -122,6 +135,10 @@ async function checkTrip(page, mode) {
     assert.ok(!dragged.running && dragged.translation==='','The drag moved the train with motion off');
   }else{
     assert.ok(dragged.running && parseFloat(dragged.translation)<0,'The train did not start');
+    if(mode==='navigation'){
+      await wait(100);
+      assert.equal((await page.eval(state)).trainVisible,false,'The sunlit train did not leave the station');
+    }
     await page.eval(()=>scrollBy({top:12,behavior:'instant'}));
     await wait(150);
     const back=await page.eval(read);
@@ -341,18 +358,39 @@ async function checkNavigation(page) {
   assert.ok(restored.scrollY <= 1 && restored.opening === 1 && !restored.glError, 'Back from About skipped the cover');
 }
 
+// Keep compilation behind the first wheel input even on a warm shader cache.
+async function coldEntry(page) {
+  const {promise, resolve} = Promise.withResolvers();
+  await page.intercept('*/static/site/scene/opening.js*', () => promise);
+  try {
+    await page.goto(base + '/', {waitUntil:'domcontentloaded'});
+    await page.waitFor(() => document.querySelector('canvas.scene'));
+    await page.eval(() => document.fonts.ready.then(() => true));
+    const y = await page.eval(() => Math.round(document.querySelector('[data-home-hero]').offsetHeight - innerHeight*.35));
+    await page.wheel(y);
+    await page.waitFor(target => Math.abs(scrollY-target) < 2, {args:[y]});
+    const early = await page.eval(state);
+    assert.equal(early.opening, 0, 'Expected a scroll before the opening was ready');
+    return early.scrollY;
+  } finally { resolve(); }
+}
+
 async function run(browser, mode) {
-  const animated = ['pause','anchor','navigation','context'].includes(mode);
+  const animated = ['cold','pause','anchor','navigation','context'].includes(mode);
+  const shader = mode === 'shader' ? OPENING_JOBS[0].fs : null;
+  const viewport = parseSize(size || (animated && mode !== 'cold' ? '1280x800@1' : '390x844@2'));
   const page = await browser.newPage({
-    ...parseSize(size || (animated ? '1280x800@1' : '390x844@2')),
-    isolate: true, javaScript: mode !== 'noscript', reducedMotion: mode === 'reduced', init: ['(' + inject + ')(' + JSON.stringify(mode) + ')'],
+    ...viewport,
+    isolate: true, javaScript: mode !== 'noscript', reducedMotion: mode === 'reduced',
+    init: ['(' + inject + ')(' + JSON.stringify(mode) + ',' + JSON.stringify(shader) + ')'],
   });
   console.log('Checking', mode);
   try {
     if (mode === 'pause') await useChessFixtures(page, 'success');
     // Without JavaScript, Chrome also downloads every offscreen chapter's
     // lazy images. Inspect the printed SVG as soon as markup and fonts land.
-    await page.goto(base + '/' + (mode === 'anchor' ? '#band-about' : ''),
+    const early = mode === 'cold' ? await coldEntry(page) : null;
+    if (early == null) await page.goto(base + '/' + (mode === 'anchor' ? '#band-about' : ''),
       { waitUntil: mode==='noscript' ? 'domcontentloaded' : 'load' });
     // Re-enable only the test driver. Skipped page scripts don't run retroactively.
     if(mode==='noscript') await page.setJavaScript(true);
@@ -361,12 +399,30 @@ async function run(browser, mode) {
     await page.eval(async () => { await document.fonts.ready; });
     await wait(300);
     const initial = await page.eval(state);
-    if(mode!=='anchor') await checkCover(page);
+    if (mode === 'cold') {
+      assert.ok(Math.abs(initial.scrollY - early) <= 1, 'Renderer moved the page from ' + early + ' to ' + initial.scrollY);
+      const progress = async () => (await import('/static/site/scene/scene.js')).getScene()?.openingState()?.p;
+      const phase = await page.eval(progress);
+      assert.ok(phase > 0 && phase < .15, 'Expected the opening plot after the first wheel step, got ' + phase);
+      // A collapsing address bar changes the viewport, while the tall
+      // printed cover and the scroll offset stay exactly where they were.
+      const extra = await page.eval(() => document.querySelector('[data-home-hero]').offsetHeight - innerHeight);
+      if (viewport.mobile && extra > 80) {
+        for (const height of [viewport.height + 80, viewport.height]) {
+          await page.setViewport({...viewport, height});
+          await page.eval(() => new Promise(resolve => requestAnimationFrame(() =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+          const after = await page.eval(progress);
+          assert.ok(Math.abs(after - phase) < .0002, 'Toolbar changed phase from ' + phase + ' to ' + after);
+          assert.ok(Math.abs(await page.eval(() => scrollY) - early) <= 1, 'Toolbar shifted the cover');
+        }
+      }
+    } else if(mode!=='anchor') await checkCover(page);
     if(mode==='noscript') assert.ok(!await page.eval(()=>!!document.querySelector('canvas.scene,[data-player]')));
     assert.equal(initial.opening, animated ? 1 : 0, 'Unexpected opening spacer count');
     assert.ok(!initial.oldMarks && initial.sketchCount === 1, 'Expected only the rail sketch in About Me');
     assert.ok(!initial.glError && initial.overflow <= 0, 'WebGL error or horizontal overflow');
-    if (mode !== 'anchor') assert.ok(initial.scrollY <= 1, 'The first view jumped ahead');
+    if (mode !== 'anchor' && mode !== 'cold') assert.ok(initial.scrollY <= 1, 'The first view jumped ahead');
     if (!animated) assert.ok(Math.abs(initial.gap) <= 1, 'The static fallback has empty scroll space');
     if (mode === 'nowebgl') assert.ok(!initial.gl, 'Unexpected WebGL');
     if (mode === 'reduced') {
@@ -391,8 +447,8 @@ async function run(browser, mode) {
         const scene=(await import('/static/site/scene/scene.js')).getScene();
         return Math.abs(scene?.openingState()?.p-p)<.002;
       };
-      await page.eval(draw,.46);
-      await page.waitFor(active,{args:[.46]});
+      await page.eval(draw,.63333);
+      await page.waitFor(active,{args:[.63333]});
       await page.eval(()=>{
         window.restoreOpening=document.querySelector('canvas.scene').getContext('webgl2').getExtension('WEBGL_lose_context');
         restoreOpening.loseContext();
@@ -400,7 +456,7 @@ async function run(browser, mode) {
       await page.waitFor(()=>!document.documentElement.classList.contains('gl') && !document.querySelector('[data-opening]'));
       await page.eval(()=>restoreOpening.restoreContext());
       await page.waitFor(()=>document.documentElement.classList.contains('gl') && !!document.querySelector('[data-opening]'),{timeout:125000});
-      for(const p of [.46,.66,.82]){
+      for(const p of [.416111,.63333,.752,.87,.96]){
         await page.eval(draw,p);
         await page.waitFor(active,{args:[p]});
       }
@@ -417,7 +473,7 @@ async function run(browser, mode) {
     assert.ok(settled.reachable && !settled.glError && settled.overflow <= 0, 'About Me unavailable');
     assert.ok(!settled.oldMarks && settled.sketchCount === 1, 'Unexpected illustration after landing');
     assert.equal(settled.visible, 1, 'The live About link was not fully visible');
-    assert.equal(settled.train, 1, 'The direct link stopped before the train arrived');
+    assert.ok(settled.trainVisible, 'The train was hidden on the live drawing');
     assert.ok(settled.roleVisible && settled.railVisible, 'The introduction or sketch did not land');
     assert.ok(settled.captionTarget, 'The rail caption must link to the transit idea');
     // A taller About Me layout can continue below the fold on short devices.
