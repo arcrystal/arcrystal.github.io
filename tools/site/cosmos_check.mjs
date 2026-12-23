@@ -49,6 +49,8 @@ async function prepare() {
   const gl = document.querySelector('canvas.scene')?.getContext('webgl2');
   const titleLink = band.querySelector('.band-title a');
   const bridge = document.querySelector('.ab-plate');
+  const sunrise = bridge.querySelector('.ab-sunrise');
+  const engraving = bridge.querySelector('.ab-sketch .ab-bridge');
   const read = () => ({
     time: performance.now(), scrollY, p: ease((scrollY - start) / travel),
     classes: document.documentElement.className, glError: gl?.getError(), lost: gl?.isContextLost(),
@@ -58,6 +60,8 @@ async function prepare() {
     phase: figure.pulsar?.phase, flow: figure.pulsar?.flow, angle: figure.pulsar?.angle, pulse: figure.received ?? 0, flying: figure.inFlight,
     shine: titleLink.style.getPropertyValue('--shine'),
     windows: Number(bridge.style.getPropertyValue('--window-light')),
+    sunrise: sunrise?.width > 0 && Number(getComputedStyle(sunrise).opacity) === 1,
+    engraving: Number(getComputedStyle(engraving).opacity) > 0,
     projected: getScene()?.cosmosState?.(),
   });
   window.scienceCheck = { glide, seek, read };
@@ -161,6 +165,8 @@ try {
       if (capture) await page.screenshot(output(label + '.png'));
       if (s.glError !== 0 || s.lost) errors.push(label + ' WebGL failure');
       if (p != null && Math.abs(s.p - p) > .002) errors.push(label + ' seek mismatch');
+      if (p != null && p <= .08 && (!s.sunrise || s.engraving))
+        errors.push(label + ' Boston sunrise changed during the departure into Science');
       const storm = s.projected;
       if (p >= .12 && p <= .94) {
         if (!storm?.active || !(Math.abs(storm.P - transitP(s.p)) < .002)) errors.push(label + ' missing or stale storm');
@@ -184,7 +190,7 @@ try {
     }
 
     const forward = new Map();
-    const reversePoints = [.92, .85, .51, .35, .22, .08, .008, 0];
+    const reversePoints = [.92, .85, .51, .35, .22, .08, .024, .008, 0];
     for (const p of [...new Set([...points, ...reversePoints, .999, 1])].sort((a, b) => a - b)) {
       forward.set(p, await sample('p' + p, p, points.includes(p)));
     }

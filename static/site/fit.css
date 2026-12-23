@@ -133,11 +133,12 @@
    the canvas. The element stays ungenerated (no content). */
 .band.from-cover::after { background-color:var(--c-bg); }
 @media screen {
-  /* The final shader exposure stays in the same grid cell. The
-     underlying engraving owns the drag handles and the Science exit. */
+  /* Keep the same skyline and train into Science. Only the reflection
+     below the piers softens into the incoming river. */
   .ab-sunrise {
     grid-area:1/1; width:100%; height:auto; aspect-ratio:5/3;
-    min-width:0; pointer-events:none; opacity:calc(1 - var(--window-light,0));
+    min-width:0; pointer-events:none;
+    mask-image:linear-gradient(black 82%, rgb(0 0 0 / calc(1 - var(--window-light,0))));
   }
   .ab-sunrise[width="0"], .from-cover.in-flight :is(.ab-sketch,.ab-sunrise),
   .from-cover.in-flight .ab-plate::before, .from-cover.in-flight .ab-plate::after { opacity:0; }
@@ -157,7 +158,7 @@
   .ab-sketch:has(+ .ab-sunrise:not([width="0"])) {
     position:relative; z-index:1; background:transparent;
   }
-  .ab-sketch:has(+ .ab-sunrise:not([width="0"])) > :not(.trip-rail) { opacity:var(--window-light,0); }
+  .ab-sketch:has(+ .ab-sunrise:not([width="0"])) > :not(.trip-rail) { opacity:0; }
   .ab-sketch:has(+ .ab-sunrise:not([width="0"])) .trip-rail { translate:0 64px; }
   .ab-sketch:has(+ .ab-sunrise:not([width="0"])) .trip-rail path { stroke:#fff4b1; }
 }

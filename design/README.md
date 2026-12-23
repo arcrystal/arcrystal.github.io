@@ -153,8 +153,8 @@ current column until the last glyph of its own line. The same column
 clips the live heading, paragraphs and link. At rest the
 section keeps the last exposure in its own canvas. Changing the stop
 redraws the train and its reflection with the same bridge shader.
-The SVG still supplies the drag targets, the reduced-motion illustration
-and the departure into Science.
+The SVG still supplies the drag targets and the reduced-motion illustration.
+The sunrise stays in view as the bridge scrolls away into Science.
 
 ### At rest
 
@@ -272,8 +272,8 @@ The original seeded paper cells still carry the fourteen background stars
 Their brightness falls locally behind the measured text and instrument
 as the section comes to rest. Racing starts on the same outlying giant.
 
-- **Leaving the bridge.** The four carriages light up as the caption
-  clears. In `home.js` the river follows the same measured drawing as
+- **Leaving the bridge.** The frame, controls and caption fade around
+  the sunlit train. In `home.js` the river follows the same measured drawing as
   the arriving train. Gold gathers beneath the windows, blue in the nearer ripples.
   Each current has 224 marks. In `scene/glsl/vortex-formation.js`,
   `fromRiver` lifts the reflections, wind and sparks together from the
