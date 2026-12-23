@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { duration, release, crossing, exposeCity, glassPhase, openingScreens, openingProgress, openingPose, openingPhase, openingScrollFollower, openingStartup } from '../../../static/site/scene/opening-plan.js';
-import { facades, columns, rows, foldPose, foldTime, ballAt, ballRotation } from '../../../static/site/scene/fold-plan.js';
+import { facades, columns, rows, foldPose, foldTime, ballAt, ballRadius, ballRotation, takeoff, ridgeTip } from '../../../static/site/scene/fold-plan.js';
+import { hz, steps, portrait } from '../../../static/site/scene/roll-steps.js';
 import { createOpening, OPENING_JOBS } from '../../../static/site/scene/opening.js';
 import { descent, gradient, height, plate } from '../../../static/site/scene/fit-plan.js';
 import { createCover } from '../../../static/site/cover.js';
@@ -33,12 +34,12 @@ test('the bead rolls from the printed trace through the last ridge and unwinds o
   const route=descent();
   const pose=t=>{
     const bead=ballAt(t);
-    return {bead,rotation:ballRotation(t,bead)};
+    return {bead,rotation:ballRotation(t)};
   };
   for(const [time,[x,y]] of [[0,route[0]],[.67,route[128]],[1.2,route.at(-1)]])
     assert.ok(distance(ballAt(time),[(x+.38)/1.125,y/.9])<1e-8);
   const path=Array.from({length:1321},(_,i)=>pose(i/100));
-  let travel=0, turn=0;
+  let travel=0;
   for(let i=path.length-1;i>0;i--){
     const {bead,rotation}=path[i],prev=path[i-1];
     assert.deepEqual(pose(i/100),path[i]);
@@ -47,9 +48,31 @@ test('the bead rolls from the printed trace through the last ridge and unwinds o
     const d=Math.hypot(1.53*(bead[0]-prev.bead[0]),bead[1]-prev.bead[1]);
     assert.ok(d<.026,'Marker jumped at '+i);
     travel+=d;
-    turn+=2*Math.acos(Math.min(1,dot(rotation,prev.rotation)));
+    assert.ok(dot(rotation,prev.rotation)>.90);
   }
-  assert.ok(travel>4 && Math.abs(turn*.042-travel)<.01,'The gold inlay slipped');
+  assert.ok(travel>4);
+});
+
+test('the inlay turns by the folded arc length and stays registered across a resize',()=>{
+  assert.equal(steps.length,2*takeoff*hz);
+  assert.ok(distance(ballAt(takeoff),ridgeTip)<1e-8);
+  assert.deepEqual(ballRotation(takeoff+.3),ballRotation(takeoff));
+  for(const phone of [0,1,.45]){
+    const forward=Array.from({length:steps.length/2+1},(_,i)=>ballRotation(i/hz,phone));
+    ballRotation(12.3,1-phone);
+    for(let i=forward.length-2;i>=0;i--){
+      const step=k=>{
+        const j=k-steps.length+portrait.length;
+        return j<0?steps[k]:steps[k]+phone*(portrait[j]-steps[k]);
+      };
+      const d=Math.hypot(step(2*i),step(2*i+1))*1e-5;
+      const [a,b]=[forward[i],forward[i+1]];
+      assert.ok(Math.abs(dot(a,b)-Math.cos(d/(2*ballRadius)))<1e-9);
+      const mid=ballRotation((i+.5)/hz,phone);
+      assert.ok(Math.abs(dot(a,mid)-Math.cos(d/(4*ballRadius)))<1e-9);
+      assert.deepEqual(ballRotation(i/hz,phone),a);
+    }
+  }
 });
 
 test('the last folds follow the two engraved Boston rooflines',()=>{
@@ -492,11 +515,13 @@ test('the wave, grid, city and landing share one reusable WebGL target', () => {
   assert.deepEqual(new Set(draws.map(d=>d.program)),new Set(OPENING_JOBS.map(j=>j.name)));
   assert.equal(live.size,5);
   assert.deepEqual(seek(.1),['dawn','fold','plot']);
-  assert.deepEqual(draws.map(d=>d.depth),[false,true,false]);
+  assert.deepEqual(draws.map(d=>d.depth),[false,true,true]);
   assert.deepEqual(draws[2].blend,[gl.ONE,gl.ONE_MINUS_SRC_ALPHA]);
   assert.deepEqual(seek(7.49),['dawn','fold','plot']);
   assert.equal(draws[2].count,4);
-  assert.deepEqual(uniforms.attitude,ballRotation(7.49,uniforms.bead));
+  assert.equal(draws[2].instances,2);
+  assert.ok(draws[2].depth);
+  assert.deepEqual(uniforms.attitude,ballRotation(7.49,uniforms.phone));
   assert.ok(draws[1].depth);
   assert.equal(live.size,5,'One framebuffer, colour and depth attachments, and the warmed mesh');
   gl.drawingBufferHeight=720;
@@ -509,7 +534,7 @@ test('the wave, grid, city and landing share one reusable WebGL target', () => {
   for(const seconds of [9.08,9.95,11.4,12.68,13.78,14.3]){
     const bead=seconds<14.14;
     assert.deepEqual(seek(seconds),bead?['dawn','fold','plot','charles']:['dawn','fold','charles']);
-    assert.deepEqual(draws.map(d=>d.depth),bead?[false,true,false,false]:[false,true,false]);
+    assert.deepEqual(draws.map(d=>d.depth),bead?[false,true,true,false]:[false,true,false]);
     assert.equal(draws[1].blend,null);
     assert.equal(draws[1].instances,rows);
     assert.equal(draws[1].count,columns*2);
@@ -532,7 +557,7 @@ test('the wave, grid, city and landing share one reusable WebGL target', () => {
   assert.deepEqual(uploads[0],uploads[1]);
   renderer.sweep(5100);
   assert.deepEqual(seek(8.4),['dawn','fold','plot']);
-  assert.deepEqual(draws.map(d=>d.depth),[false,true,false]);
+  assert.deepEqual(draws.map(d=>d.depth),[false,true,true]);
   assert.equal(live.size,5);
   renderer.dispose();
   renderer.dispose();

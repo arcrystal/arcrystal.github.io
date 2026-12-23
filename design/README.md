@@ -100,8 +100,8 @@ a long seek goes straight to its pose.
    from orthographic to perspective as a gold ring radiates from the bead.
 3. **2.66–5.35 s**. A double rotation in four dimensions rolls the
    three-lobed ripple inside out. A bright seam runs through the throat
-   as it opens in front of the lens. The bead rolls around the inside
-   of the turn, lighting the grid beneath it.
+   as it opens in front of the lens. The bead follows the outer ridge
+   of the turn and presses a shallow hollow into the grid.
 4. **5.35–9.62 s**. The last turn completes at 6.69 s. Its outer
    rim is already bending forward, throwing a wave across the
    camera. The bead rides the crest through the flash at 7.49 seconds. From
@@ -109,10 +109,11 @@ a long seek goes straight to its pose.
    The near edge stays in view as the first corner starts to roll.
 5. **9.62–12.78 s**. The far corner pulls the sheet into a fluted
    logarithmic shell. Its trailing edge opens into a fan. The bead
-   circles the lip and climbs the last gold ridge.
+   rolls into a dip on the near edge as the last ridge gathers under it.
 6. **12.78–15.6 s**. The fan folds up into two banks of buildings.
-   The bead rises clear of the sheet and grows into the sun. Its
-   reflection catches the river, then the train reaches midspan.
+   The ridge flicks the bead skyward and a pulse races back over the
+   grid. The bead grows into the sun. Its reflection catches the river,
+   then the train reaches midspan.
 7. **15.6–19.1 s**. The view settles into its frame by 17.6 seconds.
    Rays fan out from the sun and trace the letters together from left
    to right. The sweep takes three seconds from 16.1 to 19.1. A stacked
@@ -127,10 +128,23 @@ coordinate reaches its minimum.
 
 The bead and the sheet share the same surface and camera equations.
 `scene/fold-plan.js` follows the printed descent, then interpolates a
-path in the grid's coordinates. Distance along that path determines the
-rotation of the gold inlay, including on a reverse seek. The last ridge
-brings the bead to the sun's centre and radius before the skyline
-passes in front of it.
+path in the grid's coordinates. The shader samples both sides of the
+footprint to find the slope and sets the centre one radius above the
+depressed sheet. Each nearby point on the grid casts a ray towards the
+light to find the bead's shadow. A nearer fold can cover the bead while
+letting some of its gold show through. At 12.9 seconds on the fold clock,
+the bead leaves the ridge with its upward and sideways velocity. The
+ridge recoils as the bead follows an arc. The sky, river and writing
+rays all use that same projected sun position.
+
+The gold inlay turns with distance along the stretched grid. At each
+1/60 second step, `tools/site/reel_check.mjs` holds the fold still and
+measures how far the bead travels along its two tangent axes. The player
+uses those distances in `scene/roll-steps.js` to recover the same rotation
+on a forward or reverse seek. After changing the path or the surface,
+run `node tools/site/reel_check.mjs --write-roll` against the local site,
+then rebuild the pages. The regular check verifies the spin, the
+contact point and the alignment of the sphere with its shadow.
 
 `scene/opening.js` and `scene/opening-gpu.js` carry one depth-tested
 mesh through the sequence. WebKit starts compiling the shaders from the

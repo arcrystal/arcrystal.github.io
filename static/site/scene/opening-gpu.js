@@ -35,7 +35,7 @@ async function pipelines(device, format, uniformLayout, riverLayout) {
       fragment: { ...stage(fs), targets: [target] },
       primitive: { topology: strip ? 'triangle-strip' : 'triangle-list' },
       depthStencil: water ? undefined : {
-        format: 'depth24plus', depthWriteEnabled: depth, depthCompare: depth ? 'less' : 'always',
+        format: 'depth24plus', depthWriteEnabled: depth, depthCompare: strip ? 'less' : 'always',
       },
     };
   });
@@ -188,7 +188,7 @@ function makeRenderer(canvas, context, device, format, layout, riverLayout, prog
     frame.set([x,y,vpW,vpH],40);
     frame.set(beam || [0,0,0,0],44);
     // The marker has joined the sky before the first text beam starts.
-    if (seconds<ballEnd) frame.set(ballRotation(seconds,pose.bead),48);
+    if (seconds<ballEnd) frame.set(ballRotation(seconds,pose.phone),48);
     else if (lines) frame.set(lines,48);
     const cast = pose.shore === 1;
     if (cast) { data.set(frame,64); data[64+16]=1; }
@@ -212,7 +212,7 @@ function makeRenderer(canvas, context, device, format, layout, riverLayout, prog
     if (seconds<ballEnd) {
       pass.setPipeline(programs.plot);
       if(seconds<rulesEnd)pass.draw(74,40);
-      else pass.draw(4,1,74);
+      else pass.draw(4,2,74);
     }
     if (cast) {
       pass.setBindGroup(0,shadow);

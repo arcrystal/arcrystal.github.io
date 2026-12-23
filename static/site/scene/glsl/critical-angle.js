@@ -1,10 +1,11 @@
 // One parameter square runs from the first yellow rule to the last
 // windows on the Pru. Start with the coordinates printed in plots.mjs.
 import {slope, S, DEPTH} from '../fit-plan.js';
-import {plotTrace,ballRadius,rulesEnd,ballEnd} from '../fold-plan.js';
+import {plotTrace,rulesEnd,ballEnd} from '../fold-plan.js';
 import {ink, plots, vec} from '../plot-palette.js';
 
 const trace=plotTrace.map(p=>'vec2('+p.map(x=>x.toFixed(6))+')');
+
 export const SADDLE=/* glsl */`
 uniform vec4 frame;
 float loss(vec2 v){
@@ -99,14 +100,17 @@ vec3 breaker(vec2 p){
 }
 `;
 
-// One last instance draws the marker over the wire drawing. Once the
-// rules are gone only its four corners need to run the surface equation.
+// After the printed rules recede, draw the bead twice in one call.
+// The first instance is the faint gold transmitted through the enamel.
+// The second uses the depth of the actual sphere against the mesh.
 export const plotVertex=surface=>surface+/* glsl */`
 const vec2 trace[33]=vec2[33](${trace});
 out vec3 pen;
 out float alpha,weight;
 out vec2 offset;
 flat out float marker;
+flat out vec3 axis,pole,key;
+flat out vec2 depths;
 vec2 rule(int id,float u){
   float i=float(id%19-9)/9.;
   vec2 p=id<19?vec2(i,u):vec2(u,i);
@@ -125,23 +129,47 @@ void main(){
   // The compact draw starts at vertex 74. Geometry, not a rounded
   // time uniform, distinguishes it from the full 37-pair strip.
   bool compact=gl_VertexID>=74;
+  depths=vec2(0.);
+  axis=vec3(1.,0.,0.);
+  pole=vec3(0.,0.,1.);
+  key=pole;
   if(id==39 || compact){
-    marker=1.;
-    vec4 proj=camera(graph(.5+.5*bead));
+    bool through=compact && id==0;
+    marker=through ? 2. : 1.;
+    vec3 base,tangent,lift;
+    if(seconds<release){
+      footing(base,tangent,lift);
+    }else{
+      // Hold the takeoff frame while the sheet recoils beneath the ball.
+      base=tipPosition;
+      tangent=vec3(1.,0.,0.);
+      lift=vec3(0.,1.,0.);
+    }
+    vec3 centre=centreBall(base,lift);
+    vec4 proj=camera(centre);
     v=size*(.5+.5*proj.xy/proj.w*vec2(1.,-1.));
     float roundness=beat(.36,1.59);
-    float launch=beat(12.76,13.2);
-    float radius=${ballRadius}*size.y*focal/sqrt(proj.w*2.85);
+    float radius=radiusBall*size.y*focal/proj.w;
     weight=mix(frame.z/30.,radius,beat(.78,2.58));
-    v.y-=weight*.76*roundness;
-    v=mix(v,.5*size+sunrise()*vec2(size.y,-size.y),launch);
-    weight=mix(weight,solarRadius()*size.y,launch);
+    if(seconds>=release){
+      v=.5*size+sunrise()*vec2(size.y,-size.y);
+      weight=solarRadius()*size.y;
+    }
     float x=compact ? float((gl_VertexID-74)/2)*2.-1. : u;
-    offset=vec2(x,edge)*(weight*3.8+1.);
+    offset=vec2(x,edge)*(weight*mix(1.18,3.8,beat(release-.30,release+.12))+1.);
+    mat3 basis=mat3(right,up,-forward);
+    axis=tangent*basis;
+    pole=lift*basis;
+    key=beadLight(lift)*basis;
+    if(compact && !through && seconds<release){
+      vec4 front=camera(centre-forward*radiusBall);
+      depths=.5+.5*vec2(proj.z/proj.w,front.z/front.w);
+    }
     // The bead is white-hot before the towers rise in front of it.
     // The identical disc in the sky now receives their silhouettes.
-    pen=vec3(roundness,beat(11.88,13.44),beat(12.2,13.35));
+    pen=vec3(roundness,beat(release-.075,release+.26),beat(release-.045,release+.15));
     alpha=1.-beat(13.54,${ballEnd});
+    if(through)alpha=(1.-.46*beat(${rulesEnd},1.88))*(1.-beat(release-.14,release));
   }else{
     marker=0.;
     v=rule(id,u);
@@ -163,8 +191,11 @@ in vec3 pen;
 in float alpha,weight;
 in vec2 offset;
 flat in float marker;
+flat in vec3 axis,pole,key;
+flat in vec2 depths;
 out vec4 color;
 void main(){
+  gl_FragDepth=0.;
   float distancePx=length(offset)-weight;
   float disc=1.-smoothstep(-.55,.55,distancePx);
   if(marker<.5){
@@ -175,36 +206,38 @@ void main(){
   float r2=dot(p,p);
   float lit=pen.x, fire=pen.y;
   vec3 yellow=${vec(ink.lemon)};
-  // Rotate only the gold inlay. The moving reflections and the point
-  // of contact stay in the light's frame as the ball turns beneath them.
+  // Transport the rolling inlay in the grid's own tangent frame.
+  // The highlights stay with the key, the dark underside with the fold.
   vec3 ball=yellow;
   if(disc>0.){
-    vec3 n=vec3(p.x,-p.y,sqrt(max(0.,1.-r2)));
+    float z=sqrt(max(0.,1.-r2));
+    gl_FragDepth=mix(depths.x,depths.y,z);
+    vec3 n=vec3(p.x,-p.y,z);
+    vec3 surface=n*mat3(axis,cross(pole,axis),pole);
     vec3 q=-attitude.xyz;
-    vec3 local=n+2.*cross(q,cross(q,n)+attitude.w*n);
+    vec3 local=surface+2.*cross(q,cross(q,surface)+attitude.w*surface);
     float seam=abs(local.x+.16*local.z*local.y);
-    float band=1.-smoothstep(.065,.14,abs(seam-.44));
-    float glint=1.-smoothstep(.005,.067,abs(seam-.52));
-    float light=clamp(dot(n,vec3(-.48,.73,.49)),0.,1.);
-    vec3 shell=mix(vec3(1.,.40,.025),yellow,sqrt(light));
-    shell+=vec3(.025,.25,.52)*exp(-7.*n.z);
-    shell+=vec3(.0,.25,.14)*max(0.,-n.y)*.59;
-    shell+=vec3(.0,.13,.28)*glint-vec3(.018,.135,.06)*band;
-    float shine=max(0.,dot(n,vec3(-.38,.52,.765)));
-    shell+=vec3(.16,.28,.51)*(pow(shine,8.)+.85*pow(shine,56.));
+    float band=1.-smoothstep(.073,.128,abs(seam-.44));
+    float glint=1.-smoothstep(.005,.055,abs(seam-.53));
+    float light=smoothstep(-.45,.92,dot(n,key));
+    float shade=smoothstep(.15,.96,-surface.z);
+    vec3 shell=mix(vec3(.75,.19,.012),yellow,light);
+    shell+=vec3(.0,.21,.30)*glint-vec3(.085,.22,.042)*band;
+    shell+=vec3(.17,.27,.43)*exp(-5.*z);
+    shell+=vec3(.08,.24,.34)*(1.-light)*smoothstep(.44,.95,1.-z);
+    shell=mix(shell,vec3(.26,.054,.015),shade*.92);
+    float shine=max(0.,dot(n,normalize(key+vec3(0.,0.,1.))));
+    shell+=vec3(.22,.34,.58)*(pow(shine,9.)+1.28*pow(shine,68.));
     ball=mix(yellow,shell,lit);
     ball=mix(ball,vec3(1.,1.,.93),fire);
   }
-  // The printed hairline becomes a luminous rim, then a solar corona.
+  // Keep the original printed stroke and let the corona return at dawn.
   float rim=1.-smoothstep(.0,1.,abs(distancePx)-max(.0,.071*weight-.42));
-  float warm=lit*(1.-fire);
-  float glow=lit*exp(-r2*.39)*(.53+pen.z*.52);
-  vec3 halo=vec3(1.,.42,.045)*glow;
-  vec2 foot=(p-vec2(0.,.92))*vec2(1.24,3.1);
-  float contact=.68*exp(-dot(foot,foot))*warm;
+  rim*=1.-lit+fire;
   float a=max(disc,rim);
   vec3 c=mix(ball,vec3(1.,1.,.87),rim);
-  color=alpha*vec4(c*a+halo*(1.-a),a+contact*(1.-a));
+  vec3 halo=marker>1.5?vec3(0.):vec3(1.,.42,.045)*pen.z*1.05*exp(-r2*.39);
+  color=alpha*vec4(c*a+halo*(1.-a),a);
 }`;
 
 export const PANEL_VS=/* glsl */`#version 300 es

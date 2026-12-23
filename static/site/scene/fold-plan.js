@@ -1,6 +1,7 @@
 // The grid creases along the shoreline, the near roofs and the far bank.
 import {descent,step} from './fit-plan.js';
 import {bostonLines} from './boston-profile.js';
+import {hz,steps,portrait} from './roll-steps.js';
 import {stretch} from '../lerp.js';
 
 export const columns=649, rows=144;
@@ -66,19 +67,28 @@ export function foldTime(t){
 // the plotted line, then roll out of the well with zero initial speed.
 export const plotTrace=descent().filter((_,i)=>i%8===0).map(([x,y])=>[(x+.38)/1.125,y/.9]);
 export const ballRadius=.042, rulesEnd=1.47, ballEnd=14.14;
+export const takeoff=12.9, ridgeTip=[.095,-.86];
 const roll=[
   [1.2,...plotTrace.at(-1)],
   [1.6,.4367,.1608],[2,.3258,.3294],[2.4,.2902,.4231],[2.8,.2011,.3434],
-  [3.2,.2139,.3346],[3.6,.225,.3958],[4,.215,.4705],[4.4,.1558,.4798],
-  [4.8,.0808,.1957],[5.2,.0658,.0313],
-  // Climb the back of the advancing wave and surf across its lip.
-  [5.6,.0196,.2334],[5.95,.0229,.3117],[6.25,.0376,.3649],[6.6,.0692,.3339],
-  [6.95,.0966,.2442],[7.25,.0781,.1198],[7.5,.0568,.0015],[7.8,.0277,-.1558],
-  [8.1,.0171,-.2834],[8.45,.0521,-.2595],[8.86,.061,-.2224],[9.2,.0648,-.2383],
+  [3.2,.2139,.3346],[3.6,.225,.3958],[4,.22314,.48152],[4.2,.22472,.4923],
+  // Stay on the outward-facing ridge as the grid turns inside out.
+  [4.4,.23426,.49613],[4.6,.23163,.51226],[4.8,.19536,.54948],
+  [5.1,.20026,.50455],[5.4,.2674,.52168],[5.6,.25847,.50722],
+  // Climb the advancing wave and surf across its lip.
+  [5.95,.18688,.43379],[6.25,.12911,.35483],[6.6,.079,.3557],
+  [6.95,.0958,.1837],[7.25,.0617,.0321],[7.5,.009,-.103],[7.8,-.0442,-.265],
+  [8.1,-.0861,-.4265],[8.45,-.1248,-.5968],[8.71,-.1318,-.6212],
+  // Skirt the interference troughs on the near face of the wave.
+  [8.86,-.1184,-.6292],[8.95,-.1136,-.6511],[9.06,-.1134,-.6803],
+  [9.2,-.0825,-.6431],[9.34,-.0406,-.503],[9.53,.0513,-.4018],[9.7,.0864,-.2653],
   // Bank into the spiral and roll up its last sunlit ridge.
-  [9.53,.0933,-.0977],[9.88,.1214,-.0102],[10.27,.1615,.0448],
-  [10.72,-.0111,-.1568],[11.42,.0457,-.0075],[12.14,.47,-.14],[12.76,.24,-.14],
-  [13.2,.195,-.018],
+  [9.88,.0024,-.2529],[10.08,-.0043,-.2537],[10.27,.1449,-.2509],
+  [10.72,-.0041,-.5491],[11.42,.0457,-.0075],
+  // Follow the near lip down into the pocket that tosses the sun.
+  [11.64,.06896,-.21218],[11.88,.06927,-.36647],[12.06,.0443,-.67315],
+  [12.24,.04871,-.82201],[12.46,.04116,-.8729],[12.63,.06227,-.89129],
+  [12.79,.089,-.862],[takeoff,...ridgeTip],
 ];
 export function ballAt(t){
   if(t<roll[0][0]){
@@ -97,24 +107,40 @@ export function ballAt(t){
   });
 }
 
-// Roll without slipping in the unwrapped grid. Store the orientation
-// along the path, never in playback order, so seeks have no history.
-const hz=30;
+// Integrate arc lengths measured on the folded surface in its tangent
+// frame. The GPU supplies the frame itself as the sheet turns. Keeping
+// rotations at fixed times makes every seek independent of scroll speed.
 const rotations=[[0,0,0,1]];
-function rollTo(q,a,b){
-  const dx=1.53*(b[0]-a[0]),dy=b[1]-a[1],length=Math.hypot(dx,dy);
+const tail=steps.length-portrait.length;
+let lastPhone;
+function rollTo(q,index,phone,part=1){
+  const j=2*index;
+  let dx=steps[j],dy=steps[j+1];
+  if(j>=tail){
+    dx+=phone*(portrait[j-tail]-dx);
+    dy+=phone*(portrait[j-tail+1]-dy);
+  }
+  const length=Math.hypot(dx,dy);
   if(!length)return q;
-  // Quaternion for an arc of length/radius about the transverse axis.
-  const angle=length/(2*ballRadius),k=Math.sin(angle)/length;
+  // Quaternion about the axis perpendicular to travel, in the grid.
+  const angle=part*length*1e-5/(2*ballRadius),k=Math.sin(angle)/length;
   const x=-dy*k,y=dx*k,w=Math.cos(angle);
-  const [i,j,z,r]=q;
-  return [w*i+x*r+y*z,w*j+y*r-x*z,w*z+x*j-y*i,w*r-x*i-y*j];
+  const [a,b,z,r]=q;
+  return [w*a+x*r+y*z,w*b+y*r-x*z,w*z+x*b-y*a,w*r-x*a-y*b];
 }
-for(let i=1;i<=roll.at(-1)[0]*hz;i++)
-  rotations.push(rollTo(rotations[i-1],ballAt((i-1)/hz),ballAt(i/hz)));
-export function ballRotation(t,bead){
-  const i=Math.min(rotations.length-1,Math.floor(t*hz));
-  return rollTo(rotations[i],ballAt(i/hz),bead);
+export function ballRotation(t,phone=0){
+  // Only the closing shell changes size with the aspect ratio.
+  if(phone!==lastPhone){
+    rotations.length=Math.min(rotations.length,1+tail/2);
+    lastPhone=phone;
+  }
+  const frame=Math.min(t*hz,steps.length/2);
+  const i=Math.floor(frame);
+  while(rotations.length<=i){
+    const j=rotations.length-1;
+    rotations.push(rollTo(rotations[j],j,phone));
+  }
+  return i===frame?rotations[i]:rollTo(rotations[i],i,phone,frame-i);
 }
 
 // Follow the travelling bend from the oblique print to a head-on view.

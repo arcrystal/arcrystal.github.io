@@ -2,20 +2,22 @@
 // Probe the real opening and darkroom shaders on the GPU. Read back the
 // plotted rules before rasterization and project the selected sky cores
 // back into the source photograph. Needs tools/site/serve.mjs.
+import {writeFileSync} from 'node:fs';
 import {parseArgs} from 'node:util';
 import {launch} from './cdp.mjs';
 import {CLOCK,openHome,sleep,decode,frameDiff} from './lens-common.mjs';
 
-const {values:{base}}=parseArgs({options:{base:{type:'string',default:'http://127.0.0.1:8100'}}});
-const browser=await launch({preset:'gpu'});
-try{
+const {values:{base,'write-roll':writeRoll}}=parseArgs({options:{
+  base:{type:'string',default:'http://127.0.0.1:8100'},'write-roll':{type:'boolean',default:false},
+}});
+async function check(browser){
   const page=await browser.newPage({width:1440,height:900});
   const url=new URL('/reel-check',base).href;
   await page.intercept(url,()=>({contentType:'text/html',body:'<!doctype html><meta charset=utf-8><canvas></canvas>'}));
   await page.goto(url);
-  const result=await page.eval(async()=>{
+  const result=await page.eval(async writeRoll=>{
     const scene='/static/site/scene/';
-    const [{PLOT_VS,FOLD_VS},{BASE},{readStars},{siderealMotion},{plate,descent},{columns,rows,facades,foldPose,foldTime}]=await Promise.all([
+    const [{PLOT_VS,FOLD_VS},{BASE},{readStars},{siderealMotion},{plate,descent},{columns,rows,facades,foldPose,foldTime,ballAt,ballRadius,ballRotation,takeoff}]=await Promise.all([
       'glsl/fold.js','glsl/sidereal.js','star-field.js','sidereal-motion.js','fit-plan.js','fold-plan.js',
     ].map(src=>import(scene+src)));
     const photo=new Image();
@@ -74,6 +76,42 @@ try{
       if(facade)return out;
       return Array.from({length:count*instances},(_,i)=>out.subarray(4*i,4*i+4));
     }
+
+    // Measure only the bead's motion *relative* to the moving grid.
+    // Freeze the fold at mid-step, then resolve both endpoints in its
+    // tangent frame. Do the GPU readback here, never on a scroll event.
+    const travel=PLOT_VS.replace('void main()', 'void plotVertex()')+`
+      uniform vec4 endpoints;
+      out vec4 testPoint;
+      void main(){
+        vec3 base,tangent,lift;
+        footing(base,tangent,lift);
+        vec3 d=graph(.5+.5*endpoints.zw)-graph(.5+.5*endpoints.xy);
+        testPoint=vec4(dot(d,tangent),dot(d,cross(lift,tangent)),dot(tangent,lift),length(lift));
+        gl_Position=vec4(0.,0.,0.,1.);
+      }`;
+    const hz=60,steps=[],portrait=[];
+    for(const phone of [0,1]){
+      // Only the shell and fan change scale for the portrait camera.
+      for(let i=phone?9*hz:0;i<takeoff*hz;i++){
+        if(!writeRoll && i%13)continue;
+        const t=i/hz,end=(i+1)/hz,seconds=(t+end)/2;
+        const pose=foldPose(seconds,phone ? .46 : 1.6);
+        const [dx,dy,orthogonal,unit]=probe(travel,1,{
+          ...pose,seconds,endpoints:[...ballAt(t),...ballAt(end)],
+        })[0];
+        if(Math.abs(orthogonal)>.001 || Math.abs(1-unit)>.001)throw Error('Invalid tangent frame at '+t);
+        if(writeRoll){
+          (phone?portrait:steps).push(Math.round(dx*1e5),Math.round(dy*1e5));
+        }else{
+          const a=ballRotation(t,phone),b=ballRotation(end,phone);
+          const cosine=Math.min(1,a.reduce((sum,x,j)=>sum+x*b[j],0));
+          if(Math.abs(2*ballRadius*Math.acos(cosine)-Math.hypot(dx,dy))>.0001)
+            throw Error('Bead slipped at '+t+'s. Refresh with --write-roll');
+        }
+      }
+    }
+    if(writeRoll)return {hz,steps,portrait};
 
     const data=facades(), folds=[], stride=2*columns*5;
     if(data.length!==2*columns*8)throw Error('Incomplete facade attributes');
@@ -135,16 +173,53 @@ try{
         float error=distance(field(centre/size),sunrise())*size.y+abs(weight-solarRadius()*size.y);
         testPoint=vec4(centre,weight,marker>0.?error:-1.);
       }`;
+    // At a grid vertex the depressed sheet must be one radius from the
+    // ball. Independently project the centre used for the cast shadow.
+    const contact=FOLD_VS.replace('void main()', 'void foldVertex()')+`
+      out vec4 testPoint;
+      void main(){
+        foldVertex();
+        vec4 centre=camera(world+radiusBall*toBall);
+        vec2 px=(.5+vec2(.5,-.5)*centre.xy/centre.w)*size;
+        testPoint=vec4(px,length(toBall),world.y);
+      }`;
     for(const [w,h] of [[1440,900],[390,844],[320,800]]){
-      for(const t of [2.66,3.7,4.5,5.67,6.9,7.49,8.64,9.2,10.35,11.1,11.7,12.8,13.3,13.7,14.1]){
+      // The tip must physically rise and fall while the ball carries
+      // the same upward velocity through release on both layouts.
+      const launch=dt=>{
+        const seconds=takeoff+dt;
+        const params={...foldPose(seconds,w/h),seconds,size:[w,h],frame:[0,0,180,120]};
+        const [x,y,r]=probe(bead,4,params,2,null,false,74)[4];
+        const [u,v]=ballAt(takeoff);
+        const col=Math.round((u+1)*(columns-1)/2),row=Math.round((v+1)*rows/2);
+        const tip=probe(contact,1,params,row+1,null,false,2*col)[row][3];
+        return {x:x/h,y:y/h,r:r/h,tip};
+      };
+      const [low,before,off,after,high]=[-.3,-.01,0,.01,.35].map(launch);
+      const up=before.y-off.y,air=off.y-after.y;
+      if(off.tip-low.tip<.14 || off.tip-high.tip<.10 || off.y-high.y<3*off.r)
+        throw Error('Ridge did not launch the bead at '+[w,h]);
+      if(up<.004 || Math.abs(up-air)>.0005 ||
+         Math.abs(before.x+after.x-2*off.x)>.0005 || Math.abs(after.r-before.r)>.0002)
+        throw Error('Discontinuous takeoff at '+[w,h,up,air]);
+      for(const t of [2.66,3.7,4.5,5.67,6.9,7.49,8.64,9.2,10.35,11.1,11.7,12.8,12.92,12.95,13.3,13.7,14.1]){
         const seconds=foldTime(t);
         const params={...foldPose(seconds,w/h),seconds,size:[w,h],frame:[0,0,180,120]};
-        const pts=probe(bead,4,params,1,null,false,74);
+        const pts=probe(bead,4,params,2,null,false,74);
         const [x,y,r,error]=pts[0];
         if(error<0 || r<4 || Math.min(x,w-x,y,h-y)<r)
           throw Error('Bead left the frame at '+[w,h,t,x,y,r]);
-        if(seconds>=13.2 && error>.001)
+        if(seconds>=takeoff && error>.001)
           throw Error('Sun and bead diverged at '+[w,h,t,error]);
+        if(seconds<takeoff){
+          const col=Math.round((params.bead[0]+1)*(columns-1)/2);
+          const row=Math.round((params.bead[1]+1)*rows/2);
+          params.bead=[2*col/(columns-1)-1,2*row/rows-1];
+          const [u,v,d]=probe(contact,1,params,row+1,null,false,2*col)[row];
+          const [cx,cy]=probe(bead,4,params,2,null,false,74)[4];
+          if(Math.abs(d-1)>.001 || Math.hypot(u-cx,v-cy)>.01)
+            throw Error('Lost contact with grid at '+[w,h,t,d,u,v,cx,cy]);
+        }
         samples+=pts.length;
       }
     }
@@ -344,7 +419,23 @@ try{
       }
     }
     return {samples,plateError,gridError,folds,profiles,sourcePixels:mismatch,uvDrift:drift,pupilRadius:offset,rotation};
-  });
+  },writeRoll);
+  if(writeRoll){
+    const format=a=>a.join(',').replace(/((?:-?\d+,){24})/g,'$1\n  ');
+    const data=`// Generated by tools/site/reel_check.mjs --write-roll. Pairs of tangent
+// distances in 1/100000 world units per step. Portrait replaces the tail.
+export const hz=${result.hz};
+export const steps=[
+  ${format(result.steps)}
+];
+export const portrait=[
+  ${format(result.portrait)}
+];
+`;
+    writeFileSync(new URL('../../static/site/scene/roll-steps.js',import.meta.url),data);
+    console.log('Updated roll-steps.js');
+    return;
+  }
   console.log(result);
   if(result.rotation>1e-5)throw Error('The sky turned during the exposure');
   if(result.sourcePixels>.3||result.uvDrift>1e-5||result.pupilRadius>.052)throw Error('Lost registration');
@@ -379,5 +470,7 @@ try{
     console.log(width,height,'glass reversal',mean);
     if(mean>=1)throw Error('Glass changed scale after resize');
   }
-}finally{await browser.close();}
+}
+const browser=await launch({preset:'gpu'});
+try{await check(browser);}finally{await browser.close();}
 process.exit(0);

@@ -1,6 +1,6 @@
 import {SADDLE,BREAKER,plotVertex} from './critical-angle.js';
 import {NOISE} from './common.js';
-import {columns,rows} from '../fold-plan.js';
+import {columns,rows,ballRadius,takeoff,ridgeTip} from '../fold-plan.js';
 
 export const view=/* glsl */`#version 300 es
 precision highp float;
@@ -10,7 +10,14 @@ uniform float seconds,night,focal,phone,open,curl,bloom,shore,river,rise,project
 uniform vec3 eye,forward,right,up;
 const vec3 ink=vec3(.004,.008,.024),blue=vec3(.022,.089,.196);
 const vec3 gold=vec3(1.,.76,.32),amber=vec3(1.,.43,.086),pearl=vec3(1.,.99,.85);
+const float radiusBall=${ballRadius};
+const float release=${takeoff},compression=.21*radiusBall;
+const vec2 tipUV=vec2(${ridgeTip});
+const vec3 tipPosition=vec3(.052,.232,.43);
+const float strokeTime=.37,strokeHeight=.201;
+const vec2 velocity=vec2(.16,2.*strokeHeight/strokeTime);
 float beat(float a,float b){return smoothstep(a,b,seconds);}
+float pressure(){return beat(1.04,2.18)*(1.-beat(release,release+.18));}
 float gauss(float x){return exp(-x*x);}
 vec2 field(vec2 screen){return (screen-.5)*vec2(size.x/size.y,-1.);}
 vec3 project(vec3 p){
@@ -22,15 +29,23 @@ float waterline(){
   return p.y/p.z;
 }
 float bridgeScale(){return (1.+.20*(1.-river))*(1.-.36*phone);}
+// The ball leaves at the position and velocity of the rising ridge.
+// Let gravity slow the climb as the camera comes level with the city.
+vec3 flight(){
+  const vec2 drift=vec2(1.,.355);
+  vec2 t=clamp(vec2(seconds-release),vec2(0.),drift);
+  vec2 arc=velocity*t*(1.-.5*t/drift);
+  return tipPosition+vec3(arc.x,radiusBall-compression+arc.y,0.);
+}
 vec2 sunrise(){
-  // The last ridge rolls the bead up to this point. Use one centre for
-  // the disc, its reflected light, the shadows and the writing rays.
-  vec2 ridge=vec2(.145,.065)*(1.-.36*phone);
+  // One centre for the airborne bead, disc, river and writing rays.
+  vec3 p=project(flight());
   vec2 high=vec2(.144,.387)*(1.-.36*phone)+vec2(0.,waterline());
-  return mix(ridge,high,beat(12.9,15.6));
+  return mix(p.xy/p.z,high,beat(release,15.6));
 }
 float solarRadius(){
-  return (.029+.082*beat(12.81,15.38))*(1.-.36*phone);
+  float r=radiusBall*focal/project(flight()).z;
+  return mix(r,.111*(1.-.36*phone),beat(release,15.38));
 }
 `;
 
@@ -41,6 +56,29 @@ vec2 shell(float a,float r){
   const float k=.12;
   vec2 u=vec2(cos(a),sin(a));
   return r*(vec2(u.y,-u.x)-k*u);
+}
+// Gather the front of the fan into a bowed ridge. Its crown dips under
+// the bead, accelerates upward, then rolls back down into the riverbank.
+vec3 springRidge(vec3 sheet,vec2 p){
+  float t=seconds-release;
+  vec2 d=p-tipUV;
+  vec2 rib=vec2(d.x-.32*d.y,d.y+.62*d.x*d.x);
+  vec2 patchUV=rib/vec2(.51,.46);
+  float grip=(1.-smoothstep(.045,1.,dot(patchUV,patchUV)))
+             *beat(release-.69,release-.19)*(1.-beat(release+.08,release+.68));
+  float push=clamp(1.+t/strokeTime,0.,1.);
+  float stop=clamp(t,0.,.08);
+  float lift=strokeHeight*push*push+velocity.y*stop*(1.-stop/.16);
+  lift*=1.-beat(release+.08,release+.47);
+  vec2 crown=rib/vec2(.19,.26);
+  vec3 ridge=tipPosition+vec3(.92*d.x,-strokeHeight,-.74*d.y);
+  ridge.y+=.085*(1.-beat(release-.51,release-.34));
+  ridge.x+=velocity.x*t*beat(release-.46,release-.12);
+  ridge.y+=lift*exp(-dot(crown,crown));
+  // The adjacent folds bow down, leaving clear sky behind the crest.
+  float gather=beat(release-.53,release-.06)*(1.-beat(release+.08,release+.68));
+  sheet.y-=.23*gather*gauss((sheet.x-tipPosition.x)*3.15);
+  return mix(sheet,ridge,grip);
 }
 vec3 graph(vec2 q){
   vec2 p=q*2.-1.;
@@ -109,9 +147,42 @@ vec3 graph(vec2 q){
   z*=small;
   xy.y+=.09*bow-.18*fan*(1.-beat(13.,14.27));
   xy.y-=.24*beat(5.35,7.53)*(1.-beat(7.78,9.94));
-  return vec3(xy,z);
+  vec3 sheet=vec3(xy,z);
+  if(seconds>release-.69 && seconds<release+.68)sheet=springRidge(sheet,p);
+  return sheet;
 }
 
+// Sample either side of the footprint. The material's winding, even on
+// the underside of a curl, determines which way the ball stands proud.
+// Average across the tiny ripples that are narrower than the ball.
+void footing(out vec3 base,out vec3 tangent,out vec3 lift){
+  vec2 q=.5+.5*bead;
+  base=graph(q);
+  vec2 stepUV=.40*radiusBall/vec2(1.53,1.);
+  vec3 span=vec3(0.);
+  tangent=vec3(0.);
+  for(int j=0;j<4;j++){
+    float side=j%2==0 ? 1. : -1.;
+    vec2 delta=j<2?vec2(stepUV.x,0.):vec2(0.,stepUV.y);
+    vec3 point=graph(q+side*delta)*side;
+    if(j<2)tangent+=point;
+    else span+=point;
+  }
+  tangent=normalize(tangent);
+  lift=normalize(cross(tangent,span));
+}
+// Keep the key above the local horizon as the fold pitches away
+// from it. Both the moving highlight and the cast shadow use this ray.
+vec3 beadLight(vec3 lift){
+  vec3 key=-.81*right+.46*up-.36*forward;
+  float low=.38-dot(key,lift);
+  return normalize(key+.5*(low+sqrt(low*low+.012))*lift);
+}
+float dent(){return compression*pressure();}
+vec3 centreBall(vec3 base,vec3 lift){
+  if(seconds>=release)return flight();
+  return base+lift*(radiusBall*beat(.55,1.62)-dent());
+}
 `;
 export const PLOT_VS=plotVertex(surface);
 export const FOLD_VS=surface+/* glsl */`
@@ -119,6 +190,7 @@ layout(location=0) in vec4 back;
 layout(location=1) in vec4 front;
 out vec3 world,normal;
 out vec2 uv;
+out vec3 toBall,lightRay;
 out vec3 relief;
 flat out float pane;
 // Treat the far and near elevations as two panels of a pop-up book.
@@ -151,11 +223,26 @@ void main(){
   float spread=beat(12.89+delay,14.04+delay);
   float hinge=beat(13.28+delay,14.76+delay);
   vec3 p=vec3(0.);
+  toBall=vec3(0.);
+  lightRay=vec3(0.);
   normal=vec3(0.,1.,0.);
   if(spread<1.){
     p=graph(uv);
     vec3 dx=graph(uv+vec2(.0004,0.))-p,dy=graph(uv+vec2(0.,.0004))-p;
     normal=normalize(cross(dx,dy)+vec3(0.,1.e-12,0.));
+    // Only the patch beneath the bead needs the extra surface samples.
+    vec2 delta=(uv*2.-1.-bead)*vec2(1.53,1.);
+    if(dot(delta,delta)<.16 && pressure()>0.){
+      vec3 base,tangent,lift;
+      footing(base,tangent,lift);
+      vec3 d=p-base;
+      float width=2.05*radiusBall;
+      float press=dent()*exp(-dot(d,d)/(width*width));
+      p-=lift*press;
+      normal=normalize(normal-2.*press*dot(normal,lift)*d/(width*width));
+      lightRay=beadLight(lift);
+      toBall=(centreBall(base,lift)-p)/radiusBall;
+    }
   }
   world=mix(p,bank(row,hinge),spread);
   relief=vec3(spread,hinge,row);
@@ -224,6 +311,7 @@ void main(){
 export const FOLD_FS=view+NOISE+/* glsl */`
 in vec3 world,normal;
 in vec2 uv;
+in vec3 toBall,lightRay;
 in vec3 relief;
 flat in float pane;
 out vec4 color;
@@ -321,14 +409,27 @@ vec3 enamel(vec3 n,vec3 face){
     vec3 wire=vec3(.361,.263,0.)+vec3(.98,.91,.73)*hair*.81*beat(.43,1.47);
     body=mix(mix(wire,film,bright),body,beat(7.15,9.62));
   }
-  // Contact light travels in the material, including around the folded
-  // lip where a screen-space halo alone would spill into empty sky.
-  if(seconds<13.2){
-    vec2 nearBall=(uv*2.-1.-bead)*vec2(1.53,1.);
-    float d2=dot(nearBall,nearBall);
-    float lit=beat(.46,1.62)*(1.-beat(12.7,13.2));
-    float pool=exp(-d2*67.);
-    body+=lit*(amber*pool*(.43+.46*hair+.25*major)+gold*exp(-d2*460.)*.71);
+  // A last pulse runs out along the grid as the ridge springs back.
+  if(seconds>release && seconds<release+.94){
+    float age=seconds-release;
+    float wave=length((uv*2.-1.-tipUV)*vec2(.76,1.))-age*1.8;
+    float spark=beat(release,release+.09)*(1.-beat(release+.25,release+.94));
+    body+=spark*(gold*gauss(wave*12.)*(.24+.48*hair)+pearl*.46*gauss(wave*47.));
+  }
+  // Cast from this point on the actual fold towards the key. The cone
+  // grows softer with distance, leaving a tight, dark contact patch.
+  vec2 delta=(uv*2.-1.-bead)*vec2(1.53,1.);
+  float reach=dot(delta,delta);
+  if(reach<.14 && pressure()>0.){
+    float along=max(0.,dot(lightRay,toBall));
+    float miss=length(toBall-along*lightRay);
+    float softEdge=.08+.14*along;
+    float shadow=(1.-smoothstep(1.-softEdge,1.+softEdge,miss))*exp(-.045*along*along);
+    float d2=max(0.,dot(toBall,toBall)-1.);
+    float contact=exp(-.64*d2);
+    float load=pressure()*(1.-smoothstep(.063,.14,reach));
+    body+=load*amber*(.20+.27*hair)*exp(-.17*d2);
+    body=mix(body,ink,load*(1.-(1.-.94*contact)*(1.-.88*shadow)));
   }
   return body;
 }

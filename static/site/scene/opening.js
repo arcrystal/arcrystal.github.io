@@ -159,16 +159,17 @@ export function createOpening(gl,programs) {
         finally { gl.colorMask(true,true,true,true); }
       }
       gl.bindVertexArray(null);
-      gl.disable(gl.DEPTH_TEST);
       if(warm||seconds<ballEnd){
+        gl.depthMask(false);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
         const plot=use('plot');
-        gl.uniform4fv(plot.attitude,ballRotation(seconds,pose.bead));
+        gl.uniform4fv(plot.attitude,ballRotation(seconds,pose.phone));
         if(seconds<rulesEnd)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,74,40);
-        else gl.drawArrays(gl.TRIANGLE_STRIP,74,4);
+        else gl.drawArraysInstanced(gl.TRIANGLE_STRIP,74,4,2);
         gl.disable(gl.BLEND);
       }
+      gl.disable(gl.DEPTH_TEST);
       if(!warm && seconds<8.5){
         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,output);
         gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.COLOR_BUFFER_BIT,gl.NEAREST);
