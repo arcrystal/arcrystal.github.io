@@ -193,6 +193,12 @@ async function edgeJets(page) {
   const plate = () => page.eval(() => document.querySelector('.ink-passage canvas:last-child').toDataURL());
   await seek(page, melt);
   await active(page);
+  // The SVG paper wash is expensive to paint even at near-zero opacity.
+  // The live board still needs the measured rectangle behind the dive.
+  assert.ok(await page.eval(() => {
+    const wrap = document.querySelector('#band-chess .pv-board-wrap');
+    return wrap.offsetWidth > 0 && getComputedStyle(wrap).visibility === 'hidden';
+  }), 'the fallback board stays measurable and unpainted behind the prints');
   const reflection = await plate();
   // Scrub through the waterline at several times the player speed. Compare
   // the same advancing tips after a direct jump and both scroll directions.
@@ -213,8 +219,9 @@ async function formations(page) {
   // in steps small enough to engage the wheel smoothing on both layouts.
   const cues = [
     [2.68, 'plume'], [4.08, 'pawn'], [4.78, 'knight and rook'], [5.56, 'rook'],
-    [6.85, 'bishop and queen'], [8.77, 'king approach'], [9.43, 'king turn'],
-    [11.5, 'assembly'],
+    [5.88, 'tile passage'], [6.85, 'bishop and queen'], [8.77, 'king approach'],
+    [9.43, 'king turn'], [9.95, 'opposing knights'], [10.7, 'suspended board'],
+    [11.5, 'assembly'], [12.3, 'crossing diagonals'], [12.9, 'ranks'], [13.65, 'pressure front'],
   ];
   const direct = [];
   for (const [seconds, name] of cues) {

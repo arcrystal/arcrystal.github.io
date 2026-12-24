@@ -354,32 +354,99 @@ test('the main suspension lasts through the close views, drains before the strik
   }
 });
 
+function contour(cam, t, o, vertices) {
+  const { pos, rot: [a,b,c], size, g } = pose(o,t);
+  const { sin, cos } = Math;
+  let left = Infinity, right = -Infinity, top = -Infinity, bottom = Infinity;
+  for (let i = 0; i < vertices.length; i += 6) {
+    const x = vertices[i], y = vertices[i+1], z = vertices[i+2];
+    const v = cos(a)*y - sin(a)*z, w = sin(a)*y + cos(a)*z;
+    const u = cos(b)*x + sin(b)*w;
+    const [sx,sy] = ndc(cam, [
+      pos[0] + size*(cos(c)*u - sin(c)*v),
+      pos[1] + size*(sin(c)*u + cos(c)*v),
+      pos[2] + size*(cos(b)*w - sin(b)*x),
+    ]);
+    left = Math.min(left,sx);
+    right = Math.max(right,sx);
+    top = Math.max(top,sy);
+    bottom = Math.min(bottom,sy);
+  }
+  return { left, right, top, bottom, height:(top-bottom)/2, g };
+}
+
+test('the dolly passes between two real tiles and cranes between the opposing knights', () => {
+  const tiles = ['e1', 'f1'].map(id => bodies.find(o => o.tile && o.id === id));
+  const knights = ['b8', 'b1'].map(id => bodies.find(o => o.kind === 'N' && o.id === id));
+  const shell = sculpt('N').vertices;
+  for (const layout of layouts) {
+    const cam = view(6.7, ...layout);
+    for (const [i, tile] of tiles.entries()) {
+      const { pos, g } = pose(tile, 6.7);
+      const side = ndc(cam, pos)[0] * (i ? 1 : -1);
+      assert.ok(g > .97 && side > .5 && side < 1.3, tile.id);
+      assert.ok(cam.eye[2] > pos[2] && view(8.9, ...layout).eye[2] < pose(tile, 8.9).pos[2]);
+    }
+    // Both inner contours remain in view and leave a clear channel. The
+    // lens starts below the muzzles and rises above them as the gap narrows.
+    for (const t of [10.95, 11.35, 11.54, 11.7]) {
+      const camera = view(t, ...layout);
+      const [left, right] = knights.map(o => contour(camera, t, o, shell));
+      assert.ok(left.right < -.05 && left.right > -.7);
+      assert.ok(right.left > .05 && right.left < .7);
+      if (t === 11.7) assert.ok(left.height > 2 && right.height > .8);
+      if (t === 10.95 || t === 11.7) for (const o of knights) {
+        const { pos, size, g } = pose(o, t);
+        close(g, 1);
+        assert.equal(camera.eye[1] > pos[1] + size * .66, t === 11.7);
+      }
+    }
+  }
+});
+
+test('opposing diagonals alternate before two overlapping sets of ranks descend', () => {
+  const tiles = bodies.filter(o => o.tile), pieces = bodies.filter(o => !o.tile);
+  const beats = [...new Set(tiles.map(o => o.land))].sort((a, b) => a - b);
+  assert.equal(beats.length, 15);
+  for (const [i, t] of beats.entries()) {
+    const diagonal = tiles.filter(o => o.land === t);
+    assert.equal(diagonal.length, 8 - Math.abs(7 - i));
+    for (const tile of diagonal) {
+      assert.equal(tile.black, i % 2 === 1);
+      assert.equal(tile.file + 8 - tile.rank, tile.black ? 14 - i : i);
+    }
+  }
+  for (const o of pieces) {
+    assert.ok(o.land > tiles.find(tile => tile.id === o.id).land && o.land < IMPACT);
+  }
+  for (const black of [false, true]) {
+    const army = pieces.filter(o => o.black === black);
+    const pawns = army.filter(o => o.kind === 'P').map(o => o.land);
+    const back = army.filter(o => o.kind !== 'P').map(o => o.land);
+    assert.ok(Math.min(...pawns) < Math.min(...back) && Math.min(...back) < Math.max(...pawns));
+    assert.ok(Math.max(...pawns) < Math.max(...back));
+  }
+  for (const o of bodies) {
+    for (const t of [o.land, (o.land + IMPACT) / 2, IMPACT]) {
+      const { pos, rot, size, g } = pose(o, t);
+      close(pos[0], o.x);
+      close(pos[1], tide(t) - (o.tile ? .064 : 0));
+      close(pos[2], o.z);
+      close(rot[0], 0);
+      close(rot[1], o.spin);
+      close(rot[2], 0);
+      close(size, 1);
+      close(g, 1);
+    }
+  }
+});
+
 test('the knight clears the frame before the rook seals, with water between their outlines', () => {
   const knight = bodies.find(o => o.star && o.kind === 'N');
   const rook = bodies.find(o => o.star && o.kind === 'R');
   const shells = [knight, rook].map(o => sculpt(o.kind).vertices);
   // Measure the entire target contour, including the muzzle and the back
   // edge of the battlements. The projected centres alone can hide overlap.
-  function contour(cam, t, o, vertices) {
-    const { pos, rot: [a,b,c], size, g } = pose(o,t);
-    const { sin, cos } = Math;
-    let left = Infinity, right = -Infinity, top = -Infinity, bottom = Infinity;
-    for (let i = 0; i < vertices.length; i += 6) {
-      const x = vertices[i], y = vertices[i+1], z = vertices[i+2];
-      const v = cos(a)*y - sin(a)*z, w = sin(a)*y + cos(a)*z;
-      const u = cos(b)*x + sin(b)*w;
-      const [sx,sy] = ndc(cam, [
-        pos[0] + size*(cos(c)*u - sin(c)*v),
-        pos[1] + size*(sin(c)*u + cos(c)*v),
-        pos[2] + size*(cos(b)*w - sin(b)*x),
-      ]);
-      left = Math.min(left,sx);
-      right = Math.max(right,sx);
-      top = Math.max(top,sy);
-      bottom = Math.min(bottom,sy);
-    }
-    return { left, right, top, bottom, height:(top-bottom)/2, g };
-  }
   for (const layout of layouts) {
     const portrait = layout[0] < layout[1];
     for (const t of [5.3,5.55,5.75]) {

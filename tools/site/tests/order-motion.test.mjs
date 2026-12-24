@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { ORDER_SECONDS } from '../../../static/site/lerp.js';
 import { cast, DURATION, pose, view } from '../../../static/site/scene/order/passage.js';
 
-// The reference digests cover the full pre-redesign shot sampled at 60 Hz
+// The reference digests cover the full underwater passage sampled at 60 Hz
 // including both endpoints. Use WebGL float precision so native math library
 // rounding in the last few bits of a double does not change the fixture.
 function motion(sample) {
@@ -24,7 +24,7 @@ function camera(...layout) {
   });
 }
 
-// Piece and tile paths are shared by the two layouts. Keep the original
+// Piece and tile paths are shared by the two layouts. Include both
 // growth and travel clocks here because they also drive lean and yaw.
 function paths(bodies) {
   return motion(t => bodies.flatMap(o => {
@@ -33,16 +33,16 @@ function paths(bodies) {
   }));
 }
 
-test('the desktop and portrait fly-throughs retain the original view and projection at 60 Hz', () => {
+test('the desktop and portrait fly-throughs match the knight pass and final projection at 60 Hz', () => {
   assert.equal(camera(1440, 900, [575, 155, 568, 475]),
-    '080cd865416d8edb23e930917b355c6a730fcf7b0773ed711f9bb0c3f60f5d3a', 'desktop');
+    'f3a3b47ef995465925bff8b38004191c983dc243c12a76afb71da05e341c2013', 'desktop');
   assert.equal(camera(390, 844, [20, 345, 350, 294]),
-    '9e8f1d1cb67543f097788f1b32b2989d0d11f255c7e60358813f9077351f69e3', 'portrait');
+    '79d163d7c3d9bb371b592392d429d9368175ba6111b03fc578eab6448eaac5fe', 'portrait');
 });
 
-test('all 32 pieces and 64 squares retain their original motion through assembly and landing', () => {
+test('all 32 pieces and 64 squares retrace their paths through assembly and landing', () => {
   assert.equal(paths(cast().filter(o => !o.tile)),
-    '7c2005dac1e1d9f1c9339328833de460de2ba233c110f9272836715ab29fd040', 'pieces');
+    '8ed65f353caf33cdde3f12319d4fac127bf8ad38ec6880160d70ac87ee2a156f', 'pieces');
   assert.equal(paths(cast().filter(o => o.tile)),
-    'dfa8b53ae6962f3e2457c7e5478f2678a5bc141d5b3c82e5a4eae44d33df533c', 'squares');
+    '621b844f7c12dfb325f609d7611df76c2e4d959ecead60a0bec3bad72f73874f', 'squares');
 });

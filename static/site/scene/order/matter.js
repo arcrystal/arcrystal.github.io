@@ -1,8 +1,7 @@
 import { vs, fs } from './light.js';
 import { INLET_SAMPLES } from './currents.js';
-import { front } from './condensation.js';
-
-export const role = { K: 1, Q: 2, B: 3, N: 4, R: 5, P: 6, S: 7 };
+import { front, carve } from './condensation.js';
+export { role } from './condensation.js';
 
 // data: 0 ivory / 1 carbon, 0 turned / 1 square / 2 rim, height, seed.
 // angles.w is the local collection clock, in [0,1].
@@ -11,17 +10,19 @@ out vec3 coord,point,normal;
 out vec4 ink;
 out float wetness;
 out float age;
+flat out float settleAt;
 float level(float g){return smoothstep(.04,.956,g);}
 void send(vec3 p,vec3 norm,float wet){
   coord=p;
   normal=turn(norm);
   point=center.xyz+center.w*turn(p);
   ink=data;
+  settleAt=extra.x;
   wetness=wet;
   gl_Position=project(point);
 }
 `;
-export const bodyV = form+`
+export const bodyV = form+carve+`
 void main(){
   float g=angles.w;
   age=1.;
@@ -29,9 +30,12 @@ void main(){
   if(data.y>1.5){
     p.y*=.22/(.128*8.84);
   }else if(data.y<.5){
-    // Only immobile, accumulated pigment may cast the final silhouette.
+    // The setting layer moves with the same head, mitre or battlement
+    // as the still-liquid sheets wrapped round it.
     age=g<1. ? setFraction(deposit(currents(a,data.w),g)) : 1.;
-    send(a,n,1.-age);
+    vec3 norm=n;
+    if(g<1.) shape(p,norm,a,extra.w,g,data.z);
+    send(p,norm,1.-age);
     return;
   }else if(g<1.){
     age=g-coat(a,data.w);
@@ -45,6 +49,13 @@ void main(){
     p.y+=drift*(.061*sin(k+5.*a.z)+.09*(1.-r*r));
   }
   send(p,n,1.-smoothstep(.53,.78,age));
+  if(data.y<1.5){
+    // Once the many small faces merge to six flat ones, a per-vertex
+    // shaft would suddenly be interpolated across the entire square.
+    float loose=1.-smoothstep(.843,1.,g);
+    shaft*=loose;
+    windowLight=mix(.5,windowLight,loose);
+  }
 }`;
 
 // A coil is a tapered tube with two smaller counter-flowing filaments.
@@ -92,17 +103,22 @@ in vec3 coord,point,normal;
 in vec4 ink;
 in float wetness;
 in float age;
+flat in float settleAt;
 uniform sampler2D wash;
 uniform bool translucent;
 void main(){
   bool isPiece=ink.y<.5 && age>=0.;
   if(isPiece && (age<.001 || (age<.999)!=translucent)) discard;
+  // Deposit each sealed patch into the depth buffer immediately. A
+  // complete tile must not change its occlusion when it goes flat.
+  if(ink.y>.5 && ink.y<1.5 && age>=0. && (age<.78)!=translucent) discard;
   vec3 V=normalize(eye-point);
   vec3 N=normalize(normal);
   if(dot(V,N)<0.) N=-N;
   vec3 light=normalize(vec3(-.58,.89,.48));
   float nl=dot(N,light)*.5+.5;
-  float rim=pow(1.-abs(dot(V,N)),3.);
+  float grazing=max(0.,1.-abs(dot(V,N)));
+  float rim=grazing*grazing*grazing;
   float wet=wetness;
   vec3 R=reflect(-V,N);
   vec2 p=vec2(coord.x+.48*coord.z,coord.y+.28*coord.x-.33*coord.z);
@@ -137,6 +153,20 @@ void main(){
   // Let a blue reflection turn under the dark profiles. Roll off the
   // ivory highlights softly to retain the neck and muzzle in direct light.
   c+=vec3(.102,.15,.23)*ink.x*uNight*max(0.,-N.y)*(.48+.52*windowLight);
+  // Cut a moving reflection into the relief. The broad face stays
+  // dark on carbon while fine raised lips catch a sharper blue edge.
+  vec3 beam=mix(vec3(1.,.967,.867),vec3(.57,.81,1.),ink.x);
+  float edgeLight=pow(grazing,1.48);
+  c+=shaft*beam*(.12*nl+.39*band+.48*glint+.56*edgeLight);
+  if(isPiece){
+    // Below the two knights, look up through their shaded jaws. A
+    // narrower patch of the surface window catches the turned ridges.
+    float closeUp=(1.-smoothstep(1.65,4.85,range))*channel(t);
+    vec3 under=mix(vec3(.43,.53,.73),vec3(.21,.28,.48),uNight);
+    c*=mix(vec3(1.),under,closeUp*(1.-.78*nl*nl)*(1.-.66*shaft)*(1.-ink.x));
+    float crest=smoothstep(-.53,.34,N.y)*(.26+.74*windowLight);
+    c+=vec3(.56,.83,1.)*closeUp*(.13*ink.x*crest+.43*edgeLight+.14*band);
+  }
   vec3 shoulder=max(c-.79,vec3(0.));
   c-=shoulder*shoulder/(.30+shoulder);
   if(ink.y<.5)c*=.71+.29*smoothstep(.0,.13,coord.y);
@@ -180,7 +210,7 @@ void main(){
   }else if(isPiece){
     coverage=translucent ? age : 1.;
     vec3 solution=mix(vec3(.756,.799,.988),vec3(.034,.037,.088),ink.x);
-    c=mix(solution,c,smoothstep(.35,.999,age));
+    c=mix(solution,c,mix(smoothstep(.18,.92,age),1.,shaft*.22));
   }else if(age<.78){
     // Turbulent strata stay visible through the open shell. A curl
     // darkens in carbon and whitens in ivory before it takes a polish.
@@ -204,7 +234,7 @@ void main(){
     mist+=vec3(.59,.69,.93)*(.48*film.g-.19*film.r+.19*(lace-.5));
     // Light catches the corners as the square flattens.
     float ridge=1.-smoothstep(.005,.062,abs(local-.577));
-    float edge=pow(1.-abs(dot(V,N)),1.8);
+    float edge=pow(grazing,1.8);
     vec3 reflection=mix(vec3(1.,.947,.813),vec3(.678,.784,1.),ink.x);
     mist+=reflection*(edge*(.59+.55*ink.x)+.38*ridge)*(.61+.66*lace);
     mist+=vec3(.60,.754,1.)*((.22+.3*fold)*rim+.104*ridge+.126*max(0.,lace-.37));
@@ -214,6 +244,25 @@ void main(){
     float finalSeal=smoothstep(.68,.78,age);
     coverage=mix(coverage,1.,finalSeal);
     if(coverage<.003)discard;
+  }
+  if(ink.y>.5 && ink.y<1.5 && age>=0.){
+    // A narrow bevel stays visible edge-on during the dive. Widen by at
+    // most one pixel as the tile recedes, so the highlight cannot blink.
+    float edge=max(.5-max(abs(coord.x),abs(coord.z)),.064-abs(coord.y));
+    float aa=min(.042,fwidth(edge));
+    float bevel=1.-smoothstep(.001,.012+aa,edge);
+    float wetEdge=smoothstep(.49,.76,age)*(1.-dry);
+    c+=vec3(.52,.78,1.)*bevel*wetEdge*(.19+.28*ink.x+.32*grazing);
+    // Only the flat batch supplies a landing time. Sweep the reflection
+    // across each face in the direction its diagonal is travelling.
+    if(settleAt>10.){
+      float dt=t-settleAt;
+      float lock=smoothstep(-.34,-.05,dt)*(1.-smoothstep(-.05,.19,dt));
+      float along=(1.-2.*ink.x)*(coord.x+coord.z);
+      float flash=1.-smoothstep(.0,.071,abs(dt+.043-.072*along));
+      vec3 silver=mix(vec3(.81,.93,1.),vec3(.48,.73,1.),ink.x);
+      c+=silver*lock*(.061+.56*bevel+.30*flash);
+    }
   }
   outColor=vec4(fog(c,range)+(hash(gl_FragCoord.xy)-.5)*.016,coverage);
 }`;

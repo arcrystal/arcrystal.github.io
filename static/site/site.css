@@ -287,7 +287,10 @@ html.gl .band-art, .is-opening ~ main .from-cover .band-art { opacity: 0; }
 .gl .band--chess.is-surfacing :is(.band-line, .band-cta, .ch-example) {
   --settle: clamp(0, calc(1.57 * var(--surface) - .46), 1);
 }
-.seam-wrap > .band--chess .pv-board-wrap { opacity: clamp(0.002, calc(var(--surface, 1) * 5 - 4), 1); will-change: opacity; }
+/* Keep the measured card hidden with its band during the dive. Even a
+   nearly transparent SVG would make WebKit rasterize the entire paper
+   wash when the band intersects the viewport, behind the moving ink. */
+.seam-wrap > .band--chess .pv-board-wrap { opacity: clamp(0, calc(var(--surface, 1) * 5 - 4), 1); will-change: opacity; }
 .gl:not(.motion-paused) :is(.band--chess, .band--outdoors, .band--racing, .band--about:not(.pressing, .in-flight)) {
   mask-image: linear-gradient(transparent calc(var(--band-edge) - 5px), black calc(var(--band-edge) + 23px));
 }
@@ -298,9 +301,6 @@ html.gl .band-art, .is-opening ~ main .from-cover .band-art { opacity: 0; }
 .seam-wrap > .band--photography.is-surfacing .dr-print a { pointer-events: none; }
 .seam-wrap > .band--photography:not(.has-archive) .band-body { opacity: var(--surface, 1); }
 
-/* (The card is painted, unseen, while its band waits: its washes' filter is slow to draw, and is not
-   left for the moment it appears.) */
-.seam-wrap > .band--chess.is-held .pv-board-wrap { visibility: visible; pointer-events: none; }
 .seam-cap {
   position: sticky; top: calc(100svh - 74px); z-index: 2; width: max-content; max-width: calc(100vw - 32px); margin: 0 auto;
   padding: 9px 16px 8px; border-radius: 999px; background: rgb(14 14 18 / 0.58); color: #F4F2EE;

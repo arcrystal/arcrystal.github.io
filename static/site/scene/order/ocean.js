@@ -275,9 +275,12 @@ export async function ocean(gl, image, cancelled) {
       if (p.g <= 0) continue;
       const g = formation(o, t, p.g);
       const key = o.tile && g === 1 ? 'flat' : o.kind;
-      const motion = pull ?? (o.star ? [0, 0, 0] : [o.hand, .15, -.48]);
+      // Once the tile is flat the supplying stream is gone. Reuse its
+      // first coordinate for the passing reflection at touchdown.
+      const motion = o.tile && g === 1 ? [o.land, 0, 0] :
+        pull ?? (o.star ? [0, 0, 0] : [o.hand, .15, -.48]);
       const body = [...p.pos, p.size, ...p.rot, g, +o.black, +o.tile, height, o.seed,
-        ...motion, o.star ? role[o.kind] : 0];
+        ...motion, o.tile && !o.star ? 0 : role[o.kind]];
       if (g === 1) {
         groups[key].push(...body);
         continue;
@@ -290,6 +293,7 @@ export async function ocean(gl, image, cancelled) {
       if (depth < -margin || Math.abs(project(camera.right)+depth*x/fx) > depth/fx+margin ||
           Math.abs(project(camera.up)+depth*y/fy) > depth/fy+margin) continue;
       if (o.tile) {
+        if (g >= .78) groups[key].push(...body);
         forming.push({ depth: depth-.37*p.size, key, body, count: o.star ? samples.S.count : 280 });
         continue;
       }
@@ -384,6 +388,16 @@ export async function ocean(gl, image, cancelled) {
       gl.drawArrays(gl.POINTS, 0, points.count);
     }
     gl.bindVertexArray(null);
+  }
+  // WebKit defers the Metal pipeline for each blend and vertex layout
+  // until its first draw, even after LINK_STATUS. Exercise the inlet,
+  // wet carvings and flat board at the hidden canvas's initial size.
+  // No readback or synchronous wait on the scroll path.
+  for (const cue of [2.65, 5.72, 13.4]) {
+    if (stopped()) return dispose();
+    render(cue, 300, 150, [104, 20, 132, 110]);
+    gl.flush();
+    await nextFrame();
   }
   return { render, dispose };
 }

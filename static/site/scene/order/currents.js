@@ -48,11 +48,12 @@ export function drawdown(o, p, t) {
 
 // The suspended part of the sea is shared by all the pieces and squares.
 // Each deposits most of its pigment during the second half of its growth.
-// Count the late arrivals here even when they are out of the camera's view.
+// Use the finished volumes so the magnified figures in the distance
+// cannot drain the suspended pigment before the nearby ranks set.
 export function suspended(t, bodies) {
   let mass = 0, loose = 0;
   for (const o of bodies) {
-    const volume = o.size ** 3 * (o.tile ? .128 : .16 * TALL[o.kind]);
+    const volume = o.tile ? .128 : .16 * TALL[o.kind];
     mass += volume;
     loose += volume * (1 - ease(.34, 1, (t - o.start) / o.span));
   }
@@ -172,10 +173,12 @@ export function currents(bodies = cast()) {
     silt.push([x*cos(side)-z*sin(side), x*sin(side)+z*cos(side),
       cos(a), sin(a), random01()*6.28, i % 4]);
   }
-  for (const [x,z,dx,dz] of silt) {
+  for (const [x,z,dx,dz,k] of silt) {
+    // Grain at each break of the crest travels in a loose sheaf.
+    const thrust = .16 * sin(2.2*x - 1.5*z + k);
     for (let i=0; i<64; i++) {
-      const u = random01() - .5, tilt = .38 * (random01() - .5);
-      grains.push(x-u*dz, z+u*dx, random01(), dx-tilt*dz, dz+tilt*dx, random01());
+      const u = .64 * (random01() - .5), tilt = .29 * (random01() - .5);
+      grains.push(x-u*dz, z+u*dx, random01(), dx-tilt*dz, dz+tilt*dx, .16+.68*random01()+thrust);
     }
   }
 
@@ -425,6 +428,13 @@ export function currents(bodies = cast()) {
     crossing(-.14, -.35, 1.37, 1.09, 7.52, 8.89, false);
     crossing(-1.29, .29, -2.2, 3.72, 9.1, 10.94, true);
 
+    // Near banks of carbon skim opposite sides of the route. They
+    // stay at fixed depths as the camera weaves between them.
+    crossing(-1.61, -.47, 11.78, 1.35, 2.8, 4.4, true);
+    crossing(5.91, 5.44, 7.35, 5.12, 5.46, 6.64, true);
+    crossing(1.54, .05, 5.64, 4.18, 7.03, 8.5, true);
+    crossing(-4.08, -.71, 2.16, 2.6, 9.18, 10.63, true);
+
     const d = t - IMPACT;
     const low = ease(9, 12.65, t);
     if (low && d < 1.42) {
@@ -436,21 +446,21 @@ export function currents(bodies = cast()) {
         const rest = r + .53 * cos(k + .43 * IMPACT);
         const age = d - waveArrival(x * rest, z * rest);
         const far = ease(.62, -.39, z);
-        const draw = ease(-.04, .46 - .19*far, age);
-        const feed = 1 - ease(.24, .54, age);
+        const draw = ease(0, .439 - .16*far, age);
+        const feed = 1 - ease(.18, .485, age);
         if (!feed) continue;
-        const push = ease(-.058, .27, age);
+        const push = ease(-.028, .196, age);
         const roll = sin(Math.PI * draw);
-        const radius = r + .53 * cos(k + .43 * t) + (1.74 + .64 * sin(k)) * push;
+        const radius = r + .53 * cos(k + .43 * t) + (2.18 + .64 * sin(k)) * push;
         const phase = k + .18 * t;
         const flat = Math.round((k + .18 * IMPACT) / Math.PI) * Math.PI;
         // Untwist the tumbling skin as the outward current levels it.
         const angle = mix(phase, flat + .21 * sin(phase + .38*t), settle) - .63 * draw;
-        const h = mix(-2.6 + .65 * sin(phase), -.81 + .21 * sin(phase), settle) + (.31 + .62*z) * roll;
+        const h = mix(-2.6 + .65 * sin(phase), -.81 + .21 * sin(phase), settle) + (.63 + .79*z) * roll;
         const size = b * (1 + .11 * cos(phase) + .19 * settle - .32 * draw);
         const bank = z*rest > 7.4 ? 3 : z*rest > 4.4 ? 2 : z*rest > .1 ? 1 : 0;
         const a = low * mix(black ? .25 : .4, black ? .155 : .22, settle) * feed
-          * (1 + (1.08-.74*far)*roll) * (1-.38*far*settle);
+          * (1 + (1.35-.88*far)*roll) * (1-.38*far*settle);
         const X = x*radius - .74*z*roll, Z = z*radius + .74*x*roll;
         cloud(X, h, Z, size, black, a, angle, .88-.51*settle-.075*roll, k, j, .26, draw, bank, age);
         cloud(X + .15*b, h - 1, Z + 1.4, .67*size, black, a*(.9-.26*settle),
@@ -458,22 +468,23 @@ export function currents(bodies = cast()) {
       }
     }
 
-    // A short, broken lip of lofted grains leads the current. Its shadow
-    // falls into the trough behind it rather than covering the white men.
+    // Compressed plumes fan out at the four corners. Loft the leading
+    // fold above its darker, slower trailing edge, then let both settle.
     if (d > 0 && d < 1.1) {
       const radius = BED.speed * d / (1 - BED.spread * d);
-      const lift = ease(0, .14, d), strength = lift * (1 - ease(.24, 1.1, d));
+      const lift = ease(0, .093, d), strength = lift * (1 - ease(.24, 1.1, d));
+      const impulse = lift * (1 - ease(.15, .51, d));
       for (const [x, z, dx, dz, k, j] of silt) {
         const a = k + d * 4.1;
-        const lag = .31 + .66 * cos(k) + .38 * sin(3*k);
-        const r = radius - lift * lag;
-        const y = -BED.depth + lift * (.38 + .42*sin(a) + .12*sin(5*k));
-        const size = (.36 + 2.42 * lift + d) * (.88 + .26 * sin(k));
-        const patch = .62 + .38 * cos(2.2*x - 1.5*z + k);
-        cloud(x+dx*r, y, z+dz*r, size, false, strength*.29*patch, a, .77, k, j, .29);
-        const trail = r - lift * (.69 + .57*sin(k));
-        cloud(x+dx*trail, y-.38, z+dz*trail, size*.88, true, strength*.093*patch,
-          a+.8, .8, k+1, (j+1)%4, .43);
+        const corner = Math.abs(2 * dx * dz);
+        const r = radius - lift * (.18 + .44*cos(k) + .24*sin(3*k));
+        const y = -BED.depth + strength*(.4 + .34*sin(a) + .13*sin(5*k)) + .78*impulse*corner;
+        const size = (.36 + 2.08*lift + d) * (.92 + .24*sin(k));
+        const patch = .63 + .37*cos(2.2*x - 1.5*z + k);
+        cloud(x+dx*r, y, z+dz*r, size, false, strength*.39*patch, a, .71+.41*corner*impulse, k, j, .2);
+        const trail = r - lift * (.78 + .33*sin(k));
+        cloud(x+dx*trail, y-.52, z+dz*trail, size*.93, true, strength*.18*patch,
+          a+.8, .72, k+1, (j+1)%4, .34);
       }
     }
     ordinary = clouds.length;
@@ -619,7 +630,7 @@ export function currents(bodies = cast()) {
       displacement = src.map((x, i) => (x - inlet[i]) * ease(0.18, 0.6, g) * gathering);
       if (gathering === 1) return displacement;
     }
-    const density = o.star ? 1 - gathering : 0.7;
+    const density = o.star ? 1 - gathering : .7 / max(1, p.size * .81);
     cloud(
       cx,
       cy,

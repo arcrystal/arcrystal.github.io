@@ -1,6 +1,24 @@
 import { RIDGES, DUNES } from '../glsl/ink.js';
 import { BED } from './passage.js';
 
+// Intersect a point with two travelling creases in the surface. The
+// changing slope of the swell displaces the image further down in the
+// water. The same function lights the water column, ink and carvings.
+const skylight = `
+float channel(float time){
+  return smoothstep(1.86,3.32,time)*(1.-smoothstep(10.92,13.62,time));
+}
+float caustic(vec3 p,float time){
+  vec2 uv=p.xz+vec2(.65,-.54)*p.y;
+  float swell=sin(.74*uv.y+.49*uv.x-.83*time);
+  float fold=1.43*uv.x-.49*uv.y+1.24*time+(.56-.045*p.y)*swell;
+  float band=.5+.5*cos(fold);
+  float fan=.5+.5*cos(3.14*fold+.8*swell+.65*time);
+  float line=band*band;
+  return line*line*(.36+.64*fan*fan);
+}
+`;
+
 // Shared lens, water and scattering. All geometry (including the sediment)
 // goes through this lens. No effect time is integrated in the render loop.
 export const vs = `#version 300 es
@@ -16,6 +34,8 @@ layout(location=4) in vec4 data;
 layout(location=5) in vec4 extra;
 out float range;
 out float windowLight;
+out float shaft;
+${skylight}
 vec4 project(vec3 p){
   vec3 delta=p-eye;
   range=dot(fwd,delta);
@@ -24,6 +44,7 @@ vec4 project(vec3 p){
   vec2 pane=p.xz+vec2(.65,-.54)*p.y;
   float wave=sin(1.18*pane.x+.51*pane.y+.42*t);
   windowLight=.5+.5*sin(.72*pane.x-1.16*pane.y+.68*wave-.74*t);
+  shaft=channel(t)*caustic(p,t);
   return vec4(vec2(dot(right,delta),dot(up,delta))*lens.xy+lens.zw*range,
               1.001*range-.055,range);
 }
@@ -59,6 +80,8 @@ uniform float t,uNight;
 uniform sampler2D grain;
 in float range;
 in float windowLight;
+in float shaft;
+${skylight}
 out vec4 outColor;
 float noise(vec2 p){return texture(grain,p/256.).r;}
 float fb(vec2 p){
@@ -70,17 +93,16 @@ float hash(vec2 p){
 }
 vec3 water(vec2 uv) {
   vec2 q=(uv-vec2(.56+.15*sin(.6*t),.96))*vec2(1.,.82);
-  // Wisteria in the deep water, with the blue still clearest above.
-  vec3 deep=mix(vec3(.155,.166,.358),vec3(.061,.064,.175),uNight);
-  vec3 shallow=mix(vec3(.517,.584,.832),vec3(.192,.206,.413),uNight);
+  vec3 deep=mix(vec3(.105,.148,.309),vec3(.012,.024,.082),uNight);
+  vec3 shallow=mix(vec3(.475,.653,.832),vec3(.097,.236,.401),uNight);
   vec3 blue=mix(deep,shallow,smoothstep(-.26,1.07,uv.y));
-  vec3 source=mix(vec3(.856,.86,.995),vec3(.555,.587,.889),uNight);
+  vec3 source=mix(vec3(.856,.961,.995),vec3(.514,.818,.951),uNight);
   return mix(blue,source,mix(.69,.82,uNight)*exp(-mix(3.6,9.2,uNight)*dot(q,q)));
 }
 vec3 fog(vec3 c, float d){
-  float density=mix(.132,.038,smoothstep(-9.,-2.72,t-strike));
+  float density=mix(.103,.038,smoothstep(-9.,-2.72,t-strike));
   density*=1.-smoothstep(-4.72,-.32,t-strike);
-  float x=max(d-.85,0.)*density;
+  float x=max(d-1.66,0.)*density;
   return mix(c,water(gl_FragCoord.xy/res),1.-exp(-x*(.77+.32*x)));
 }
 `;
@@ -89,6 +111,8 @@ export const skyV = vs+`
 out vec2 uv;
 void main(){
   range=0.;
+  shaft=0.;
+  windowLight=0.;
   uv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);
   gl_Position=vec4(uv*2.-1.,.9999,1.);
 }`;
@@ -131,8 +155,22 @@ void main(){
   // channel is shaded, leaving space for the fine edges of the ivory.
   float light=pool(p,carbonLight);
   float shade=pool(p,ivoryShade);
-  c=mix(c,mix(vec3(.23,.23,.48),vec3(.093,.104,.265),uNight),.84*shade);
-  c=mix(c,mix(vec3(.849,.85,1.),vec3(.689,.719,.986),uNight),.83*light);
+  c=mix(c,mix(vec3(.15,.18,.39),vec3(.025,.043,.119),uNight),.91*shade);
+  c=mix(c,mix(vec3(.735,.851,.96),vec3(.329,.548,.726),uNight),.9*light);
+  // Integrate light through three depths of water. The narrow rays
+  // fan out from the projected surface, rolling past the wider pools.
+  float openWater=channel(t);
+  if(openWater>0.){
+    vec3 plume=eye+sight*(4.8+1.3*(haze-.5));
+    float caustics=.46*caustic(plume,t)+.32*caustic(eye+sight*7.2,t)
+                    +.22*caustic(eye+sight*11.4,t);
+    float slit=slope+.035*(haze-.5)+.019*sin(sight.y*5.+t*.86);
+    float beam=noise(vec2(31.*slit+.69*t,.27*t+.25*p.y));
+    float rays=(.28+beam*beam)*smoothstep(.29,.86,f+.18*beam);
+    vec3 tint=mix(vec3(.99,.956,.812),vec3(.47,.832,1.),uNight);
+    c*=1.-openWater*(.24-.16*p.y);
+    c+=tint*openWater*(.21*caustics+(.15+.42*p.y)*rays)*(.56+.44*p.y);
+  }
   // The underside of the rippling surface, sliding overhead as we bank.
   float ceiling=smoothstep(.24,.68,sight.y)*(1.-smoothstep(10.7,12.3,t));
   if(ceiling>0.){
@@ -158,16 +196,16 @@ void main(){
     float dist=length(outside);
     float driver=fb(v*.93)-.5;
     float age=d-dist/(${BED.speed}+${BED.spread}*dist);
-    age+=.071*driver*smoothstep(0.,2.,dist)*smoothstep(0.,.1,d);
-    // The rounded pressure front lifts the old bed and combs its grains
-    // outwards. A darker return wave follows in the trough.
-    float shock=smoothstep(0.,.065,d);
+    age+=.086*driver*smoothstep(0.,2.,dist)*smoothstep(0.,.1,d);
+    // The rim displaces a steep sheet of sand. Its upper lip rolls
+    // forward while the grains underneath flow back into the trough.
+    float shock=smoothstep(0.,.043,d)*(1.-.46*smoothstep(4.,17.,dist));
     float u=age*16.;
     float roll=exp(-u*u)*shock;
-    float wake=exp(-.59*(u-1.93)*(u-1.93))*shock;
-    float undertow=exp(-.43*(u-3.6)*(u-3.6))*shock;
+    float wake=exp(-1.14*(u-1.34)*(u-1.34))*shock;
+    float undertow=exp(-.68*(u-2.9)*(u-2.9))*shock;
     vec2 drift=outside/max(.01,dist);
-    v-=drift*(.76*roll-.28*wake+.13*undertow);
+    v-=drift*(1.02*roll-.35*wake+.18*undertow);
     // Resolve the fine grains against the paper when a distant cell
     // is smaller than a pixel. Otherwise the far side shimmers on tilt.
     vec2 sheet=vec2(p.x,1.-p.y);
@@ -186,18 +224,21 @@ void main(){
     vec3 sand=mix(low,high,crest)+.089*grainY;
     // A raking highlight moves over the crest. A cooler face rises
     // behind it, and the reflected light returns through thinning silt.
-    float lip=exp(-5.8*(u+.12)*(u+.12))*shock;
-    sand+=rayColor*(roll*(.065-.27*u+.3*driver)+lip*.19+.103*undertow);
-    sand-=wake*(.232+.17*driver)*(1.-.44*uNight);
+    float lip=exp(-10.4*(u+.24)*(u+.24))*shock;
+    float facing=dot(drift,vec2(-.69,-.72));
+    sand*=1.-wake*(.265+.125*uNight+.28*driver+.075*facing);
+    sand+=rayColor*(roll*(.04-.24*u+.3*driver)
+        +lip*(.21+.24*uNight+.095*facing+.28*grainY)+.14*undertow);
     if(d>0.){
-      // The pressure front bends the first wet ridge. Draw its lip out
-      // from the foot of the wave before the returning sand closes over it.
-      vec2 wet=sheet-(.026*roll+.042*wake-.008*undertow)*drift;
-      vec3 hills=sandPrint(wet,sheetSize.x/sheetSize.y,age,fleck,fb(wet*vec2(8.,10.))-.47);
-      dry=smoothstep(.035,.352,age+.023*driver);
+      // The wet ridges ride up behind the crest. The nearer, heavier
+      // banks keep rising after the far ones have settled into the print.
+      float settle=age-.063*sheet.y;
+      vec2 wet=sheet-(.036*roll+.063*wake-.017*undertow)*drift;
+      vec3 hills=sandPrint(wet,sheetSize.x/sheetSize.y,settle,fleck,fb(wet*vec2(8.,10.))-.47);
+      dry=smoothstep(.042,.273,age+.023*driver);
       sand=mix(sand,hills,dry);
     }
-    float contact=1.-clamp(boardGap/.85,0.,1.);
+    float contact=1.-clamp(boardGap/${BED.lift},0.,1.);
     sand*=1.-exp(-dist*dist*mix(.32,3.45,contact))*mix(.5,.62,contact)*(1.-.48*dry);
     c=mix(c,sand,floorLight*mix(.53+.47*smoothstep(-.5,.97,-ray.y),1.,dry));
   }
@@ -356,6 +397,14 @@ void main(){
   coal+=mix(vec3(.25,.38,.49),vec3(.51,.66,.88),uNight)*lip;
   milk=mix(milk,vec3(.77,.8,.995)+.24*shine,.4*(1.-smoothstep(-5.,-2.,t-strike)));
   vec3 rgb=mix(milk,coal,info.x);
+  float pass=channel(t);
+  float nearInk=1.-smoothstep(1.5,4.9,range);
+  float veil=smoothstep(3.8,10.5,range);
+  // Keep dark nearer folds dense and let the silhouettes behind them
+  // show through the suspended, more distant pigment.
+  opacity*=1.-pass*(.38*veil+.23*(1.-info.x)*nearInk);
+  rgb*=1.-pass*nearInk*info.x*.78;
+  rgb+=vec3(.47,.81,1.)*shaft*(.08+.49*d.g+.19*lip)*(1.-.63*nearInk*info.x);
   float value=dot(rgb,vec3(.28,.59,.13));
   vec3 silt=value*mix(vec3(.998,.966,1.),vec3(.68,.685,.92),uNight);
   rgb=mix(rgb,silt,smoothstep(-3.1,-.35,t-strike));
@@ -365,21 +414,32 @@ void main(){
 export const sprayV = vs+`
 uniform float height, strike;
 out vec2 mote;
+out vec2 stretch;
 void main(){
+  stretch=vec2(0.);
   if(t>=strike){
-    // A little grit separates from the wave and falls back under gravity.
-    // a.xy is on the rail, n.xy points out from it. The seeds set the
-    // launch time, height, reach and colour without a particle simulation.
+    // Sand squeezed out along both edges of a corner rises highest.
+    // The four fans leave the rail together, decelerating through water.
     float seed=fract(67.3*a.z+91.7*n.z);
-    float flight=.19+.64*a.z;
-    float q=clamp((t-strike-.14*seed*seed)/flight,0.,1.);
-    float r=q*(1.22-.22*q)*flight*${BED.speed}*(.57+.51*n.z)/(1.-${BED.spread}*flight);
+    float corner=smoothstep(${BED.half}-1.1,${BED.half},min(abs(a.x),abs(a.y)));
+    float flight=.23+.59*a.z;
+    float q=clamp((t-strike-.075*seed*seed)/flight,0.,1.);
+    float speed=${BED.speed}*(.54+.91*n.z);
+    float lift=flight*(4.+6.*seed+4.*corner);
+    float r=q*(1.35-.35*q)*flight*speed;
     vec2 v=a.xy+n.xy*r;
-    float y=q*(1.-q)*flight*flight*(2.+7.*seed)-${BED.depth};
+    float y=q*(1.-q)*flight*lift-${BED.depth};
     gl_Position=project(vec3(v.x,y,v.y));
-    gl_PointSize=clamp(height*(.024+.043*n.z*n.z)/max(.1,range),1.,4.);
-    float alpha=smoothstep(0.,.08,q)*(1.-smoothstep(.67,1.,q));
-    mote=vec2(alpha,step(.56,fract(73.21*seed)));
+    // Point the short exposure along the projected ballistic tangent.
+    // gl_PointCoord has its origin at the top left of each particle.
+    vec2 lateral=n.xy*speed*(1.35-.7*q);
+    vec3 vel=vec3(lateral.x,(1.-2.*q)*lift,lateral.y);
+    vec2 slope=(gl_Position.xy/max(range,.1)-lens.zw)/lens.xy;
+    vec2 motion=vec2(dot(vel,right),dot(vel,up))-slope*dot(vel,fwd);
+    stretch=.169*motion.yx;
+    gl_PointSize=clamp(height*(.032+.035*seed)*(1.+.53*length(stretch))/max(.1,range),1.3,9.);
+    float alpha=smoothstep(0.,.075,q)*(1.-smoothstep(.54,1.,q));
+    mote=vec2(alpha*(.36+.64*seed),step(.44,fract(73.21*seed)));
     return;
   }
   float k=a.x*57.+a.y*21.;
@@ -390,10 +450,11 @@ void main(){
 }`;
 export const sprayF = fs+`
 in vec2 mote;
+in vec2 stretch;
 void main(){
   vec2 p=gl_PointCoord*2.-1.;
-  float a=1.-smoothstep(.1,1.,length(p));
-  if(t>=strike) outColor=vec4(vec3(mix(.125,1.,mote.y)),a*mote.x*.73);
+  float a=1.-smoothstep(.1,1.,length(vec3(p,dot(stretch,p))));
+  if(t>=strike) outColor=vec4(mix(vec3(.058,.04,.148),vec3(.99,.972,1.),mote.y),a*mote.x*.75);
   else outColor=vec4(mix(vec3(.035,.08,.106),vec3(1.,.962,.845),mote.y),
       a*mote.x*.65*(1.-smoothstep(-5.89,-2.72,t-strike)));
 }`;

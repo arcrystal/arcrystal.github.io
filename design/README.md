@@ -631,11 +631,18 @@ and spread into thinner sheets. The two caps feed the dark e5 square
 and the ivory e2 pawn. A plume already has weight before it suggests
 the shape of a piece.
 
-Each of the 126 large clouds supplies a nearby piece or square of the
+Each of the 126 original clouds supplies a nearby piece or square of the
 same colour. The nine close views draw from two directions. Keep
 `pose().g` for the pull and the turn. In `condensation.js`, `formation`
 continues past that pull to set the last of the pigment. The eight
 foreground pieces have their own finish times, bounded by landing.
+
+Four dark foreground currents cross the nearer banks. Behind them, seven
+pieces begin several times life size. They belong to the starting ranks.
+The beams in `light.js` sample a moving field in world space so a band of
+light crosses both the pigment and the carving beneath it. The merlons of
+a rook rise independently, a turning knight draws out its mane and the
+bishop's spiral separates at the mitre.
 
 At close range three folds pass through the carving. Their motion
 contracts towards the axis of a turned piece or through the cheek of
@@ -663,11 +670,13 @@ emptied. The flow is a deterministic visual approximation.
 | 1.83–2.68 s | The incoming streams spread into heavy, irregular plumes. Thin folds peel back from the tips. |
 | 2.68–4.08 s | Carbon settles into the corners of e5. Ivory gathers into the e2 pawn. |
 | 4.08–5.16 s | The head of the g1 knight emerges with a loose, streaming mane. The h8 rook is still a cloud. |
-| 5.16–6.05 s | The knight slips past on the left. The rook turns under the lens as gaps open between the battlements. |
+| 5.16–6.05 s | The eye crests the h8 rook and slips between the edges of the e1 and f1 squares. |
 | 6.05–7.88 s | The descent picks out the f1 bishop, d8 queen and c7 pawn in turn. |
-| 7.88–9.53 s | The c8 bishop leads the turn. The cross of the e1 king emerges above its liquid collar. |
-| 9.53–13.47 s | The c8 bishop and e1 king finish as the eye rises. The squares settle first and the pieces find their ranks. |
-| 13.47–15 s | The frame strikes the bed. A wave gathers the remaining pigment into four dunes behind the live game. |
+| 7.88–9.44 s | The c8 bishop leads the turn. The cross of the e1 king emerges above its liquid collar. |
+| 9.44–11.25 s | The b8 and b1 knights close in from opposite sides. The camera rises between their heads, revealing the suspended grid. |
+| 11.25–12.61 s | The light diagonals race from a8. The dark diagonals answer from the two neighbours of h1, half a beat later. |
+| 12.62–13.47 s | Pawns and back ranks descend in overlapping rows. The frame drops with the armies aboard. |
+| 13.47–15 s | The rails hit the bed. Fans of silt erupt at the corners and the pressure wave gathers the remaining ink into four dunes behind the live game. |
 
 In `passage.js`, `route` describes the path in board squares. The climb and
 descent each span nearly four squares vertically. At startup `dolly` measures
@@ -677,6 +686,12 @@ cue. The independent `gaze` curve lets the viewer see into each turn a little
 early. Both position and aim have continuous velocity and acceleration
 through the bends. The portrait camera eases back along the viewing direction
 to hold both silhouettes in frame.
+
+Eight lifted squares in `shoal` and the featured e5 square share their
+destinations with the lower tiles. The paths in `sentries` bring both
+knights past the lens before the common pull towards the board. Use
+`clearance` for pieces and `underpass` for squares that need room on the
+way back. Each offset reaches zero before its diagonal or rank lands.
 
 Keep the formations in world space. Only the two late entrances start relative
 to the upper edge of the lens, at distinct depths. Each advances from rest.
@@ -719,7 +734,7 @@ the shot.
 
 `node tools/site/order_check.mjs` runs the actual page in Chrome. With a
 local server running, use `node tools/site/seam_shots.mjs --seam ink
---seconds 0.62,1.05,1.83,2.35,2.68,3.5,4.08,4.78,5.56,6.32,6.85,7.42,8.77,9.43,11.5,13.47,13.8,14.4,15 --size 1440x900@2`
+--seconds 0.62,1.05,1.83,2.35,2.68,3.5,4.08,4.78,5.56,6.32,6.85,7.42,8.77,9.43,9.95,10.35,11.5,12.3,12.9,13.47,13.8,14.4,15 --size 1440x900@2`
 to inspect the landmarks. Repeat at `390x844@3` for touch framing. The unit
 tests in `tools/site/tests/order*.test.mjs` also check the camera, the supply
 of ink to each object, the silhouettes, reverse travel and alignment with

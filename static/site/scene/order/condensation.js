@@ -1,5 +1,8 @@
 import { clamp, random, ease } from './passage.js';
 import { vs, fs } from './light.js';
+import { DETAIL } from '../staunton.js';
+
+export const role = { K: 1, Q: 2, B: 3, N: 4, R: 5, P: 6, S: 7 };
 
 // The liquid squares retain equal-area droplets. The shuffled prefix
 // also covers all six faces when a distant square uses fewer samples.
@@ -64,7 +67,7 @@ export const front = `
 float coat(vec3 p,float seed){
   float v=2.*max(abs(p.x),abs(p.z));
   float theta=atan(p.z,p.x+.00001);
-  return .16*v+.036*sin(theta+6.*v+seed)+.018*cos(3.*theta-9.*v+seed);
+  return max(0.,.16*v+.036*sin(theta+6.*v+seed)+.018*cos(3.*theta-9.*v+seed));
 }
 vec3 currents(vec3 p,float seed){
   float bend=1.6*sin(6.*p.y+3.*p.x+seed)+sin(12.*p.z-4.*p.y);
@@ -79,6 +82,63 @@ float deposit(vec3 stream,float g){
     w+'*smoothstep('+start+', '+end.toFixed(3)+',g-delay['+i+'])').join('+')};
 }
 float setFraction(float d){return smoothstep(${firstSet},${sealed},d);}
+`;
+
+// Both the loose films and the pigment they leave behind move with the
+// same carving. Keep the stream addresses on the undeformed mesh. All of
+// these displacements close before the instance joins the dry batch.
+export const carve = `
+float merlon(float j,float g){
+  // The crest runs round the six walls as the camera passes overhead.
+  return smoothstep(.446,.68,g-.029*j);
+}
+float poll(float g){
+  return .86*(1.-smoothstep(.29,.62,g));
+}
+mat2 mitre(float g){
+  // The split faces out across the channel while the rest of the
+  // spiral is drawn in. Carry that turn back into the final bearing.
+  return rot(-1.23*smoothstep(.19,.54,g)*(1.-smoothstep(.72,.996,g)));
+}
+void shape(inout vec3 p,inout vec3 normal,vec3 seat,float kind,float g,float h){
+  float y=seat.y/h;
+  if(kind==${role.R}. && seat.y>h-${DETAIL.crenel[1]} && dot(seat.xz,seat.xz)>.01){
+    // Use the actual angular spacing of the embrasures. Each column
+    // rises from the platform, then the liquid tip subsides into stone.
+    float az=atan(seat.z,seat.x);
+    float j=mod(floor(az*.95492966+.5),6.);
+    float rise=merlon(j,g);
+    float foot=h-${DETAIL.crenel[1]};
+    float lip=clamp((seat.y-foot)/${DETAIL.crenel[1]},0.,1.);
+    p.y+=lip*(.37*rise*(1.-rise)-${DETAIL.crenel[1]}*(1.-rise));
+    p.xz*=1.+.29*lip*(1.-rise);
+  }else if(kind==${role.N}.){
+    // The neck stays rooted in its socket while the head turns through
+    // the stream. Turn the local normals with it, including the eye.
+    mat2 yaw=rot(poll(g)*smoothstep(.23,.62,y));
+    p.xz=yaw*p.xz;
+    normal.xz=yaw*normal.xz;
+  }else if(kind==${role.B}.){
+    // Open the two sides along the mitre's actual cut. Limit the split
+    // to the open end of the slot so the base stays one undivided sheet.
+    vec2 cut=vec2(${DETAIL.slit[0]},${DETAIL.slit[1]});
+    vec2 axis=normalize(vec2(${DETAIL.slit[2]},${DETAIL.slit[3]})-cut);
+    vec2 across=vec2(-axis.y,axis.x);
+    float lip=smoothstep(.0,.151,dot(seat.xy-cut,axis));
+    float side=clamp(dot(seat.xy-cut,across)/${DETAIL.slit[4]},-1.,1.);
+    p.xy+=across*lip*side*.096*(1.-smoothstep(.625,.847,g));
+    mat2 yaw=mitre(g);
+    p.xz=yaw*p.xz;
+    normal.xz=yaw*normal.xz;
+  }else if(kind==${role.Q}.){
+    // The pearls fan out from the base of the coronet.
+    float petal=smoothstep(${DETAIL.tines[4]},${DETAIL.tines[1]},seat.y);
+    p.xz*=1.+.78*petal*(1.-smoothstep(.42,.76,g));
+  }else if(kind==${role.K}.){
+    float arm=smoothstep(${DETAIL.cross[7]},${DETAIL.cross[0]},seat.y);
+    p.x*=1.-.72*arm*(1.-smoothstep(.46,.71,g));
+  }
+}
 `;
 
 export const shellV = vs+front+`
@@ -154,25 +214,24 @@ void main(){
 // Contract towards the axis of a turned piece, but through the cheek
 // of a knight (along z) so the water under its muzzle stays open.
 // extra = fold index, feed direction, role, foreground flag.
-export const filmV = vs+front+`
+export const filmV = vs+front+carve+`
 out vec3 dyePoint;
 out vec4 film;
-out vec2 pigment;
+out vec3 pigment;
 void main(){
   float g=angles.w, h=data.z, seed=data.w;
-  float i=extra.x;
+  float i=extra.x, kind=extra.z;
   bool streamer=i>=3.;
   float k=seed+2.39996*i, phase=k+.96*t;
   float loose=1.-smoothstep(.22,.606,g);
   float tail=1.-smoothstep(.54,.92,g);
   vec3 p=a;
-  float mass=1., roll=0.;
+  float mass=1., roll=0., relief=0.;
   vec3 stratum;
   if(streamer){
     // A fan of folded films trails the collecting lower lobe. The
     // knight draws the upper tips back from the poll along its mane.
     float u=a.x, v=a.y-.5, side=extra.y;
-    bool mane=extra.z==4. && i<7.;
     float az=phase+4.1*u+.75*sin(7.*u+phase);
     float edge=sin(3.14159*u);
     float scroll=az+v*5.4+.74*sin(11.*u+3.6*v+phase);
@@ -182,18 +241,54 @@ void main(){
     vec3 fold=vec3(.16*sin(az),-across.z,across.y);
     p=vec3(side*(.03+reach*u),h*(.17+.53*loose)+.07*sin(k),.09*cos(k));
     p.yz+=tail*vec2((.22*sin(k)+.21)*u+.13*edge*sin(az),.23*sin(az*.73)-.26*u);
-    if(mane){
-      p=vec3(.086-reach*u,h*(.874-.078*(i-3.))-.11*u,.057*cos(k));
-      p.yz+=tail*vec2(-.19*u*u+.089*edge*cos(az),-.23*u+.115*edge*sin(az));
+    if(kind==${role.N}. && i<8.){
+      // Increasing delay along a strand leaves its tip behind the turn.
+      float row=i-3.;
+      float yaw=poll(g-.21*u);
+      float flow=8.*u-4.4*t+.78*row;
+      p=vec3(-.072-.026*row-reach*u*1.32,h*(.875-.069*row),.033*cos(k));
+      p.yz+=tail*vec2((.18-.084*row)*u+.073*edge*cos(flow),-.27*u+.096*edge*sin(flow));
+      p.xz=rot(yaw)*p.xz;
+      width*=.66;
+      across=vec3(.085,1.,.39*sin(flow));
+    }else if(kind==${role.R}. && i<9.){
+      float j=i-3., rise=merlon(j,g);
+      float a0=j*1.04719755+(.21*sin(6.*u+t)-.4)*(1.-u);
+      vec2 axis=vec2(cos(a0),sin(a0));
+      across=vec3(-axis.y,0.,axis.x);
+      fold=vec3(axis.x,0.,axis.y);
+      p.xz=axis*(.19+.15*(1.-u)+.07*tail*sin(3.14*u+k));
+      p.y=mix(.07,h-.31+.445*rise+.27*rise*(1.-rise),u);
+      width*=.45;
+      relief=tail*.45;
+    }else if(kind==${role.B}. && i<7.){
+      // One rising spiral forks into a pair of lips just under the cap.
+      float branch=mod(i,2.)*2.-1.;
+      float fork=smoothstep(.63,.90,u);
+      float theta=8.7*u-3.6*t+.39*i+.19*sin(az);
+      vec2 axis=vec2(cos(theta),sin(theta));
+      p.xz=axis*(.145+.32*(1.-u)*tail+.038*sin(az));
+      p.y=h*(.028+.975*u);
+      p.xz=mix(p.xz,vec2(.137*branch,.041*cos(k)),fork);
+      p.y-=fork*max(0.,branch)*.104;
+      across=vec3(-axis.y,.24,axis.x);
+      fold=vec3(axis.x,.04,axis.y);
+      mat2 yaw=mitre(g);
+      p.xz=yaw*p.xz;
+      across.xz=yaw*across.xz;
+      fold.xz=yaw*fold.xz;
+      width*=.61-.38*fork;
+      relief=tail*.42;
     }
     p+=width*(across*(v+.12*sin(scroll)) + fold*(.17*cos(scroll)-.28*v*v));
     mass=(1.-smoothstep(.27,.50,abs(v)))*smoothstep(0.,.14,u)*(1.-smoothstep(.67,1.,u));
+    if(kind==${role.B}.) mass*=1.-.94*smoothstep(.57,.80,u)*smoothstep(.45,.63,g);
     mass*=tail*1.38;
     stratum=vec3(u,v,.087*sin(scroll));
     roll=sin(scroll);
   }else{
     float y=a.y/h;
-    float cheek=extra.z==4. ? smoothstep(.27,.54,y) : 0.;
+    float cheek=kind==${role.N}. ? smoothstep(.27,.54,y) : 0.;
     float gather=smoothstep(.14,.64,g+.057*cos(k));
     float fraction=.55+.21*i;
     p.x*=mix(fraction,1.,cheek);
@@ -203,7 +298,7 @@ void main(){
     // direction independently in the creases.
     vec3 curl=sin(6.6*p.yzx-4.4*p.zxy+vec3(phase,-phase,phase*.8));
     vec3 pleat=sin(13.*p+curl.yzx*1.68+k+vec3(1.,-1.,1.)*t);
-    float free=tail*(.023+.009*i+.242*loose)*(1.-.39*cheek)*mix(1.,.58,smoothstep(.54,.82,y));
+    float free=tail*(.018+.006*i+.229*loose)*(1.-.39*cheek)*mix(1.,.38,smoothstep(.54,.82,y));
     p+=free*(curl+.44*pleat+.14*sin(32.*p.zxy+pleat));
     p.xz=rot(loose*1.72*sin(6.*p.y+phase))*p.xz;
     p.y-=loose*.19;
@@ -215,6 +310,21 @@ void main(){
     }
     // The foot is the last part of a loose sheet to pull up into a ring.
     p.y+=tail*(1.-smoothstep(.04,.38,y))*.046*pleat.z;
+    vec3 normal=n;
+    shape(p,normal,a,kind,g,h);
+    // The outer skin gives the filaments a silhouette before the first
+    // patches seal. Only the facets grazing the eye have a silver edge.
+    vec3 ray=normalize(eye-center.xyz-center.w*turn(p));
+    float grazing=1.-min(1.,abs(dot(ray,turn(normal))));
+    relief=.16+.84*grazing*grazing;
+    if(kind==${role.Q}. && i==2.){
+      // Pearl tips cut a path through the dark lobe just as the camera
+      // passes the crown. The last tine catches the light on the turn.
+      float pearl=smoothstep(${DETAIL.tines[4]},${DETAIL.tines[1]},a.y)*smoothstep(.165,.203,length(a.xz));
+      float pass=1.-smoothstep(.0,.28,abs(a.x-.71+1.17*g));
+      relief+=pearl*(.56+.39*pass);
+    }
+    relief*=smoothstep(.275,.572,g);
     vec3 streams=currents(a,seed);
     float settled=setFraction(deposit(streams,g));
     mass=(1.-settled)*mix(.62,1.,gather)*(extra.w>.5 ? .85 : 1.65);
@@ -224,14 +334,14 @@ void main(){
   dyePoint=stratum;
   gl_Position=project(center.xyz+center.w*turn(p));
   film=vec4(mass*smoothstep(.0,.21,g)*smoothstep(.19,.83,range),k,roll,i);
-  pigment=vec2(data.x,g);
+  pigment=vec3(data.x,g,relief);
 }`;
 
 export const filmF = fs+`
 uniform sampler2D wash;
 in vec3 dyePoint;
 in vec4 film;
-in vec2 pigment;
+in vec3 pigment;
 void main(){
   if(film.x<.001) discard;
   float k=film.y, g=pigment.y;
@@ -254,9 +364,13 @@ void main(){
   float thick=.009+.46*dye.r+.052*dye.b+.105*thread+.14*warp+.17*line;
   if(!streamer) thick*=.40+.58*smoothstep(-.8,.73,film.z);
   thick*=.68+.54*smoothstep(.12,.74,g);
+  float relief=pigment.z;
+  thick+=relief*(.36+.31*shaft);
   float opacity=1.-exp(-max(0.,thick)*film.x);
   vec3 pearl=vec3(.61,.682,.911)+vec3(.36,.33,.14)*(.46*dye.g+.31*windowLight+.47*thread+.37*dye.r+.62*line);
   vec3 carbon=vec3(.017,.02,.072)+vec3(.106,.117,.174)*(.63*dye.g+.41*windowLight)*(1.-dye.r);
   vec3 c=mix(pearl,carbon,pigment.x);
+  c+=vec3(.68,.85,1.)*(shaft*(.14*thread+relief*(.53+.38*line))
+    +pigment.x*relief*relief*.41);
   outColor=vec4(fog(c,.67*range),opacity);
 }`;
