@@ -82,10 +82,17 @@
 .hero-play.control:disabled { color:var(--fit-paper); }
 .fit-guides { pointer-events:none; position:fixed; inset:0; width:100%; height:100%; display:none; z-index:2; }
 
+/* Ease the writing out as whole blocks before the plot overtakes it.
+   The title recedes away from the selected field and the captions sink
+   one small cell below their illustrations. */
 .hero.has-plots :is(.hero-inner,.plot-label) {
-  clip-path:inset(0 calc(100% * var(--exit,0)) 0 0);
-  translate:calc(-1 * var(--division) * var(--exit,0)) 0;
-  will-change:transform,clip-path;
+  opacity:calc(1 - var(--exit,0));
+  will-change:transform,opacity;
+}
+.hero.has-plots .hero-inner { translate:calc(-2 * var(--m) * var(--exit,0)) 0; }
+.hero.has-plots .plot-label { translate:0 calc(var(--m) * var(--exit,0)); }
+@media(max-width:919px) {
+  .hero.has-plots .hero-inner { translate:0 calc(-2 * var(--m) * var(--exit,0)); }
 }
 /* Keep the cover, canvas and live About text in the same compositor
    order for the entire trip, including the reverse through full bleed. */
@@ -144,7 +151,9 @@
   .from-cover.in-flight .ab-plate::before, .from-cover.in-flight .ab-plate::after { opacity:0; }
   .from-cover.in-flight :is(.ab-trip, figcaption) { opacity:var(--about-controls,1); }
   .from-cover.in-flight .band-head {
-    clip-path:inset(-8px calc(100% * (1 - var(--about-write,0))) -8px 0);
+    /* The cover sets zero on entry and clears the property at full width.
+       Rounding can complete the sweep one scroll sample before release. */
+    clip-path:inset(-8px calc(100% * (1 - var(--about-write,1))) -8px 0);
   }
   /* A hot edge cools to the section ink on the real glyphs. */
   @supports (background-clip:text) {

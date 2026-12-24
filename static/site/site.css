@@ -782,6 +782,14 @@ html.gl .band-art, .is-opening ~ main .from-cover .band-art { opacity: 0; }
 .ch-controls [data-scotch-replay]:hover { text-decoration: underline; text-underline-offset: 4px; }
 .ch-controls span { display: inline-block; margin-inline: 4px; }
 
+/* The square paper board needs more height than the angled live board.
+   Keep the reply and replay buttons in reach after returning on a phone. */
+@media (max-width: 500px) {
+  .no-gl .band--chess .band-inner { row-gap: 20px; }
+  .no-gl .band--chess .band-head { gap: 8px; }
+  .no-gl .band--chess .ch-example { gap: 4px; }
+}
+
 /* The live scene takes over exactly this rectangle. Keep the SVG ready
    for a page turn, a context loss or a switch back to the paper view. */
 .gl .ch-band .pv--chess { width: min(100%, 560px); }

@@ -16,15 +16,21 @@ const uniforms = `layout(std140,set=0,binding=0) uniform Params {
   float focal,phone,open,curl,bloom,shore,river,rise,projectShadow,trainShift;
   vec2 bead;
   vec3 eye,forward,right,up,paper;
-  vec4 windowPx,beam,lines[4];
+  vec4 windowPx;
+  TAIL
 };`;
 
 function desktop(source, vertex) {
   let input = 0, output = 0;
   // Assign explicit locations in interface order, retaining flat varyings.
-  // The plot and river use the same final four vectors at different times.
-  const params=source.includes('uniform vec4 attitude;') ? uniforms.replace('lines[4]','attitude') : uniforms;
-  let s = source.replace('#version 300 es','#version 450\n'+params)
+  // The material and the lettering never share a frame. Keep their
+  // stage-specific names at the same offsets in the last five vectors.
+  let tail='vec4 beam,lines[4];';
+  if(vertex)tail='vec2 flow; float pan;';
+  else if(source.includes('uniform vec4 contacts['))tail='vec4 beam,attitude,contacts[3];';
+  else if(source.includes('uniform vec4 attitude;'))tail='vec4 beam,attitude;';
+  const block=uniforms.replace('TAIL',tail);
+  let s = source.replace('#version 300 es','#version 450\n'+block)
     .replace(/^precision .*;$/gm,'')
     .replace(/^uniform (?!sampler).*;$/gm,'')
     .replace(/^(flat )?(in|out) (\w+) ([\w,]+);$/gm, (_,flat,io,type,names) =>

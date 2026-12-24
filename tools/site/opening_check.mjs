@@ -9,12 +9,14 @@ import { parseArgs } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launch, parseSize } from './cdp.mjs';
 import { checkHeaderContrast, decode } from './lens-common.mjs';
-import { crossing, duration, openingScreens, release } from '../../static/site/scene/opening-plan.js';
+import { crossing, cueEnd, cuePhase, openingScreens, release } from '../../static/site/scene/opening-plan.js';
 
-const phase = t => +(t / duration).toFixed(6);
+// Sample the same material cues at their new positions in the scroll.
+// Playback itself follows the measured travel of the current layout.
+const phase = cue => +cuePhase(cue).toFixed(6);
 const dock = phase(crossing), write = phase(16.1), controls = phase(17.5);
 const shots = [0,.35,.91,1.4,2.1,2.66,3.5,4.27,5.35,6.23,7.07,7.49,7.91,8.12,8.4,8.82,9,9.07,9.27,9.9,10.8,
-  11.4,12.06,12.67,13.54,13.86,14.35,14.83,15.3,crossing,16.1,16.7,17.5,18.2,18.72,19.1,duration];
+  11.4,12.06,12.67,13.54,13.86,14.35,14.83,15.3,crossing,16.1,16.7,17.5,18.2,18.72,19.1,cueEnd];
 
 const { values: o } = parseArgs({ options: {
   base: { type: 'string', default: 'http://127.0.0.1:8100' },
@@ -481,7 +483,7 @@ try {
           report.lighting.push({p, theme: current.theme, delta, contrast});
           // The skyline has its own light. Both the original glass and
           // the landing must still change with the page's colour scheme.
-          const themed = p <= phase(7.91) || p >= .96;
+          const themed = p <= phase(7.91) || p >= phase(18.72);
           if (back ? delta >= 2 : themed && delta <= 5) errors.push('Unexpected lighting change at ' + p + ': ' + delta);
         }
       }
@@ -503,7 +505,7 @@ try {
         window.openingCheck.seek(p);
         await new Promise(requestAnimationFrame);
       }
-    }, [.72,15.66,2.66,duration,7.49,13.54,11.4,.36,duration].map(phase));
+    }, [.72,15.66,2.66,cueEnd,7.49,13.54,11.4,.36,cueEnd].map(phase));
     await sample('rapid', 1);
     for (const p of checks.reverse()) {
       const back = await sample('reverse' + p, p), first = forward.get(p);

@@ -179,13 +179,12 @@ export function currents(bodies = cast()) {
     }
   }
 
-  const clouds = [], pulls = [];
+  const clouds = [], pulls = [], caps = [];
   let history;
   let ordinary;
   let jets = [],
     lens,
-    cam,
-    cap;
+    cam;
   function cloud(x, y, z, span, black, opacity, angle, aspect, k, brush, soft = 0, draw = 0, bank = 0, age = 0, curl = 0) {
     if (opacity < 0.004 || span < 0.001) return;
     const v = [x - cam.eye[0], y - cam.eye[1], z - cam.eye[2]];
@@ -229,7 +228,7 @@ export function currents(bodies = cast()) {
       if (edge) {
         // Integrate from zero travel, with no inherited plunge. A heavy
         // lip accelerates into the frame, drawing a thin column after it.
-        const run = .88 * age * age / (.208 + age);
+        const run = .74 * age * age / (.26 + age);
         const lean = Math.sign(.5 - sx) * .034 * ease(0, .81, age);
         [headX, headY] = atDepth(sx, -.032, depth);
         const [x, y] = atDepth(sx + lean, -.032 + run, depth);
@@ -240,8 +239,11 @@ export function currents(bodies = cast()) {
         // The two streams from the photographs stay on their reflections.
         headX = cam.eye[0] + ((sx - .5) * scale * w) / h;
         headY = cam.eye[1] + (.5 - uw) * scale;
-        footX = mix(headX, bank, ease(0, 1.84, age));
-        footY = mix(headY - min(1, age * .86) * scale, 1.56 - .34 * age, ease(1.81, 2.74, t));
+        // Viscous colour sinks from rest and slows into a broad curl.
+        // Keep the first length attached to the moving meniscus.
+        const sink = .69 * age * age / (.29 + age);
+        footX = mix(headX, bank, ease(.09, 1.84, age));
+        footY = mix(headY - sink * scale, 1.56 - .34 * age, ease(1.89, 2.94, t));
       }
       // Once attached to a bank, release the stems from the moving
       // frame. The late carbon fold passes over our right shoulder.
@@ -257,10 +259,10 @@ export function currents(bodies = cast()) {
       const shortSide = min(1, w / h) * scale;
       const r = (dark ? .014 : .011) * (edge ? 1.18 : 1) * shortSide * (1 + 1.3 * age);
       const mouth = edge ? r : shortSide * entryRadius(dark, age);
-      const spread = (edge ? age * ease(.22, .85, age) : age) / (1 + .79 * max(0, age - 1.25));
-      const width = edge ? 1.53 * spread : max(2.15 * r, .035 + 1.16 * spread);
+      const spread = age * ease(edge ? .22 : .035, edge ? .85 : .67, age) / (1 + .79 * max(0, age - 1.25));
+      const width = edge ? 1.35 * spread : max(1.64 * mouth, 1.03 * spread);
       const seed = bank * 1.37;
-      if (!i) cap = [footX, footY, z];
+      if (!edge) caps[i] = [footX, footY, z];
       // Transit time through the current grows as the cap falls away. A
       // parcel entering late catches the cap, even while the eye dives.
       const flight = transitTime(age);
@@ -274,38 +276,27 @@ export function currents(bodies = cast()) {
       for (let j = 0; j < 6; j++) {
         jets.push(headX, top, z, flight, age, r, width, mouth, +dark, 3, i, seed, footX, footY, z, j);
       }
-      // Shed vorticity in pairs from the rolling lip. The dense centre
-      // outruns its wake. The light outer edges spread and slowly fold
-      // back around it. Birth times are absolute for reverse playback.
-      for (let j = 0; j < 15; j++) {
-        const birth = .13 * j + .042 * sin(3.2 * j + seed);
-        const ageHere = age - birth;
-        if (ageHere <= 0 || ageHere > flight * 1.76) continue;
-        const u = ageHere / (flight * 1.76);
-        const v = u * (1.56 - .64 * u);
-        const offset = v * v * (1.76 - .76 * v);
-        const x = mix(headX, footX, offset), y = mix(top, footY, v);
-        const turn = seed + j * 2.4 + u * 1.93;
-        const grow = ease(0, .34, u) * ease(.05, .46, age);
-        const roll = ease(.24, .94, u);
-        const radius = grow * width * (.19 + .34 * roll);
-        for (const side of [-1, 1]) {
-          const a = turn + side * 1.12;
-          const extent = radius * (.37 + .26 * sin(a + .8));
-          cloud(x + side * extent, y + radius * (.32 * cos(a) + .41 * roll),
-            z + .67 * radius * sin(a), radius * (1.09 + .51 * cos(turn + side)),
-            dark, .52 * grow * (1 - ease(.64, 1, u)), a + side * roll * 1.87, .91 + .34 * sin(turn),
-            seed + j + side, (j + 1 + side) % 4, .26);
+      // The sheets carry the wake. At the nose, heavy pigment folds
+      // underneath, then rolls outwards and upwards at different rates
+      // on either side. Leave the windows between the sheets clear.
+      const loaded = ease(.05, .49, age);
+      const tilt = .26 * sin(seed + age * 1.7);
+      cloud(footX, footY, z - .19 * width, 1.78 * width, dark, .78 * loaded,
+        tilt, .69, seed, i, .19);
+      for (const side of [-1, 1]) {
+        const spin = seed + 1.31 * side + 1.8 * (age - flight);
+        const reach = width * (.92 + .22 * sin(spin));
+        for (let j = 0; j < 4; j++) {
+          const roll = .87 * j + .34 * sin(spin + j * .46);
+          const dx = side * (.09 + .36 * sin(roll));
+          const x = footX + reach * dx;
+          const y = footY + reach * (.07 - .205 * cos(roll) + tilt * dx);
+          const size = reach * (1.23 - .14 * j + .17 * cos(spin + j * 1.9));
+          const k = seed + 2.43 * j + 1.7 * side;
+          cloud(x, y, z + reach * .23 * sin(roll + spin), size,
+            dark, loaded * (.95 - .17 * j), tilt + side * roll + .29 * sin(spin),
+            .71 + .16 * sin(k), k, (i + j + 1 + side) % 4, .05 + .04 * j);
         }
-      }
-      cloud(footX, footY, z, width * 1.79, dark, 1.27, 0.13 * sin(age + seed), 0.84, seed, 0, 0.02);
-      for (let j = 0; j < 12; j++) {
-        const a = j * 2.4 + seed + 0.48 * age;
-        const spread = 0.24 + 0.15 * sin(2 * j + age);
-        const x = footX + width * spread * sin(a),
-          y = footY + width * (0.09 * cos(j * 7.1 + age) + 0.025);
-        const size = width * (0.56 + 0.43 * sin(j * 1.67) ** 2);
-        cloud(x, y, z + spread * width * cos(a) + 0.064, size, dark, 0.93, 0.66 * sin(a), 0.82, a, j % 4, 0.13);
       }
     }
   }
@@ -314,13 +305,15 @@ export function currents(bodies = cast()) {
     cam = camera;
     lens = camera.window;
     jets = [];
-    cap = null;
+    caps.length = 0;
     clouds.length = 0;
     pulls.length = 0;
     plunge(t, w, h);
     const rise = ease(1.74, 2.81, t) * (.63 + .26 * ease(4.5, 7.4, t));
     const loose = suspended(t, bodies);
-    const sea = rise * loose ** .36;
+    // Keep backlight between the rolls, particularly at the close passes.
+    const current = rise * loose ** .36;
+    const sea = current * (.17 + .83 * ease(10.94, 13.34, t));
     const radius = .61 + .39 * Math.cbrt(loose);
     if (sea > 0)
       for (const [i, [x, y, z, span, a, k, black, j]] of banks.entries()) {
@@ -414,8 +407,23 @@ export function currents(bodies = cast()) {
     cloud(2.58 + .87*cos(arch), 4.26 + .43*sin(arch), 3.89 + .53*sin(arch),
       4.9, true, sea * .93 * (1 - ease(6.8, 8.5, t)), -.39 + .23*t, .94, 3.1, 0, .19);
     cloud(-1.23 - .13*sin(eddy), 1.21 - .84*sin(eddy), 2.05 + 1.31*sin(eddy),
-      3.14, true, sea * .73, -1.47 + .26*t, 1.06, 5.3, 1, .17, 0, 0, 0, 1.);
+      3.14, true, current * .73, -1.47 + .26*t, 1.06, 5.3, 1, .17, 0, 0, 0, 1.);
     cloud(-4.26, 1.23, -3.29, 6.9, false, sea * .8, .67 - .17 * t, 1.28, 1.8, 1, .21);
+
+    // Backlight each bend with the opposite pigment. These banks stay in
+    // the channel as the camera flies past the carving in front of them.
+    function crossing(x, y, z, angle, start, end, black) {
+      const k = t-start;
+      const strength = ease(-.9, .12, k) * (1-ease(end-.14, end+.68, t));
+      cloud(x+.51*sin(k+angle), y+.32*cos(1.18*k), z, 4.1, black, strength*.72,
+        angle-.33*k, 1.12, angle, 1, .54);
+    }
+    crossing(5.8, .21, 8.53, .64, 3.36, 4.6, true);
+    crossing(5.75, 2.35, 6.25, 2.29, 4.48, 5.78, true);
+    crossing(7.73, 2.54, 6.23, 3.06, 5.14, 6.59, false);
+    crossing(-.38, 1.18, 4.37, 5.87, 6.83, 7.98, true);
+    crossing(-.14, -.35, 1.37, 1.09, 7.52, 8.89, false);
+    crossing(-1.29, .29, -2.2, 3.72, 9.1, 10.94, true);
 
     const d = t - IMPACT;
     const low = ease(9, 12.65, t);
@@ -475,7 +483,7 @@ export function currents(bodies = cast()) {
     if (p.g < .21 || p.g >= .998) return;
     const close = o.star, branches = close ? 2 : 1;
     const count = close ? 19 : 7;
-    const strength = (close ? .69 : o.tile ? .33 : .41) * ease(2.1, 3.46, t);
+    const strength = (close ? .26 * (1 - .71 * ease(.61, .91, p.g)) : o.tile ? .27 : .32) * ease(2.1, 3.46, t);
     for (let arm = 0; arm < branches; arm++) {
       let previous;
       for (let j = 0; j <= count; j++) {
@@ -529,30 +537,37 @@ export function currents(bodies = cast()) {
     // Let the last roll of mist travel down the supply line. Using the
     // pose's own axes keeps the knot coupled to the turning piece.
     const [cx, cy, cz] = localPoint(src, p);
-    // The underside of the first cap stretches into the e5 pool. The
-    // wash is advected along a curve from that very cap to the rotating
-    // source point. Its rear disappears behind us as we overtake the fold.
-    if (o.star && o.tile && t > 1.58 && t < 4.15) {
-      const [x0, y0, z0] = cap || [-1.28, 0.74, 13.1];
-      const tip = ease(1.58, 2.95, t);
-      const delta = [cx-x0, cy-y0, cz-z0];
-      for (let i = 0; i <= 34; i++) {
-        const u = i / 34,
-          wave = sin(u * Math.PI),
-          a = 7 * u - t * 2;
-        const x = mix(x0, cx, u) - wave * (.86 + .21 * cos(a));
-        const y = mix(y0, cy, u) - wave * (.82 - .19 * sin(a));
+    // Carbon feeds the e5 square and ivory feeds the e2 pawn. Follow the
+    // tangent of each sinking fold right up to its turning inlet.
+    const cap = o.star && (o.id === 'e5' ? caps[0] : o.id === 'e2' && caps[1]);
+    const elapsed = t - o.start + .03;
+    if (cap && elapsed > 0 && elapsed < 2.26) {
+      const [x0, y0, z0] = cap;
+      const tip = ease(0, 1.37, elapsed);
+      const weight = ease(0, .2, elapsed) * (1 - ease(1.37, 2.26, elapsed));
+      for (let i = 0; i <= 23; i++) {
+        const u = i / 23;
+        const strength = weight * (1 - ease(tip - .14, tip + .09, u));
+        if (strength < .004) break;
+        const wave = sin(u * Math.PI), slope = Math.PI * cos(u * Math.PI);
+        const a = 7 * u - t * 2 + (o.tile ? 0 : 1.74);
+        const bow = (o.tile ? .86 : .61) + .21 * cos(a);
+        const drop = (o.tile ? .82 : .57) - .19 * sin(a);
+        const x = mix(x0, cx, u) - wave * bow;
+        const y = mix(y0, cy, u) - wave * drop;
         const z = mix(z0, cz, u);
-        const r = 1.12 - .42 * u + .22 * sin(a);
-        const strength = (1 - ease(tip - .13, tip + .02, u)) * (1 - ease(2.95, 3.84, t));
         const d = dot([x - cam.eye[0], y - cam.eye[1], z - cam.eye[2]], cam.fwd);
-        const opacity = strength * .54 * ease(.44, 1.36, d);
+        const opacity = strength * .46 * ease(.44, 1.36, d);
         if (opacity > .004) {
-          clouds.push({ d, buf: [x, y, z, r, a, u, 1.47 * r, .44 * i, 1, opacity, i % 4, .31, ...delta, 1.5] });
+          const dx = cx - x0 - slope * bow + wave * 7 * .21 * sin(a);
+          const dy = cy - y0 - slope * drop + wave * 7 * .19 * cos(a);
+          const r = (o.tile ? 1.09 : .91) - .35 * u + .2 * sin(a);
+          clouds.push({ d, buf: [x, y, z, r, a, .01 + .98 * u, 1.58 * r, seed + .43 * i,
+            +o.black, opacity, i % 4, .15, dx, dy, cz - z0, 1.5] });
         }
       }
     }
-    // The opaque coils lose their cohesion earlier in the close views.
+    // The fine filaments lose their cohesion earlier in the close views.
     // The surrounding folded wash carries the last of the liquid home.
     const step = g + 0.25 * gathering * ease(0.28, 0.69, g);
     if (g > 0 && step < 0.892)
@@ -568,7 +583,7 @@ export function currents(bodies = cast()) {
       if (pool <= 0) return;
       const mass = p.size * pool;
       const turn = side * (0.93 * t + seed + 2.3 * (1 - pool));
-      const pressure = gathering * alpha * ease(0, 0.14, pool);
+      const pressure = gathering * alpha * ease(0, 0.14, pool) * (1 - .944 * ease(.26, .77, g));
       cloud(cx, cy, cz, mass * 2.85, o.black, pressure * 1.03, turn, 0.88, seed, 2, 0.14);
       for (let j = 0; j < 11; j++) {
         const u = j / 11,
@@ -584,23 +599,6 @@ export function currents(bodies = cast()) {
         );
         const size = mass * (1.62 - u * 1.14) * (0.97 + 0.19 * sin(seed + u * 21 - t * 5));
         cloud(...at, size, o.black, pressure * (0.94 - 0.43 * u), phase, 0.79, seed + j, j % 4, 0.08);
-      }
-      if (o.kind === 'N') {
-        const web = 1 - ease(0.7, 0.933, g);
-        const flare = 0.91 * web;
-        const point = localPoint([0.09 + 0.34 * web, 0.49 + 0.23 * web, 0.19 * web], p);
-        cloud(...point, p.size * flare, false, 0.47 * pressure, -0.59 - t * 0.87, 1.16, seed, 1, 0.085);
-        cloud(
-          ...localPoint([0.04 + 0.14 * web, 0.68 + 0.27 * web, 0.14 * web], p),
-          p.size * flare,
-          false,
-          0.44 * pressure,
-          0.95 - t * 0.75,
-          1.26,
-          seed + 2,
-          3,
-          0.11
-        );
       }
       const target = localPoint(inlet, p);
       const flow = pressure * ease(0.12, 0.46, g);
@@ -697,8 +695,12 @@ export function currents(bodies = cast()) {
       }
     clouds.sort((a, b) => b.d - a.d);
     const buf = new Float32Array(16 * clouds.length);
-    clouds.forEach((v, i) => buf.set(v.buf, 16 * i));
-    return { wash: buf, jets, history };
+    const depths = new Float32Array(clouds.length);
+    clouds.forEach((v, i) => {
+      buf.set(v.buf, 16 * i);
+      depths[i] = v.d;
+    });
+    return { wash: buf, depths, jets, history };
   }
   return { prepare, supply, buffers, grains };
 }

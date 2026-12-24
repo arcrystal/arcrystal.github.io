@@ -143,17 +143,17 @@ async function relight(page) {
 
   // Changing appearance while stationary relights both canvases without
   // needing another wheel event or advancing any of the formations.
-  for (const second of [1.47, 6.6, 7.95, 14.18, 15]) {
-    await seek(page, second / ORDER_SECONDS);
+  for (const t of [1.61, 5.15, 6.15, 7.78, 9.76, IMPACT-.18, IMPACT+.64]) {
+    await seek(page, t / DURATION);
     const y = await page.eval(() => scrollY);
     const day = await sample(page);
     await toggle();
     assert.equal(await theme(), 'dark');
     const night = await sample(page);
-    assert.ok(difference(day, night) > 18, `distinct underwater light at ${second}s`);
+    assert.ok(difference(day, night) > 18, `distinct underwater light at scene time ${t}`);
     await toggle();
     assert.equal(await page.eval(() => scrollY), y);
-    assert.ok(difference(day, await sample(page)) < 3, `same position after relighting at ${second}s`);
+    assert.ok(difference(day, await sample(page)) < 3, `same position after relighting at scene time ${t}`);
   }
   if (original !== 'light') await toggle();
 }
@@ -173,15 +173,25 @@ async function landing(page) {
   assert.ok(lifted.equals(await sample(page)), 'reverse from the live board restores wave and grains');
 }
 
+async function scrub(page, end, distance) {
+  await page.eval(async (end, distance) => {
+    for (let i = 8; i >= 0; i--) {
+      scrollTo({ top: end + distance * i / 8, behavior: 'instant' });
+      await new Promise(requestAnimationFrame);
+    }
+  }, end, distance);
+  await sleep(350);
+}
+
 async function edgeJets(page) {
   const { start, span, shift, height } = await range(page);
   assert.equal(span - shift, Math.round(height * SCREENS_PER_SECOND * ORDER_SECONDS),
     'the unshifted chapter has the intended playback length');
-  const drop = 1.14 / DURATION;
+  const melt = 1.14 / DURATION;
   // The room behind the transparent plate has its own free-running grain.
   // Compare only the ink, prints and reflection that follow chapter time.
   const plate = () => page.eval(() => document.querySelector('.ink-passage canvas:last-child').toDataURL());
-  await seek(page, drop);
+  await seek(page, melt);
   await active(page);
   const reflection = await plate();
   // Scrub through the waterline at several times the player speed. Compare
@@ -190,17 +200,34 @@ async function edgeJets(page) {
   await seek(page, target);
   const expected = await sample(page);
   for (const offset of [-.65, .65]) {
-    await page.eval(async (end, distance) => {
-      for (let i = 8; i >= 0; i--) {
-        scrollTo({ top: end + distance * i / 8, behavior: 'instant' });
-        await new Promise(requestAnimationFrame);
-      }
-    }, start + span * target, span * offset / DURATION);
-    await sleep(350);
+    await scrub(page, start + span * target, span * offset / DURATION);
     assert.ok(expected.equals(await sample(page)), `edge jets after fast ${offset < 0 ? 'forward' : 'reverse'} travel`);
   }
-  await seek(page, drop);
-  assert.ok(reflection === await plate(), 'reverse through the waterline restores the fall and reflection');
+  await seek(page, melt);
+  assert.ok(reflection === await plate(), 'reverse through the waterline restores the melt and reflection');
+}
+
+async function formations(page) {
+  const { start, span } = await range(page);
+  // Playback seconds. Revisit each direct seek from further down the chapter,
+  // in steps small enough to engage the wheel smoothing on both layouts.
+  const cues = [
+    [2.68, 'plume'], [4.08, 'pawn'], [4.78, 'knight and rook'], [5.56, 'rook'],
+    [6.85, 'bishop and queen'], [8.77, 'king approach'], [9.43, 'king turn'],
+    [11.5, 'assembly'],
+  ];
+  const direct = [];
+  for (const [seconds, name] of cues) {
+    await seek(page, seconds / ORDER_SECONDS);
+    const frame = await sample(page);
+    if (direct.length) assert.ok(difference(direct.at(-1), frame) > 1, `view advances to ${name}`);
+    direct.push(frame);
+  }
+  for (const [seconds, name] of cues.reverse()) {
+    await scrub(page, start + span * (seconds / ORDER_SECONDS), span * .65 / ORDER_SECONDS);
+    const delta = difference(direct.pop(), await sample(page));
+    assert.ok(delta < 1, `reverse restores ${name} at ${seconds}s (mean channel difference ${delta})`);
+  }
 }
 
 async function reverse(page) {
@@ -298,6 +325,7 @@ try {
       // First scroll skips the lazy-loaded photographs altogether.
       await reverse(page);
       await edgeJets(page);
+      await formations(page);
       await relight(page);
       await landing(page);
       await resize(page, { width: 1390, height: 840 });
@@ -307,6 +335,7 @@ try {
       await seek(page, .46);
       await resize(page, phone);
       await edgeJets(page);
+      await formations(page);
       await relight(page);
       await landing(page);
       await seek(page, 1);
@@ -316,7 +345,7 @@ try {
       await seek(page, 1);
       await live(page);
       await chessLink(page);
-      console.log('Seeks, fast jet reversals, resize, Chess navigation and return, lightbox and motion switches passed.');
+      console.log('Seeks, jet and formation reversals, resize, Chess navigation and return, lightbox and motion switches passed.');
       for (const layout of [desktop, phone]) {
         await page.setViewport(layout);
         await home();

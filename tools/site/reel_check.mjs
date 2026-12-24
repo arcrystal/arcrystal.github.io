@@ -25,8 +25,7 @@ async function check(browser){
     await photo.decode();
     const points=readStars(photo);
     const gl=document.querySelector('canvas').getContext('webgl2');
-    // Read geometry before perspective division, with rasterization off.
-    function probe(src,count,uniforms={},instances=1,facade=null,projected=false,first=0){
+    function feedbackProgram(src,varyings){
       const p=gl.createProgram();
       for(const [type,text] of [[gl.VERTEX_SHADER,src],[gl.FRAGMENT_SHADER,
         '#version 300 es\nprecision highp float;out vec4 c;void main(){c=vec4(0.);}']]){
@@ -34,11 +33,22 @@ async function check(browser){
         gl.shaderSource(sh,text);gl.compileShader(sh);
         if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
         gl.attachShader(p,sh);
+        gl.deleteShader(sh);
       }
-      const varyings=projected?['gl_Position']:facade?['world','uv']:['testPoint'];
       gl.transformFeedbackVaryings(p,varyings,gl.INTERLEAVED_ATTRIBS);
       gl.linkProgram(p);
       if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+      return p;
+    }
+    // Read geometry before perspective division, with rasterization off.
+    // Reuse each testPoint program for all frames of the roll. Keep the
+    // facade and shadow passes separate as they have different uniforms.
+    const pointPrograms=new Map();
+    function probe(src,count,uniforms={},instances=1,facade=null,projected=false,first=0){
+      const varyings=projected?['gl_Position']:facade?['world','uv']:['testPoint'];
+      const cache=!facade && !projected;
+      const p=(cache && pointPrograms.get(src)) || feedbackProgram(src,varyings);
+      if(cache)pointPrograms.set(src,p);
       gl.useProgram(p);
       for(const [key,x] of Object.entries(uniforms)){
         const location=gl.getUniformLocation(p,key);
@@ -71,7 +81,7 @@ async function check(browser){
         for(let i=0;i<2;i++)gl.disableVertexAttribArray(i);
         gl.deleteBuffer(vertices);
       }
-      gl.deleteProgram(p);
+      if(!cache)gl.deleteProgram(p);
       if(gl.getError()||!out.every(Number.isFinite))throw Error('Invalid geometry');
       if(facade)return out;
       return Array.from({length:count*instances},(_,i)=>out.subarray(4*i,4*i+4));
@@ -132,7 +142,8 @@ async function check(browser){
       return trace[index].map((v,k)=>v+(trace[Math.min(32,index+1)][k]-v)*(a-index));
     };
     let plateError=0, gridError=0, samples=0;
-    for(const [w,h,frame] of [[1440,900,[535,142,182,182*2/3]],[390,844,[19,113,112,112*2/3]],[900,390,[279,97,120,80]]]){
+    const tiles=[[1440,900,[535,142,182,182*2/3]],[390,844,[19,113,112,112*2/3]],[900,390,[279,97,120,80]]];
+    for(const [w,h,frame] of tiles){
       for(const seconds of [0,1.03]){
         const size=[w,h], mesh=project(size,seconds,frame);
         const vertices=probe(plot,74,{...foldPose(seconds,w/h),size,seconds,frame},40);
@@ -173,6 +184,76 @@ async function check(browser){
         float error=distance(field(centre/size),sunrise())*size.y+abs(weight-solarRadius()*size.y);
         testPoint=vec4(centre,weight,marker>0.?error:-1.);
       }`;
+    // The bottom of the well passes closest to the growing aperture.
+    // Compare the projected ball with the clip used by the cover.
+    const {openingPose,cuePhase,cueTime,duration}=await import(scene+'opening-plan.js');
+    for(const [w,h,frame] of tiles){
+      for(const seconds of [.88,1,1.13,1.24,1.3,1.38,1.5]){
+        const params={...foldPose(seconds,w/h),size:[w,h],seconds,frame};
+        const [x,y,r]=probe(bead,4,params,2,null,false,74)[4];
+        const k=openingPose(cuePhase(seconds),0,h).cover;
+        const right=(frame[0]+frame[2])*k+w*(1-k), bottom=(frame[1]+frame[3])*k+h*(1-k);
+        if(Math.min(x-frame[0]*k,right-x,y-frame[1]*k,bottom-y)<r+2)
+          throw Error('Tile clipped the bead at '+[w,h,seconds]);
+      }
+    }
+    // Smooth material coordinates alone cannot detect a jolt from a moving
+    // fold. Bound the screen velocity and its change on the real camera.
+    for(const [w,h,frame] of tiles.slice(0,2)){
+      let last,velocity,turn=0;
+      const route=[];
+      for(let i=0;i<=duration*cuePhase(14.1)*60;i++){
+        const seconds=foldTime(cueTime(i/(60*duration)));
+        const params={...foldPose(seconds,w/h),size:[w,h],seconds,frame};
+        const [x,y,r]=probe(bead,4,params,2,null,false,74)[4];
+        if(last){
+          const dx=(x-last[0])/h,dy=(y-last[1])/h;
+          if(seconds>2 && seconds<takeoff && Math.hypot(dx,dy)<.001)
+            throw Error('Roll stalled on '+[w,h,seconds]);
+          if(Math.hypot(dx,dy)>.011 || (velocity && Math.hypot(dx-velocity[0],dy-velocity[1])>.0008))
+            throw Error('Abrupt roll on '+[w,h,seconds,dx,dy]);
+          // Signed angle around the camera axis. A straight traverse
+          // could match both extrema without ever following the coil.
+          if(seconds>9.4 && seconds<12){
+            const a=last[0]-w/2,b=last[1]-h/2,c=x-w/2,d=y-h/2;
+            turn+=Math.atan2(a*d-b*c,a*c+b*d);
+          }
+          velocity=[dx,dy];
+        }
+        last=[x,y];
+        route.push({seconds,x,y,r});
+      }
+      const at=t=>route.find(sample=>sample.seconds>=t);
+      const near=at(3.8),far=at(4.75),crest=at(7.49),face=at(8.4),trough=at(9);
+      // Check the visible course as well as spin. The earlier route
+      // circled the centre while the rotating sheet did most of the work.
+      if(at(4.95).x-at(3.56).x<.34*w || at(7.52).x-at(8.65).x<.21*w ||
+         at(12.89).x-at(11.11).x<.19*w)
+        throw Error('Lost the bank, diagonal descent or run up the ridge on '+[w,h]);
+      if(route.some(({x,y,r})=>Math.min(x,w-x,y,h-y)<r))
+        throw Error('Clipped the roll on '+[w,h]);
+      if(near.x>=w/2 || far.x<=w/2 || near.r<far.r*2)
+        throw Error('Lost depth through the flip on '+[w,h]);
+      if(face.r<1.25*crest.r || trough.y-crest.y<.38*h || turn>-5)
+        throw Error('Lost the wave or spiral on '+[w,h,turn]);
+    }
+    // After the printed well, moving just the bead must leave the
+    // undented sheet intact, including the slope under the footprint.
+    const patch=PLOT_VS.replace('void main()', 'void plotVertex()')+`
+      uniform vec2 probeUV;
+      out vec4 testPoint;
+      void main(){
+        vec2 p=probeUV+.08*(vec2(gl_VertexID%3,gl_VertexID/3)-1.);
+        testPoint=vec4(graph(.5+.5*p),1.);
+        gl_Position=vec4(0.,0.,0.,1.);
+      }`;
+    for(const seconds of [2.66,3.85,5.3,7.49,9.6,10.8,11.64,12.76]){
+      const pose=foldPose(seconds,1.6);
+      const params={...pose,seconds,probeUV:pose.bead};
+      const a=probe(patch,9,params), b=probe(patch,9,{...params,bead:[.81,.51]});
+      if(a.some((p,i)=>p.some((x,k)=>Math.abs(x-b[i][k])>1e-6)))
+        throw Error('The grid followed the ball at '+seconds);
+    }
     // At a grid vertex the depressed sheet must be one radius from the
     // ball. Independently project the centre used for the cast shadow.
     const contact=FOLD_VS.replace('void main()', 'void foldVertex()')+`
@@ -195,11 +276,11 @@ async function check(browser){
         const tip=probe(contact,1,params,row+1,null,false,2*col)[row][3];
         return {x:x/h,y:y/h,r:r/h,tip};
       };
-      const [low,before,off,after,high]=[-.3,-.01,0,.01,.35].map(launch);
+      const [low,before,off,after,high]=[-.72,-.01,0,.01,.72].map(launch);
       const up=before.y-off.y,air=off.y-after.y;
       if(off.tip-low.tip<.14 || off.tip-high.tip<.10 || off.y-high.y<3*off.r)
         throw Error('Ridge did not launch the bead at '+[w,h]);
-      if(up<.004 || Math.abs(up-air)>.0005 ||
+      if(up<.0018 || Math.abs(up-air)>.00022 ||
          Math.abs(before.x+after.x-2*off.x)>.0005 || Math.abs(after.r-before.r)>.0002)
         throw Error('Discontinuous takeoff at '+[w,h,up,air]);
       for(const t of [2.66,3.7,4.5,5.67,6.9,7.49,8.64,9.2,10.35,11.1,11.7,12.8,12.92,12.95,13.3,13.7,14.1]){
@@ -278,6 +359,15 @@ async function check(browser){
           if(overturned<.001*columns*rows)throw Error('Lost the plunging crest on '+label);
           stats.overturned=overturned;
         }
+        if(seconds===12.55){
+          // Keep the fan intact until the launch. No roof should
+          // break through the shell while the bead is still inside.
+          const spire=(490+148)/2*10+(rows-1)*stride+6;
+          const step=Math.abs(mesh[spire]-.5*(mesh[spire-10]+mesh[spire+10]));
+          const lip=[.1,.3,.5,.7,.9].map(u=>point(u,.1)[1]);
+          const depth=Math.max(...lip)-Math.min(...lip);
+          if(step>.01 || depth<.15)throw Error('Broken fan on '+label+' '+[step,depth]);
+        }
         if(seconds===15.5){
           // Recover the far roofline in the About print's coordinates.
           // Measure from the shoreline crease up to the very last row.
@@ -311,7 +401,7 @@ async function check(browser){
       }
       // Sample the projected surface on both sides of the 4D turn,
       // change of lens, ripple onset and breaker handoff.
-      for(const seconds of [1.32,3.24,5.35,6.69,7.78,8.5,8.988,9.62]){
+      for(const seconds of [1.04,1.32,3.24,4.53,5.35,6.69,7.78,8.5,8.988,9.62,9.72]){
         const before=project(size,seconds-.0001), after=project(size,seconds+.0001);
         let jump=0, low=1, high=-1;
         for(let i=0;i<before.length;i+=4){
@@ -323,9 +413,9 @@ async function check(browser){
           high=Math.max(high,y);
         }
         const height=(high-low)/2;
-        // At the start of the rotation the drawing is still inside
-        // the expanding tile, about one sixth of a portrait viewport.
-        const minHeight=seconds===1.32?.14:.2;
+        // The first ripple is still in the tile. At the start of the
+        // rotation it has grown to about a sixth of a portrait viewport.
+        const minHeight=seconds===1.04?.1:seconds===1.32?.14:.2;
         if(!(height>minHeight && jump<1))throw Error('Fold lost continuity '+JSON.stringify({size,seconds,height,jump}));
         profiles.push({size:size.join('x'),seconds,height,jump});
       }

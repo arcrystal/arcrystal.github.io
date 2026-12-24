@@ -60,7 +60,9 @@ export function passage(archive, frames, scope) {
       shot?.dispose();
       return;
     }
-    prints = createPrints(canvas(), frames);
+    const plate = canvas();
+    scope.on(plate, 'webglcontextlost', fallback);
+    prints = createPrints(plate, frames);
     prints.measure(layout, decoded);
     ready = true;
   }

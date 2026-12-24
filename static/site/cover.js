@@ -2,9 +2,9 @@
 import {smoothstep} from './lerp.js';
 import {measureEtching} from './etch.js';
 import {ink,plots} from './scene/plot-palette.js';
-import {duration,openingPose,openingProgress,openingScreens,openingScrollFollower,openingStartup,release,windowStart as lift,windowEnd} from './scene/opening-plan.js';
+import {cuePhase,openingPose,openingProgress,openingScreens,openingScrollFollower,openingStartup,release,windowStart as lift,windowEnd} from './scene/opening-plan.js';
 
-const pinAt=14.22/duration, seated=.169;
+const pinAt=cuePhase(14.22), tileOnly=cuePhase(lift*14), seated=.169;
 const step=(a,b,p)=>smoothstep((p-a)/(b-a));
 
 export function sectionCaption(band, name) {
@@ -44,7 +44,7 @@ export function createCover(hero, about, header, scope) {
       const cut=copy.width*pose.write;
       result.beam=[copy.left+cut,copy.top+dy,copy.bottom+dy,pose.rays];
       // Keep endpoints local. A zero denotes a line which has finished.
-      result.lines=copy.etch.sample(cut,new Float32Array(16));
+      result.lines=copy.etch.sampleRays(cut,new Float32Array(16));
     }
     return result;
   }
@@ -72,6 +72,7 @@ export function createCover(hero, about, header, scope) {
   scope.on(document,'themechange',samplePaper);
   const plateDom=hero.querySelector('.fit-cover');
   const captions=hero.querySelectorAll('.hero-inner,.plot-label');
+  const drawings=hero.querySelectorAll('.ph > svg.plot');
   let canvas, aperture;
   function resetWindow(){
     canvas?.classList.remove('plot-window','in-flight');
@@ -97,15 +98,22 @@ export function createCover(hero, about, header, scope) {
   const glint=element('path',{fill:'none',stroke:ink.cyan,'stroke-width':1.5});
   const echo=element('rect',{fill:ink.mint,stroke:ink.cyan,'stroke-width':1});
   const traces=[...hero.querySelectorAll('.plot-trace')].slice(1);
+  let samples;
   let origin,curves,drift=0;
 
   // The drawn traces peel up from the actual plot paths. Measure only at
   // layout time, including the nested viewBox of the elevation drawing.
   function measureTraces(sy) {
-    return traces.map(path=>{
-      const ctm=path.getScreenCTM(), length=path.getTotalLength();
-      return Array.from({length:37},(_,j)=>{
-        const pt=path.getPointAtLength(j*length/36).matrixTransform(ctm);
+    // A font load or a new chapter can cause layout during the roll.
+    // Only the transform changes. Sample the engraved paths once.
+    samples??=traces.map(path=>{
+      const length=path.getTotalLength();
+      return Array.from({length:37},(_,j)=>path.getPointAtLength(j*length/36));
+    });
+    return traces.map((path,i)=>{
+      const ctm=path.getScreenCTM();
+      return samples[i].map(point=>{
+        const pt=point.matrixTransform(ctm);
         return [pt.x,pt.y+sy-drift-excess];
       });
     });
@@ -156,6 +164,12 @@ export function createCover(hero, about, header, scope) {
     if(previous && !previous.glass && !p)return;
     if(previous && previous.glass>=windowEnd && p>=windowEnd)return;
     if(pose.exit!==previous?.exit)for(const label of captions)label.style.setProperty('--exit',pose.exit);
+    // Let the engravings recede into the graph paper as their traces lift.
+    // Keep each SVG stationary so its path and the moving guide still meet.
+    if(pose.cover!==previous?.cover){
+      const opacity=pose.cover===1 ? '' : pose.cover*pose.cover;
+      for(const drawing of drawings)drawing.style.opacity=opacity;
+    }
     // Clip the one composited WebGL layer. The printed reliefs stay intact
     // underneath it, even as the camera crosses the four handles.
     aperture=null;
@@ -227,6 +241,7 @@ export function createCover(hero, about, header, scope) {
       resetWindow();
       plateDom.style.removeProperty('translate');
       for(const label of captions)label.style.removeProperty('--exit');
+      for(const drawing of drawings)drawing.style.removeProperty('opacity');
       header?.removeAttribute('data-prism');
       header?.style.removeProperty('--prism-shade');
       header?.style.removeProperty('--prism-tone');
@@ -299,7 +314,7 @@ export function createCover(hero, about, header, scope) {
     // until the GPU can draw the expanding window at the current scroll.
     const travel = follow(raw, !resetTravel && carry == null ? dt : 0);
     resetTravel = false;
-    const p = starting && travel<1 ? Math.min(travel,lift*14/duration) : startup(travel,dt,riverReady);
+    const p = starting && travel<1 ? Math.min(travel,tileOnly) : startup(travel,dt,riverReady);
     const print=p>=release ? pendingPrint() : null;
     if (previous && last === p && lastY === sy && lastH === h && !print)return entry;
     lastY = sy;

@@ -6,6 +6,7 @@ import { frameCamera, framePoints, project, startSlots, TALL, TYPES } from '../.
 import { BED, cast, CROSSING, DURATION, IMPACT, leads, pose, tide, track, view, waveArrival } from '../../../static/site/scene/order/passage.js';
 import { currents, drawdown, INLET_SAMPLES, parcel, suspended, transitTime } from '../../../static/site/scene/order/currents.js';
 import { entryRadius, waterline } from '../../../static/site/scene/order/prints.js';
+import { sculpt } from '../../../static/site/scene/order/sculpt.js';
 import { ORDER_SECONDS } from '../../../static/site/lerp.js';
 import { playbackDistance } from '../../../static/site/player.js';
 
@@ -43,12 +44,12 @@ function ndc(cam, p) {
 }
 
 test('a single dolly, level across the two impacts, travelling between the caps by 3s', () => {
-  close(ORDER_SECONDS, 16);
-  close(playbackDistance(1000 / 60, 900) * 60 * ORDER_SECONDS, 8640);
+  close(ORDER_SECONDS, 15);
+  close(playbackDistance(1000 / 60, 900) * 60 * ORDER_SECONDS, 8100);
   const rate = DURATION / ORDER_SECONDS;
-  close(rate, 1.0875);
-  close(CROSSING / rate, 1.95, .005);
-  close(IMPACT / rate, 14.36, .005);
+  close(rate, 1.16);
+  close(CROSSING / rate, 1.83, .005);
+  close(IMPACT / rate, 13.47, .005);
   assert.ok(waterline(1.22) > waterline(1.42));
   close(waterline(CROSSING), 0);
   for (let t = 0; t <= CROSSING; t += 0.02) {
@@ -353,9 +354,54 @@ test('the main suspension lasts through the close views, drains before the strik
   }
 });
 
-test('paired encounters separate the silhouettes and keep them large enough to read', () => {
+test('the knight clears the frame before the rook seals, with water between their outlines', () => {
+  const knight = bodies.find(o => o.star && o.kind === 'N');
+  const rook = bodies.find(o => o.star && o.kind === 'R');
+  const shells = [knight, rook].map(o => sculpt(o.kind).vertices);
+  // Measure the entire target contour, including the muzzle and the back
+  // edge of the battlements. The projected centres alone can hide overlap.
+  function contour(cam, t, o, vertices) {
+    const { pos, rot: [a,b,c], size, g } = pose(o,t);
+    const { sin, cos } = Math;
+    let left = Infinity, right = -Infinity, top = -Infinity, bottom = Infinity;
+    for (let i = 0; i < vertices.length; i += 6) {
+      const x = vertices[i], y = vertices[i+1], z = vertices[i+2];
+      const v = cos(a)*y - sin(a)*z, w = sin(a)*y + cos(a)*z;
+      const u = cos(b)*x + sin(b)*w;
+      const [sx,sy] = ndc(cam, [
+        pos[0] + size*(cos(c)*u - sin(c)*v),
+        pos[1] + size*(sin(c)*u + cos(c)*v),
+        pos[2] + size*(cos(b)*w - sin(b)*x),
+      ]);
+      left = Math.min(left,sx);
+      right = Math.max(right,sx);
+      top = Math.max(top,sy);
+      bottom = Math.min(bottom,sy);
+    }
+    return { left, right, top, bottom, height:(top-bottom)/2, g };
+  }
+  for (const layout of layouts) {
+    const portrait = layout[0] < layout[1];
+    for (const t of [5.3,5.55,5.75]) {
+      const cam = view(t,...layout);
+      const horse = contour(cam,t,knight,shells[0]), tower = contour(cam,t,rook,shells[1]);
+      assert.ok(horse.g > .78 && tower.g < .64, 'the horse takes shape first');
+      assert.ok(horse.left > -.94 && tower.right < .94);
+      assert.ok(tower.left - horse.right > .14, 'leave an open channel between the two pieces');
+      assert.ok(horse.height < .46 && tower.height < .32, 'no oversized foreground pair');
+      assert.ok(horse.height > (portrait ? .1 : .24));
+    }
+    const cam = view(6.45,...layout);
+    const tower = contour(cam,6.45,rook,shells[1]);
+    assert.ok(tower.g > .8 && tower.g < .9 && tower.left > -1 && tower.right < 1);
+    assert.ok(tower.height > (portrait ? .14 : .36) && tower.height < .49);
+    assert.ok(contour(cam,6.45,knight,shells[0]).right < -1);
+  }
+});
+
+test('the descent picks out the bishop, queen, pawn and finally the king in turn', () => {
   const pieces = Object.fromEntries(bodies.filter(o => !o.tile).map(o => [o.id, o]));
-  const pairs = [[5.81, 'g1', 'h8'], [6.04, 'g1', 'h8'], [7.88, 'f1', 'd8'], [9.82, 'c8', 'e1']];
+  const pairs = [[7.88, 'f1', 'd8'], [8.63, 'c7', 'd8'], [9.82, 'c8', 'e1']];
   for (const layout of layouts.slice(0, 2)) {
     function sight(id, t) {
       const o = pieces[id], { pos, size, g } = pose(o, t);
@@ -363,15 +409,16 @@ test('paired encounters separate the silhouettes and keep them large enough to r
       const [x, y, z] = pos;
       const [u, top] = ndc(cam, [x, y + size * TALL[o.kind], z]);
       const [, foot] = ndc(cam, pos);
-      assert.ok(o.star && g > .76 && Math.abs(u) < .85 && top < 1 && foot > -1, `${id} framed at ${t}`);
+      assert.ok(o.star && g > .69 && Math.abs(u) < .85 && top < 1 && foot > -1, `${id} framed at ${t}`);
       return { u, height: (top - foot) / 2, g };
     }
     for (const [t, a, b] of pairs) {
       const left = sight(a, t), right = sight(b, t);
-      assert.ok(right.u - left.u > .43 && Math.min(left.height, right.height) > .13);
-      assert.ok(Math.min(left.g, right.g) < .9, 'at least one contour is still being fed');
+      assert.ok(right.u - left.u > .43 && Math.min(left.height, right.height) > (a === 'c7' ? .1 : .13));
+      assert.ok(Math.max(left.g,right.g) > .82 && Math.min(left.g,right.g) < .81,
+        'one piece is settling while the next is still gathering');
     }
-    for (const [id, t] of [['e2', 4.83], ['h8', 6.37], ['f1', 7.86]]) {
+    for (const [id, t] of [['e2', 4.83], ['f1', 7.86], ['e1', 10.3]]) {
       assert.ok(sight(id, t).height > (layout[0] > layout[1] ? .4 : .17), id);
     }
   }

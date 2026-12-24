@@ -49,7 +49,7 @@ frames. The player, scroll distances, cameras and reading intervals are shared.
 | Racing | Blue and peach shocks cross the daylight sky. The rings bend across a silver mirror. | The first shell lights the dust from within. The eclipsed rings break into two gold streams. | Follow the last hot glint over the infield, into the first lane and across the white start line. |
 | Outdoors | A window reflects off wet paint and snow. Warm light slips through the saddle during the thaw. | A smaller lamp gives way to blue hour, with the last warm light on the exposed ridge. | The mapped water catches the sky between ridges. Keep the selected pane as the relief settles. |
 | Photography | Gold contour lines become sunlit snow over pale mist. Copper crosses the lens and the emulsion catches the coral light. | Bronze gives way to a rose horizon and cobalt snow. A cool reflection travels along the perforations of the camera leader. | The summit eclipses the sun. The first star catches the same rays before four stars pass through the pupil. Fuji and the deer land together. |
-| Chess | The gallery shadow stretches to the water. Ivory light passes through rolling ink and into the sand. | Silver grazes the lips of the folds and the edges of dark pieces. | The gallery stays behind the moving waterline. The sand loses its last overhead reflection at the strike, then rises into four dunes. |
+| Chess | The prints melt into the water. Ivory mist gathers in the light above a violet seabed. | Silver catches the crests of the carbon ink as it hardens from the foot to the crown. | The gallery stays behind the moving waterline. The sand loses its last overhead reflection at the strike, then rises into four dunes. |
 
 The opening carries one continuous strip of shade under the masthead as
 the plot grows past it. The lettering and its backing switch inks together
@@ -87,64 +87,70 @@ work if the scripts or the graphics context are unavailable.
 
 ### Critical Angle
 
-The desktop player takes 19.5 seconds. On touch screens the same
-choreography takes 13.93 seconds. Manual scroll and playback share
-one continuous camera. The camera turns towards Boston and moves
-forward throughout the shot. A wheel reversal brakes the camera even
-between wheel events on a faster display. Once the river is ready,
-a long seek goes straight to its pose.
+The opening takes 19.5 seconds on desktop and 13.93 seconds on touch
+screens. Manual scrolling and playback use the same camera. The player
+moves at a constant scroll speed. The mesh, bead, camera and light share
+a fold clock that gives the breaking wave and spiral an extra 0.39 seconds,
+then returns to the original timing before the train crosses the bridge.
+The times below are for desktop playback.
 
-1. **0–1.2 s**. The yellow bead follows the plotted descent into the
-   well. The wire grid starts in the exact projection of the cover tile.
-2. **1.2–2.66 s**. The tile expands around the well. The camera moves
-   from orthographic to perspective as a gold ring radiates from the bead.
-3. **2.66–5.35 s**. A double rotation in four dimensions rolls the
-   three-lobed ripple inside out. A bright seam runs through the throat
-   as it opens in front of the lens. The bead follows the outer ridge
-   of the turn and presses a shallow hollow into the grid.
-4. **5.35–9.62 s**. The last turn completes at 6.69 s. Its outer
-   rim is already bending forward, throwing a wave across the
-   camera. The bead rides the crest through the flash at 7.49 seconds. From
-   7.78 seconds, the receding crest and the two new ripple fields overlap.
-   The near edge stays in view as the first corner starts to roll.
-5. **9.62–12.78 s**. The far corner pulls the sheet into a fluted
-   logarithmic shell. Its trailing edge opens into a fan. The bead
-   rolls into a dip on the near edge as the last ridge gathers under it.
-6. **12.78–15.6 s**. The fan folds up into two banks of buildings.
-   The ridge flicks the bead skyward and a pulse races back over the
-   grid. The bead grows into the sun. Its reflection catches the river,
-   then the train reaches midspan.
-7. **15.6–19.1 s**. The view settles into its frame by 17.6 seconds.
-   Rays fan out from the sun and trace the letters together from left
-   to right. The sweep takes three seconds from 16.1 to 19.1. A stacked
-   layout gives the city time to clear the copy and starts writing at
-   16.7 seconds. The last 0.4 seconds are already interactive.
+1. **0–2.66 s**. The yellow bead rolls down the printed saddle. The
+   near edge gives way as the yellow frame expands around the well.
+2. **2.66–6.69 s**. The grid turns inside out. The bead banks left
+   close to the camera, dives through the opening and climbs the far
+   wall on the right. A gold line lingers where it touched the grid.
+3. **6.69–9.1 s**. The bead comes up over the right shoulder of the
+   wave as it crests at 7.49 seconds, cuts diagonally down its face
+   and rounds the trough below the camera.
+4. **9.1–13.07 s**. Two ripple patterns interfere. The right edge
+   winds into a logarithmic spiral. The bead crosses its ribs as the
+   mouth of the spiral swings left, then rolls right across the fan.
+5. **13.07–15.6 s**. A ridge launches the bead into the sky. The
+   whole fan folds into Boston as the bead becomes the sun. Its
+   reflection catches the river as the train approaches midspan.
+6. **15.6–19.5 s**. The same city settles into its frame by 17.6 seconds.
+   From 16.1 to 19.1 seconds the sun traces the lines of text together
+   from left to right. Each ray follows the ink and dims over spaces.
+   On stacked layouts the city clears the copy first and writing starts
+   at 16.7 seconds. The last 0.4 seconds are already interactive.
 
-`scene/glsl/critical-angle.js` projects the original saddle and shapes
-the breaking wave. It lifts the grid to a 3-sphere in four dimensions
-and rotates points in the XY and WZ planes. Both angles increase over
-one revolution. The projection stays finite even when the fourth
-coordinate reaches its minimum.
+In `scene/glsl/critical-angle.js` an angular harmonic shapes three
+travelling lobes around the well. The entire sheet lifts onto a 3-sphere
+and turns in the XY and WZ planes with a radial phase lead. It projects
+from outside the sphere to keep the near wall finite. The wave phase is
+measured in the original material coordinates so the rotating grid
+cannot sweep across several wavelengths in one frame. The crest
+overturns as the lip travels forward faster than the rows beneath it.
 
-The bead and the sheet share the same surface and camera equations.
-`scene/fold-plan.js` follows the printed descent, then interpolates a
-path in the grid's coordinates. The shader samples both sides of the
-footprint to find the slope and sets the centre one radius above the
-depressed sheet. Each nearby point on the grid casts a ray towards the
-light to find the bead's shadow. A nearer fold can cover the bead while
-letting some of its gold show through. At 12.9 seconds on the fold clock,
+Two cubic B-splines in `scene/fold-plan.js` describe the path of the
+bead and the flow of the grid through the folds. Each axis maps a grid
+coordinate `u` to `(u + f) / (1 + u*f)`. The endpoints stay fixed and
+the slope stays positive because `|f| < 1`. Reversing the sign of `f`
+gives the grid coordinate under the bead. Six earlier contacts define
+the fading gold line. Those marks move with the material and disappear
+behind a nearer fold even if the viewer scrolls backwards.
+
+In `scene/glsl/fold.js` the front edge of the coil flares outward and
+the trailing corner folds back to keep the inner turn visible.
+The shader samples both sides of the footprint to find the slope and sets
+the centre one radius above the small contact dent. Nearby grid points
+cast rays towards the light to find the bead's shadow. At cue 12.9,
 the bead leaves the ridge with its upward and sideways velocity. The
+launch accounts for the changing surface normal at the crown. The
 ridge recoils as the bead follows an arc. The sky, river and writing
 rays all use that same projected sun position.
 
-The gold inlay turns with distance along the stretched grid. At each
-1/60 second step, `tools/site/reel_check.mjs` holds the fold still and
-measures how far the bead travels along its two tangent axes. The player
-uses those distances in `scene/roll-steps.js` to recover the same rotation
-on a forward or reverse seek. After changing the path or the surface,
-run `node tools/site/reel_check.mjs --write-roll` against the local site,
-then rebuild the pages. The regular check verifies the spin, the
-contact point and the alignment of the sphere with its shadow.
+The off-centre gold inlay turns with distance along the stretched grid.
+`tools/site/reel_check.mjs` takes 60 samples per unit of the fold clock.
+It holds each fold still to measure travel along the two tangent axes.
+The player reads those distances from `scene/roll-steps.js` to recover
+the same rotation on a forward or reverse seek. After changing the path,
+flow or surface, run `node tools/site/reel_check.mjs --write-roll` against the local site,
+then rebuild the pages. The regular check moves the bead away to verify
+that the underlying fold stays put. It compares the projected height
+and size of the bead on both banks, measures its sweep through the spiral
+and checks for stalls, jolts, slipping, loss of contact and misalignment
+with the shadow.
 
 `scene/opening.js` and `scene/opening-gpu.js` carry one depth-tested
 mesh through the sequence. WebKit starts compiling the shaders from the
@@ -153,17 +159,17 @@ the water shader finishes, the next chapter can start compiling during
 normal playback. A fast first scroll or a reversal defers that work until
 the camera settles, the shot ends or the viewer selects a chapter.
 
-If a jump reaches Boston before the water shader is ready, scroll still moves
-through the shell and fan. The full range returns over 180 ms after the
-shader finishes. Reversing pauses that adjustment.
+If a jump reaches Boston before the water shader is ready, scroll still
+moves through the curl and rising skyline. The full range returns over
+180 ms after the shader finishes. Reversing pauses that adjustment.
 
 `scene/fold-plan.js` reads the rooflines from the About illustration
-and sets the camera. Its `foldTime` gives the outer lip a quarter second
-more to roll. Both renderers use this time for the camera, surface and
-lighting, returning to player speed before sunrise.
+and sets the camera. Its `foldTime` gives the outer lip more time to roll.
+Both renderers use the same clock for the camera, surface and lighting,
+returning to player speed as the train reaches midspan.
 `scene/glsl/fold.js` deforms one grid with
 649 columns and 144 strips. The grid coordinates stay fixed on the
-surface through the ripples, shell and fan. Three creases at rows
+surface through the wave, spiral and launch. Three creases at rows
 48, 64 and 80 form the shoreline, the first row of roofs and the foot
 of the far towers. The other edge of the sheet becomes the skyline.
 Projecting the uprights along the sun’s rays into the framebuffer’s
@@ -248,7 +254,7 @@ widths below 700 CSS pixels use the touch timing.
 | Gravity | Racing | 11.1 | 18.5 s | 8.1 | 13.5 s |
 | The mountains rise | Outdoors | 9.6 | 16 s | 6.6 | 11 s |
 | Sidereal | Photography | 9.6 | 16 s | 6 | 10 s |
-| Ink finding order | Chess | 9.6 | 16 s | 9.6 | 16 s |
+| Ink finding order | Chess | 9 | 15 s | 9 | 15 s |
 
 `scene/opening-plan.js` sets the opening distance. The five seams below it
 use `holdFor`, `holdAt` and `easeFor` in `static/site/lerp.js`. A hold keeps
@@ -608,28 +614,42 @@ photograph throughout.
 
 The Photography to Chess chapter starts on the visible gallery and ends on the
 live game. Its camera, sources of pigment and 96 moving objects all take the
-same scroll position as input. The player covers 9.6 screen heights in 16
-seconds at the usual 0.6 screen heights per second. `ORDER_SECONDS` in
-`static/site/lerp.js` sets the playback length. `ORDER_SCENE` holds the original
-17.4 seconds of animation. Multiplying scroll progress by its duration keeps
-the ink, camera, lettering and landing in sync at 1.0875× speed.
-The table and `seam_shots.mjs --seconds` use elapsed playback time.
+same scroll position as input. The player covers nine screen heights in 15
+seconds at 0.6 screen heights per second. `ORDER_SECONDS` in
+`static/site/lerp.js` sets that duration. `ORDER_SCENE` keeps the camera,
+the 96 objects, the lettering and the landing on a 17.4-second clock.
+Playback runs at 1.16×. The table and `seam_shots.mjs --seconds` use
+elapsed playback time.
 
-Watch a swell move down from a print. The emulsion stretches towards a
-wet lip and the small beads break away under their own weight. On either
-side of the waterline, `entryRadius` in `scene/order/prints.js` describes
-the same moving cross section. For each frame `currents.js` reconstructs
-32 samples of each incoming stream at earlier times. Six translucent
-layers in `matter.js` read that history at increasing depths. The centre
-overtakes the outer wash, which rolls back into the cap.
+The twelve prints melt down their columns in two rows on desktop and
+three on portrait screens. The original colours travel over the edges
+in continuous folds. The pigment meets its reflection on a moving
+waterline. `entryRadius` gives both halves of each central current the
+same width. Underwater, six translucent layers sample 32 earlier widths.
+The middle sinks from rest. The flanks lift, curl back into the cap
+and spread into thinner sheets. The two caps feed the dark e5 square
+and the ivory e2 pawn. A plume already has weight before it suggests
+the shape of a piece.
 
-Each of the 32 pieces and 64 squares draws in a finite length of mist.
-Each of the 126 large clouds gives up one fold to a nearby body of the
-same colour. Its destination is chosen once, so it follows the same piece
-even when others pass in front. The nine close encounters also draw in
-mist from a second direction. `parcel` winds the wash around the moving
-profile. `light.js` stretches each patch along the path to its neighbour.
-The mesh in `matter.js` deforms with the incoming lobe.
+Each of the 126 large clouds supplies a nearby piece or square of the
+same colour. The nine close views draw from two directions. Keep
+`pose().g` for the pull and the turn. In `condensation.js`, `formation`
+continues past that pull to set the last of the pigment. The eight
+foreground pieces have their own finish times, bounded by landing.
+
+At close range three folds pass through the carving. Their motion
+contracts towards the axis of a turned piece or through the cheek of
+a knight to leave the water under the jaw clear. Longer sheets trail
+the foot and mane. A distant piece uses one two-sided fold. The
+squares use 2,400 droplets at close range and 280 farther away.
+
+Three currents deliver pigment to each point on the carving. Their
+sum increases with forward travel. Both the folds and the solid
+surface use the same local weights. Intersections set first and the
+last translucent pockets fill between them. `ocean.js` writes depth
+only for sealed patches, then interleaves the front and rear folds
+with the surrounding banks. All of this is evaluated at the requested
+scroll position. A jump or reversal needs no saved fluid state.
 
 `suspended` estimates the remaining pigment from the size and formation
 progress of all 96 bodies. This controls the size and density of the
@@ -639,15 +659,15 @@ emptied. The flow is a deterministic visual approximation.
 
 | Chapter time | What to look for |
 | --- | --- |
-| 0–1.95 s | Safelight runs down the snow on print 02 into an ivory bead. The sunset in print 06 feeds carbon at 1.12 s. Its neighbour feeds ivory at 1.31 s. The camera stays level until the tray passes overhead. |
-| 1.96–2.85 s | Two slower currents enter above the left and right edges. The first pair of plumes opens into a channel. |
-| 2.85–4.55 s | A carbon lobe flattens into the corners of e5. Ivory gathers into the e2 pawn’s collar and round head. |
-| 4.55–5.98 s | Look under the muzzle of g1 as a web draws back into the neck. Black ink separates into the battlements of h8 beside it. |
-| 5.98–6.80 s | Bank over the rook and through the hollow left behind by the two currents. A distant curl of carbon turns between the folds. |
-| 6.80–8.64 s | Descend past the f1 bishop and d8 queen. Their plumes draw into the split mitre and fluted crown as the c7 pawn comes into view. |
-| 8.64–10.67 s | The e1 king and c8 bishop rise together. The camera swings right around the king, climbing again as it turns to look back. |
-| 10.67–14.36 s | The pieces converge above the lower layer of squares. The last folds shrink into the ranks. A thin layer of pigment settles along the sand. |
-| 14.36–16 s | The frame strikes the bed. An outward wave lifts grains and gathers the remaining black and white ink into four dunes shaded by a violet sky. The ridges stay in place behind the live Scotch Game. |
+| 0–1.83 s | Colour slips down all twelve photographs. Carbon reaches the water at 1.05 s and ivory at 1.22 s. |
+| 1.83–2.68 s | The incoming streams spread into heavy, irregular plumes. Thin folds peel back from the tips. |
+| 2.68–4.08 s | Carbon settles into the corners of e5. Ivory gathers into the e2 pawn. |
+| 4.08–5.16 s | The head of the g1 knight emerges with a loose, streaming mane. The h8 rook is still a cloud. |
+| 5.16–6.05 s | The knight slips past on the left. The rook turns under the lens as gaps open between the battlements. |
+| 6.05–7.88 s | The descent picks out the f1 bishop, d8 queen and c7 pawn in turn. |
+| 7.88–9.53 s | The c8 bishop leads the turn. The cross of the e1 king emerges above its liquid collar. |
+| 9.53–13.47 s | The c8 bishop and e1 king finish as the eye rises. The squares settle first and the pieces find their ranks. |
+| 13.47–15 s | The frame strikes the bed. A wave gathers the remaining pigment into four dunes behind the live game. |
 
 In `passage.js`, `route` describes the path in board squares. The climb and
 descent each span nearly four squares vertically. At startup `dolly` measures
@@ -678,10 +698,8 @@ the shot.
 - `mount.js` prepares the scene as the gallery approaches, maintains the two
   canvas layers and returns control to the band at either end. The still
   gallery and live board remain usable when motion is off or rendering fails.
-- `prints.js` samples broad tones from each gallery crop. A lookup table of
-  the darkroom lighting shades each changing cross-section of liquid. The
-  reflection uses the same plate, clipped at the waterline shared with
-  `ocean.js`.
+- `prints.js` packs all twelve gallery crops into a texture, bends each
+  image along its flow and reflects the result at the shared waterline.
 - `passage.js` determines the camera path, when and where each piece and tile
   forms, and how it travels to its final square. Its last view uses the live
   board rectangle supplied by `home.js`.
@@ -701,7 +719,7 @@ the shot.
 
 `node tools/site/order_check.mjs` runs the actual page in Chrome. With a
 local server running, use `node tools/site/seam_shots.mjs --seam ink
---seconds 1.12,2.20,4.44,5.41,6.58,7.25,7.87,9.03,10.44,14.36,14.65,14.95,15.4,16 --size 1440x900@2`
+--seconds 0.62,1.05,1.83,2.35,2.68,3.5,4.08,4.78,5.56,6.32,6.85,7.42,8.77,9.43,11.5,13.47,13.8,14.4,15 --size 1440x900@2`
 to inspect the landmarks. Repeat at `390x844@3` for touch framing. The unit
 tests in `tools/site/tests/order*.test.mjs` also check the camera, the supply
 of ink to each object, the silhouettes, reverse travel and alignment with

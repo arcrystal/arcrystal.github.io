@@ -82,34 +82,59 @@ vec3 crossRiver(vec2 uv,float tide,float train,float pixel){
 vec3 burn(vec3 c,vec2 px,vec2 sun){
   vec2 v=px-sun;
   vec2 edge=px-vec2(beam.x,beam.y);
-  vec3 amberLight=vec3(1.,.58,.14);
-  c+=beam.w*amberLight*.57*gauss(length(v)/(.34*size.y));
+  c+=beam.w*vec3(1.,.65,.28)*.49*gauss(length(v)/(.34*size.y));
+  float pixel=max(.6,fwidth(px.x));
   // Only fragments within reach of a ray need to scan the text lines.
   vec2 lo=min(sun,beam.xy)-vec2(52.,28.);
   vec2 hi=max(sun,beam.xz)+vec2(52.,28.);
   if(any(lessThan(px,lo))||any(greaterThan(px,hi)))return c;
   float mist=0., core=0., tips=0., ember=0.;
   for(int i=0;i<16;i++){
-    float h=lines[i/4][i%4];
-    if(h<=0.)continue;
+    // etch.js packs the local height and the illuminated ink coverage.
+    float row=lines[i/4][i%4];
+    if(row<=0.)continue;
+    float h=floor(row)/16.,heat=fract(row);
     vec2 end=vec2(edge.x,edge.y-h);
     vec2 segment=v-end;
-    float along=clamp(dot(segment,v)/max(dot(segment,segment),1.),0.,1.);
+    float span=max(dot(segment,segment),1.);
+    float along=clamp(dot(segment,v)/span,0.,1.);
     vec2 d=v-segment*along;
+    if(dot(d,d)>2304.)continue;
+    // Air above the warm paper bends the fan. Keep the two ends fixed,
+    // broaden the light at the sun and bring it to a focus at the ink.
+    float phase=beam.x*.023+float(i)*2.4;
+    float arch=4.*along*(1.-along);
+    float invSpan=inversesqrt(span);
+    vec2 normal=vec2(-segment.y,segment.x)*invSpan;
+    float bow=min(16.,.016*span*invSpan)*arch;
+    float bend=(.78+.47*sin(phase+along*4.))*bow;
+    d-=normal*bend;
     float r=dot(d,d);
-    // A tight hot core and a wider, fainter shaft of scattered light.
-    float pulse=.82+.18*sin(15.*seconds+float(i)*2.37+along*26.);
-    core=max(core,exp(-r*1.83)*pulse);
-    mist=max(mist,exp(-r*.08)*(.42+.58*along)*pulse+.13*exp(-r*.004));
-    if(abs(end.x)<52. && abs(end.y)<28.){
-      float star=gauss(end.x*.065)*gauss(end.y*1.65)+gauss(end.x*1.52)*gauss(end.y*.124);
-      float spark=exp(-dot(end,end)*.21);
-      tips=max(tips,1.32*spark+.86*star);
-      ember=max(ember,exp(-dot(end,end)*.025)+.31*gauss(end.x*.27)*gauss(end.y*.061));
+    float glint=.5+.5*sin(phase-8.*along);
+    float weight=i==0?1.:.48+.22*glint;
+    float energy=weight*sqrt(heat);
+    float width=.43*pixel+.26*weight+1.22*(1.-along);
+    float focus=.27+.73*along*along;
+    float halo=3.+12.*(1.-along);
+    float filament=exp(-r/(width*width));
+    // A faint split image in the longest shaft, recombining at the nib.
+    if(i==0){
+      float split=dot(d,normal)+bow*(.31+.44*glint);
+      filament+=.43*arch*gauss(split*1.3);
+    }
+    core=max(core,energy*focus*(.72+.44*glint)*filament);
+    mist=max(mist,energy*(.61*exp(-r/(halo*halo))+.23*exp(-r*.0028)));
+    if(abs(end.x)<40. && abs(end.y)<24.){
+      float hot=weight*heat;
+      float spark=exp(-dot(end,end)*(.36-.19*weight));
+      float star=gauss(end.x*.082)*gauss(end.y*1.36)+gauss(end.x*1.52)*gauss(end.y*.15);
+      tips=max(tips,hot*(2.15*spark+(.39+glint)*star));
+      ember=max(ember,hot*(1.42*exp(-dot(end,end)*.018)+.5*gauss(end.x*.087)*gauss(end.y*.064)));
     }
   }
-  c=mix(c,vec3(1.,.25,.005),beam.w*min(.92,.71*mist+.91*ember));
-  return c+beam.w*(amberLight*.15*mist+vec3(1.,.95,.65)*(core+tips));
+  // Amber penumbra keeps the hot filament legible even on yellow paper.
+  c=mix(c,vec3(1.,.37,.024),beam.w*min(.88,.54*mist+.75*ember));
+  return c+beam.w*(amber*.16*mist+pearl*(core+tips));
 }
 void main(){
   vec2 px=screen*windowPx.zw;

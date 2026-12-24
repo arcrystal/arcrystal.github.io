@@ -2,8 +2,38 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DETAIL, TALL, TYPES } from '../../../static/site/scene/staunton.js';
 import { sculpt } from '../../../static/site/scene/order/sculpt.js';
+import { shellSamples } from '../../../static/site/scene/order/condensation.js';
 
 const set = Object.fromEntries([...TYPES].map(type => [type, sculpt(type)]));
+
+test('the mist fills the surface by area, independent of how many triangles describe it', () => {
+  // Two triangles with area ratio 1:4, separated so we can count both.
+  const vertices = [[0,0],[1,0],[0,1],[3,0],[5,0],[3,2]].flatMap(([x,y]) => [x,y,0,0,0,1]);
+  const mesh = { vertices, indices:[0,1,2,3,4,5] };
+  const sample = shellSamples(mesh, 2400, 772);
+  assert.deepEqual(sample, shellSamples(mesh, 2400, 772));
+  let small = 0;
+  for (let i=0; i<sample.length; i+=6) {
+    const [x,y,z] = sample.subarray(i,i+3);
+    assert.equal(z,0);
+    assert.ok(y>=0 && ((x>=0 && x+y<=1) || (x>=3 && x+y<=5)));
+    if (x<3) small++;
+    if (i===479*6) assert.ok(small>65 && small<125, 'distant shells retain both surfaces');
+  }
+  assert.equal(small,480);
+});
+
+test('the collecting mist traces the muzzle without filling in the hollow beneath it', () => {
+  const sample = shellSamples(set.N, 2400, 773);
+  let nose = 0, neck = 0;
+  for (let i=0; i<sample.length; i+=6) {
+    const x=sample[i], y=sample[i+1];
+    if (x>.25 && y>.56 && y<.71) nose++;
+    if (x<0 && y>.38 && y<.5) neck++;
+    assert.ok(!(x>.22 && y>.42 && y<.50));
+  }
+  assert.ok(nose>20 && neck>20);
+});
 
 for (const [type, mesh] of Object.entries(set)) {
   test(`${type} has a grounded, deformable surface in board units`, () => {

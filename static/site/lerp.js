@@ -65,7 +65,7 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 export const SCREENS_PER_SECOND = .6;
 // ORDER_SECONDS sets the scroll distance and playback time. All the ink
 // cues share one source timeline, played at a constant rate on both layouts.
-export const ORDER_SECONDS = 16;
+export const ORDER_SECONDS = 15;
 export const ORDER_SCENE = Object.freeze({ duration: 17.4, impact: 15.62 });
 
 // A seam's hold (home.js): PIN screens of scroll with the seam held full screen. Its transit is

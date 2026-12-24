@@ -2,8 +2,8 @@
 // queue compiles the other chapters. Both renderers use the same camera,
 // shoreline, scroll clock and shader sources.
 import { shaders } from './opening-wgsl.js';
-import { duration } from './opening-plan.js';
-import { facades, columns, rows, foldPose, foldTime, ballRotation, rulesEnd, ballEnd } from './fold-plan.js';
+import { cueTime } from './opening-plan.js';
+import { facades, columns, rows, foldPose, foldTime, ballRotation, ballTrace, rulesEnd, ballEnd } from './fold-plan.js';
 import { ink, rgb } from './plot-palette.js';
 
 const papers = [rgb(ink.day), rgb(ink.night)];
@@ -138,6 +138,7 @@ function makeRenderer(canvas, context, device, format, layout, riverLayout, prog
   // projection. Queue writes precede the entire render pass.
   const data = new Float32Array(128), frame = data.subarray(0, 64);
   const buffer = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const trace = frame.subarray(52,64);
   const binding = offset => ({ binding: 0, resource: { buffer, offset, size: 256 } });
   const uniforms = device.createBindGroup({ layout, entries: [binding(0)] });
   const shadow = device.createBindGroup({ layout, entries: [binding(256)] });
@@ -162,7 +163,7 @@ function makeRenderer(canvas, context, device, format, layout, riverLayout, prog
     const [x,y,w,h] = box || [0,0,vpW,vpH];
     // Before the river enters the shot this pass only adds bloom. The
     // illuminated sheet can already roll into the shell while it compiles.
-    const seconds = foldTime(phase*duration), city = seconds >= 8.5 && !!programs.charles;
+    const seconds = foldTime(cueTime(phase)), city = seconds >= 8.5 && !!programs.charles;
     lastUse = now;
     layers(city);
     const encoder = device.createCommandEncoder();
@@ -186,10 +187,18 @@ function makeRenderer(canvas, context, device, format, layout, riverLayout, prog
     frame.set(pose.up,32);
     frame.set(paper ?? papers[+!!night],36);
     frame.set([x,y,vpW,vpH],40);
-    frame.set(beam || [0,0,0,0],44);
-    // The marker has joined the sky before the first text beam starts.
-    if (seconds<ballEnd) frame.set(ballRotation(seconds,pose.phone),48);
-    else if (lines) frame.set(lines,48);
+    // Reuse the ray uniforms for the lens, the rotating inlay and six
+    // previous contacts. Always clear beam.w on reversal into the coil.
+    if (seconds<ballEnd) {
+      frame.set(pose.flow,44);
+      frame[46]=pose.pan;
+      frame[47]=0;
+      frame.set(ballRotation(seconds,pose.phone),48);
+      ballTrace(seconds,trace);
+    } else {
+      frame.set(beam || transparent,44);
+      if (lines) frame.set(lines,48);
+    }
     const cast = pose.shore === 1;
     if (cast) { data.set(frame,64); data[64+16]=1; }
     device.queue.writeBuffer(buffer,0,cast ? data : frame);

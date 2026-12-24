@@ -109,10 +109,10 @@ try {
    // Stop at the crest with transit.js still blocked. Sample the compositor
    // away from the header so a blank canvas cannot pass on metadata alone.
    const wave=await page.eval(async()=>{
-     const {duration}=await import('/static/site/scene/opening-plan.js');
+     const {cuePhase}=await import('/static/site/scene/opening-plan.js');
      const start=Math.max(0,document.querySelector('[data-home-hero]').offsetHeight-innerHeight);
      const end=document.querySelector('#band-about').getBoundingClientRect().top+scrollY;
-     const p=7.5/duration, y=Math.round(start+(end-start)*p);
+     const p=cuePhase(7.5), y=Math.round(start+(end-start)*p);
      scrollTo({top:y,behavior:'instant'});
      return {p,y};
    });

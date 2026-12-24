@@ -63,12 +63,14 @@ function mask(doc, box, lines) {
 function trace({data,width,height}, {y,h}, index) {
   const top = Math.max(0, Math.floor(y)), bottom = Math.min(height, Math.ceil(y+h));
   const stride = 4*width, path = new Float32Array(width);
+  const coverage = new Float32Array(width);
   let last = -1;
   for (let x=0; x<width; x++) {
     const start = top*stride + 4*x+3, end = bottom*stride;
     let ink = 0;
     for (let i=start; i<end; i+=stride) ink += data[i];
     if (ink < 64) continue;
+    coverage[x] = Math.min(1, ink/(255*Math.max(2,h*.16)));
     const angle = 2*Math.PI*x/Math.max(44,h) + 2.4*index;
     let target = ink*(.5 + .43*Math.cos(angle)), i = start;
     while (target > data[i]) { target -= data[i]; i += stride; }
@@ -79,14 +81,19 @@ function trace({data,width,height}, {y,h}, index) {
   }
   if (last < 0) return null;
   const radius = Math.max(2, Math.round(h*.05)), smooth = new Float32Array(last+1);
+  const heat = new Float32Array(last+1);
   for (let x=0; x<=last; x++) {
-    let sum = 0;
+    let sum = 0, mass = 0;
     for (let j=-radius; j<=radius; j++) {
-      sum += path[Math.max(0, Math.min(last,x+j))] * (radius+1-Math.abs(j));
+      const k = Math.max(0, Math.min(last,x+j)), w = radius+1-Math.abs(j);
+      sum += path[k]*w;
+      mass += coverage[k]*w;
     }
     smooth[x] = sum/((radius+1)**2);
+    // A ray glides over a space but only flares against an actual stroke.
+    heat[x] = mass/((radius+1)**2);
   }
-  return smooth;
+  return {path:smooth,heat};
 }
 
 export function measureEtching(head) {
@@ -100,19 +107,27 @@ export function measureEtching(head) {
   const paths = lines.map((line,i) => image && trace(image, line, i));
   const etching = {
     key,
-    sample(x, out) {
+    sample(x, out, light=false) {
       out.fill(0);
       const u = Math.max(0, x-.5), col = Math.floor(u);
       for (let i=0; i<lines.length && i<out.length; i++) {
         const p = paths[i];
-        if (!p) {
-          if (x < lines[i].end) out[i] = lines[i].y + lines[i].h/2;
-        } else if (x < p.length) {
-          out[i] = p[col] + (u-col)*(p[Math.min(col+1,p.length-1)]-p[col]);
+        const end = p ? p.path.length : lines[i].end;
+        if (x >= end) continue;
+        let y = lines[i].y + lines[i].h/2, heat=.7;
+        if (p) {
+          const next = Math.min(col+1,end-1);
+          y = p.path[col] + (u-col)*(p.path[next]-p.path[col]);
+          heat = p.heat[col] + (u-col)*(p.heat[next]-p.heat[col]);
         }
+        // Keep the existing 16-float GPU layout. The integer part is the
+        // height in sixteenths of a CSS pixel, the fraction is irradiance.
+        const fade = Math.min(1,(end-x)/(lines[i].h*.12+3));
+        out[i] = light ? Math.round(16*y) + (.21+.77*heat)*fade : y;
       }
       return out;
     },
+    sampleRays(x, out) { return this.sample(x, out, true); },
   };
   measured.set(head, etching);
   return etching;

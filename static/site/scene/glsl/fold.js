@@ -1,24 +1,40 @@
 import {SADDLE,BREAKER,plotVertex} from './critical-angle.js';
 import {NOISE} from './common.js';
-import {columns,rows,ballRadius,takeoff,ridgeTip} from '../fold-plan.js';
+import {columns,rows,ballRadius,rulesEnd,traceEnd,takeoff,ridgeTip,launchSpeed,ballAt} from '../fold-plan.js';
 
 export const view=/* glsl */`#version 300 es
 precision highp float;
 precision highp int;
-uniform vec2 size,bead;
-uniform float seconds,night,focal,phone,open,curl,bloom,shore,river,rise,projectShadow;
+uniform vec2 size,bead,flow;
+uniform float seconds,night,focal,phone,pan,open,curl,bloom,shore,river,rise,projectShadow;
 uniform vec3 eye,forward,right,up;
 const vec3 ink=vec3(.004,.008,.024),blue=vec3(.022,.089,.196);
 const vec3 gold=vec3(1.,.76,.32),amber=vec3(1.,.43,.086),pearl=vec3(1.,.99,.85);
 const float radiusBall=${ballRadius};
 const float release=${takeoff},compression=.21*radiusBall;
 const vec2 tipUV=vec2(${ridgeTip});
+const vec2 impact=vec2(${ballAt(8.71)});
 const vec3 tipPosition=vec3(.052,.232,.43);
-const float strokeTime=.37,strokeHeight=.201;
-const vec2 velocity=vec2(.16,2.*strokeHeight/strokeTime);
+const float strokeTime=.81,strokeHeight=.211;
+const float ridgeWidth=1.14,steepness=2.56,skew=.64,bankCurve=.27;
+// The centre travels slightly farther than the contact point as the
+// normal turns over the crown. Carry that tangent into free flight.
+const float bend=2.*strokeHeight*steepness*steepness;
+const vec2 tilt=vec2(bend-2.*bankCurve,skew*bend);
+const vec2 run=ridgeWidth*${launchSpeed}*(vec2(1.,0.)+(radiusBall-compression)*tilt);
+const float climb=2.*strokeHeight/strokeTime;
 float beat(float a,float b){return smoothstep(a,b,seconds);}
 float pressure(){return beat(1.04,2.18)*(1.-beat(release,release+.18));}
 float gauss(float x){return exp(-x*x);}
+// Three folds on the original material. The travelling pressure wave
+// reaches the shore, the near roofs, then the far bank (rows 48/64/80).
+float wakeDistance(vec2 p){
+  return length((p-impact)*vec2(1.46,1.));
+}
+float foldLines(float v){
+  vec3 d=abs(4.5*v+vec3(1.5,.5,-.5));
+  return min(min(d.x,d.y),d.z);
+}
 vec2 field(vec2 screen){return (screen-.5)*vec2(size.x/size.y,-1.);}
 vec3 project(vec3 p){
   vec3 v=p-eye;
@@ -32,10 +48,10 @@ float bridgeScale(){return (1.+.20*(1.-river))*(1.-.36*phone);}
 // The ball leaves at the position and velocity of the rising ridge.
 // Let gravity slow the climb as the camera comes level with the city.
 vec3 flight(){
-  const vec2 drift=vec2(1.,.355);
+  const vec2 drift=vec2(.96,.74);
   vec2 t=clamp(vec2(seconds-release),vec2(0.),drift);
-  vec2 arc=velocity*t*(1.-.5*t/drift);
-  return tipPosition+vec3(arc.x,radiusBall-compression+arc.y,0.);
+  vec2 arc=t*(1.-.5*t/drift);
+  return tipPosition+vec3(run.x*arc.x,radiusBall-compression+climb*arc.y,run.y*arc.x);
 }
 vec2 sunrise(){
   // One centre for the airborne bead, disc, river and writing rays.
@@ -57,40 +73,33 @@ vec2 shell(float a,float r){
   vec2 u=vec2(cos(a),sin(a));
   return r*(vec2(u.y,-u.x)-k*u);
 }
-// Gather the front of the fan into a bowed ridge. Its crown dips under
-// the bead, accelerates upward, then rolls back down into the riverbank.
-vec3 springRidge(vec3 sheet,vec2 p){
+// A fold runs across the near bank. The marble arrives at the crown
+// with horizontal speed of its own as the row rises under it.
+vec3 ridge(vec2 p){
   float t=seconds-release;
-  vec2 d=p-tipUV;
-  vec2 rib=vec2(d.x-.32*d.y,d.y+.62*d.x*d.x);
-  vec2 patchUV=rib/vec2(.51,.46);
-  float grip=(1.-smoothstep(.045,1.,dot(patchUV,patchUV)))
-             *beat(release-.69,release-.19)*(1.-beat(release+.08,release+.68));
+  vec2 d=(p-tipUV)*vec2(ridgeWidth,-.82);
   float push=clamp(1.+t/strokeTime,0.,1.);
-  float stop=clamp(t,0.,.08);
-  float lift=strokeHeight*push*push+velocity.y*stop*(1.-stop/.16);
-  lift*=1.-beat(release+.08,release+.47);
-  vec2 crown=rib/vec2(.19,.26);
-  vec3 ridge=tipPosition+vec3(.92*d.x,-strokeHeight,-.74*d.y);
-  ridge.y+=.085*(1.-beat(release-.51,release-.34));
-  ridge.x+=velocity.x*t*beat(release-.46,release-.12);
-  ridge.y+=lift*exp(-dot(crown,crown));
-  // The adjacent folds bow down, leaving clear sky behind the crest.
-  float gather=beat(release-.53,release-.06)*(1.-beat(release+.08,release+.68));
-  sheet.y-=.23*gather*gauss((sheet.x-tipPosition.x)*3.15);
-  return mix(sheet,ridge,grip);
+  float stop=clamp(t,0.,.17);
+  float lift=strokeHeight*push*push+climb*stop*(1.-stop/.34);
+  lift*=1.-beat(release+.17,release+.86);
+  float lip=gauss((d.x+skew*d.y)*steepness);
+  float y=lift*lip-strokeHeight+bankCurve*d.x*d.x-.32*d.y*d.y;
+  return tipPosition+vec3(d.x,y,d.y);
 }
 vec3 graph(vec2 q){
   vec2 p=q*2.-1.;
+  // Pull the material through the banks without pulling the boundary
+  // away from the four corners. The inverse is the same map with -flow.
+  p=(p+flow)/(1.+p*flow);
   float u=p.x,v=p.y;
   float t=seconds-9.;
   // Keep the lip travelling as the first interference peaks rise.
-  vec3 start=seconds<9.62?breaker(p):vec3(1.53*u,0.,-v);
+  vec3 start=seconds<9.72?breaker(p):vec3(1.53*u,0.,-v);
   if(seconds<5.35)return start;
   float flare=.5-.5*v;
   float fan=beat(10.96+.52*flare,12.87+.61*flare);
-  float tip=beat(9.07+.34*flare,11.23+.53*flare);
-  tip*=.39+.61*tip;
+  float tip=beat(8.93+.34*flare,11.47+.53*flare);
+  tip*=.73+.27*tip;
   float bow=tip-fan;
   // phase + u*sweep = tau * ((1+u)*tip + .49*(1-u)*fan).
   // Both weights stay nonnegative across the sheet. The turn advances
@@ -102,7 +111,8 @@ vec3 graph(vec2 q){
   // Keep the corrugations in material space. Driving the rib count by
   // the instantaneous arc length makes the rim flicker during the lift.
   float ribs=30.2*u+3.7*v-3.3*t;
-  float mantle=.15*cos(14.76*u-2.4*v+t)+.078*sin(ribs)+.033*cos(ribs*2.1);
+  float mantle=.145*cos(14.76*u-2.4*v+t)+.066*sin(ribs)+.020*cos(ribs*2.1);
+  mantle*=.59+.41*smoothstep(.13,.54,abs(u));
   vec2 xy=start.xy;
   // Close to zero curvature use the flat tangent, avoiding cancellation
   // in the difference of two spiral samples divided by a small angle.
@@ -111,8 +121,18 @@ vec3 graph(vec2 q){
     float k=1.-smoothstep(.0,3.3,sweep);
     vec2 coil=shell(a+lip,exp(-.12*bend))-k*shell(phase+lip,1.);
     coil*=(1.53+bow*(1.75*bow-1.))/sweep;
-    coil*=1.+bow*bow*(.35*flare*flare-.46*v+mantle*(.42+flare));
-    xy=mix(xy,coil,smoothstep(.025,.39,sweep));
+    // Flare the near lip outward. The bead rolls inside the shell
+    // while the far edge is still winding around it.
+    float flareOut=beat(9.59,10.58)*(1.-beat(10.66,11.73));
+    flareOut=flareOut*flareOut*(3.-2.*flareOut);
+    float bank=.35*flare*flare-.46*v;
+    bank+=mantle*(.42+flare);
+    bank+=flareOut*(1.18*smoothstep(.08,1.06,-v)-.26*bank-.39);
+    coil*=1.+bow*bow*bank;
+    // Curvature as well as slope must match at the seam. A cubic
+    // changes the ball's normal velocity as its footprint crosses it.
+    float join=clamp((sweep-.025)/.573,0.,1.);
+    xy=mix(xy,coil,join*join*join*(10.+join*(6.*join-15.)));
   }
   float z=start.z*(1.-.06*bow)+bow*(.23*sin(a+.32*t)+.39*mantle);
   // The lip opens into a fluted saddle, first at the far tip and last
@@ -130,6 +150,11 @@ vec3 graph(vec2 q){
     z+=.23*wing*sin(4.2*u+2.*v);
   }
   xy+=vec2(-.245,-.065)*bow;
+  // The mouth rolls to the left as it opens. The last ridge overtakes
+  // the near rim, giving the ball a full bank to cross before release.
+  float carry=beat(10.35,11.78)*(1.-beat(11.78,13.37));
+  xy.x-=.245*carry;
+  xy.y-=.038*carry;
   xy.y+=.24*bow*bow*gauss((u+1.)*5.);
   // Two off-axis impacts leave interfering rings on the rising surface.
   if(curl<1.){
@@ -138,6 +163,7 @@ vec3 graph(vec2 q){
     float d=length(P-vec2(.42,-.15));
     float b=13.*r-6.1*t;
     float h=.17*cos(b+.48*cos(7.*d))+.106*cos(11.*d-5.3*t)+.037*sin(2.*b+2.*d);
+    h*=.11+.89*smoothstep(-.39,.05,v);
     xy.y+=h*open*(1.-curl)*(1.-smoothstep(.02,.43,tip))*exp(-.39*dot(P,P));
   }
   // As the shell tightens the two banks draw together.
@@ -145,10 +171,20 @@ vec3 graph(vec2 q){
   small+=.39*beat(5.35,7.53)*(1.-beat(9.02,10.1));
   xy*=small;
   z*=small;
+  z-=.65*bow*smoothstep(.43,.89,u);
   xy.y+=.09*bow-.18*fan*(1.-beat(13.,14.27));
+  // A long swell lifts the whole face under the shorter breaker.
+  xy.y+=.112*beat(6.03,7.44)*(1.-beat(7.48,8.89));
   xy.y-=.24*beat(5.35,7.53)*(1.-beat(7.78,9.94));
   vec3 sheet=vec3(xy,z);
-  if(seconds>release-.69 && seconds<release+.68)sheet=springRidge(sheet,p);
+  if(seconds>11.4 && seconds<release+.88){
+    float bank=1.-smoothstep(-.72,-.14,v+1.31*u*u);
+    float gather=beat(11.52,12.75)*(1.-beat(release+.12,release+.88));
+    sheet=mix(sheet,ridge(p),bank*gather);
+  }
+  // Dip the back folds to leave clear sky above the launching ridge.
+  float dip=beat(12.49,12.93)*(1.-beat(13.15,13.95));
+  sheet.y-=.17*dip*gauss((sheet.x-.09)*3.6)*smoothstep(-.72,-.28,v);
   return sheet;
 }
 
@@ -174,7 +210,7 @@ void footing(out vec3 base,out vec3 tangent,out vec3 lift){
 // Keep the key above the local horizon as the fold pitches away
 // from it. Both the moving highlight and the cast shadow use this ray.
 vec3 beadLight(vec3 lift){
-  vec3 key=-.81*right+.46*up-.36*forward;
+  vec3 key=normalize(vec3(-.84,.48,.36)-.27*forward);
   float low=.38-dot(key,lift);
   return normalize(key+.5*(low+sqrt(low*low+.012))*lift);
 }
@@ -270,12 +306,12 @@ void main(){
   vec3 c=ink+blue*(.26*edge+.35*gauss(length(uv)*2.1));
   // The lamp is seen through the opening of the shell. Its warm spill
   // stays on the underside of the fan as the horizon opens.
-  vec2 source=vec2(-.137+.242*bloom,.023-.17*bloom)*(1.-.38*phone);
+  vec2 source=vec2(-.137+.212*bloom,.023+.062*bloom)*(1.-.38*phone);
   vec2 delta=uv-source;
-  float lamp=beat(10.3,11.95)*(1.-shore);
+  float lamp=beat(10.3,11.95)*(1.-beat(12.17,13.28));
   float height=delta.y+.085*delta.x;
   c+=mix(vec3(.0,.062,.12),vec3(.28,.064,.092),bloom)*gauss(length(delta)*2.85);
-  c+=lamp*(amber*.51*gauss(length(delta)*7.2)+gold*.62*gauss(length(delta)*18.));
+  c+=lamp*(amber*.32*gauss(length(delta)*4.2)+gold*.19*gauss(length(delta)*10.));
   c+=lamp*gauss(delta.x*2.9)*(.20*amber*gauss(height*44.)+.34*pearl*gauss(height*250.));
   if(shore>0.){
     vec2 d=uv-sunrise();
@@ -303,12 +339,14 @@ void main(){
     vec2 p=uv-vec2(.14*sin(seconds*.87),.15);
     vec3 halo=mix(vec3(.11,.52,.44),vec3(.06,.19,.54),beat(4.,8.));
     c+=halo*(.4*gauss(length(p)*2.7)+.09*gauss((p.y+.38*p.x)*6.))*(1.-beat(7.44,9.62));
+    c+=(1.-night)*vec3(.018,.104,.098)*(.46+.54*gauss(length(p)*2.1))*(1.-beat(7.44,9.62));
     c=mix(vec3(.361,.263,0.),c,air);
   }
   color=vec4(c,1.);
 }`;
 
 export const FOLD_FS=view+NOISE+/* glsl */`
+uniform vec4 contacts[3];
 in vec3 world,normal;
 in vec2 uv;
 in vec3 toBall,lightRay;
@@ -324,6 +362,23 @@ float stroke(float p,float w){
 float grid(vec2 p,float w){return max(stroke(p.x,w),stroke(p.y,w));}
 float line(float u,float w){
   return gauss(u/max(w,.8*fwidth(u)));
+}
+// The contact line belongs to the grid. Older points ride the folds
+// and disappear behind the lip when it curls over them.
+float inkSegment(vec2 p,vec2 a,vec2 b,float age,float width){
+  vec2 segment=b-a;
+  float j=clamp(dot(p-a,segment)/max(1.e-8,dot(segment,segment)),0.,1.);
+  float taper=1.-(age+j)/6.;
+  float d=length(p-mix(a,b,j));
+  return taper*gauss(d/(width+.008*taper));
+}
+float track(vec2 p,float width){
+  vec4 a=contacts[0],b=contacts[1],c=contacts[2];
+  float hot=max(inkSegment(p,bead,a.xy,0.,width),inkSegment(p,a.xy,a.zw,1.,width));
+  hot=max(hot,inkSegment(p,a.zw,b.xy,2.,width));
+  hot=max(hot,inkSegment(p,b.xy,b.zw,3.,width));
+  hot=max(hot,inkSegment(p,b.zw,c.xy,4.,width));
+  return max(hot,inkSegment(p,c.xy,c.zw,5.,width));
 }
 vec3 enamel(vec3 n,vec3 face){
   vec3 v=normalize(eye-world);
@@ -367,7 +422,7 @@ vec3 enamel(vec3 n,vec3 face){
     vec2 q=(uv-.5)*2.;
     float d=length(q*vec2(1.31,1.)-vec2(.493-.38*beat(1.04,3.36),.023));
     float radius=d-.52*(seconds-1.14);
-    float wave=beat(4.1,6.3)*(1.-beat(7.73,9.62));
+    float wave=beat(4.53,6.39)*(1.-beat(7.48,9.72));
     float dial=gauss(radius*6.4)*beat(1.,1.53);
     float gleam=gauss((h-.41)*6.7)*wave;
     float etch=stroke(p.y*4.,.025)+.53*stroke(p.x*4.,.02);
@@ -404,10 +459,24 @@ vec3 enamel(vec3 n,vec3 face){
     float seam=line(iso,.011)+.42*gauss(iso*14.)+.15*gauss(iso*5.);
     float meridian=stroke(latitude*12.,.051);
     float inner=smoothstep(-.35,.5,iso-.42*returnLight);
-    vec3 iris=mix(vec3(.40,.25,1.),vec3(.03,.84,1.),inner);
+    // Daylight fills the underside with a wider turquoise reflection.
+    // Both lights fall away with the glass as the wake reaches the shore.
+    vec3 iris=mix(mix(vec3(.015,.79,.61),vec3(.40,.25,1.),night),vec3(.03,.84,1.),inner);
+    film+=(1.-night)*vec3(.046,.156,.133)*(.41+1.5*soft+.32*rim);
     film+=foldLight*(iris*(.72*rim+.29*meridian+.39*soft+.17*hair)+gold*seam*(.64+.44*etch)+pearl*line(iso,.005));
     vec3 wire=vec3(.361,.263,0.)+vec3(.98,.91,.73)*hair*.81*beat(.43,1.47);
     body=mix(mix(wire,film,bright),body,beat(7.15,9.62));
+  }
+  // Gold runs around the contact ring and stays in the three creases.
+  if(seconds>8.71 && seconds<14.3){
+    vec2 q=uv*2.-1.;
+    float ring=wakeDistance(q)-1.31*(seconds-8.71);
+    float fold=foldLines(q.y);
+    float channel=gauss(fold*12.)+.35*gauss(fold*4.);
+    float glow=(1.-smoothstep(-.1,.08,ring))*channel;
+    float print=beat(8.71,8.95)*(1.-beat(12.48,14.3));
+    body+=print*(gold*(.20+.36*hair)*glow
+      +(gold*.29+pearl*.38*paths)*gauss(ring*15.)+pearl*.36*line(ring,.008));
   }
   // A last pulse runs out along the grid as the ridge springs back.
   if(seconds>release && seconds<release+.94){
@@ -420,6 +489,13 @@ vec3 enamel(vec3 n,vec3 face){
   // grows softer with distance, leaving a tight, dark contact patch.
   vec2 delta=(uv*2.-1.-bead)*vec2(1.53,1.);
   float reach=dot(delta,delta);
+  vec2 pitch=fwidth(uv);
+  if(reach<.40 && seconds>${rulesEnd} && seconds<${traceEnd}){
+    float pen=track(uv*2.-1.,min(.009,max(pitch.x,pitch.y)));
+    pen*=beat(${rulesEnd},2.24)*(1.-beat(release-.08,${traceEnd}));
+    body=mix(body,vec3(.61,.16,.008),.82*smoothstep(.04,.33,pen));
+    body+=pen*(vec3(1.51,1.12,.25)+pearl*(.94*hair+1.06*pen));
+  }
   if(reach<.14 && pressure()>0.){
     float along=max(0.,dot(lightRay,toBall));
     float miss=length(toBall-along*lightRay);
@@ -482,9 +558,15 @@ void main(){
   vec3 face=normalize(cross(dFdx(world),dFdy(world)));
   vec3 c=enamel(normalize(normal),face);
   if(shore>0.){
-    float architecture=smoothstep(.08,.93,relief.y);
+    float architecture=smoothstep(.10,.94,relief.y);
     // The vertical framebuffer axes of WebGL and WebGPU are opposite.
     vec3 city=block(dot(face,eye-world)<0.?-face:face);
+    // The wire first outlines each raised wall. Window lights overtake
+    // these engraved ribs as the sun clears the bank.
+    float rib=stroke(uv.x*54.+.2,.038);
+    float course=stroke(uv.y*36.,.032);
+    float rim=line(relief.z-144.,.42);
+    city+=(gold*(.47*rib+.28*course)+pearl*.65*rim)*(1.-beat(13.,14.84));
     c=mix(c,city,architecture*step(48.,relief.z));
     if(relief.z<48.)c=mix(c,ink+blue*.51+amber*.28,river);
   }

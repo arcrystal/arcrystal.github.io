@@ -8,9 +8,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { launch, parseSize, REPO_ROOT } from './cdp.mjs';
-import { crossing, duration } from '../../static/site/scene/opening-plan.js';
+import { crossing, cuePhase } from '../../static/site/scene/opening-plan.js';
 
-const phase = t => +(t / duration).toFixed(6);
+const phase = cue => +cuePhase(cue).toFixed(8);
 const review = [2.66,5.35,7.49,8.33,8.64,8.82,9,9.07,9.27,9.9,10.8,11.4,12.06,12.67,13.54,
   13.86,14.35,15.3,15.66,16.38,17.6,18.72].map(phase);
 
@@ -49,7 +49,7 @@ ${index.match(/<link rel="stylesheet"[^>]+>/g).join('')}
 <main data-page="home" data-style="house">${intro}</div></main></body></html>`;
 
 async function mount(baseTime) {
-  const [{createOpening, OPENING_JOBS}, {openingScreens, exposeCity, duration}, {createCover}, {scope}] = await Promise.all([
+  const [{createOpening, OPENING_JOBS}, {openingScreens, exposeCity, cueTime}, {createCover}, {scope}] = await Promise.all([
     import('/static/site/scene/opening.js'), import('/static/site/scene/opening-plan.js'),
     import('/static/site/cover.js'), import('/static/site/lib/util.js'),
   ]);
@@ -154,7 +154,7 @@ async function mount(baseTime) {
         }
       return peak;
     }
-    const t=p*duration, at=seconds=>Math.abs(t-seconds)<.00001;
+    const t=cueTime(p), at=cue=>Math.abs(t-cue)<.00001;
     if(at(2.66) && peakWhite(.5*W,.5*H,.34)<200)
       throw Error('The gold ring is missing at full bleed');
     if(at(7.49) && peakWhite(.5*W,.53*H,.18)<215)
@@ -253,7 +253,7 @@ try {
     for(const p of review) {
       const hash=await page.eval(p=>window.hashOpening(p),p);
       // Only the retreat uses the live geometry of the destination.
-      if(p<=crossing/duration && hash!==forward.get(p))throw Error('Early rendering depends on the destination artwork at '+p);
+      if(p<=cuePhase(crossing) && hash!==forward.get(p))throw Error('Early rendering depends on the destination artwork at '+p);
     }
     await page.eval(()=>window.checkPaper());
     console.log('Verified crest lighting, folded grid contrast, empty destination and CSS colour change');

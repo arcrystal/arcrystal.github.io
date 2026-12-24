@@ -14,7 +14,13 @@ float loss(vec2 v){
 }
 vec3 saddle(vec2 p){
   vec2 xy=p*vec2(1.125,.9);
-  return vec3(xy.x,loss(xy-vec2(.38,0.)),-xy.y);
+  // The drawn grid and its relief sag together. As the bead bottoms
+  // out, the bowed rim unloading around it becomes the first ripple.
+  vec2 delta=(p-(bead+flow)/(1.+bead*flow))*vec2(1.125,.9);
+  float load=beat(.12,1.24)*(1.-beat(1.24,1.96));
+  float basin=dot(delta,delta)*12.;
+  float depth=load*(.14*basin-.11)*exp(-basin);
+  return vec3(xy.x,loss(xy-vec2(.38,0.))+depth,-xy.y);
 }
 // Keep the printed view orthographic until the well starts to lift,
 // then pull the vanishing point in from infinity.
@@ -27,10 +33,14 @@ vec4 camera(vec3 world){
     vec2 box=mix(frame.zw,size,lift);
     vec2 origin=frame.xy*(1.-lift)+box*vec2(.5,56./120.);
     vec2 centre=(origin-.5*size)*vec2(1.,-1.)/size.y;
+    // Follow the bottom of the deepening well within the still-small
+    // aperture so the ball clears the lower rim before the lens opens.
+    centre.y+=.13*frame.w/size.y*beat(.42,1.1)*(1.-beat(1.38,2.28));
     float magnify=mix(frame.z*(58./180.)/size.y,focal/3.,lift);
     depth=mix(3.,v.z,lens);
     xy=mix(centre,vec2(0.),lens)*depth+v.xy/focal*mix(3.*magnify,focal,lens);
   }
+  xy.x+=depth*pan;
   return vec4(2.*xy*vec2(size.y/size.x,1.),.98*depth-.062+.003*(v.z-depth),depth);
 }
 `;
@@ -53,7 +63,7 @@ vec3 orbit(vec3 p,vec2 uv,float turn){
   q.xy=spin(q.xy,a);
   q.wz=spin(q.wz,b);
   vec3 v=right*q.x+up*q.y-forward*q.z;
-  return v*((1.+.43*scale)/(1.43*scale+q.w));
+  return v*((1.+.545*scale)/(1.545*scale+q.w));
 }
 
 // The ripple radiates from the plotted minimum. The ring rolls inside
@@ -65,37 +75,55 @@ vec3 breaker(vec2 p){
   float lift=beat(1.04,3.36);
   vec2 d=p*vec2(1.31,1.)-vec2(.493-.38*lift,.023);
   float rr=dot(d,d);
-  float r=sqrt(rr+.0004);
+  float r=sqrt(rr+.0025);
   float az=atan(d.y,d.x+.00001);
   float bell=exp(-rr*1.24);
   float glass=beat(1.34,3.46)*(1.-beat(4.13,6.56));
   float tide=17.*r-5.6*t;
   float petal=3.*az+6.*r-2.32*t;
-  float lip=sin(petal)+.28*sin(2.*petal+1.4*cos(5.*r+2.*az));
+  float lip=rr/(rr+.006)*(sin(petal)+.215*sin(2.*petal+1.4*cos(5.*r+2.*az)));
   float wake=gauss((r-.52*(t-1.14))*3.4);
   float h=lift*(.18*cos(tide)+.052*sin(2.*tide+.5*lip))*wake;
   h+=glass*bell*(-.54+1.53*rr+.87*r*lip+.13*cos(tide)*r);
   vec3 sheet=vec3(p.x*1.53,h,-p.y);
   sheet.y+=.21*glass*(p.x*p.x-p.y*p.y+.49*sin(6.*p.x+2.*p.y-t));
   vec3 pos=mix(surface,sheet,lift);
-  pos.y+=.23*wake*sin(tide)*beat(1.,1.55)*(1.-lift);
-  if(t>1.32 && t<6.69)pos=orbit(pos,p,6.2831853*beat(1.32,6.69));
-  if(t<4.1)return pos;
-  // Parametric plunging wave. Displace horizontally as well as up.
+  pos.y+=.094*wake*sin(tide)*beat(1.04,1.55)*(1.-lift);
+  // The near edge drops as the well opens. It sweeps around the
+  // turning rim and tucks behind the far bank on the return pass.
+  float edge=smoothstep(-.035,.35,-p.y+.33*(.34-p.x));
+  pos.y-=1.25*edge*beat(1.04,1.52)*(1.-beat(1.69,2.38));
+  if(t>1.32 && t<6.69){
+    // Give the crossing more time as the throat turns towards us.
+    float turn=beat(1.32,6.69);
+    pos=orbit(pos,p,6.2831853*turn+.45*sin(6.2831853*turn));
+    float corner=smoothstep(.52,1.06,-p.x-.44*p.y);
+    pos+=forward*(1.12*corner*beat(3.46,4.5)*(1.-beat(4.76,5.85)));
+    pos+=right*(.34*edge*beat(2.,2.71)*(1.-beat(2.89,3.78)));
+  }
+  // The far rim stretches across the field as it faces the camera.
+  float bank=beat(1.9,3.32)*(1.-beat(5.53,6.69));
+  pos+=bank*(right*(.27*dot(pos,right))-.245*up);
+  if(t<4.53)return pos;
+  // Phase is measured on the unturned sheet. Otherwise the fast
+  // outer rim cuts across many wavelengths while the wave is forming.
   vec2 axis=vec2(-.4146,.91);
-  float along=dot(pos.xz,vec2(.91,.4146));
-  float crest=(t-7.34)*.55-.39*sqrt(along*along+.0025)+.082*sin(4.4*along+.8*t);
-  float q=dot(pos.xz,axis)-crest;
-  float br=beat(4.1,6.3)*(1.-beat(7.73,9.62));
-  float width=.254+.031*cos(5.*along+t);
+  vec2 bed=vec2(1.53*p.x,-p.y);
+  float along=dot(bed,vec2(.91,.4146));
+  float crest=(t-7.34)*.55-.29*sqrt(along*along+.0025)+.082*sin(4.4*along+.8*t);
+  float q=dot(bed,axis)-crest;
+  float br=beat(4.53,6.39)*(1.-beat(7.48,9.72));
+  float width=.335+.028*cos(5.*along+t)+.09*beat(7.82,9.25);
   float lipWave=gauss(q/width);
   float side=exp(-q*q*1.83);
-  float waves=15.*q+1.63*sin(4.2*along-1.5*t);
-  float filigree=.063*sin(waves)+.032*sin(1.97*waves+sin(7.*along+t))+.015*cos(43.*q-8.*along+2.*t);
-  float height=.57+.114*cos(along*5.4+.8*t)+.046*sin(10.*along-t);
-  height+=.193*gauss(along*2.65)*gauss((t-7.48)*1.8);
-  pos.y+=br*(height*lipWave-.139*side+filigree*(1.-.78*lipWave)+.14*sin(4.*along+6.*q-2.*t));
-  pos.xz+=axis*br*(.334*lipWave+.035*sin(waves)*side);
+  float waves=13.*q+1.63*sin(4.2*along-1.5*t);
+  float filigree=.063*sin(waves)+.024*sin(1.91*waves+sin(7.*along+t))+.008*cos(35.*q-8.*along+2.*t);
+  filigree*=beat(6.25,7.27)*(1.-beat(7.54,8.73));
+  float height=.545+.114*cos(along*5.4+.8*t)+.046*sin(10.*along-t);
+  height+=.15*gauss(along*2.65)*gauss((t-7.48)*1.8);
+  pos.y+=br*(height*lipWave-.139*side+filigree*(1.-.78*lipWave)+.14*sin(4.*along+6.*q-2.*t)*beat(6.15,7.2));
+  pos.y-=.16*beat(7.49,8.55)*(1.-beat(8.44,9.72))*smoothstep(.47,.92,-p.y);
+  pos.xz+=axis*br*(.349*lipWave+.035*sin(waves)*side);
   return pos;
 }
 `;
@@ -118,7 +146,7 @@ vec2 rule(int id,float u){
     float j=clamp((u+1.)*16.,0.,32.);
     p=mix(trace[int(j)],trace[min(int(j)+1,32)],fract(j));
   }
-  vec4 proj=camera(saddle(p));
+  vec4 proj=camera(breaker(p));
   return size*(.5+.5*proj.xy/proj.w*vec2(1.,-1.));
 }
 void main(){
@@ -169,7 +197,7 @@ void main(){
     // The identical disc in the sky now receives their silhouettes.
     pen=vec3(roundness,beat(release-.075,release+.26),beat(release-.045,release+.15));
     alpha=1.-beat(13.54,${ballEnd});
-    if(through)alpha=(1.-.46*beat(${rulesEnd},1.88))*(1.-beat(release-.14,release));
+    if(through)alpha=(1.-.79*beat(${rulesEnd},1.88))*(1.-beat(release-.14,release));
   }else{
     marker=0.;
     v=rule(id,u);
@@ -216,13 +244,20 @@ void main(){
     vec3 surface=n*mat3(axis,cross(pole,axis),pole);
     vec3 q=-attitude.xyz;
     vec3 local=surface+2.*cross(q,cross(q,surface)+attitude.w*surface);
-    float seam=abs(local.x+.16*local.z*local.y);
-    float band=1.-smoothstep(.073,.128,abs(seam-.44));
-    float glint=1.-smoothstep(.005,.055,abs(seam-.53));
+    // A single off-centre lacquer seam and its small brass stud rotate
+    // with the ball. Keep the tiny, fast-moving printed dot unmarked.
+    float mark=marker>1.5?0.:smoothstep(.60,.99,lit);
+    float aa=max(.024,.78/weight);
+    float seam=dot(local,vec3(.242,-.008,.970))-.17;
+    float band=1.-smoothstep(.142-aa,.142+aa,abs(seam));
+    float glint=1.-smoothstep(.039-aa,.039+aa,abs(seam+.134));
+    float stud=1.-smoothstep(.126-aa,.126+aa,length(local-vec3(.910,.411,-.046)));
+
     float light=smoothstep(-.45,.92,dot(n,key));
     float shade=smoothstep(.15,.96,-surface.z);
     vec3 shell=mix(vec3(.75,.19,.012),yellow,light);
-    shell+=vec3(.0,.21,.30)*glint-vec3(.085,.22,.042)*band;
+    shell=mix(shell,vec3(.49,.118,.009)+vec3(.35,.25,.02)*light,band*.73*mark);
+    shell=mix(shell,vec3(1.,.87,.46),max(glint,stud)*mark*(.29+.42*light));
     shell+=vec3(.17,.27,.43)*exp(-5.*z);
     shell+=vec3(.08,.24,.34)*(1.-light)*smoothstep(.44,.95,1.-z);
     shell=mix(shell,vec3(.26,.054,.015),shade*.92);

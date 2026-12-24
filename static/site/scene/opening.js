@@ -1,7 +1,7 @@
 // One mesh from the printed graph to the Boston skyline.
 import {PANEL_VS,PLOT_FS} from './glsl/critical-angle.js';
-import {duration} from './opening-plan.js';
-import {facades,columns,rows,foldPose,foldTime,ballRotation,rulesEnd,ballEnd} from './fold-plan.js';
+import {cueTime,cuePhase} from './opening-plan.js';
+import {facades,columns,rows,foldPose,foldTime,ballRotation,ballTrace,rulesEnd,ballEnd} from './fold-plan.js';
 import {PLOT_VS,SKY_FS,FOLD_VS,FOLD_FS} from './glsl/fold.js';
 import {CHARLES_FS} from './glsl/charles.js';
 import {compilePrograms} from './programs.js';
@@ -116,11 +116,12 @@ export function createOpening(gl,programs) {
     }
     gl.bindBuffer(gl.ARRAY_BUFFER,null);
   }
+  const trace=new Float32Array(12);
   function draw(state,f,warm=false){
     if(!ready())return false;
     const {vpW,vpH}=f, night=f.night||0;
     const {phase,frame,paper,box=[0,0,vpW,vpH],beam,lines,trainShift=0}=state.opening;
-    const seconds=foldTime(phase*duration);
+    const seconds=foldTime(cueTime(phase));
     const [,,w,h]=box, pose=foldPose(seconds,w/h);
     const W=gl.drawingBufferWidth,H=gl.drawingBufferHeight;
     lastUse=f.now;
@@ -131,9 +132,10 @@ export function createOpening(gl,programs) {
       gl.uniform1f(U.seconds,seconds);
       gl.uniform1f(U.night,night);
       gl.uniform4fv(U.frame,frame);
+      if(U.flow)gl.uniform2fv(U.flow,pose.flow);
       if(U.bead)gl.uniform2fv(U.bead,pose.bead);
       for(const k of ['eye','forward','right','up'])gl.uniform3fv(U[k],pose[k]);
-      for(const k of ['focal','phone','open','curl','bloom','shore','river','rise'])gl.uniform1f(U[k],pose[k]);
+      for(const k of ['focal','phone','pan','open','curl','bloom','shore','river','rise'])gl.uniform1f(U[k],pose[k]);
       return U;
     }
     try {
@@ -148,6 +150,7 @@ export function createOpening(gl,programs) {
       gl.drawArrays(gl.TRIANGLES,0,3);
       const grid=use('fold');
       gl.uniform1f(grid.projectShadow,0);
+      if(ballTrace(seconds,trace))gl.uniform4fv(grid.contacts,trace);
       bindGrid();
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LESS);
@@ -207,7 +210,7 @@ export function createOpening(gl,programs) {
     if(!destination)return;
     output=destination.buffer;
     try {
-      warmed=draw({opening:{phase:7.49/duration,frame:[0,0,180,120]}},{now:performance.now(),vpW:32,vpH:24},true);
+      warmed=draw({opening:{phase:cuePhase(7.49),frame:[0,0,180,120]}},{now:performance.now(),vpW:32,vpH:24},true);
     } finally {
       output=null;
       if(!scratch)destination.dispose();

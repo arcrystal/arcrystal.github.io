@@ -72,6 +72,27 @@ test('translation reuses the mask and reflow rebuilds it',t=>{
   assert.equal(second.sample(4,new Float32Array(16))[2],0);
 });
 
+test('a writing ray brightens on ink, coasts over gaps and fades before the line ends',t=>{
+  const {head,reads}=fixture(t);
+  const etching=measureEtching(head), rays=new Float32Array(16), points=new Float32Array(16);
+  function sample(x) {
+    etching.sampleRays(x,rays);
+    etching.sample(x,points);
+    for (let i=0;i<rays.length;i++) {
+      assert.ok(Math.abs(Math.floor(rays[i])/16-points[i])<=1/32+.001);
+      if (!points[i]) assert.equal(rays[i],0);
+    }
+    return rays[0]%1;
+  }
+  const ink=sample(21), gap=sample(43);
+  assert.ok(gap>0 && ink>3*gap);
+  assert.ok(sample(57)>sample(66));
+  assert.equal(sample(67),0);
+  assert.equal(sample(43),gap);
+  assert.equal(sample(21),ink);
+  assert.equal(reads(),1);
+});
+
 test('blocked readback keeps the fan aligned to wrapped line centres',t=>{
   const {head,ctx}=fixture(t);
   ctx.getImageData=()=>{throw Error('readback disabled');};

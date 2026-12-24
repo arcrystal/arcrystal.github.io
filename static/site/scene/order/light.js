@@ -70,10 +70,11 @@ float hash(vec2 p){
 }
 vec3 water(vec2 uv) {
   vec2 q=(uv-vec2(.56+.15*sin(.6*t),.96))*vec2(1.,.82);
-  vec3 deep=mix(vec3(.07,.17,.26),vec3(.038,.062,.124),uNight);
-  vec3 shallow=mix(vec3(.52,.762,.853),vec3(.203,.265,.412),uNight);
+  // Wisteria in the deep water, with the blue still clearest above.
+  vec3 deep=mix(vec3(.155,.166,.358),vec3(.061,.064,.175),uNight);
+  vec3 shallow=mix(vec3(.517,.584,.832),vec3(.192,.206,.413),uNight);
   vec3 blue=mix(deep,shallow,smoothstep(-.26,1.07,uv.y));
-  vec3 source=mix(vec3(1.,.961,.851),vec3(.48,.6,.815),uNight);
+  vec3 source=mix(vec3(.856,.86,.995),vec3(.555,.587,.889),uNight);
   return mix(blue,source,mix(.69,.82,uNight)*exp(-mix(3.6,9.2,uNight)*dot(q,q)));
 }
 vec3 fog(vec3 c, float d){
@@ -95,6 +96,11 @@ export const skyF = fs+DUNES+`
 in vec2 uv;
 uniform vec2 sheetSize;
 uniform float boardGap;
+uniform vec3 carbonLight,ivoryShade;
+float pool(vec2 uv,vec3 center){
+  vec2 q=(uv-center.xy)*vec2(res.x/res.y,1.);
+  return center.z*exp(-3.75*dot(q,q));
+}
 void main(){
   vec2 p=uv;
   vec2 dir=(p*2.-1.-lens.zw)/lens.xy;
@@ -111,9 +117,9 @@ void main(){
   float shafts=pow(f,3.)+.12*noise(vec2(120.*slope,t*.51));
   float haze=fb(vec2(4.,7.)*p+vec2(.4*eye.x+.09*eye.z,t*.22));
   // A broad warm source in daylight, narrower slits of silver at night.
-  vec3 rayColor=mix(vec3(.98,.94,.83),vec3(.61,.75,1.),uNight);
+  vec3 rayColor=mix(vec3(.98,.94,.88),vec3(.72,.77,1.),uNight);
   shafts=mix(shafts,shafts*(.44+1.2*shafts),uNight);
-  vec3 c=water(p)+rayColor*((shafts-.12)*(.24+.64*p.y)+.16*(haze-.5));
+  vec3 c=water(p)+rayColor*((shafts-.12)*(.059+.191*p.y)+.072*(haze-.5));
   float glow=dot(sight,normalize(vec3(.65,1.,-.85)));
   // A second, oblique window backlights the descending carbon cap.
   // Its projection slips past the lens as the dive becomes a bank.
@@ -121,8 +127,24 @@ void main(){
   c+=uNight*rayColor*inlet*dive*(.12+.14*shafts)*(1.-.64*p.y);
   c*=1.+turn*(.17*sight.y-.095);
   c+=turn*rayColor*(.105+.28*shafts)*smoothstep(.57,1.,glow);
+  // The pale window is behind the carbon. The opposite side of the
+  // channel is shaded, leaving space for the fine edges of the ivory.
+  float light=pool(p,carbonLight);
+  float shade=pool(p,ivoryShade);
+  c=mix(c,mix(vec3(.23,.23,.48),vec3(.093,.104,.265),uNight),.84*shade);
+  c=mix(c,mix(vec3(.849,.85,1.),vec3(.689,.719,.986),uNight),.83*light);
+  // The underside of the rippling surface, sliding overhead as we bank.
+  float ceiling=smoothstep(.24,.68,sight.y)*(1.-smoothstep(10.7,12.3,t));
+  if(ceiling>0.){
+    vec2 pane=eye.xz+ray.xz*((6.4-eye.y)/ray.y);
+    vec2 wave=vec2(pane.x+.21*t,.56*pane.y-.16*t);
+    float swell=fb(wave);
+    float crest=fb(2.7*wave+vec2(.6,2.4)*swell);
+    float line=abs(crest-.52+.27*(swell-.5));
+    c+=ceiling*rayColor*(.23*(crest-.42)+.086*(1.-smoothstep(.0,.12,line)));
+  }
   // The bottom of the gallery shows through the shallow, rising tray.
-  // The room is gone by the first drop, before the submerged jets draw.
+  // The room is gone when the first film reaches the water.
   float submerged=smoothstep(.08,1.22,t);
   vec3 tray=mix(vec3(.91,.612,.56),vec3(.12,.056,.079),uNight);
   c=mix(tray,c,smoothstep(.6,2.24,t));
@@ -319,12 +341,12 @@ void main(){
   // Its dense interior keeps the same pigment as the piece it feeds.
   float shine=.61*d.g+.39*d.b+.16*flow.x;
   float light=mix(windowLight,windowLight*windowLight*windowLight,uNight);
-  vec3 milk=mix(vec3(.49,.64,.74),vec3(.23,.295,.445),uNight)
-    +shine*mix(vec3(.56,.41,.265),vec3(.72,.705,.604),uNight)
+  vec3 milk=mix(vec3(.52,.604,.768),vec3(.267,.3,.466),uNight)
+    +shine*mix(vec3(.511,.389,.27),vec3(.72,.705,.604),uNight)
     +light*mix(vec3(.118,.086,.048),vec3(.177,.182,.193),uNight);
   // Let the nearest ivory keep its white point as it passes pale mist.
   milk*=1.-.1*(1.-uNight)*smoothstep(1.9,4.8,range);
-  vec3 coal=mix(vec3(.015,.023,.044),vec3(.174,.25,.34),pow(1.-d.b,2.)*(.27+d.g));
+  vec3 coal=mix(vec3(.027,.024,.064),vec3(.219,.245,.378),pow(1.-d.b,2.)*(.27+d.g));
   float lip=(1.-d.r)*d.g*(.23+.77*light);
   if(tex.w==1.){
     // Light travels farther through the curled inner lip than through
@@ -332,6 +354,7 @@ void main(){
     lip+=d.g*smoothstep(.02,.26,rad)*(1.-smoothstep(.28,.82,d.r));
   }
   coal+=mix(vec3(.25,.38,.49),vec3(.51,.66,.88),uNight)*lip;
+  milk=mix(milk,vec3(.77,.8,.995)+.24*shine,.4*(1.-smoothstep(-5.,-2.,t-strike)));
   vec3 rgb=mix(milk,coal,info.x);
   float value=dot(rgb,vec3(.28,.59,.13));
   vec3 silt=value*mix(vec3(.998,.966,1.),vec3(.68,.685,.92),uNight);
