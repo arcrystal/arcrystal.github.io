@@ -1,6 +1,6 @@
-import { clamp, ease, random, mix, leads, cast, pose, CROSSING, IMPACT, BED, waveArrival } from './passage.js';
+import { clamp, ease, glide, random, mix, leads, cast, pose, CROSSING, IMPACT, BED, waveArrival } from './passage.js';
 import { TALL } from '../staunton.js';
-import { waterline, entryRadius } from './prints.js';
+import { surfaceLevel, entryRadius } from './prints.js';
 
 const { sin, cos, max, min } = Math;
 const dot = (v, p) => v[0] * p[0] + v[1] * p[1] + v[2] * p[2];
@@ -102,6 +102,15 @@ export function parcel(o, p, arm, u) {
 export const INLET_SAMPLES = 32;
 export function transitTime(age) {
   return .74 * age / (1 + .49 * age);
+}
+
+// Integrate a smoothstep across the join. Outside the overlap this is
+// exactly max(a, b), with continuous velocity and acceleration through it.
+function smoothMax(a, b, overlap) {
+  const gap = Math.abs(a - b);
+  if (gap >= overlap) return max(a, b);
+  const u = 1 - gap / overlap;
+  return max(a, b) + overlap * u ** 3 * (4 - u) / 16;
 }
 
 export function currents(bodies = cast()) {
@@ -219,7 +228,11 @@ export function currents(bodies = cast()) {
   }
 
   function plunge(t, w, h) {
-    const uw = waterline(t);
+    const level = surfaceLevel(t);
+    // Keep each mouth on the reflection until it leaves the frame. The
+    // submerged cap sheds the surface's motion over a much longer distance.
+    const neck = smoothMax(level, -.12, .12);
+    const drift = smoothMax(level, 0, .56);
     history = new Float32Array(INLET_SAMPLES * 2);
     for (const [i, [sx, arrival, bank, plane, dark]] of leads.entries()) {
       const age = t - arrival;
@@ -241,12 +254,12 @@ export function currents(bodies = cast()) {
       } else {
         // The two streams from the photographs stay on their reflections.
         headX = cam.eye[0] + ((sx - .5) * scale * w) / h;
-        headY = cam.eye[1] + (.5 - uw) * scale;
-        // Viscous colour sinks from rest and slows into a broad curl.
-        // Keep the first length attached to the moving meniscus.
+        headY = cam.eye[1] + (.5 - neck) * scale;
+        // Sink from rest relative to the surface, then settle into the
+        // bank independently of the instant the lens goes underwater.
         const sink = .69 * age * age / (.29 + age);
         footX = mix(headX, bank, ease(.09, 1.84, age));
-        footY = mix(headY - sink * scale, 1.56 - .34 * age, ease(1.89, 2.94, t));
+        footY = mix(cam.eye[1] + (.5 - drift - sink) * scale, 1.56 - .34 * age, glide(1.65, 3.12, t));
       }
       // Once attached to a bank, release the stems from the moving
       // frame. The late carbon fold passes over our right shoulder.
@@ -262,8 +275,12 @@ export function currents(bodies = cast()) {
       const shortSide = min(1, w / h) * scale;
       const r = (dark ? .014 : .011) * (edge ? 1.18 : 1) * shortSide * (1 + 1.3 * age);
       const mouth = edge ? r : shortSide * entryRadius(dark, age);
-      const spread = age * ease(edge ? .22 : .035, edge ? .85 : .67, age) / (1 + .79 * max(0, age - 1.25));
-      const width = edge ? 1.35 * spread : max(1.64 * mouth, 1.03 * spread);
+      // Unfurl the shoulders before the spreading mist overtakes the
+      // inlet. Keep the full mushroom and all six sheets of pigment.
+      const spread = age * ease(edge ? .22 : .035, edge ? .85 : .67, age) /
+        (1 + .79 * smoothMax(0, age - 1.25, .12));
+      const shoulder = 1.64 * mouth;
+      const width = edge ? 1.35 * spread : smoothMax(shoulder, 1.03 * spread, shoulder);
       const seed = bank * 1.37;
       if (!edge) caps[i] = [footX, footY, z];
       // Transit time through the current grows as the cap falls away. A

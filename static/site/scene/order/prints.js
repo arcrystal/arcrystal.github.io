@@ -2,7 +2,10 @@
 import { CROSSING, leads, ease, mix } from './passage.js';
 import { MOUNTAIN, FUJI, PRINT_FEED } from '../../mountain-print.js';
 
-export const waterline = (t) => Math.max(0, 0.92 * (1 - (Math.max(0, t) / CROSSING) ** 2.6358381667684117));
+// The physical surface keeps moving above the lens after the visible
+// waterline reaches the edge of the viewport.
+export const surfaceLevel = t => .92 * (1 - (Math.max(0, t) / CROSSING) ** 2.6358381667684117);
+export const waterline = t => Math.max(0, surfaceLevel(t));
 
 // A continuous film meets the water and opens into a broad, slowly
 // undulating inlet. The underwater mesh reads this same cross-section

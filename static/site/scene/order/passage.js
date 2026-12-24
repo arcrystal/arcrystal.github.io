@@ -137,8 +137,8 @@ export function track(t) {
   return [...eyeAt(t), rad * yaw, rad * pitch, rad * bank, tan];
 }
 
-// Camera offsets need zero acceleration as they join the main path.
-function glide(a, b, t) {
+// Camera and current offsets need zero acceleration as they join the main path.
+export function glide(a, b, t) {
   const u = clamp((t - a) / (b - a));
   return u ** 3 * (10 + u * (-15 + 6 * u));
 }

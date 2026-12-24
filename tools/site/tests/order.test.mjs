@@ -116,6 +116,46 @@ test('the first two jets begin at the actual moving waterline on both layouts', 
     }
 });
 
+test('the two plumes keep their volume and glide through the waterline crossing', () => {
+  const flow = currents();
+  const dt = DURATION / (60 * ORDER_SECONDS);
+  for (const layout of layouts) {
+    for (const [i, [, arrival]] of leads.slice(0, 2).entries()) {
+      function sample(age) {
+        const t = arrival + age, cam = view(t, ...layout);
+        flow.prepare(t, cam, layout[0], layout[1]);
+        const { jets } = flow.buffers();
+        const start = i * 6 * 16;
+        const cap = jets.slice(start + 12, start + 15);
+        const depth = cam.fwd.reduce((s, x, j) => s + x * (cap[j] - cam.eye[j]), 0);
+        const width = jets[start + 6];
+        const y = (1 - ndc(cam, cap)[1]) / 2;
+        return { y, width, radius: .5 * width * cam.window[1] / depth };
+      }
+      // Measure in screen heights. A clamp at the crossing used to add
+      // a whole screen per second of vertical speed in a single frame.
+      let prev = sample(.15), vy, vr;
+      for (let age = .15 + dt; arrival + age < CROSSING + .61; age += dt) {
+        const next = sample(age);
+        const dy = (next.y - prev.y) / dt, dr = (next.radius - prev.radius) / dt;
+        assert.ok(dy < .8, 'the nose drifts down without shooting past the lens');
+        if (vy !== undefined) {
+          assert.ok(Math.abs(dy - vy) / dt < 3, 'steady descent across the surface');
+          assert.ok(Math.abs(dr - vr) / dt < 5, 'the shoulders open gradually');
+        }
+        prev = next;
+        vy = dy;
+        vr = dr;
+      }
+      // World-space size is independent of the lens. Preserve the full
+      // spread on either side of the point where the cap stops widening.
+      close(sample(.8).width, 1.03 * .8);
+      close(sample(1.1).width, 1.03 * 1.1);
+      close(sample(1.4).width, 1.03 * 1.4 / (1 + .79 * .15));
+    }
+  }
+});
+
 test('the diameter at the surface travels down each jet with a positive transit time', () => {
   const flow = currents();
   for (const [w,h,rect] of layouts.slice(0,2)) {

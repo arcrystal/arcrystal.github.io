@@ -625,7 +625,9 @@ The twelve prints melt down their columns in two rows on desktop and
 three on portrait screens. The original colours travel over the edges
 in continuous folds. The pigment meets its reflection on a moving
 waterline. `entryRadius` gives both halves of each central current the
-same width. Underwater, six translucent layers sample 32 earlier widths.
+same width. Only the visible waterline stops at the top of the screen.
+The stems follow `surfaceLevel` out of view while the submerged caps
+gradually shed its motion. Underwater, six translucent layers sample 32 earlier widths.
 The middle sinks from rest. The flanks lift, curl back into the cap
 and spread into thinner sheets. The two caps feed the dark e5 square
 and the ivory e2 pawn. A plume already has weight before it suggests
