@@ -409,8 +409,11 @@ page. See `tools/site/tests/{science,optics}.test.mjs` for numerical checks.
 
 ### Gravity
 
-The last blue sweep from Science reaches an outlying giant. In
-`scene/glsl/remnants.js`, two folded walls of slate and pearl gas
+Science holds still under the masthead. Both jets curl into the pulsar
+and its core becomes the first supernova. The next shocks tear through
+the lettering and scatter the chapter marks, link and information
+button into the same turning dust. In `scene/glsl/remnants.js`,
+two folded walls of slate and pearl gas
 expand past dark clouds of ash. Gold and green catch the rims of the folds.
 The third shock sweeps past the camera and a final eruption opens a
 cavity in the gas. `NOVAE` in `scene/dew-config.js` places seven ignitions

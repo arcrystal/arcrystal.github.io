@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DEFAULT_VIEW, HOME_VIEW, HOME_PHASE, ROTATION, FLOW_RATE, TAU, RAD, pulsarPose, jetFronts, jetOnScreen, poleOnScreen, signal } from '../../../static/site/scene/pulsar-model.js';
+import { DEFAULT_VIEW, HOME_VIEW, HOME_PHASE, ROTATION, FLOW_RATE, TAU, RAD, pulsarPose, gatherPulsar, jetFronts, jetOnScreen, poleOnScreen, signal } from '../../../static/site/scene/pulsar-model.js';
+import { CORE } from '../../../static/site/scene/pulsar-field.js';
 import { HOLD, cosmosEase, transitP } from '../../../static/site/lerp.js';
 import { arrivals, positionFix, TARGET } from '../../../science/page/sims/timing.js';
 
@@ -31,6 +32,33 @@ test('A seekable pulsar lands exactly on the observer and retains its orientatio
     assert.equal(pulsarPose(.23,w,h).birth,0);
     const shots=Array.from({length:241},(_,i)=>pulsarPose(i/200,w,h,box,v));
     for(let i=240;i>0;i--) assert.deepEqual(pulsarPose(i/200,w,h,box,v),shots[i]);
+  }
+});
+
+test('Gravity draws the jets in before the core and rewinds to the live Science field', () => {
+  for(const [w,h] of [[824,495],[350,287],[430,183]]) {
+    const live=Object.freeze(pulsarPose(1.2,w,h,undefined,HOME_VIEW));
+    assert.equal(gatherPulsar(live,0),live);
+    const shots=Array.from({length:61},(_,i)=>gatherPulsar(live,i/60));
+    // Follow a parcel as place() contracts its height over the poles.
+    const radius=(pose,r)=>pose.size*(CORE+(r-CORE)/(1+(pose.infall?.[0]??0)*(r-CORE)));
+    assert.equal(shots[24].size,live.size);
+    assert.ok(radius(shots[24],2)<.55*radius(live,2));
+    let spin=0;
+    for(let i=1;i<=60;i++){
+      const a=shots[i-1],b=shots[i];
+      assert.deepEqual(b.centre,live.centre);
+      assert.ok(b.phase-a.phase>spin);
+      spin=b.phase-a.phase;
+      assert.ok(Math.abs(spin-4*(b.flow-a.flow))<1e-10);
+      assert.ok(b.infall[1]>(a.infall?.[1]??0));
+      for(const r of [CORE,.2,1,3.7])assert.ok(radius(b,r)<=radius(a,r));
+    }
+    assert.equal(shots[54].infall[2],1);
+    assert.equal(shots[54].birth,1);
+    assert.ok(shots[60].size>0 && shots[60].size*CORE<1.1);
+    assert.equal(shots[60].birth,0);
+    for(let i=60;i>=0;i--)assert.deepEqual(gatherPulsar(live,i/60),shots[i]);
   }
 });
 

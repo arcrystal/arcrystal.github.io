@@ -47,6 +47,23 @@ export function jetFronts(P) {
   return [(P-.277)*23, (P-.466)*14.5, (P-.672)*15.8];
 }
 
+// Gravity starts on the live instrument. Add a little spin as the field
+// falls in, leaving the two live clocks untouched on a rewind. The long
+// jets bend and retract first. The hot surface contracts last.
+export function gatherPulsar(pose, progress) {
+  if (!(progress > 0)) return pose;
+  const p = Math.min(1, progress), pull = p*p;
+  const scale = 1-.946*ease(.19,1,pull);
+  const heat = ease(.18,.85,p);
+  const turn = 1.68*p*pull;
+  return {
+    ...pose, size: pose.size*scale,
+    phase: pose.phase+turn, flow: pose.flow+turn*.25,
+    infall: [3.64*pull,4.7*pull,heat,scale],
+    spark: 1.32*heat, birth: 1-ease(.91,1,p),
+  };
+}
+
 export function pulsarPose(P, w, h, rect = [0,0,w,h], view = DEFAULT_VIEW) {
   const [x,y,width,height] = rect;
   const skim = ease(.284,.514,P) * (1-ease(.529,.913,P));

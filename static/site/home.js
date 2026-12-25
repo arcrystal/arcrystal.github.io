@@ -13,6 +13,8 @@ import { galleryLayout, fitCaption } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
 import { approach, smoothstep, seamAt, HOLD, HELD, holdAt, holdFor, easeFor, cosmosScrollFollower, darkroomScrollFollower, racingScrollFollower, ORDER_SCENE, transitP } from './lerp.js';
 import { headerLight, trackLight } from './scene/header-light.js';
+import { NOVAE } from './scene/dew-config.js';
+import { scienceInk } from './scene/science-ink.js';
 import { getScene, STYLE_ID } from './scene/scene.js';
 import { skyline } from './skyline.js';
 import { summitFrame } from './scene/glsl/folio.js';
@@ -79,7 +81,8 @@ export function mount(main, ctx) {
   const racingReduced = matchMedia('(prefers-reduced-motion: reduce)');
   const telescope = main.querySelector('.sx-band-sim');
   const stage = telescope?.querySelector('.sx-pulsar-stage');
-  const scienceTitle = main.querySelector('.band--science .band-title a');
+  const scienceBand = main.querySelector('.band--science');
+  const scienceTitle = scienceBand?.querySelector('.band-title a');
   const bridge = main.querySelector('.ab-plate');
   const trip = bridge?.querySelector('.ab-trip');
   const sketch = bridge?.querySelector('.ab-sketch');
@@ -114,7 +117,7 @@ export function mount(main, ctx) {
     if (travel>2.4) return;
     return [box[0], sections[0].top - frameY + box[1] + box[3]*455/600, box[2], travel];
   }
-  let starBox, shine, instrumentY = 0;
+  let starBox, shine, instrumentY = 0, scienceTop = 0, typeSamples;
   function lightScience(P, rest) {
     // The sky releases before the heading clears the masthead. Let the
     // scrolling page catch up without moving the star a second time.
@@ -123,11 +126,29 @@ export function mount(main, ctx) {
       instrumentY = offset;
       telescope.style.translate = offset ? '0 ' + offset + 'px' : '';
     }
-    const arriving = P != null && P < 1.19999;
-    if (telescope && telescope.inFlight !== arriving) {
-      telescope.inFlight = arriving;
-      telescope.inert = arriving;
-      telescope.toggleAttribute('data-flying',arriving);
+    // The live field and the first supernova share one point and one
+    // clock. A seek can skip the entire explosion in either direction.
+    const gravity = P != null && racingHold ? transitP(racingHold.target) : -.2;
+    const first = (vw < 700 ? NOVAE.tall : NOVAE.wide)[0];
+    const burst = gravity >= first;
+    const state = !burst ? null : racingHold.y > 0 ? 'burst' : 'past';
+    if (scienceBand && scienceBand.getAttribute('data-nova') !== state) {
+      if (state) {
+        scienceBand.dataset.nova = state;
+        const panel = scienceBand.querySelector('.band-algo');
+        if (panel?.hidePopover && panel.matches(':popover-open')) panel.hidePopover();
+        if (panel?.classList.contains('is-open')) {
+          panel.classList.remove('is-open');
+          scienceBand.querySelector('[data-band-info]').setAttribute('aria-expanded','false');
+        }
+      } else scienceBand.removeAttribute('data-nova');
+    }
+    if (telescope) telescope.collapse = clamp((gravity+.2)/(first+.2));
+    const flying = P != null && (P < 1.19999 || burst);
+    if (telescope && telescope.inFlight !== flying) {
+      telescope.inFlight = flying;
+      telescope.inert = flying;
+      telescope.toggleAttribute('data-flying',flying);
       telescope.syncPulsar?.();
     }
     if (!scienceTitle) return;
@@ -182,12 +203,12 @@ export function mount(main, ctx) {
   const keepAt = s => s?.keep ? [s.keep[0], s.keep[1] + bandTop(s), s.keep[2], s.keep[3]] : undefined;
   function skyAt(s) {
     if (!skyCopy || !s || s.style !== 'cosmos') return;
-    const top = bandTop(s);
+    const top = s.hold ? Math.max(scienceTop, bandTop(s)) : bandTop(s);
     // The falloff behind the text extends at most 82px.
     // Leave the whole sky untouched throughout the fast part of the turn.
     if (top + skyCopy[1] >= vh+82) return;
     const rect = (r, dy) => [r[0], r[1]+dy, r[2], r[3]];
-    return { copy: rect(skyCopy, top), star: rect(starBox, top+instrumentY) };
+    return { copy: rect(skyCopy, top), star: rect(starBox, top+instrumentY), ink:typeSamples };
   }
   // (A seam's darkroom is the Photography band's, above or below it: its heading's box.)
   const darkKeep = (a, c) => keepAt(c.style === 'darkroom' ? c : a.style === 'darkroom' ? a : null);
@@ -196,6 +217,7 @@ export function mount(main, ctx) {
   const labels = {};
   function sampleInks() {
     for (const b of bands) labels[b.dataset.style] = getComputedStyle(b).color;
+    typeSamples = undefined;
     headerY = undefined;
   }
   sampleInks();
@@ -244,6 +266,11 @@ export function mount(main, ctx) {
         starBox = [box.x, box.y - r.y - instrumentY, box.width, box.height];
         const head = b.querySelector('.band-head').getBoundingClientRect();
         skyCopy = [head.left, head.top-r.top, head.width, head.height];
+        // On a short screen allow the last line to come into view first.
+        scienceTop = Math.min(headH + 12, Math.floor(vh - 12 - (head.bottom-r.top)));
+        if (holds.has(i) && b.style.getPropertyValue('--science-top') !== scienceTop + 'px')
+          b.style.setProperty('--science-top', scienceTop + 'px');
+        typeSamples = undefined;
       }
       // Chess's board, drawn by the scene (scene/board3d.js): its box, from the band's top.
       const bw = b.querySelector('.pv-board-wrap'), bwr = bw?.getBoundingClientRect();
@@ -274,7 +301,8 @@ export function mount(main, ctx) {
       }
       const race = b.querySelector('.r-band-race')?.getBoundingClientRect();
       const raceBox = race ? [race.left, race.top-r.top, race.width, race.height, 0, 0] : null;
-      return { el: b, id: b.dataset.band, style: b.dataset.style, top: r.top + sy, h: r.height, seam: 0,
+      const top = b === scienceBand && hr ? hr.bottom : r.top;
+      return { el: b, id: b.dataset.band, style: b.dataset.style, top: top + sy, h: r.height, seam: 0,
         hold: hr ? { top: hr.top + sy, h: hr.height } : null, board: boardBox, card: raceBox, keep };
     });
     const drawing = sketch?.getBoundingClientRect();
@@ -475,7 +503,14 @@ export function mount(main, ctx) {
         onCover = false;
         style = s.style;
         const next = sections[i + 1];
-        if (style === 'cosmos') shade = 100;
+        if (style === 'cosmos') {
+          shade = 100;
+          // Gravity already owns the full sky during the lead-in.
+          if (racingHold?.raw > 0) {
+            const sky = headerLight('glass',transitP(racingHold.target),root.dataset.theme==='dark',coarse.matches || vw<700);
+            if (sky.strength >= .005) { light = sky; shade = null; style = 'glass'; }
+          }
+        }
         // On the still layout the paper can reach the navigation before
         // the band itself. Follow its painted edge through the header.
         if (next?.style === 'ink' && next.seam) {
@@ -869,9 +904,11 @@ export function mount(main, ctx) {
               const bandY = bandTop(c);
               if (c.card) { card = [c.card[0], c.card[1] + bandY, c.card[2], c.card[3]]; cardR = c.card[4]; cardRot = c.card[5]; }
             } else if (science && cap) hideCaption(cap, c.top - frameY < vh);
-            // Science and its departing sky have identical screen coordinates.
-            // Let the first star brighten behind the departing instrument.
+            // Sample the settled type once, ahead of the flash. The renderer
+            // keeps the same dust on a reverse seek, even far past the band.
             const openSky = c.style === 'glass' && raw > 0;
+            if (openSky && transitP(p) < NOVAE.spent && typeSamples === undefined)
+              typeSamples = scienceInk(a.el, scienceTop);
             const clipY = (lift || openSky) && y > 0 ? 0 : science && raw < 1 ? Math.max(0, y) : y;
             // Drawn on the whole screen as if held; the strip's place on screen (clip) reveals it.
             return { region: [0, 0, vw, vh], clip: [0, clipY, vw, vh], card, cardR, cardRot, mode: 6, a: STYLE_ID[a.style] ?? 0, b: STYLE_ID[c.style] ?? 0,
@@ -977,6 +1014,7 @@ export function mount(main, ctx) {
       });
     } else if (!same) {
       lightScience(null);
+      scienceBand?.style.removeProperty('--science-top');
       windowLight = 0;
       bridge?.style.removeProperty('--window-light');
       bridge?.classList.remove('on-river');

@@ -6,7 +6,8 @@ In `lerp.js`, `GRAVITY` pairs playback times with the shader coordinate P. A mon
 
 | Playback (s) | P | Action |
 | --- | --- | --- |
-| 0–3.37 | −.2–.18 | The first halo contracts. Successive shells expand across the starfield and their inner folds start to turn. |
+| 0–0.98 | −.2–−.129 | Science holds in place. The jets curl into the pulsar and the core contracts to a point. |
+| 0.98–3.37 | −.129–.18 | The pulsar erupts. Successive shells break up the lettering and carry the grains into the turning gas. |
 | 3.37–5.65 | .18–.318 | The cloud flattens. Dust starts gathering around the future planets and moons. |
 | 5.65–7.55 | .318–.43 | The central cloud condenses, the photosphere lights up and dust coils into the planets. |
 | 7.55–7.95 | .43–.458 | The orbits spread out. A veil of loose grains continues to turn between the planets. |
@@ -54,7 +55,11 @@ Halving the step changed collected mass by less than .15 percentage points on bo
 
 ## Supernovae and solar collapse
 
-The first star’s halo contracts into a blue-white point at P −.129. Seven stars erupt in the wide layout and four in the narrow one. In `glsl/remnants.js`, `snFront` moves the centre and outer rim of each shell. `snEjecta` lights both walls of the first, third and final explosions. The third shell reaches 78% of the viewport diagonal. Dark dust crosses pale blue and slate gas, with copper and gold concentrated along the crests. In `glsl/dew.js` the expanding shocks illuminate the Science sky at each parcel’s original location. The nearer stars move across the shells. Intervening dust obscures distant points and cuts shadows into the illuminated gas.
+Science sticks at its reading position, leaving room for the last line on short screens. The bottom of the incoming spacer gives the band's position in the document even while the text is pinned. The live pulsar keeps spinning while `gatherPulsar` draws the jets inward. At P −.129 the point at the centre of the measured stage erupts. Both the sharp flash and the gas pass use that centre. `dewFront` carries the shell into the original remnant's path by P .039, when the first grains can start feeding the planets.
+
+`scene/science-ink.js` samples the browser's line breaks, type, marks, link and information button. At the flash each occupied sample becomes a small quad. In `glsl/science-ink.js` the first pressure front to reach a stroke breaks it into clusters of grains. They curl outward and join the turning sheet. Each grain counts only the shear after its release. The extra light disperses by P .254. Scrolling back restores the lettering and live links. The navigation stays available throughout.
+
+Seven stars erupt in the wide layout and four in the narrow one. In `glsl/remnants.js`, `snFront` moves the centre and outer rim of each shell. `snEjecta` lights both walls of the first, third and final explosions. The third shell reaches 78% of the viewport diagonal. Dark dust crosses pale blue and slate gas, with copper and gold concentrated along the crests. In `glsl/dew.js` the expanding shocks illuminate the Science sky at each parcel’s original location. The nearer stars move across the shells. Intervening dust obscures distant points and cuts shadows into the illuminated gas.
 
 At 2.31 seconds the expanding shells start to curve into the planetary orbits. The local rotation of each shell subsides as the larger swirl takes over. Both turn counterclockwise on screen. `snMotion` integrates the angular speed in elapsed time separately from compression, which starts at P .142. A single ray through the moving material locates the Science cloud, unspent giants, flares and sharp knots. `snMaterial` traces the gas back to its source and `snCarried` moves grains forward along the same path. The cloud flattens before it contracts radially. Inner material turns faster. From P .264 to .428 the outer folds disperse around the planetary orbits while denser knots contract toward the star.
 

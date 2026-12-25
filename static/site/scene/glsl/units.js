@@ -15,6 +15,7 @@ import { photoGLSL } from '../photo-palette.js';
 import { LENS_UNITS } from './lens.js';
 import { WORLD_PATHS, WORLD_SKIN, WORLD_OPTICS, WORLDS_VS, WORLDS_FS, MEETS_VS, MEETS_FS, MOTES_VS, MOTES_FS, STREAM_VS, STREAM_FS, TRAILS_VS, TRAILS_FS } from './worlds.js';
 import { RING_VS, RING_FS } from './ring-debris.js';
+import { INK_VS, INK_FS } from './science-ink.js';
 const pv3 = h => `vec3(${rgb(h).map(x => x.toFixed(4)).join(', ')})`;
 
 const HEAD = /* glsl */ `#version 300 es
@@ -34,7 +35,7 @@ uniform float uClick;     // 1: a click's cover (only Science's cubes read it)
 uniform vec2 uO;          // the click's origin
 uniform int uPass;        // Science's cubes: 0 those behind the axis, 1 those in front, 2 all
 uniform sampler2D uTexA;
-uniform sampler2D uTexB;
+uniform highp sampler2D uTexB;
 `;
 
 export const VHEAD = HEAD + NOISE + FLIGHT + SEAM_TEX + /* glsl */ `
@@ -1619,6 +1620,7 @@ export const UNIT_PROGRAMS = {
   shards: { vs: SHARDS_VS, fs: SHARDS_FS, verts: 6, blend: 'over' },                      // instances: the frozen drops' shards
   // The scroll's solar system (glsl/worlds.js): the dust in the galaxies' arms, each world's thread of
   // light, the planets and their sun, and, over the pieces, the light where two of them meet.
+  embers: { vs: VHEAD + SNOW_HEAD + INK_VS, fs: FHEAD + INK_FS, strip: true, verts: 4, blend: 'over' },
   streams: { vs: VHEAD + SNOW_HEAD + STREAM_VS, fs: FHEAD + NOISE + STREAM_FS, strip: true, verts: 4, blend: 'over' },
   motes: { vs: VHEAD + SNOW_HEAD + MOTES_VS, fs: FHEAD + MOTES_FS, verts: 6, blend: 'add' },
   trails: { vs: VHEAD + SNOW_HEAD + TRAILS_VS, fs: FHEAD + TRAILS_FS, strip: true, verts: 96, blend: 'add' },

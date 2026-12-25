@@ -70,7 +70,7 @@ The waveform had no recording, event or story attached. The route now comes from
 
 **Open the page.** Let the reader follow the pulsar to a navigation experiment, sort detections to recover interference or reconstruct the hidden Chess knight from light bouncing off a wall. Give each its own place in the opening index and an independent explanation. Keep the details about building the site in `#algorithms`.
 
-**Leave.** Keep the pulsar alive as it goes offscreen. The distant giant beyond it supplies the explosion that begins Gravity.
+**Leave.** Keep Science in place. Let the pulsar erupt first and the following supernovae break the words into stardust.
 
 ## Racing
 

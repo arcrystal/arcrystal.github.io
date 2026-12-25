@@ -1,6 +1,6 @@
 // The scroll renderer hands off exactly one projected field, with the same
 // orientation and clock. Only the compact illustration runs on the homepage.
-import { DEFAULT_VIEW, HOME_VIEW, ROTATION, FLOW_RATE, TAU, RAD, pulsarPose, jetOnScreen, poleOnScreen, signal } from '../../../static/site/scene/pulsar-model.js';
+import { DEFAULT_VIEW, HOME_VIEW, ROTATION, FLOW_RATE, TAU, RAD, pulsarPose, gatherPulsar, jetOnScreen, poleOnScreen, signal } from '../../../static/site/scene/pulsar-model.js';
 import { CORE, drawField, PULSAR_JOB } from '../../../static/site/scene/pulsar-field.js';
 import { arrivals, positionFix, TARGET } from './timing.js';
 
@@ -257,9 +257,10 @@ export function mount(el,{compact=false,reducedMotion=false,motion}={}){
     fold=frozen()?goal:fold+Math.sign(goal-fold)*Math.min(Math.abs(goal-fold),dt*1.32);
     zoom=frozen()?0:Math.max(0,zoom-dt*1.45);
     ctx.clearRect(0,0,W,H);
-    const showStar=mode==='signal'||(zoom>0&&!fromFold);
+    const collapse=compact ? el.collapse ?? 0 : 0;
+    const showStar=collapse<1&&(mode==='signal'||(zoom>0&&!fromFold));
     if(showStar){
-      const pose=pulsarPose(1.2,W,H,undefined,v);
+      const pose=gatherPulsar(pulsarPose(1.2,W,H,undefined,v),collapse);
       pose.size*=mode==='signal'?1:zoom*zoom;
       if(program){
         gl.viewport(0,0,field.width,field.height);

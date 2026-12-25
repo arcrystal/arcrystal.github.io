@@ -45,7 +45,7 @@ test('supernovae: discs at tilts of their own, as galaxies lie, each with room (
     assert.equal(ev.length, p.phone ? 4 : 7);
     const first = GIANTS[ev[0].giant];
     assert.ok(first.T >= 15000 && Math.hypot(first.x-.5,first.y-.5) > .35,
-      'first light is an outlying blue giant, clear of the planet diagram');
+      'the first remnant uses the outlying blue giant as its reference position');
     for (const e of ev) {
       near(e.S[0], GIANTS[e.giant].x * p.W, 1e-9); near(e.S[1], GIANTS[e.giant].y * p.H, 1e-9);
       near(e.hot, hotOf(GIANTS[e.giant].T), 1e-12);

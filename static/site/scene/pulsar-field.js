@@ -48,6 +48,7 @@ uniform int family;
 uniform float steps;
 uniform bool daylight;
 uniform vec3 fronts;
+uniform vec4 infall;   // compression, winding, heat, stellar scale
 out vec2 pressure;
 out vec2 uv;
 out vec3 light;
@@ -60,7 +61,21 @@ float hash(float i){
   uint v=((x>>((x>>28u)+4u))^x)*277803737u;
   return float((v>>22u)^v)*(1./4294967296.);
 }
-void place(vec2 d,float z){
+void place(vec2 d,float z,float r){
+  // Pull each ribbon in from its own height above the surface. The
+  // footpoints stay on the poles while the inner turns overtake the
+  // tips. Both edges share one radius so the wide jet stays coherent.
+  if(infall.x>0. && r>core){
+    float h=r-core;
+    float shrink=(core+h/(1.+infall.x*h))/r;
+    float a=-infall.y*(h*h/(.017+h*h))/(.6+r);
+    vec2 v=vec2(cos(a),sin(a));
+    // Reproject at the new depth using the compact lens in observe().
+    d=mat2(v,vec2(-v.y,v.x))*d*(shrink*(1.-.17*z)/(1.-.17*z*shrink));
+    z*=shrink;
+    float hot=infall.z*(1.-smoothstep(.09,.61,r*shrink));
+    light+=hot*light.bgr*vec3(.58,.29,.48);
+  }
   delta=d;
   vec2 at=(lens.xy+d)/viewport;
   gl_Position=vec4(2.*at.x-1.,1.-2.*at.y,clamp(-z*.193,-.95,.95),1.);
@@ -144,7 +159,7 @@ void main(){
   if(family==0||family==1||family==6){
     uv=vec2(side,2.*t-1.);
     light=magneticPole(phase);
-    place(uv*unit*(family==0?core:family==6?2.:1.35),0.);
+    place(uv*unit*(family==0?core:family==6?2.:1.35),0.,0.);
     return;
   }
   if(family==9){
@@ -163,7 +178,7 @@ void main(){
     float fading=(1.-smoothstep(.19,1.,t))*(1.24-.32*lens.w);
     light=mix(vec3(.26,.69,1.),vec3(1.,.60,.23),step(.5,i));
     light*=intensity*fading;
-    place(at+vec2(-dir.y,dir.x)*side*cone,pole.z*r);
+    place(at+vec2(-dir.y,dir.x)*side*cone,pole.z*r,r);
     return;
   }
   vec3 ice=vec3(.093,.67,1.), gold=vec3(1.,.455,.086);
@@ -210,7 +225,7 @@ void main(){
       pressure=vec2(cloud,nearSide)*life*gain*(1.-.32*lens.w);
     }
     light=hue*life*gain*(.26+.84*nearSide)*(1.-.34*lens.w);
-    place(unit*xy+vec2(-dir.y,dir.x)*side*width,p.z);
+    place(unit*xy+vec2(-dir.y,dir.x)*side*width,p.z,length(p));
     return;
   }
   float hot=pow(.5+.5*cos(11.*n.y+phase*2.),5.);
@@ -378,7 +393,7 @@ void main(){
     width*=extent;
     uv.x*=extent;
   }
-  place(unit*xy+vec2(-dir.y,dir.x)*side*width,p.z);
+  place(unit*xy+vec2(-dir.y,dir.x)*side*width,p.z,distance);
 }`;
 
 const fs = /* glsl */ `#version 300 es
@@ -388,7 +403,7 @@ in vec3 light;
 in vec2 delta;
 in vec2 pressure;
 flat in int kind;
-uniform vec4 lens, birth, spin;
+uniform vec4 lens, birth, spin, infall;
 uniform float pulse;
 uniform vec2 aperture;
 uniform bool daylight;
@@ -405,11 +420,12 @@ void main(){
     // Over a light sky, fade the shadow radially before the edges of the
     // telescope are visible. Use the same aperture throughout the landing.
     if(daylight){
-      float shade=lens.w*birth.x*(1.-smoothstep(.105,.5,length(edge)));
+      float shade=lens.w*birth.x*(1.-smoothstep(.105,.5,length(edge)/infall.w));
+      shade*=1.-.72*smoothstep(.54,1.,infall.z);
       color=vec4(.009,.056,.192,1.)*(.98*shade);
       return;
     }
-    float shade=.9*frame*birth.x*lens.w*(1.-smoothstep(.19,.98,r));
+    float shade=.9*frame*birth.x*lens.w*(1.-smoothstep(.19,.98,r))*(1.-.87*infall.z);
     color=vec4(.008,.028,.054,1.)*shade;
   }else if(kind==0){
     if(r>1.)discard;
@@ -439,6 +455,7 @@ void main(){
     body+=vec3(.11,.24,.25)*bands*bands*.067;
     // Limb light joins the star to the surrounding bloom at both poles.
     body+=vec3(.75,.59,.38)*smoothstep(.86,1.,r)*(.39+.49*abs(latitude)+.35*glint);
+    body+=infall.z*vec3(1.02,.94,.86)*(.73+.38*z);
     color=vec4(body,1.)*birth.x;
   }else if(kind==1){
     vec2 a=abs(uv);
@@ -452,6 +469,7 @@ void main(){
     // the core, independent of the steady outflow above and below.
     halo+=vec3(.63,.88,1.)*pulse*exp(-11.*r);
     halo+=pulse*(1.-lens.w)*vec3(.24,.51,.92)*exp(-4.2*r);
+    halo+=infall.z*vec3(1.,.82,.61)*exp(-6.7*r);
     color=vec4(halo*frame*birth.x*smoothstep(.056,.074,r)*(1.-smoothstep(.67,1.,r)),0.);
   }else if(kind==9){
     float x=abs(uv.x);
@@ -525,6 +543,8 @@ export function drawField(gl, {p,U}, pose, w, h, low = false, daylight = false) 
   gl.useProgram(p);
   gl.uniform2f(U.viewport,w,h);
   gl.uniform1i(U.daylight,daylight);
+  if(pose.infall)gl.uniform4fv(U.infall,pose.infall);
+  else gl.uniform4f(U.infall,0,0,0,1);
   fieldPose(gl,U,pose);
   function draw(kind,steps,n) {
     gl.uniform1i(U.family,kind);

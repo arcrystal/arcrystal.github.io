@@ -2,7 +2,7 @@
 // stadium surface. The worker prepares records and an arrival atlas; every moving element is a
 // function of progress. Click navigation keeps its radial point sink and dawn aperture.
 import { ACCRETION_SURFACE } from './accretion.js';
-import { SN, NEB_RGB, SKY, SPOTS, FREEZE, CLICK, DISC, WORLDS } from '../dew-config.js';
+import { SN, NEB_RGB, SKY, SPOTS, FREEZE, CLICK, DISC, WORLDS, STARDUST } from '../dew-config.js';
 import { WORLD_PATHS } from './worlds.js';
 import { REMNANTS } from './remnants.js';
 import { PALETTE, rgb, toLinear } from '../palette.js';
@@ -57,7 +57,9 @@ uniform sampler2D uGas;   // the lit gas over the screen at a fraction of its re
 void dewGiantsGone(float P) {
   vec4 m = dewData(25);
   int n = int(m.x), eb = int(m.y);
-  for (int k = 0; k < 7; k++) {
+  // The first slot now belongs to the live pulsar. Leave the blue
+  // giant behind it in the sky until the shell swallows that sky.
+  for (int k = uSkyStar.z>0. ? 1 : 0; k < 7; k++) {
     if (k >= n) break;
     float s = P - dewData(eb + 5 * k).z;
     if (s > -.003) gGiantGone[int(dewData(eb + 5 * k + 1).y)] = s < 0.0 ? smoothstep(-.003, 0.0, s) * .85 : 1.0;
@@ -168,6 +170,16 @@ vec4 dewDisc(vec2 u, float x, float sd, float hot, vec2 A, float spin) {
   return vec4(em, body * (1.0 - clear) * mix(.42, .9, uNight));
 }
 ${REMNANTS}
+// The core stays in the instrument. Its expanding shell drifts into the
+// old remnant's flow before the first planet-feeding grains detach.
+vec2 dewOrigin(vec2 wh,vec2 giant,int k) {
+  return k==0 && uSkyStar.z>0. ? (uSkyStar.xy+.5*uSkyStar.zw)*wh/R : giant;
+}
+vec3 dewFront(vec2 wh,vec3 event,int k,float age,float P) {
+  vec2 centre=dewOrigin(wh,event.xy,k);
+  if(k==0) centre=mix(centre,event.xy,smoothstep(event.z,${f(STARDUST.start)},P));
+  return snFront(wh,centre,k,age);
+}
 // The lit gas at a sky point (plan px), linear light, and its dust (rendered by transit.js into uGas).
 // The scroll collects the expanding fronts. Click navigation keeps the
 // separately baked gas for the drops and their refracted light.
@@ -219,7 +231,7 @@ vec4 dewGasField(vec2 qp, float P, bool click) {
     vec2 d = qp - E0.xy;
     float r = length(d), L = E1.z, Rm = E1.x;
     {
-      float range = length(ahead-E0.xy);
+      float range = length(ahead-(click ? E0.xy : dewOrigin(WH,E0.xy,k)));
       float c = 26000.0 * sc, since = s - range / c;
       float reach = 1.0 - smoothstep(1.0, 1.6, r / Rm);
       if (!click) reach = snPower(k)*exp(-range/max(WH.x,WH.y));
@@ -243,7 +255,7 @@ vec4 dewGasField(vec2 qp, float P, bool click) {
       if (k==0 && n>4) wind*=1.-smoothstep(-.039,.064,P);
       if (k==2 || k==n-1) wind=1./(1.+.57*max(age-.83,0.));
       if (wind>0.) {
-        vec3 front=snFront(WH,E0.xy,k,age);
+        vec3 front=dewFront(WH,E0.xyz,k,age,P);
         vec2 u=(ahead-front.xy)/front.z;
         if (length(u)<1.35) {
           float px=min(.027,(1.32+3.6*pull*pull)/front.z);
@@ -481,28 +493,19 @@ vec3 dewFlashes(vec2 px, float P, out float glare) {
     float s = P - E0.z;
     if (s < (k==0 ? -.064 : -.022) || s > .19) continue;
     vec4 E1 = dewData(b + 1);
-    vec2 d = px - E0.xy / toPlan;
+    vec2 d = px - dewOrigin(R,E0.xy/toPlan,k);
     float r2 = dot(d, d), L = E1.z;
     vec3 tint=mix(SN_BLUE,SN_ICE,.43);
-    // One quiet draw of light on the distant blue star. Keep the core
-    // live through the hand-off to the hot shell instead of strobing.
+    // Gather the light of the last two jets onto the same hot point.
     if (k==0 && s<.008) {
-      // A last blue-white sweep from the star washes over the
-      // intervening dust. The giant's halo contracts into the breakout.
       float breath=smoothstep(-.064,-.001,s)*(1.-smoothstep(0.,.008,s));
       float r=sqrt(r2), axis=min(abs(d.x),abs(d.y));
       float squeeze=smoothstep(-.026,-.004,s);
       float tremor=sin(s*525.)*sin(s*364.)*(1.-squeeze);
       float glow=exp(-r/(5.+(35.+11.*tremor)*(1.-squeeze)))+.25*exp(-axis/1.14-r/51.);
-      vec2 from = uSkyStar.xy+.5*uSkyStar.zw;
-      vec2 source = E0.xy/toPlan;
-      vec2 ray = normalize(source-from+vec2(.001));
-      float along=dot(d,ray), across=dot(d,vec2(-ray.y,ray.x));
-      float pass=dewG(along,mix(-.37*R.y,.08*R.y,breath),.076*R.y)*dewG(across,0.,.102*R.y);
-      if(pass>.0005) {
-        float dust = fbm3(px*.0065+4.);
-        c+=vec3(.13,.56,.38)*pass*(.09+.56*dust*dust)*sin(PI*breath);
-      }
+      float height=min(.415*uSkyStar.w,.307*uSkyStar.z);
+      vec2 pole=d/vec2(3.+.048*height,6.+.94*height*(1.-breath));
+      c+=tint*.46*exp(-dot(pole,pole))*sin(PI*breath);
       c+=tint*L*breath*((2.6+6.*squeeze)*exp(-r2/mix(48.+11.*tremor,8.,squeeze))+.84*glow);
     }
     if (s < 0.0) continue;
@@ -522,7 +525,7 @@ vec3 dewFlashes(vec2 px, float P, out float glare) {
     }
     if (k==0 || k==2) {
       float age=snAge(k,n,s);
-      vec3 front=snFront(R,E0.xy/toPlan,k,age);
+      vec3 front=dewFront(R,vec3(E0.xy/toPlan,E0.z),k,age,P);
       vec2 pos=snTurn(px-front.xy,snPlume(k,age));
       float tail=k==0 ? 1.-smoothstep(-.022,.055,P) : 1.-smoothstep(.10,.19,s);
       c+=dewKnots(pos,length(pos),front.z,E1.w,tint)*L*tail;

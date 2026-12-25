@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {parseArgs} from 'node:util';
 import {launch} from './cdp.mjs';
-import {STARDUST,ICE_SPRAY} from '../../static/site/scene/dew-config.js';
+import {NOVAE,STARDUST,ICE_SPRAY} from '../../static/site/scene/dew-config.js';
 const {values:o}=parseArgs({options:{base:{type:'string',default:'http://localhost:8100/'},full:{type:'boolean',default:false},size:{type:'string',default:'1440x900'},out:{type:'string',default:'/tmp/racing-track'},preset:{type:'string',default:'gpu'},'reduced-motion':{type:'boolean',default:false},lifecycle:{type:'boolean',default:false},paused:{type:'boolean',default:false},'context-loss':{type:'boolean',default:false}}});
 const [width,height]=o.size.split('x').map(Number),wait=ms=>new Promise(r=>setTimeout(r,ms));
 fs.mkdirSync(o.out,{recursive:true});
@@ -16,10 +16,14 @@ try{
    window.__trackWarnings=[];
    window.__trackDraws=[];
    window.__plumes=0;
+   window.__lifted=0;
    if(typeof WebGL2RenderingContext!=='undefined'){
      const draw=WebGL2RenderingContext.prototype.drawArraysInstanced;
      WebGL2RenderingContext.prototype.drawArraysInstanced=function(...a){
-       if(a[0]===this.TRIANGLE_STRIP && a[2]===4 && a[3]>1)window.__plumes=a[3];
+       if(a[0]===this.TRIANGLE_STRIP && a[2]===4 && a[3]>1 && this.canvas.classList?.contains('scene')){
+         // The ink and planet plumes overlap at .20–.254.
+         if(a[3]>1000)window.__lifted=a[3];else window.__plumes=a[3];
+       }
        if(a[2]===6 && a[3]>100){
          window.__trackDraws.push(a[3]);
          if(window.__trackDraws.length>100)window.__trackDraws.shift();
@@ -47,7 +51,21 @@ try{
  const loose=width<700?STARDUST.orbit.tall:STARDUST.orbit.wide;
  const plumesReady=()=>page.eval(n=>window.__plumes===(innerWidth<700?9:12) &&
    window.__trackDraws.includes(n+(innerWidth<700?9120:20748)),loose);
- await seek(-.2);await wait(1000);
+ const science=()=>page.eval(()=>{
+   const band=document.querySelector('.band--science'),figure=band.querySelector('.sx-band-sim');
+   const stage=figure.querySelector('.sx-pulsar-stage').getBoundingClientRect();
+   const link=band.querySelector('.band-cta a'),r=link.getBoundingClientRect();
+   return {x:stage.left+stage.width/2,y:stage.top+stage.height/2,title:band.querySelector('.band-title').getBoundingClientRect().top,
+     live:figure.classList.contains('is-live')&&!figure.inFlight,collapse:figure.collapse,
+     link:link.contains(document.elementFromPoint(r.left+6,r.top+5)),particles:window.__lifted};
+ });
+ const active=await seek(-.2);await wait(1000);
+ const landing=await science();
+ const checkPinned=s=>{
+   if(Math.hypot(s.x-landing.x,s.y-landing.y)>.6||Math.abs(s.title-landing.title)>.6)
+     throw Error('Science moved before the breakup '+JSON.stringify({landing,s}));
+ };
+ if(active&&o.full&&(!landing.live||!landing.link))throw Error('Missing live Science landing');
  const early=o.full?[-.16,-.124,-.074,-.04,.05,.125,.185,.225,.26,.29,.31,.325,.358,.38,.435,.48]:[];
  let population;
  const collapse=o.full?[.504,.518,.526,.531,.536]:[];
@@ -57,8 +75,16 @@ try{
    // The scroll follower draws intermediate frames for a small seek.
    // Count only settled frames, particularly across a draw cutoff.
    await wait(250);
-   await page.eval(()=>{window.__trackDraws=[];window.__plumes=0;});
+   await page.eval(()=>{window.__trackDraws=[];window.__plumes=0;window.__lifted=0;});
    await wait(100);
+   if(on && o.full && P<=.26){
+     const s=await science();
+     if(P<=-.124)checkPinned(s);
+     if(P===-.16&&(!s.live||!s.link||s.collapse<.45||s.collapse>.7))throw Error('Missing live Science during contraction '+JSON.stringify(s));
+     const burst=P>=(width<700?NOVAE.tall:NOVAE.wide)[0];
+     if(burst&&(s.live||s.link))throw Error('Science still interactive after the explosion');
+     if((s.particles>1000)!==(burst&&P<NOVAE.spent))throw Error('Missing or lingering Science grains at '+P);
+   }
    if(on && o.full && (P===.31 || P===.38 || P===.435)){
      // All eight planets and their moons draw plumes and moving grains.
      if(!(await plumesReady()))throw Error('Missing cloud or grain stream at '+P);
@@ -106,6 +132,17 @@ try{
    }
    dt.sort((a,b)=>a-b);raf.sort((a,b)=>a-b);return {p50:dt[len/2],p90:dt[Math.floor(.9*len)],worst:dt.at(-1),rafP90:raf[Math.floor(raf.length*.9)],rafWorst:raf.at(-1),missedFrames:raf.filter(x=>x>25).length};
  },o.full);
+ if(active&&o.full){
+   await page.eval(()=>{window.__lifted=0;});
+   await seek(-.124);await wait(350);
+   const reverse=await science();
+   checkPinned(reverse);
+   if(reverse.live||reverse.particles<1000)throw Error('Missing reverse breakup');
+   await seek(-.2);await wait(350);
+   const back=await science();
+   checkPinned(back);
+   if(!back.live||!back.link||back.collapse>.01)throw Error('Science did not recover on rewind');
+ }
  await seek(.9);await wait(300);await page.screenshot(path.join(o.out,'reverse-p0.9.png'));
  await seek(1.19);await wait(300);
  await page.eval(()=>scrollBy({top:200,behavior:'instant'}));await wait(350);

@@ -22,12 +22,12 @@ export const SN = Object.freeze({
   tauNi: 0.006, tauCo: 0.006 * 111.3 / 8.8, rise: 0.0035, epsCo: 0.174,
 });
 
-// Scroll only. Let the first star catch the pulse as the instrument
-// leaves. A wider interval between births on a phone gives the shells
-// time to unfold before their parent discs start moving together.
+// Scroll only. The pulsar erupts first. The remaining shocks lift the
+// ink into the gas, where it joins the existing dust sheet by "spent".
 export const NOVAE = Object.freeze({
   wide: Object.freeze([-.129, -.080, -.036, .018, .062, .104, .148]),
   tall: Object.freeze([-.129, -.043, .054, .133]),
+  spent: .254,
 });
 
 // The discs the supernovae open into (dew-plan.js discPoint, glsl/dew.js dewDisc).

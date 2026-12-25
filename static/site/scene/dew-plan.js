@@ -257,7 +257,7 @@ export const condensedAt = (plan, q) => shockAt(plan, q) + SN.cool;
 export const paneAt = (plan, q) => shockAt(plan, q) + 0.02;
 
 // P at which Racing's hold begins. On scroll, NOVAE sets the actual
-// ignition times separately so the first star can catch Science's last pulse.
+// ignition times separately so the live pulsar can supply the first flash.
 export function holdStartP(phone) {
   const pin = phone ? HOLD.pinTouch : HOLD.pin, L = holdFor('glass', pin);
   const R = pin * L.pin, p = L.leadIn / (R + L.leadIn + L.leadOut);

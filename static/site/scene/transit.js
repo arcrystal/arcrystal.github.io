@@ -27,7 +27,7 @@ import { createLens } from './lens-resources.js';
 import { LENS } from './lens-plan.js';
 import { UNIT_PROGRAMS } from './glsl/units.js';
 import { transitP, carveMaze, vortexPlan, vortexPlanTexels } from '../lerp.js';
-import { SPOTS, CLICK, SKY, SN, WORLDS, STARDUST, ICE_SPRAY } from './dew-config.js';
+import { SPOTS, CLICK, SKY, SN, NOVAE, WORLDS, STARDUST, ICE_SPRAY } from './dew-config.js';
 
 // Upper style id - lower style id (scene.js STYLE_ID) → the seam, each told apart by its process.
 // plan: its choreography is worked out ahead in lerp.js (PLANS below) and read from unit 5. mips: the
@@ -35,7 +35,7 @@ import { SPOTS, CLICK, SKY, SN, WORLDS, STARDUST, ICE_SPRAY } from './dew-config
 // worlds are drawn live where they show, so no snapshots are kept.
 const KINDS = {
   '0-3': { id: 'cubes', units: ['cubes:back', 'flow', 'cubes:front'], plan: true, mips: true },   // About Me → Science: a vortex
-  '3-2': { id: 'dew', units: ['streams', 'motes', 'trails', 'fieldlines', 'worlds', 'shards', 'ringDust', 'meets'], mipsA: true },   // Racing draws its destination live. Only the Science sky is sampled.
+  '3-2': { id: 'dew', units: ['embers', 'streams', 'motes', 'trails', 'fieldlines', 'worlds', 'shards', 'ringDust', 'meets'], mipsA: true },   // Racing draws its destination live. Only the Science sky is sampled.
   '2-4': { id: 'peaks', units: [], live: true },                     // Racing → Outdoors: paint into the White Mountains into art glass
   '4-5': { id: 'lens', units: ['lensDiscs'], live: true },           // Outdoors → Photography: Sidereal with a thin-lens fallback
 };
@@ -153,8 +153,23 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   }
   function dropSnap(snap) {
     snap.tex.forEach(t => gl.deleteTexture(t));
+    if (snap.ink) gl.deleteTexture(snap.ink);
     snap.fb.forEach(f => gl.deleteFramebuffer(f));
     if (snap.gas) { gl.deleteTexture(snap.gas.t); gl.deleteFramebuffer(snap.gas.fb); }
+  }
+  // The second sampler is free during Gravity. Pack only the occupied
+  // pixels of the outgoing type and replace them when the layout changes.
+  function bindInk(snap, ink) {
+    gl.activeTexture(gl.TEXTURE1);
+    if (!snap.ink) snap.ink = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, snap.ink);
+    if (ink !== snap.print) {
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 1024, ink.data.length/4096, 0, gl.RGBA, gl.FLOAT, ink.data);
+      snap.print = ink;
+    }
+    gl.activeTexture(gl.TEXTURE0);
   }
   // Racing's lit gas (glsl/dew.js dewGasField): soft, so drawn at a fraction of the screen's resolution
   // each frame it changes, into its own texture, for the ground to sample (on unit 3). Once the galaxies
@@ -694,6 +709,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const dust = STARDUST.orbit;
       const loose = orbits && P > dust.start && P < dust.end ? (w < 700 ? dust.tall : dust.wide) : 0;
       const counts = {
+        embers: orbits && P >= (w<700 ? NOVAE.tall : NOVAE.wide)[0] && P < NOVAE.spent ? s.sky?.ink?.count ?? 0 : 0,
         streams: orbits && P > .20 && P < WORLDS.still ? st.worlds - 1 : 0,
         motes: loose + (orbits && P > st.motesFrom && P < WORLDS.still ? st.motes : 0),
         trails: nWorlds, worlds: nWorlds, meets: sparks ? st.worlds + sparks : P > .53 ? nWorlds : 0,
@@ -740,6 +756,13 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
         gl.uniform1f(U.uVel, s.vel ?? 0);
         gl.uniform4f(U.uGrid, ...g);
         gl.uniform1i(U.uFirst, name === 'motes' ? loose : name === 'ringDust' ? ring : first);
+        if (name === 'embers') {
+          const { ink, star } = s.sky;
+          bindInk(snap, ink);
+          gl.uniform1f(U.uPitch, ink.pitch);
+          gl.uniform1f(U.uNight, f.night);
+          gl.uniform2f(U.uPulsar, star[0]+.5*star[2], star[1]+.5*star[3]);
+        }
         if (U.uClick) gl.uniform1f(U.uClick, 0);
         if (U.uPass) gl.uniform1i(U.uPass, pass === 'back' ? 0 : pass === 'front' ? 1 : 2);
         gl.uniform1i(U.uTexA, 0);

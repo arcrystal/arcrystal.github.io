@@ -459,6 +459,14 @@ html.gl .band-art, .is-opening ~ main .from-cover .band-art { opacity: 0; }
   }
 }
 .seam-hold + :is(.band--science,.band--outdoors) { min-height: 119svh; align-items: center; padding-bottom: 29svh; }
+/* Stop at the reading position. The incoming spacer still marks the
+   band's natural top. Release sticky positioning once it is offscreen. */
+.seam-hold + .band--science:not([data-nova="past"]) {
+  position: sticky;
+  z-index: 1; /* Above the transparent Racing spacer until ignition. */
+  top: var(--science-top, calc(var(--header-h) + 12px));
+}
+.seam-hold + .band--science[data-nova="burst"] { visibility: hidden; }
 @media (max-width: 659px) and (min-height: 541px) {
   /* Keep the portrait run-up to Gravity below the Science intro. */
   .seam-hold + .band--science { min-height: 124.8svh; align-items: start; }
