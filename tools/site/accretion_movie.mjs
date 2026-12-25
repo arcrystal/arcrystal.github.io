@@ -6,7 +6,7 @@ import {spawnSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
 import {launch} from './cdp.mjs';
 import {preparePassage} from './lens-common.mjs';
-import {ORDER_SECONDS} from '../../static/site/lerp.js';
+import {GRAVITY_SECONDS, ORDER_SECONDS} from '../../static/site/lerp.js';
 const{values:o}=parseArgs({options:{full:{type:'boolean',default:false},seam:{type:'string',default:'glass'},out:{type:'string',default:'/tmp/accretion-movies'},quarter:{type:'boolean',default:false},size:{type:'string',default:'1440x900'}}});
 const[width,height]=o.size.split('x').map(Number);fs.mkdirSync(o.out,{recursive:true});
 if(!['glass','ink'].includes(o.seam))throw Error('Expected --seam glass or ink');
@@ -43,8 +43,8 @@ try{
   const target=path.join(o.out,`${o.size}-${name}.mp4`),r=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','concat','-safe','0','-i',path.join(dir,'frames.txt'),'-vf','pad=ceil(iw/2)*2:ceil(ih/2)*2','-fps_mode','vfr','-c:v','libx264','-crf','19','-pix_fmt','yuv420p','-movflags','+faststart',target],{encoding:'utf8'});
   if(r.status)throw Error(r.stderr);console.log(target,frames.length,'frames');
  }
- const full=o.full&&!ink,first=ink?-.2:full?-.09:.49;
- const duration=ink?ORDER_SECONDS*1000:full?17600:14000;
+ const full=o.full&&!ink,first=ink||full?-.2:.49;
+ const duration=ink?ORDER_SECONDS*1000:full?GRAVITY_SECONDS*1000:14000;
  const takes=o.quarter?[['quarter',first,1.2]]:[['forward',first,1.2],['reverse',1.2,first]];
  for(const[name,a,z]of takes){
   await p.eval(a=>window.__seek(a),a);await new Promise(r=>setTimeout(r,350));
@@ -59,7 +59,7 @@ try{
   }),a,z,ink||full,o.quarter?.25:1,duration));
  }
  const sheets=path.join(o.out,`${o.size}-stages`);fs.mkdirSync(sheets,{recursive:true});
- let frame=0;const moments=ink?Array.from({length:16},(_,i)=>+(1.4*i/15-.2).toFixed(4)):[.50,.54,.58,.70,.84,.89,.93,.97,1.02,1.08,1.14,1.2];
+ let frame=0;const moments=ink?Array.from({length:16},(_,i)=>+(1.4*i/15-.2).toFixed(4)):[.504,.524,.539,.556,.564,.574,.583,.592,.606,.624,.70,.84,.89,.93,.97,1.02,1.08,1.14,1.2];
  if(full)moments.unshift(-.05,.04,.11,.18,.26,.32,.38,.45);
  for(const P of moments){
   await p.eval(P=>window.__seek(P),P);await new Promise(r=>setTimeout(r,240));

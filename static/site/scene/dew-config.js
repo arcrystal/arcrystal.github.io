@@ -26,7 +26,7 @@ export const SN = Object.freeze({
 // leaves. A wider interval between births on a phone gives the shells
 // time to unfold before their parent discs start moving together.
 export const NOVAE = Object.freeze({
-  wide: Object.freeze([-.129, -.080, -.036, .018, .062, .102, .148]),
+  wide: Object.freeze([-.129, -.080, -.036, .018, .062, .104, .148]),
   tall: Object.freeze([-.129, -.043, .054, .133]),
 });
 
@@ -37,26 +37,39 @@ export const NOVAE = Object.freeze({
 //   half-thickness sampled; layers: how many sheets sample it, for a disc seen steeply and one more face on.
 export const DISC = Object.freeze({ eye: 2.9, tilt: [26, 74, 48, 66, 38, 79, 57], phoneTilt: [32, 74, 52, 66], wind: 2.1, turn: 0.9, slab: 0.066, layers: [7, 5] });
 
-// The galaxies become a solar system (worlds-plan.js, glsl/worlds.js): the scroll only, a click keeps the
-// drops below.
-//   spin: how far each disc turns as it grows (rad); drift: how fast it turns on the clock (rad/s);
-//   whirl: how much further it turns as it falls in, quickening as a skater does; wound: how much
-//   tighter its arms wind meanwhile; fall: when the first disc starts to fall in, how much later each
-//   next one does, how long one takes; still: when the last of the gas has been gathered.
+// Per shell or secondary knot, reserve part of the stream for the
+// central star. The smaller layout samples each filament less densely.
+export const STARDUST = Object.freeze({
+  start: .039, streams: 19, primary: 6, wide: 84, tall: 48,
+  // The planetary window is relative to each remnant's own formation.
+  // Flight and the first and last waves are in units of that window.
+  delay: .04, finish: .402, stagger: .62, reference: .355,
+  flight: .51, front: -.46, tail: .63, first: .115, train: .896, scatter: .081, solid: .095,
+  solar: .31, solarTrain: .087, solarScatter: .017,
+  // High angular momentum leaves a loose population between orbits.
+  // Its optical tracers outlive the streams feeding individual worlds.
+  orbit: Object.freeze({ start: .301, lit: .412, drain: .519, end: .598, wide: 7600, tall: 2600 }),
+});
+
+// The solar system on scroll. Clicks keep their separate drops.
+//   spin: the initial winding used when choosing secondary sites,
+//   fall: when the first body starts to grow, spacing, growth duration,
+//   still: when the remaining gas has cleared.
 //   split: when dust begins gathering on the arms of the first spirals;
 //   from, settled: the worlds leave their places, and are on their orbits; samples: knots of a path to
 //   its collision, and after it; dies: when the sun burns out; tip: when the camera, which looked down on
 //   the system, tips over to the disc's own 70 degrees; until: by when the last has broken.
 export const WORLDS = Object.freeze({
-  spin: 3.4, drift: 0.07, whirl: 9.5, wound: 1.9, fall: Object.freeze([0.235, 0.014, 0.12]), still: 0.475,
-  split: .186, from: 0.262, settled: 0.43, samples: Object.freeze([150, 12]),
-  dies: Object.freeze([0.488, 0.53]), tip: Object.freeze([0.47, 0.54]), until: 0.63,
+  spin: 3.4, fall: Object.freeze([0.235, 0.014, 0.12]), still: 0.475,
+  split: .186, from: 0.262, settled: 0.43, samples: Object.freeze([1000, 64]),
+  dies: Object.freeze([0.488, 0.53]), tip: Object.freeze([0.47, 0.54]), until: 0.638,
 });
-// The clock of everything that orbits, before the collisions and after (accretion-plan.js bakeClock, glsl
-// acTimeOf): rate, the disc's units of time per unit of P once it is up to speed; slow, its share of that
-// while the worlds circle and collide, so the breaking is seen; ramp, when it quickens. The debris is
-// integrated from P from to P to.
+// The original launch law fixes initial velocities and the total
+// duration of the bake. The worker fits the intermediate times to
+// DISC_CLOCK to keep the luminous wakes at constant angular speed.
 export const BAKE = Object.freeze({ from: 0.56, to: 0.86, rate: 1320, slow: 0.3, ramp: Object.freeze([0.6, 0.74]) });
+// The last pair throws off ice crystals that travel with its broken plates.
+export const ICE_SPRAY = Object.freeze({ contact: .620, wide: 2400, tall: 640 });
 
 // The colours of the remnants' light (linear sRGB, brightest channel 1): Hα with [N II], [S II],
 // [O III], and the mixes the eye sees, as Science's palette maps them (palette.js).

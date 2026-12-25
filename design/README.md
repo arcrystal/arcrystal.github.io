@@ -7,7 +7,7 @@ Scroll on and the illustration becomes the first frame of the next chapter.
 | # | Section | Reading paper | Day | Night | Type | At rest |
 | --- | --- | --- | --- | --- | --- | --- |
 | 01 | About Me | Butter yellow | `#FFF3B8` | `#241D09` | DM Sans | A red train on a Boston bridge. The caption links to the essay on rubber tires. |
-| 02 | Science | Blue | `#DCECFB` | `#04080F` | Unbounded, JetBrains Mono | A rotating pulsar, its signal and three experiments with light. |
+| 02 | Science | Blue | `#DCECFB` | `#04080F` | Unbounded, JetBrains Mono | A rotating quasar introduces scientific discoveries and emerging technology. |
 | 03 | Racing | Apricot | `#FFEBCE` | `#261911` | DM Sans | An eight-lane track with links to the race log and the Birkie. |
 | 04 | Outdoors | Fern | `#E2EFDB` | `#0F1913` | Cormorant | A selectable skyline in climbing order over a geographic map in stained glass. |
 | 05 | Photography | Safelight | `#FBE4DC` | `#0B0A09` | DM Sans 300, JetBrains Mono | Twelve numbered prints. A photograph of Mount Fuji and one of a deer lead into Japan. |
@@ -31,8 +31,7 @@ keeps it through page turns and listens for changes from another tab.
 Science sky, Outdoors glass and Photography paper carry dark lettering on
 sky blue, spring green and coral. At night pale lettering returns over
 the deep sky, forest and safelight. The Science instruments keep a dark
-ground for faint points of light. The homepage signal changes ink with the
-sky. The theme also reaches the opening and underwater sand, so
+ground for faint points of light. The theme also reaches the opening and underwater sand, so
 a change of light leaves the camera and the scroll position in place.
 
 ### Light through the six homepage transitions
@@ -46,7 +45,7 @@ frames. The player, scroll distances, cameras and reading intervals are shared.
 |---|---|---|---|
 | About Me | A cyan reflection crosses emerald glass. Rings of gold spread across butter yellow paper. | Violet and mint curves glow against deep teal. The red train crosses the bridge in bronze light. | Follow a gridline from the wave through the spiral to the vertical edge of a tower. |
 | Science | Amber water deepens to indigo. A pocket of cobalt keeps the copper beam visible against the returning blue sky. | The warm train windows reflect in dark water. Gold and turquoise catch successive folds in the wind. | The reflection curls into the poles. The last sweep leaves the live pulse in phase. |
-| Racing | Blue and peach shocks cross the daylight sky. The rings bend across a silver mirror. | The first shell lights the dust from within. The eclipsed rings break into two gold streams. | Follow the last hot glint over the infield, into the first lane and across the white start line. |
+| Racing | A blue-white shock darkens the daylight sky. The sun contracts to a pinpoint in a platinum mirror. | The first shell lights the dust from within. The eclipsed rings break into two gold streams. | Follow the last hot glint over the infield, into the first lane and across the white start line. |
 | Outdoors | A window reflects off wet paint and snow. Warm light slips through the saddle during the thaw. | A smaller lamp gives way to blue hour, with the last warm light on the exposed ridge. | The mapped water catches the sky between ridges. Keep the selected pane as the relief settles. |
 | Photography | Gold contour lines become sunlit snow over pale mist. Copper crosses the lens and the emulsion catches the coral light. | Bronze gives way to a rose horizon and cobalt snow. A cool reflection travels along the perforations of the camera leader. | The summit eclipses the sun. The first star catches the same rays before four stars pass through the pupil. Fuji and the deer land together. |
 | Chess | The prints melt into the water. Ivory mist gathers in the light above a violet seabed. | Silver catches the crests of the carbon ink as it hardens from the foot to the crown. | The gallery stays behind the moving waterline. The sand loses its last overhead reflection at the strike, then rises into four dunes. |
@@ -227,7 +226,7 @@ turn takes 380 ms, a matched example 510 ms and the About illustration
 | From the homepage | What crosses into the article |
 | --- | --- |
 | About Me | The bridge drawing carries into the introduction. Its caption takes the train to `#hills`. |
-| Science | The pulsar keeps its viewing angle, inclination, phase and play state at `#pulsar`. Two other links open the interference lab and imaging room directly. |
+| Science | Explore Science opens the overview. The homepage shows the pulsar edge-on. The full experiment at `#pulsar` lets visitors adjust the viewing angle and magnetic inclination. |
 | Racing | The race log opens at `#races`. The separate Birkie link leads to the ski course at `#featured-race`. |
 | Outdoors | The selected summit stays lit in `#forty-eight`. A marker links to the outing in the hike log. |
 | Photography | The Fuji and deer prints lead to `#japan`. Opening an individual print uses the album’s lightbox on the homepage. |
@@ -251,7 +250,7 @@ widths below 700 CSS pixels use the touch timing.
 | --- | --- | ---: | ---: | ---: | ---: |
 | Critical Angle | About Me | 11.7 | 19.5 s | 8.36 | 13.93 s |
 | Resonance | Science | 4.8 | 8 s | 3.6 | 6 s |
-| Gravity | Racing | 11.1 | 18.5 s | 8.1 | 13.5 s |
+| Gravity | Racing | 12.45 | 20.75 s | 12.45 | 20.75 s |
 | The mountains rise | Outdoors | 9.6 | 16 s | 6.6 | 11 s |
 | Sidereal | Photography | 9.6 | 16 s | 6 | 10 s |
 | Ink finding order | Chess | 9 | 15 s | 9 | 15 s |
@@ -285,7 +284,7 @@ when frames run long. The Chess passage has its own two transparent canvases.
 
 The header’s Motion button stores the visitor’s choice in `ac-motion`.
 Pausing motion or requesting reduced motion removes the homepage holds.
-The six plots, section links, pulse trace, track, summit list, developed
+The six plots, section links, quasar, track, summit list, developed
 photographs and board remain accessible. `scene/glsl/seams.js` also supplies
 plain boundaries while the transition shaders compile.
 
@@ -301,13 +300,19 @@ The original seeded paper cells still carry the fourteen background stars
 (eight below 700 pixels). Each star and chrome drop keeps its trajectory.
 Their brightness falls locally behind the measured text and instrument
 as the section comes to rest. Racing starts on the same outlying giant.
+In `lerp.js`, `cosmosScrollFollower` eases short wheel steps while the
+storm fills the screen. The bridge, the landing, large jumps and the
+motion player use the exact scroll distance.
 
 - **Leaving the bridge.** The frame, controls and caption fade around
   the sunlit train. In `home.js` the river follows the same measured drawing as
   the arriving train. Gold gathers beneath the windows, blue in the nearer ripples.
   Each current has 224 marks. In `scene/glsl/vortex-formation.js`,
   `fromRiver` lifts the reflections, wind and sparks together from the
-  same bow of water. That lift follows the distance the bridge has
+  same bow of water. In `scene/glsl/vortex-water.js` a bent gold
+  highlight flashes three times. On the fourth beat it draws up a blue
+  reflection and the two separate. The translucent folds ride the same
+  curves as the sparks. That lift follows the distance the bridge has
   travelled, including on touch. In daylight the bank dips beneath
   the first gold curl so its edge is visible against deeper water.
   Both funnels feed from a broad lip towards a narrow eye. The gold
@@ -320,15 +325,20 @@ as the section comes to rest. Racing starts on the same outlying giant.
   and sparks together. The funnels start at roughly a third of a turn
   per second and accelerate to three turns per second as the tips meet.
   The brightest knots trace the last turns, stretching with their speed.
-- **Contact, 3.34 s on desktop, 2.41 s on touch.** The tips meet at P .25. The light
-  contracts, then races along the filaments. The path of each mark in
+- **Contact, 3.34 s on desktop, 2.41 s on touch.** As the loose sparks
+  fall in, the outer turns dim around two bright needles. At P .25 the
+  tips meet. Light runs back up the filaments from eye to lip, reaching
+  the outer turns as the jets break through. The path of each mark in
   `scene/glsl/resonance.js` bends into a field line, keeping its place
   along the curve. Two additional impressions make the near and far
   sides easier to see. A folded sheet of ejecta races out across the
   equator. Its torn edges shed sparks and light the surrounding gas
   blue above the fold and copper below it. The sheet in
   `scene/glsl/vortex-burst.js` and its light in `scene/glsl/transit.js`
-  share the same expansion. A slower pressure wave follows, catching
+  share the same expansion and inclination. Seen edge-on at P .39 the
+  sheet forms a diagonal across the star. The near edge then lifts over
+  the camera, exposing its blue underside and a thin copper rim.
+  A slower pressure wave follows, catching
   each star in the sky as it passes.
 - **Inside the field, about 4–5.8 s.** A close bank carries the camera
   past a ridge in the current sheet. The jets hold the vertical axis
@@ -336,38 +346,46 @@ as the section comes to rest. Racing starts on the same outlying giant.
   the bright patches on the spinning surface travel from limb to limb.
   Short wakes follow them around the star. The larger field arches and
   the corrugated wind turn more slowly around that same axis.
+  At normal page speed the core reaches 3.67 turns per second on
+  desktop and 4.30 on touch. Gold and blue streams wrap around its
+  equator. The inner turns follow the star while the outer ones lag.
+  Fragments leave along the tangent they had at launch. Each jet has
+  a straight spine inside a twisting sheath of expelled plasma.
   In `scene/pulsar-field.js` the hot inner columns carry pressure fronts
   out through a slower blue envelope. Three surges travel out along
   both poles. The first breaks through the funnels at P .277, the next
   throws off spray during the close pass at P .466 and the last lights
-  the wider field at P .672. The magnetic poles rotate on the
-  surface independently of the jets. A glint around the star and the
+  the wider field at P .672. The magnetic poles carry two shorter
+  beams around the surface independently of the jets. Their projected
+  length shrinks as they turn towards us. A glint around the star and the
   measured signal both use `signal()` as a pole comes into view.
   The resolve pass lowers the exposure of the
   passing plasma around the core on the inside of the turn. Light from
   the pressure front reaches the sky in `scene/glsl/vortex-release.js`.
   After the last paper faces leave, only the blurred reflection outside
   the front needs a snapshot. At P .81 the entire sky is live.
-- **Pullback and landing, about 5.8–8 s.** From P .69 the turn steers
+- **Pullback and landing, about 5.8–8 s.** The beam misses at P .80.
+  The viewing angle and magnetic inclination settle at 90° together,
+  bringing the next sweep into view at P .91. From P .69 the turn steers
   towards the instrument's resting coordinates. The sky carries the
   star there in one arc while the page catches up. On portrait screens
   the core rises above the heading. A narrow glint crosses the title
-  as the signal draws in from P 1.06. The slider becomes available at
+  before the live figure takes over at
   P 1.2. Touch uses the same phases in its six-second hold.
 
 `scene/pulsar-model.js` drives both renderers. A single field is visible at
 any instant. At release the illustration takes over the exact lens and
-orientation, then advances the pole once every 1.5 seconds and the
-surrounding plasma once every six seconds. Both phases are saved. The
-first beam on a fresh visit reaches the observer about .36 seconds after
-release. Returning visitors keep their viewing angle. The
-plot samples the dot product of the sightline and the rotating magnetic
-axis over three turns. The observer can miss both beams while watching
-the star spin. The field, rotation rate, colour and ignition are illustrative.
+orientation, then advances the pole 1.45 turns per second. The surrounding
+plasma rotates once per four turns of the pole. Both phases are saved. The
+first primary pulse on a fresh visit reaches the observer about .36 seconds
+after release. Each turn produces two pulses in
+the fixed homepage view. The field, rotation rate, colour and ignition are
+illustrative.
 
 #### Three experiments with light
 
-`science/page/observer.html` supplies the shared stage. `sims/pulsar.js`
+`science/page/observer.html` supplies the shared stage. Only the full Science
+experiment adds a signal plot and controls beneath it. `sims/pulsar.js`
 saves the viewing geometry and clock for the matching view transition and
 history navigation. Without WebGL it projects the field onto a 2D canvas.
 `static/site/sims.js` loads the figures independently near the viewport.
@@ -392,34 +410,31 @@ page. See `tools/site/tests/{science,optics}.test.mjs` for numerical checks.
 ### Gravity
 
 The last blue sweep from Science reaches an outlying giant. In
-`scene/glsl/remnants.js` a torn blue shell gives way to twin orange lobes,
-a violet jet and three curling turquoise wakes. A wide sky has three more
-explosions, a ragged red crescent, amber knots and two crossing cyan shocks.
-Each star lights its own patch of the sky. `NOVAE` in `scene/dew-config.js`
-places the ignitions at 1.05–3.06 seconds on desktop and 0.72–2.02 on a
-phone. Each remnant has a dense core that becomes a planet or the central
-sun. Smaller knots of gas gather along the spiral arms. Some explosions
-give rise to several planets, with small moons peeling away from the same
-clouds. Their hot surfaces gradually cool to mirrors. The sun dies into
-a black hole, the worlds collide in pairs and their fragments orbit the
-shadow before the disk fills in.
+`scene/glsl/remnants.js`, two folded walls of slate and pearl gas
+expand past dark clouds of ash. Gold and green catch the rims of the folds.
+The third shock sweeps past the camera and a final eruption opens a
+cavity in the gas. `NOVAE` in `scene/dew-config.js` places seven ignitions
+between 0.98 and 3.07 seconds on wide screens and four between 0.98
+and 2.95 on narrow ones.
 
-Each supernova opens into a spiral disc at its own tilt, from nearly face on
-to nearly edge on. `DISC` in `scene/dew-config.js` sets the tilts, the camera
-distance and the winding of the arms. `dewDisc` meets each sightline with
-several thin sheets through the disc, so the near side is larger and its dust
-crosses the core. `makeEvents` turns the discs until neighbours only touch at
-their outer arms. On the scroll `worldFall` winds each disc tighter and
-turns it faster as it shrinks onto the orbit of its world.
-From P .186, `branchOf` places secondary knots on the projected crests
-of those same spirals. The surrounding gas and particles follow each knot
-onto its orbit. Science's glass drops recede with the first explosion.
-For a click, `discGas` repeats the light on the CPU so the drops form along
-the arms. Change it with the shader.
+The shocks backlight the same clouds that fill the Science sky. The gas
+hides distant stars while the nearer stars move across it. As the shells
+expand, they start turning counterclockwise with the future planets.
+The inner folds turn faster. Six of every nineteen filaments from each
+planetary source feed the star. The others separate early
+and gather from all sides of a moving planet or moon. In
+`scene/glsl/worlds.js`, `dustTurn` winds both the diffuse gas and the
+individual grains into a tightening spiral. Some settle on the cooling
+crust. Others stay in orbit between the planets. The last burst of
+sunlight moves across this dust as the star collapses. The loose
+grains spiral inward through the first two collisions.
+For clicks, `dewDisc` and `discGas` form glass drops along the spiral arms.
 
-`scene/worlds-plan.js` holds the cast: who meets whom, where, when, and how
-large each world is. Change the story there. A wide screen has four
-collisions and a narrow one three. The paths are the same on every screen
+`scene/worlds-plan.js` sets the sizes and paths of the worlds. Both layouts
+have four collisions. Obsidian crust tears first, then the mirror hits the
+ringed world. A plume rises from the gas giant and the last small pair
+breaks into blue ice. The crystals follow the broken plates around the
+near bend and turn gold as they join the disk. The paths are the same on every screen
 of a kind, so the debris is too. `WORLDS` in `scene/dew-config.js` sets the
 times, and `tools/site/tests/worlds.test.mjs` fails if two worlds that are
 not meant to meet come too close.
@@ -427,14 +442,27 @@ not meant to meet come too close.
 By day the sky warms from the plane of the disk as it cools into lanes. Gold
 comes first, then rose, with blue left overhead until the paper arrives.
 
-The camera slips down among the nearer worlds at P .31–.53. The sun
-contracts, stretching the sky into arcs around its shadow. On a phone the
-view follows the collision to the right before easing back to the disk.
-At P .56 look for the planet’s rings reflected in the large mirrored planet.
-Hairlines run from the approaching contact along the edges of seeded Voronoi
+The gas spiral, the sun and the black hole share the same centre. The
+protostar contracts inside a tilted cloud in `scene/glsl/solar.js`.
+Ignition breaks through the last folds and infalling streams raise
+arches of plasma. The mature sun swells into a red supergiant. A
+shock exposes the white-hot core before the shell falls back in.
+The sky starts bending as the last point of sunlight goes out.
+The reflection on the platinum world vanishes with the sun. A single
+ripple bends the starfield and the swirling dust as the shadow forms.
+Over the next 0.59 seconds, paired arcs sweep around the shadow as
+its rim comes into focus.
+
+The camera holds the entire system in frame for all four impacts.
+At P .56 look for the companion’s rings reflected in the mirror. A thin
+seam of light opens between the two worlds. After seven frames of compression at 60 Hz,
+hairlines spread from the contact along the edges of seeded Voronoi
 cells. A shortest path tree sets the arrival at each junction and makes the
 main branches wider. The pieces part along the same edges and keep the skin
-of the world they came from.
+of the world they came from. The main pair splits into 314 pieces on
+wide screens and 160 on narrow ones, plus smaller splinters. A short
+spray of incandescent grains follows the tangent to the collision
+then curves back into the stream of fragments.
 
 `mirrorTurn` in `scene/accretion-plan.js` picks one broad facet of that planet
 whose path stays in view. Its reflection follows it through a full orbit.
@@ -445,23 +473,28 @@ drops, freezes them and splits them into the original sectors.
 
 The [accretion model](accretion.md) describes the optics and particle motion.
 `glassEase` carries the last spiral into the first orbit in one movement.
-The gas and dust coast together as the planets gather. The camera moves
-through the belt and the trails follow the worlds into contact at 6.21
-seconds on desktop and 4.31 on touch. The broken faces have 3.38 seconds
-on desktop and 2.44 on touch to circle the shadow between P .62 and .80.
+The first impact comes at 9.93 seconds. The mirror makes contact at
+10.60 seconds and its plates begin separating at 11.04. The other
+pairs meet at 11.46 and 11.98 seconds. The broken faces circle the
+shadow for 3.75 seconds between P .62 and .80. The camera starts
+moving closer to the forming disk at 13.23 seconds.
 
-The disk begins its extra turn while separate fragments are still visible.
-Its rotation builds from P .774 to .831 and carries on until .888, through
-the first wave of lane formation. The far side glows above the shadow.
+The sky, solar surface, planet spins and free orbits use a common
+clock that advances at a constant rate through the eclipse. The disk
+turns at 3.32 radians per second from the first wakes through maturity.
+Fragments retain their individual launch velocities and then settle
+into orbit. The grains start braking
+as the lanes form. The far side glows above the shadow.
 The near side cuts across it,
 revealing a darker underside. The light reaches the outer rim by P .84.
-The painted lap keeps its original pace. The ice and lane boundaries
-share the same projected rays as the lens releases. A crescent of grass
+The ice and lane boundaries share the same projected rays as the lens releases. A crescent of grass
 rolls across the shadow behind the last moving reflection. The point of
 light curves out to meet the inside lane at P 1.005. From P 1.02 to 1.14 the disk stretches
 into a stadium and the camera lifts to the measured oval.
 
-Nine luminous borders each complete one lap. Their tips brake to rest at
+The camera starts moving toward the Racing card at 18.09 seconds,
+while the lens is still unwinding. Nine luminous borders each complete
+one lap, picking out the glints of embedded grains. Their tips brake to rest at
 the white start line while the last paint cools. `scene/track-plan.js` shares
 that line, the tilt and the lane widths with the still SVG. The shader
 projects the radial slope to keep the stripes sharp through the lift.

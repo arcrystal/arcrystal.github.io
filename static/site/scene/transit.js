@@ -27,7 +27,7 @@ import { createLens } from './lens-resources.js';
 import { LENS } from './lens-plan.js';
 import { UNIT_PROGRAMS } from './glsl/units.js';
 import { transitP, carveMaze, vortexPlan, vortexPlanTexels } from '../lerp.js';
-import { SPOTS, CLICK, SKY, SN, WORLDS } from './dew-config.js';
+import { SPOTS, CLICK, SKY, SN, WORLDS, STARDUST, ICE_SPRAY } from './dew-config.js';
 
 // Upper style id - lower style id (scene.js STYLE_ID) → the seam, each told apart by its process.
 // plan: its choreography is worked out ahead in lerp.js (PLANS below) and read from unit 5. mips: the
@@ -35,7 +35,7 @@ import { SPOTS, CLICK, SKY, SN, WORLDS } from './dew-config.js';
 // worlds are drawn live where they show, so no snapshots are kept.
 const KINDS = {
   '0-3': { id: 'cubes', units: ['cubes:back', 'flow', 'cubes:front'], plan: true, mips: true },   // About Me → Science: a vortex
-  '3-2': { id: 'dew', units: ['motes', 'trails', 'fieldlines', 'worlds', 'shards', 'ringDust', 'meets'], mipsA: true },   // Racing draws its destination live. Only the Science sky is sampled.
+  '3-2': { id: 'dew', units: ['streams', 'motes', 'trails', 'fieldlines', 'worlds', 'shards', 'ringDust', 'meets'], mipsA: true },   // Racing draws its destination live. Only the Science sky is sampled.
   '2-4': { id: 'peaks', units: [], live: true },                     // Racing → Outdoors: paint into the White Mountains into art glass
   '4-5': { id: 'lens', units: ['lensDiscs'], live: true },           // Outdoors → Photography: Sidereal with a thin-lens fallback
 };
@@ -166,7 +166,9 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     // Limit the soft gas atlas on a wide canvas. Cores, ejecta, ring
     // particles and all solid silhouettes still draw at scene resolution.
     const base = w * h > 2.5e6 ? 0.32 : w * h > 0.6e6 ? 0.6 : 0.75;
-    const sc = time === null ? base : Math.min(base, Math.sqrt(3.15e5/(w*h)));
+    // The fine, folded shock fronts need more samples than the
+    // diffuse gas. Keep this size fixed so scrubbing never reallocates.
+    const sc = time === null ? base : Math.min(.86, Math.sqrt(6.2e5/(w*h)));
     const tw = Math.max(1, Math.round(w * sc)), th = Math.max(1, Math.round(h * sc));
     if (!snap.gas || snap.gas.tw !== tw || snap.gas.th !== th) {
       if (snap.gas) { gl.deleteTexture(snap.gas.t); gl.deleteFramebuffer(snap.gas.fb); }
@@ -682,8 +684,20 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const nShards = st && P > .38 && P < (orbits ? 1.11 : 1.19) ? st.orbit : 0;
       const nTrails = st && P > .502 && P < 1.035 ? st.orbit : 0;
       const nWorlds = orbits && P > WORLDS.fall[0] && P < WORLDS.until + 0.05 ? st.worlds : 0;
-      const counts = { motes: orbits && P > st.motesFrom && P < WORLDS.still ? st.motes : 0, trails: nWorlds, worlds: nWorlds, meets: P > .53 ? nWorlds : 0,
-        ringDust: orbits && P > .552 && P < .84 ? (w < 700 ? 800 : 1900) : 0, shards: nShards, fieldlines: nTrails };
+      // The impact jets follow the mirror into the disc. Keep drawing
+      // their leading world slots until the last grain joins the wake.
+      const sparks = orbits && P > .564 && P < .746 ? (st.worlds<12 ? 4300 : 8500) : 0;
+      const ring = orbits && P > .552 && P < .84 ? (w < 700 ? 800 : 1900) : 0;
+      const ice = ring && P > ICE_SPRAY.contact ? (w < 700 ? ICE_SPRAY.tall : ICE_SPRAY.wide) : 0;
+      // Draw the free grains and the grains being captured in one pass.
+      // uFirst marks the first captured grain so its seed never changes.
+      const dust = STARDUST.orbit;
+      const loose = orbits && P > dust.start && P < dust.end ? (w < 700 ? dust.tall : dust.wide) : 0;
+      const counts = {
+        streams: orbits && P > .20 && P < WORLDS.still ? st.worlds - 1 : 0,
+        motes: loose + (orbits && P > st.motesFrom && P < WORLDS.still ? st.motes : 0),
+        trails: nWorlds, worlds: nWorlds, meets: sparks ? st.worlds + sparks : P > .53 ? nWorlds : 0,
+        ringDust: ring + ice, shards: nShards, fieldlines: nTrails };
       const secondary = orbits && P > .62 && P <= .86 ? Math.ceil(nShards / 8) : 0;
       // The gas, while it shows: drawn now (it needs the plan, bound above), sampled by the ground.
       const gas = K.id === 'dew' && iceReady && renderPane && gasOn(P);
@@ -725,7 +739,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
         gl.uniform1f(U.uH, s.p ?? 0);
         gl.uniform1f(U.uVel, s.vel ?? 0);
         gl.uniform4f(U.uGrid, ...g);
-        gl.uniform1i(U.uFirst, first);
+        gl.uniform1i(U.uFirst, name === 'motes' ? loose : name === 'ringDust' ? ring : first);
         if (U.uClick) gl.uniform1f(U.uClick, 0);
         if (U.uPass) gl.uniform1i(U.uPass, pass === 'back' ? 0 : pass === 'front' ? 1 : 2);
         gl.uniform1i(U.uTexA, 0);

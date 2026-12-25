@@ -2,20 +2,56 @@
 // No state advances in the renderer. See design/accretion.md for physical/artistic boundaries.
 import { TRACK, trackFrame } from './track-plan.js';
 import { BAKE } from './dew-config.js';
+import { DISC_CLOCK, GLASS_RELEASE, GRAVITY_SECONDS, glassRaw, integratedRamp, smoothstep } from '../lerp.js';
 export const ACCRETION = Object.freeze({ inclination: 70*Math.PI/180, inner: 3.6, outer: 12,
-  absorb: 1.85, h: .7, gamma: 5, sound: .06, dt: .12, bins: 64, maxSegments: 256, tolerance: .22 });
+  absorb: 1.85, h: .52, gamma: .55, radial: 1.0, sound: .04, dt: .12, bins: 64, maxSegments: 256, tolerance: .22 });
 const TAU=2*Math.PI, clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 export const potential = r => -1/(r-1);
 export const omega = r => 1/Math.sqrt(r*(r-1)**2);
 export const circularL = r => r*r*omega(r);
 export const epicyclic2 = r => (r-3)/(r*(r-1)**3);
-// The disc's own time at P (glsl/accretion.js acTimeOf), 0 when the debris is first let go: slow while the
-// worlds circle and break, then up to speed. Times BAKE.rate, it is the solver's t.
+// The plasma runs on elapsed scroll seconds from first light. Keep the
+// original solver time through every launch, then bring the debris up to
+// that same rate. Match the exact endpoint so the physical bake is unchanged.
 export const bakeClock = (() => {
-  const {from,slow,ramp:[a,b]}=BAKE,w=b-a,x=P=>clamp((P-a)/w);
-  const F=P=>{const u=x(P);return slow*P+(1-slow)*(w*(u*u*u-.5*u*u*u*u)+Math.max(0,P-b));},zero=F(from);
-  const clock=P=>F(P)-zero;
-  clock.speed=P=>{const u=x(P);return slow+(1-slow)*u*u*(3-2*u);};
+  const {from,density,count,blend,steady,radius}=DISC_CLOCK;
+  const {slow,ramp:[a,b],to}=BAKE;
+  const launch=P=>slow*P+(1-slow)*integratedRamp(P,a,b)-slow*BAKE.from;
+  const velocity=P=>slow+(1-slow)*smoothstep((P-a)/(b-a));
+  const seconds=P=>GRAVITY_SECONDS*glassRaw(P);
+  const slope=P=>{
+    const lo=Math.max(from,P-1e-5),hi=Math.min(GLASS_RELEASE,P+1e-5);
+    return (seconds(hi)-seconds(lo))/(hi-lo);
+  };
+  const start=seconds(blend),full=seconds(steady),end=seconds(to);
+  const v0=velocity(blend)/slope(blend),finish=launch(to);
+  const rate=(finish-launch(blend)-.5*v0*(full-start))/(end-.5*(start+full));
+  const spin=rate*BAKE.rate*omega(radius);
+  // Invert the nonlinear score once in the worker. Each pair of adjacent
+  // rows gives Hermite endpoints and tangents for solver time and azimuth.
+  const rows=Array.from({length:count},(_,i)=>{
+    const P=(Math.round(from*density)+i)/density,t=seconds(P),dt=slope(P)/density;
+    const time=P<=blend ? launch(P) : P>=steady ? finish+rate*(t-end)
+      : launch(blend)+v0*(t-start)+(rate-v0)*integratedRamp(t,start,full);
+    const speed=P<=blend ? velocity(P)/density : dt*(v0+(rate-v0)*smoothstep((t-start)/(full-start)));
+    return [time,19*to+spin*(t-end),speed,spin*dt];
+  });
+  function sample(P,k,derivative=false) {
+    const x=(P-from)*density;
+    if(x>=count-1){
+      const last=rows[count-1];
+      return derivative ? density*last[k+2] : last[k]+(x-count+1)*last[k+2];
+    }
+    const i=Math.floor(Math.max(x,0)),u=Math.max(x,0)-i,v=1-u;
+    const a=rows[i][k],b=rows[i+1][k],da=rows[i][k+2],db=rows[i+1][k+2];
+    if(derivative)return density*(6*u*v*(b-a)+v*(1-3*u)*da+u*(3*u-2)*db);
+    return a+(b-a)*u*u*(1+2*v)+u*v*(v*da-u*db);
+  }
+  const clock=P=>P<=blend ? launch(P) : sample(P,0);
+  clock.speed=P=>P<=blend ? velocity(P) : sample(P,0,true);
+  clock.phase=P=>sample(P,1);
+  clock.seconds=P=>end+(clock.phase(P)-19*to)/spin;
+  clock.rows=rows;
   clock.inverse=t=>{let lo=-.5,hi=1.5;for(let i=0;i<46;i++){const m=(lo+hi)/2;if(clock(m)<t)lo=m;else hi=m;}return (lo+hi)/2;};
   return clock;
 })();
@@ -54,7 +90,10 @@ export function fitHistory(h,duration,scale) {
   // Extend the stationary pre-birth and absorbed state with zero derivative.
   const at=t=>{const q=historyAt(h,t);if(t<h[0]||t>h[h.length-6])return [t,q[1],q[2],0,0,q[5]];return q;};
   const fit=(a,b,depth)=>{
-    let worst=0;for(const f of [.25,.5,.75]){const t=a[0]+(b[0]-a[0])*f,q=historyAt(h,t),p=hermite(a,b,t);worst=Math.max(worst,Math.hypot(p[0]*Math.cos(p[1])-q[1]*Math.cos(q[2]),p[0]*Math.sin(p[1])-q[1]*Math.sin(q[2])));}
+    // At capture the angular velocity changes abruptly. Sample closer
+    // to each end of the affected intervals before accepting the fit.
+    const fractions = Math.min(a[1],b[1]) < 3 ? [.125,.25,.5,.75,.875] : [.25,.5,.75];
+    let worst=0;for(const f of fractions){const t=a[0]+(b[0]-a[0])*f,q=historyAt(h,t),p=hermite(a,b,t);worst=Math.max(worst,Math.hypot(p[0]*Math.cos(p[1])-q[1]*Math.cos(q[2]),p[0]*Math.sin(p[1])-q[1]*Math.sin(q[2])));}
     if(worst>error&&depth<8){const m=at((a[0]+b[0])/2);fit(a,m,depth+1);fit(m,b,depth+1);}
     // (The search in acOrbit is eight halvings: at that depth a segment is taken as it is.)
     else segments.push([a,b]);
@@ -69,14 +108,14 @@ export function fitHistory(h,duration,scale) {
 // Reuse the spatial hash and the pair coefficients across integration steps.
 // Reverse insertion gives increasing shard indices within each cell. The nine
 // buckets are distinct, and distant cells sharing a bucket fail the radius test.
-function neighborPairs(x,y,alive,mass,halfStep) {
+function neighborPairs(x,y,alive,mass,halfStep,radius,frequencyAt) {
   // Keep the nominal kernel through the reference desktop population. Beyond
   // that, fixed-pixel stars keep adding shards to the same physical disc.
   // Limit the swept interaction width (N * h in 2D) so the denser swarm
   // doesn't dissipate past the 85% collection window before the final infall.
   const N=x.length, h=ACCRETION.h*Math.min(1,3300/N), stride=128, mask=stride*stride-1;
   const head=new Int32Array(mask+1),next=new Int32Array(N),cell=new Int32Array(N);
-  const frequencies=new Float64Array(N),speeds2=new Float64Array(N);
+  const speeds2=new Float64Array(N);
   let pairs=new Float64Array(7*N*8);
   return () => {
     head.fill(-1);
@@ -84,7 +123,7 @@ function neighborPairs(x,y,alive,mass,halfStep) {
       const key=(Math.floor(x[i]/h)*stride+Math.floor(y[i]/h))&mask;
       cell[i]=key;next[i]=head[key];head[key]=i;
       const r=Math.hypot(x[i],y[i]),frequency=omega(r);
-      frequencies[i]=frequency;speeds2[i]=r*r*frequency**2;
+      radius[i]=r;frequencyAt[i]=frequency;speeds2[i]=r*r*frequency**2;
     }
     let count=0;
     for(let i=0;i<N;i++)if(alive[i]){
@@ -99,7 +138,7 @@ function neighborPairs(x,y,alive,mass,halfStep) {
           const d=Math.hypot(dx,dy);
           if(d<h&&d>1e-8){
             const w=1-d/h,mj=mass[j],mu=mi*mj/(mi+mj);
-            const gamma=ACCRETION.gamma*Math.sqrt(frequencies[i]*frequencies[j]);
+            const gamma=ACCRETION.gamma*Math.sqrt(frequencyAt[i]*frequencyAt[j]);
             const factor=Math.exp(-gamma*w*w*halfStep);
             const pressure=mu*ACCRETION.sound**2*(speeds2[i]+speeds2[j])/2/h*w*halfStep;
             if(count===pairs.length){
@@ -182,7 +221,7 @@ export async function prepareAccretion(plan,{dt=ACCRETION.dt,cancelled=()=>false
     page[k+5]=heat[i];used[i]=n+6;
   };
   const mass=Float64Array.from(shards,s=>s.mass);
-  const collectPairs=neighborPairs(x,y,alive,mass,dt*.5);
+  const frequencyAt=new Float64Array(N),collectPairs=neighborPairs(x,y,alive,mass,dt*.5,radius,frequencyAt);
   const interact=(pairs,reverse)=>{
     // Positions stay fixed during the two pair sweeps. Share their expensive coefficients;
     // impulses and heat are still evaluated with each sweep's current relative velocity.
@@ -207,7 +246,18 @@ export async function prepareAccretion(plan,{dt=ACCRETION.dt,cancelled=()=>false
       const g=-1/(r*(r-1)**2);vx[i]+=dt*.5*g*x[i];vy[i]+=dt*.5*g*y[i];
       x[i]+=dt*.5*vx[i];y[i]+=dt*.5*vy[i];
     }
-    const pairs=collectPairs();interact(pairs,false);interact(pairs,true);
+    const pairs=collectPairs();interact(pairs,false);
+    for(let i=0;i<N;i++)if(alive[i]){
+      const r=radius[i];
+      // Shocks in the gas damp radial excursions without torque. The
+      // kinetic energy lost in this direction heats the same fragment.
+      const vr=(x[i]*vx[i]+y[i]*vy[i])/r;
+      const damp=Math.exp(-ACCRETION.radial*dt*frequencyAt[i]);
+      const drag=(damp-1)*vr/r,work=.5*mass[i]*vr*vr*(1-damp*damp);
+      vx[i]+=drag*x[i];vy[i]+=drag*y[i];
+      dissipated+=work;heat[i]+=work;
+    }
+    interact(pairs,true);
     for(let i=0;i<N;i++)if(alive[i]){
       x[i]+=dt*.5*vx[i];y[i]+=dt*.5*vy[i];const r=Math.hypot(x[i],y[i]),g=-1/(r*Math.max(r-1,.5)**2);vx[i]+=dt*.5*g*x[i];vy[i]+=dt*.5*g*y[i];
       radius[i]=r;
@@ -250,12 +300,13 @@ export async function prepareAccretion(plan,{dt=ACCRETION.dt,cancelled=()=>false
 // A full-size orbit can occupy over a million RGBA cells. Count first, then
 // write directly into the transferable texture without a JS array per texel.
 export function accretionCells(plan) {
-  let count=plan.swarm.length*2;
+  let count=DISC_CLOCK.count+plan.swarm.length*2;
   for(const s of plan.swarm)count+=s.acFit.bins.length+3*s.acFit.segments.length;
   return count;
 }
 export function packAccretion(plan,data,meta) {
   const ac=plan.accretion;
+  for(const row of bakeClock.rows)data.set(row,4*meta++);
   data.set([meta,ac.duration,ac.scale,1],23*4);
   data.set([...ac.center,ACCRETION.bins,.86],24*4);
   let head=4*meta,off=head+8*plan.swarm.length;

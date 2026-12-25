@@ -117,6 +117,20 @@ vec3 trPaintLap(vec3 col,float phase,float radial,float laneWidth,float aa,float
  col+=sheen*(1.05*halo+.29*exp(-d/(.40*laneWidth)))*wick*spill;
  col+=white*(.89*head+.62*tail)*hotLine;
  col+=white*(.13+.10*uNight)*lamp*live*spill*exp(-470.*(lag+.005)*(lag+.005)-5.*(radial-j)*(radial-j));
+ // Pick out the crowns of the actual embedded grains one last time.
+ // The reflection runs across each lane between its two paint heads,
+ // carrying the stardust into the bend and dying at the finish line.
+ if(lamp>0. && radial>0. && radial<8. && live>0.){
+   float age=trLapAge(P,radial);
+   float delta=fract(trTravel(age)-arc+.5)-.5;
+   vec2 grid=vec2(phase,radial)*TR_CELLS;
+   vec2 cell=floor(grid),off=fract(grid)-trGrainCenter(cell);
+   float seed=hash(cell+17.5);
+   float light=delta-.19*(seed-.62);
+   float glint=exp(-dot(off,off)*18.)*smoothstep(.65,.96,seed);
+   float wake=exp(-212.*light*light)*(1.-smoothstep(.96,1.08,age));
+   col+=lamp*live*wake*(white*(.05+.72*glint)+.045*sheen);
+ }
  return col;
 }
 vec3 trStadium(vec3 col,vec2 p,float a,float inner,float laneWidth,float scale,float squash,

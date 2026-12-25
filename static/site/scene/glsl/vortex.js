@@ -7,7 +7,8 @@ import { VORTEX } from '../../lerp.js';
 import { NOISE } from './common.js';
 import { FLIGHT } from './flight.js';
 import { FOLD, WAVE } from './vortex-release.js';
-import { FUNNEL, GROW_WIND } from './vortex-formation.js';
+import { BOW_TIME } from './vortex-burst.js';
+import { CHARGE, FUNNEL, GROW_WIND } from './vortex-formation.js';
 
 const CURRENT = /* glsl */ `
 uniform float uTurn;  // wind angle including the extra turns in the longer middle
@@ -408,6 +409,8 @@ void main(){
   // veil keeps turning between the faster knots of luminous material.
   float surge=.5+.5*cos(12.*sc-4.3*uTime-22.*P+initial);
   life*=mix(.48,1.,smoothstep(.35,1.18,uRiver.w))*(.67+.74*surge);
+  float impulse=recoil(P,1.-sc);
+  life*=1.+1.52*impulse;
   // As the jet breaks through, leave a clear path between the remnants
   // of the funnels. The outer walls still carry the original colours.
   float release=smoothstep(.25,.31,P);
@@ -425,6 +428,7 @@ void main(){
     vec3 amber=mix(vec3(1.,.30,.034),vec3(1.,.68,.21),shine);
     vCol=mix(ice,amber,max(upper,.55*pulse));
     vCol=mix(vCol,mix(ice,amber,upper),forming*.68);
+    vCol=mix(vCol,vec3(1.,.97,.91),impulse*.84);
     vField=vec4(side,light,pow(shine,5.),strand);
     gl_Position=stormProject(centre.xy+vec2(-dir.y,dir.x)*side*width/centre.z,centre.z);
     return;
@@ -752,7 +756,7 @@ void main(){
   float s=ring?.21*age*age:age;
   float bank=(spray || gl_InstanceID%4==1) ? -1. : 1.;
   float light=windCover(P,bank)*smoothstep(.49,1.06,uRiver.w);
-  if(spray)light*=1.-smoothstep(contactP-.03,contactP,P);
+  if(spray)light*=1.-smoothstep(contactP-.014,contactP,P);
   if(ring)light*=smoothstep(.36,.74,P);
   if(light<=0.){gl_Position=GONE;return;}
   vec2 drift=hash2(vec2(id,5.61));
@@ -768,6 +772,11 @@ void main(){
     float width=ribbon ? 1.+scatter*cos(initial) : .43+.83*sqrt(r1);
     float phase=ribbon ? 2.26*arm+scatter*sin(initial)*1.48+PI*step(.66,r2) : initial;
     pos=inflow(s,bank,phase,width,P);
+    if(spray){
+      float pull=smoothstep(contactP-.038,contactP-.004,P+.007*drift.x);
+      pos=mix(pos,vec3(.5*S,0.),pull);
+      light*=1.-.87*pull;
+    }
     if(ribbon){
       vec3 ahead=inflow(min(1.,s+.001),bank,phase,width,P);
       vec2 tangent=onScreen(ahead).xy-onScreen(pos).xy;
@@ -874,6 +883,10 @@ uniform sampler2D layer,light;
 uniform vec2 pixels;
 uniform float quality, dock;
 uniform vec4 coreView;
+uniform float progress;
+uniform bool bowActive;
+${CHARGE}
+${BOW_TIME}
 out vec4 color;
 void main(){
   vec2 uv=gl_FragCoord.xy/pixels;
@@ -894,6 +907,9 @@ void main(){
   }
   float shadow=trail.a*.27*(1.-body.a);
   color=body+(1.-dock)*vec4(glow,shadow);
+  // Let the eye keep tracking the turning mouths while the brightest
+  // light contracts to the two points on the opposite sides of the gap.
+  color.rgb*=1.-drawIn(progress)*vec3(.49,.56,.46);
   // Stop down for the close pass. Give the unsteady foreground light a
   // blue shoulder and keep the central pearl at its original exposure.
   if(coreView.w>0.){
@@ -905,5 +921,23 @@ void main(){
     vec3 plasma=min(color.rgb,vec3(1.))*mix(vec3(.70,.655,.8),vec3(.64,.79,1.),jet);
     plasma+=vec3(.004,.021,.046)*exp(-r*1.75);
     color.rgb=mix(color.rgb,plasma,exposure);
+    // A projected sheet has zero area exactly edge-on. Resolve the
+    // last filament analytically there so it can't flicker out between
+    // samples. Its direction and centre follow the actual shock.
+    if(bowActive && progress>.35 && progress<.43){
+      float age=bowAge(progress), pitch=abs(bowPitch(age));
+      float grazing=1.-smoothstep(.024,.27,pitch);
+      vec2 v=(uv-mix(vec2(.5),coreView.xy,bowFollow(age)))*pixels;
+      float unit=min(pixels.x,pixels.y);
+      float path=abs(v.y-v.x*bowSlope(age))/max(.85,.0014*unit);
+      float x=v.x/unit;
+      float rim=exp(-path*path*.62)+.26*exp(-.08*path);
+      float s=sin(21.*x+age*8.);
+      float shine=(.95+.27*s)*(1.-smoothstep(.67,1.44,abs(x)));
+      vec3 gold=mix(vec3(1.,.52,.16),vec3(1.,.94,.69),.58+.36*s);
+      float lit=grazing*smoothstep(.11,.34,r);
+      color.rgb*=1.-.29*lit;
+      color.rgb+=lit*rim*shine*gold*1.26;
+    }
   }
 }`;

@@ -112,20 +112,54 @@ export function holdAt(sy, T, H, vh, leadIn = HOLD.leadIn, leadOut = HOLD.leadOu
 }
 // Every transit starts slowly, giving time at the foot of the band above: the progress it plays at.
 export const holdEase = p => clamp01(p) ** 1.35;
-// One continuous pace for Racing. Each row gives P and seconds per unit
-// of P on desktop and touch. Integrate once, including the time spent
-// following fragments. Separate holds here used to race through the gap
-// between the last orbit and the bright disc.
-// The extra revolution in glsl/accretion.js shares the last three
-// orbital cues. It starts in the debris and coasts into the lane wave.
-export const DISC_TURN = Object.freeze([.774, .831, .888]);
-const GLASS_PACE = [
-  [-.20, 18.382, 12.603], [-.10, 7.181, 4.923], [.16, 7.181, 4.923],
-  [.235, 6.277, 4.143], [.324, 7.03, 4.84], [.395, 7.38, 5.03], [.469, 8.369, 5.693],
-  [.588, 24.127, 16.694], [.66, 16.18, 11.54],
-  [DISC_TURN[0], 20.192, 14.872], [DISC_TURN[1], 35.506, 24.563], [DISC_TURN[2], 10.951, 9.434],
-  [.98, 17.554, 14.521], [1.108, 17.554, 14.521], [1.19, 10.14, 6.95], [1.20, 10.05, 6.89],
+// Elapsed scroll time drives motion at a constant rate. P schedules
+// ignition, contact, fracture and release independently of rotation.
+export const GRAVITY_SECONDS = 20.75;
+// A single unwrapped phase spans the first stars, the planetary
+// system and the finished disc. Keep samples through the last turn.
+const clockDensity = 8000;
+export const DISC_CLOCK = Object.freeze({
+  from: transitP(0), density: clockDensity,
+  count: 1 + Math.round((GLASS_RELEASE - transitP(0)) * clockDensity),
+  blend: .64, steady: .67, radius: 8,
+});
+const GRAVITY = [
+  [0, -.2], [.98, -.129], [1.58, -.064], [3.37, .18],
+  // Carry the sweep of the large dust sheets into the smaller orbits.
+  // Pick up speed before the last clouds settle, while both are visible.
+  [4.24, .24], [5.65, .318], [6.87, .385], [7.55, .43], [8.40, .488],
+  [8.91, .518], [9.34, .530], [9.67, .535],
+  // Keep the shadow legible. Each pair then meets as the previous one
+  // comes apart. Keep the disc on its original clock through collection.
+  [9.93, .540], [10.18, .548], [10.60, .564], [11.04, .582], [11.46, .599],
+  [11.98, .62], [13.23, .667], [15.46, .785], [16.75, .86],
+  // Let the light travel around the rails, then follow the oval
+  // opening into the two straights as the camera rises.
+  [19.05, 1.037], [20.29, 1.135], [GRAVITY_SECONDS, GLASS_RELEASE],
 ];
+// Harmonic means keep the cubic monotone even through the implosion.
+const rates = GRAVITY.slice(1).map(([t,p],i) => (p-GRAVITY[i][1])/(t-GRAVITY[i][0]));
+const slopes = GRAVITY.map((_,i) => i === 0 ? rates[0] : i === rates.length ? rates.at(-1) :
+  2 / (1/rates[i-1] + 1/rates[i]));
+export function glassEase(raw) {
+  const t = clamp01(raw) * GRAVITY_SECONDS;
+  let i = 0;
+  while (GRAVITY[i+1][0] < t) i++;
+  const [a,p] = GRAVITY[i], [b,q] = GRAVITY[i+1], h = b-a, u = (t-a)/h, v = 1-u;
+  const P = p + (q-p)*u*u*(1+2*v) + h*u*v*(v*slopes[i]-u*slopes[i+1]);
+  return (P + .2) / 1.4;
+}
+export function glassRaw(P) {
+  if (P <= -.2) return 0;
+  if (P >= GLASS_RELEASE) return 1;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 32; i++) {
+    const mid = (lo+hi)/2;
+    if (transitP(glassEase(mid)) < P) lo = mid;
+    else hi = mid;
+  }
+  return (lo+hi)/2;
+}
 // Outdoors' original pace gives the paint and glass their scroll distances. Only the dive,
 // flight and climb gain distance for the four seasons (makeFolioPacing).
 const FOLIO_PACE = [[-0.2, 6.0], [-0.08, 1.2], [0.15, 1.2], [0.3, 1.0], [0.44, 0.85], [0.76, 0.95], [0.94, 1.5], [1.1, 1.9], [1.2, 1.7]];
@@ -161,8 +195,6 @@ function paceTable(PACE) {
 // the motes settling, and the band surfacing. The lead-in's stretch is found for each pin (lensTable).
 const LENS_PACE = lead => [[-0.2, lead], [-0.142, lead], [-0.124, 1.48], [0.054, 1.48], [0.066, 1.87], [0.314, 1.87], [0.326, 1.98],
   [0.55, 1.98], [0.562, 2.23], [0.734, 2.23], [0.746, 2.97], [0.994, 2.97], [1.006, 1.86], [1.074, 1.86], [1.086, 2.68], [1.2, 2.68]];
-const GLASS_TABLE = paceTable(GLASS_PACE);
-const GLASS_TOUCH = paceTable(GLASS_PACE.map(([p, , touch]) => [p, touch]));
 const FOLIO_TABLE = paceTable(FOLIO_PACE);
 // Preserve the original lens clock for the camera and light paths. The
 // glass rests for 0.99 screens before the first current leaves a summit.
@@ -180,12 +212,9 @@ function lensTable(pin) {
 }
 function travelScreens(style,pin){
   const touch = pin === HOLD.pinTouch;
-  const seconds = style === 'glass' ? (touch ? 13.5 : 18.5) : (touch ? 10 : 16);
+  const seconds = style === 'glass' ? GRAVITY_SECONDS : (touch ? 10 : 16);
   return seconds * SCREENS_PER_SECOND;
 }
-const glassTable = pin => pin === HOLD.pinTouch ? GLASS_TOUCH : GLASS_TABLE;
-export const glassRaw = (P, pin=HOLD.pin) => glassTable(pin).inverse(P);
-export const glassEase = (raw, pin=HOLD.pin) => glassTable(pin).ease(raw);
 function invertHold(raw, pin, distanceAt) {
   if(raw<=0)return 0;
   if(raw>=1)return 1;
@@ -332,6 +361,15 @@ export function scrollFollower(omega,limit,weight,{settle=0,track=0}={}){
     previous=target;
     return target+(position-target)*blend;
   };
+}
+// Smooth isolated wheel steps while the currents fill the frame.
+// The moving paper at either end stays locked to its native position.
+export function cosmosScrollFollower(pin=HOLD.pin) {
+  const {total}=cosmosPacing(pin);
+  const start=HOLD.leadIn, end=total-HOLD.by.cosmos.leadOut;
+  return scrollFollower(44,.56/total,raw=>
+    smoothstep((raw*total-start)/.33)*smoothstep((end-raw*total)/.43),
+    {settle:.112,track:.18});
 }
 // Soften wheel steps in the orbital shot only. Keep the departing
 // Science layout, large seeks and the landing on the live oval exact.

@@ -1,11 +1,11 @@
 import { ACCRETION_GEOMETRY } from '../track-plan.js';
 import { OPTICS_GLSL } from '../accretion-optics.js';
 import { BAKE, WORLDS } from '../dew-config.js';
-import { DISC_TURN } from '../../lerp.js';
+import { DISC_CLOCK } from '../../lerp.js';
 const g = x => { const s = String(x); return /[.e]/.test(s) ? s : s + '.0'; };
 const RAMP = BAKE.ramp[1] - BAKE.ramp[0];
-const [rise, full, end] = DISC_TURN;
-const turnRate = 4*Math.PI / (end-rise);
+// BAKE.from lies on a clock knot. Read its solver and angular tangents together.
+const beltKnot = Math.round((BAKE.from - DISC_CLOCK.from) * DISC_CLOCK.density);
 // A single reflection in the parent mirror's coordinates. The long image
 // bows around the dome. The frost pinches it down to one curved facet.
 // The intact surface and the turning glass share its exact last footprint.
@@ -32,23 +32,27 @@ export const ACCRETION_COMMON=ACCRETION_GEOMETRY+/* glsl */`
 uniform float uOrbitPhase;
 vec4 acData(int i){return texelFetch(uReach,ivec2(i%1024,i/1024),0);}
 `+OPTICS_GLSL+/* glsl */`
-float acLensStrength(float P){return smoothstep(.55,.62,P)*(1.0-trEase((P-.94)/.08));}
-float acPupil(float P){return 2.5980762*smoothstep(${g(WORLDS.dies[1]-.012)},.585,P)*(1.0-trEase((P-.94)/.06));}
-// Share the rise, crest and release of the scroll speed curve. The
-// last part of the turn overlaps the first pressure wave.
+float acLensStrength(float P){return smoothstep(.537,.62,P)*(1.0-trEase((P-.94)/.08));}
+float acCriticalRadius(float P){return 2.5980762*(1.0-trEase((P-.94)/.06));}
+// The last reflected point of sunlight disappears at .530. Only then
+// can the shadow replace it, first under a broad penumbra.
+float acPupil(float P){return acCriticalRadius(P)*smoothstep(.532,.539,P);}
 float acIntegratedRamp(float P,float a,float b){
  float x=clamp((P-a)/(b-a),0.,1.);
  return (b-a)*x*x*x*(1.-.5*x)+max(0.,P-b);
 }
-float acTurn(float P){
- if(P<=${g(rise)} || P>=${g(end)})return 0.;
- return ${g(turnRate)}*(acIntegratedRamp(P,${g(rise)},${g(full)})-acIntegratedRamp(P,${g(full)},${g(end)}));
+// The last clock row precedes the first shard. Both passes read the
+// same solver time and angle even on a reverse seek or a dropped frame.
+vec2 acClocks(float P){
+ float x=clamp((P-(${g(DISC_CLOCK.from)}))*${g(DISC_CLOCK.density)},0.,${g(DISC_CLOCK.count-1)});
+ int i=min(int(x),${DISC_CLOCK.count-2});
+ float u=x-float(i),v=1.-u;
+ int base=int(acData(23).x)-${DISC_CLOCK.count}+i;
+ vec4 a=acData(base),b=acData(base+1);
+ return mix(a.xy,b.xy,u*u*(1.+2.*v))+u*v*(v*a.zw-u*b.zw);
 }
-float acTurnSpeed(float P){
- return ${g(turnRate)}*(smoothstep(${g(rise)},${g(full)},P)-smoothstep(${g(full)},${g(end)},P));
-}
-// The disc's own time at P, 0 when the debris is let go (accretion-plan.js bakeClock, times its rate).
 float acTimeOf(float P){
+ if(P>${g(DISC_CLOCK.blend)})return ${g(BAKE.rate)}*acClocks(P).x;
  float u=clamp((P-${g(BAKE.ramp[0])})/${g(RAMP)},0.0,1.0);
  return ${g(BAKE.rate)}*(${g(BAKE.slow)}*(P-${g(BAKE.from)})+${g(1-BAKE.slow)}*(${g(RAMP)}*(u*u*u-.5*u*u*u*u)+max(0.0,P-${g(BAKE.ramp[1])})));
 }
@@ -62,21 +66,12 @@ float acNear(vec2 p, float P) {
   float portrait = 1.-smoothstep(.7,1.35,acData(0).x/acData(0).y);
   return (1.+mix(.092,.026,portrait)*dive)/(1.-mix(.285,.171,portrait)*dive*front);
 }
-// Frame the collision on the right with its outbound spray on a phone.
-// Apply the same move to the sky lens, the geometry and the falling fragments.
-vec2 acPan(float P, vec2 size) {
-  float tall = 1.-smoothstep(.48,.96,size.x/size.y);
-  float k = smoothstep(.48,.578,P)*(1.-smoothstep(.578,.69,P));
-  return vec2(-.159,.029) * (tall*k);
-}
 // How the plane of the disc is seen: while there are worlds in it, from higher up (worlds-plan.js viewAt).
 float acView(float P){
  return P<${g(WORLDS.tip[1])}?mix(acData(25).z,.34202014,smoothstep(${g(WORLDS.tip[0])},${g(WORLDS.tip[1])},P)):acSquash(P);
 }
 float acPostTime(float P){
- // The scroll quickens as the lanes open. Ease the unbound grains to
- // half speed over the same interval so they coast out of the plasma.
- return ${g(BAKE.rate)}*(max(0.,P-.86)-.5*acIntegratedRamp(P,.86,${g(end)}));
+ return max(0.,acTimeOf(P)-acData(23).y);
 }
 float acHeat=0.0,acShift=1.0;
 vec2 acHeading=vec2(1.,0.);
@@ -86,15 +81,12 @@ vec2 acHeading=vec2(1.,0.);
 float acWinding(vec4 m, float phi) {
  return max(0.,(acData(int(m.x)+int(acData(24).z)).w-phi)/6.28318530718);
 }
-// Fast inner orbits ablate first. A broad cut can keep its silhouette
-// for a complete revolution, while the small splinters burn ahead of it.
-// The last cool pieces join the plasma before the lane-forming pulse.
+// A piece only melts after travelling on its own orbit. A broad cut
+// survives longer than a splinter. The ribbon follows the same path.
 float acMelt(float P, float turns, float seed, bool facet) {
- float first = (facet ? .68 : .31) + seed*.19;
- float rubbing = smoothstep(first, first+.53, turns)
-               * smoothstep(facet ? .695 : .657, facet ? .756 : .728, P);
- float finish = (facet ? .805 : .782) + seed*.035;
- return mix(rubbing,1.,smoothstep(finish-.057,finish,P));
+ float first = (facet ? .53 : .33) + seed*.16;
+ return smoothstep(first, first+.43, turns)
+      * smoothstep(facet ? .667 : .648, facet ? .746 : .728, P);
 }
 float acTurns=0.,acDepth=0.;
 vec2 acOrbit(vec4 m,vec4 end,float duration,float P){
@@ -112,16 +104,21 @@ vec2 acOrbit(vec4 m,vec4 end,float duration,float P){
  acHeat=mix(d.z,d.w,u);return p;
 }
 vec2 acPosition(int k,float P,bool secondary){
- vec4 h=acData(23),m=acData(int(h.x)+k*2);vec3 frame=acFrame(acData(0).xy,acData(19),P);
+ vec4 h=acData(23),m=acData(int(h.x)+k*2);vec3 frame=trFrame(acData(0).xy,acData(19),P);
  vec4 end=acData(int(h.x)+k*2+1);
  float stop=acStop(m.y,fract(float(k)*.618034));
  vec2 orbit=acOrbit(m,end,h.y,acBrake(P,stop));float r=orbit.x,phi=orbit.y;
- // The belt was going round before any of it was let go.
- if(P<${g(BAKE.from)})phi-=acTimeOf(P)/(sqrt(r)*(r-1.0));
+ // The belt turns with the planets while the shadow is forming.
+ // Match the exact launch slope as the first pieces enter the solver.
+ if(P<${g(BAKE.from)}) {
+  vec4 launch=acData(int(h.x)-${DISC_CLOCK.count-beltKnot});
+  float motion=(acClocks(P).y-launch.y)*${g(BAKE.rate)}*launch.z/launch.w;
+  phi-=motion/(sqrt(r)*(r-1.0));
+ }
  // The display clock changes the viewing angle only. Resting on a
  // frame cannot age its fragments or hasten the disc.
  acTurns=acWinding(m,phi);
- phi-=uOrbitPhase+acTurn(P);
+ phi-=uOrbitPhase;
  acDepth=r*sin(phi);
  float beta=min(.65,sqrt(max(r,1.85))/(max(r-1.0,.85)*1.41421356));
  acShift=sqrt(max(0.0,1.0-1.0/max(r,1.01)))*sqrt(1.0-beta*beta)/(1.0+beta*.93969262*cos(phi));
@@ -148,6 +145,9 @@ vec2 acPosition(int k,float P,bool secondary){
  // The table describes the initial 70° view. Carry only its optical displacement
  // into the lifting camera so a vanishing lens leaves the exact painted lane.
  if(lens>.00001)projected+=acLens(local*24.0,lens,secondary)/24.0-local*vec2(1.0,.34202014);
+ // A plunging grain disappears beneath the shadow even if its
+ // final lensed image would otherwise hang at the photon ring.
+ if(r<3.1)projected*=mix(1.,smoothstep(1.85,3.1,r),smoothstep(.0,.006,P-m.w));
  return frame.xy+trRotate(projected)*frame.z;
 }
 `;
@@ -175,45 +175,52 @@ float acSourceR(float b,float psi,float flatR,float lens){
  return r;
 }
 
-// Orbiting dust and hot filaments. Shear the polar sampling frame, never
-// linear time times radius (which would wind up indefinitely on a long hold).
+// Sample the orbit as a direction, so neither turbulence nor luminous
+// pressure ridges have a seam. The shear is bounded on a long hold.
 vec3 acEmission(vec2 dir,float r,float clock,float footprint,float secondary,float peak){
- if(r<3.12||r>13.5)return vec3(0.0);
- float hot=exp(-.18*max(0.0,r-4.3));
- float beta=sqrt(.5*r)/(r-1.0);
- float shift=sqrt((1.0-1.0/r)*(1.0-beta*beta))/(1.0+beta*.93969262*dir.x);
- // Inverse sample the rotating disc. Positive lookup rotation moves its
- // visible filaments in the same direction as decreasing orbital phi.
+ if(r<3.12||r>13.5)return vec3(0.);
+ float beta=sqrt(.5*r)/(r-1.);
+ float shift=sqrt((1.-1./r)*(1.-beta*beta))/(1.+beta*.93969262*dir.x);
  vec2 flow=rot(clock-r*.54)*dir;
- float eddy=noise(flow*3.0+vec2(r*.58,r*.91));
- float x=r+.26*(eddy-.5)+.045*flow.x;
- float vein=noise(vec2(3.45*x,1.75*flow.x)+flow.y*1.65);
- float dust=noise(vec2(8.2*x+flow.x*3.1,flow.y*4.8)+vein*1.3);
- float ridge=.5+.5*sin(33.0*x+6.0*vein+4.0*flow.x);
- float lace=mix(.35,ridge*ridge,1.0-smoothstep(.045,.19,footprint));
- float detailNoise=noise(vec2(x*16.0,flow.y*9.0)+flow.x*5.0+vec2(vein,dust));
- float details=.12+.72*vein*vein+.61*dust*dust+lace*.40;
- details*=1.0+(detailNoise-.5)*.85*(1.0-smoothstep(.058,.16,footprint));
- float inner=acBell((x-3.88)/.32)+.64*acBell((x-4.7)/.75);
- float edge=smoothstep(3.14,3.75,x)*(1.0-smoothstep(9.3,13.25,x));
- float light=edge*details*(.72*hot+inner)*(.39+.82*shift*shift);
- // A blue-white approaching limb and copper cooler side. Roll the brightest
- // streaks through cream so small bright ice grains remain legible against them.
- vec3 tint=mix(vec3(1.62,.38,.081),vec3(1.45,.90,.44),smoothstep(.54,1.23,shift));
- tint=mix(tint,vec3(.74,1.14,1.62),smoothstep(1.045,1.45,shift)*hot);
- // Long, travelling compressions survive the speed of the turn. Let a
- // bright crest run into a shadowed trough, even on the approaching limb.
- float crest=smoothstep(.18,.95,flow.x+.39*flow.y+.6*(eddy-.5));
- float river=noise(1.8*flow+vec2(.68*x,1.06*x)+.34*vein);
- float braid=smoothstep(.36,.75,river+.18*(vein-.5));
- float pressure=.48+1.54*braid+.94*crest+.40*hot;
- // Gas already boosted along the approaching limb needs less gain.
- // Keep the narrower troughs visible through the bright passage.
- light*=mix(1.,.90+(pressure-.90)/(1.+.37*light*light),peak);
- vec3 ember=mix(vec3(1.73,.26,.054),vec3(1.69,.64,.14),smoothstep(.60,1.05,shift));
- ember=mix(ember,vec3(.90,1.18,1.65),smoothstep(.99,1.40,shift)*hot);
- tint=mix(tint,ember,peak*.81);
- return 1.0-exp(-light*(tint+hot*.17*light)*mix(1.0,.45,secondary));
+ float eddy=noise(flow*3.2+vec2(.63,.92)*r)-.5;
+ float x=r+.38*eddy+.082*flow.x;
+ float vein=noise(vec2(3.45*x,3.1*flow.x)+flow.y*2.65);
+ float dust=noise(vec2(8.2*x+flow.x*4.1,flow.y*6.8)+vein*1.3);
+ float y=x+.106*(vein-.5)+.044*(dust-.5);
+ // Alternating compression and rarefaction on three scales. Average
+ // the narrow strands out first as the disc foreshortens.
+ float river=noise(vec2(1.73*y,1.34*flow.x)+flow.y*.65);
+ float wake=.5+.5*sin(5.12*y+2.7*river+1.6*flow.x);
+ float trough=smoothstep(.27,.69,.56*river+.44*wake);
+ float ridge=.5+.5*sin(24.*y+4.6*vein+3.25*flow.y);
+ float lace=mix(ridge*ridge,.375,smoothstep(.041,.166,footprint));
+ vec2 twist=vec2(vein,dust)-.5;
+ float fibril=noise(vec2(18.*y,21.*flow.y)+flow.x*15.+1.7*twist);
+ float fine=mix(fibril*fibril,.29,smoothstep(.026,.13,footprint));
+ float strands=.07+.34*vein+.79*dust*dust+lace*(.40+1.22*fine)+fine*.85;
+ float crest=smoothstep(.05,1.,flow.x+.39*flow.y+.72*eddy);
+ float gas=(.055+trough*(.90+.48*peak)+.13*crest)*strands;
+ // Advect the smallest knots with the flow at each radius. Use a
+ // coarser shear here so the hot flakes retain some angular width.
+ vec2 orbit=rot(.43*r)*flow;
+ float knots=noise(orbit*(6.*r)+y*3.4+twist*2.3);
+ float flecks=noise(orbit*(18.*r)+vec2(10.,2.)*y+2.8*vec2(knots,fibril));
+ float fractures=smoothstep(.57,.91,knots*.54+flecks*.46);
+ float sparks=(.24+2.0*fractures)*fractures*smoothstep(.41,.68,dust+.23*fibril);
+ gas*=.55+.85*knots;
+ float lip=acBell((y-3.89)/.19);
+ float heat=exp(-.197*max(0.,y-4.1));
+ float edge=smoothstep(3.12,3.64,x)*(1.-smoothstep(9.7,13.18,x));
+ float flux=(gas*heat+.79*lip+.19*acBell((y-4.53)/.61))*edge;
+ flux*=(.55+.49*shift*shift)*mix(1.,.56,secondary);
+ flux+=sparks*peak*edge*(.51+.41*heat)*(1.-smoothstep(.07,.19,footprint));
+ // Preserve the approaching limb's Doppler boost without turning
+ // entire bands white. Copper cools outward, champagne wraps the
+ // inner orbits, and only the densest ridges reach platinum.
+ float temperature=heat+.16*(shift-.84)+.12*(vein-.5);
+ vec3 metal=mix(vec3(1.7,.38,.067),vec3(1.54,.79,.21),smoothstep(.26,.79,temperature));
+ metal=mix(metal,vec3(1.19,1.16,1.23),smoothstep(.89,1.21,temperature+.17*lip));
+ return 1.-exp(-flux*(metal+vec3(.08,.14,.22)*flux));
 }
 
 // Trace two more crossings of this same light ray, at constant opening
@@ -229,16 +236,16 @@ vec3 acLayer(float b,vec2 axis,float angle,float clock,float side,float pixel){
  float swell=noise(flow*2.4+vec2(.83*r,.43*r));
  float x=r+.44*(swell-.5);
  float fold=noise(vec2(2.7*x+flow.y,flow.x*2.7+flow.y*1.6));
- float stream=smoothstep(.23,.84,swell*.65+fold*.42);
+ float stream=smoothstep(.36,.79,swell*.65+fold*.42);
  float fringe=.5+.5*sin(17.*x+5.*fold+3.*flow.x);
  float band=mix(.36,fringe*fringe,1.-smoothstep(.045,.16,pixel));
  float edge=smoothstep(3.25,4.22,x)*(1.-smoothstep(9.,13.45,x));
  float bright=1.-smoothstep(-.92,.85,dir.x);
  float heat=exp(-.16*max(x-4.,0.));
  float facing=smoothstep(-.18,.38,side*dir.y);
- float flux=edge*facing*heat*(.24+.76*stream)*(.45+.55*bright);
- vec3 low=mix(vec3(.89,.105,.023),vec3(1.,.31,.069),bright);
- vec3 high=mix(vec3(1.,.43,.13),vec3(1.,.84,.56),bright);
+ float flux=edge*facing*heat*(.06+.94*stream)*(.56+.44*bright);
+ vec3 low=mix(vec3(.89,.178,.027),vec3(1.,.45,.097),bright);
+ vec3 high=mix(vec3(1.,.50,.14),vec3(1.,.83,.55),bright);
  // The underside is thicker and absorbs more blue. A sparse, hot
  // filament above the plane catches light where the flow compresses.
  return side>0. ? low*flux*(.52+band) : high*flux*(.18+1.52*band*stream);
@@ -249,6 +256,9 @@ vec3 acLayer(float b,vec2 axis,float angle,float clock,float side,float pixel){
 // paint.
 const float AC_RAIL_START=.32;
 float acRailPhase(float age) {
+ // The facet is already travelling round the lip before the paint
+ // launch. Match the launch position and angular velocity exactly.
+ if(age<0.)return AC_RAIL_START+age*(1.22+(1.-AC_RAIL_START)/.46+.95*age);
  float t=clamp(age/.46,0.,1.);
  return 1.+trTravel(age)-(1.-AC_RAIL_START)*(1.+t)*(1.-t)*(1.-t);
 }
@@ -314,59 +324,76 @@ vec3 acForge(vec3 col,vec2 dir,float r,float aa,float P,float clock,float scale)
  float d=abs(radial-j)*1.05;
  float gate=smoothstep(.856,.866,P)*(1.0-smoothstep(.924,.94,P));
  float front=3.35+10.25*clamp((P-.86)/.07,0.0,1.0);
- vec2 arc=rot(clock+11.4*P-.7*r)*dir;
+ vec2 arc=rot(clock+11.4*.86-.7*r)*dir;
  float wind=arc.y*.34+arc.x*arc.y*.45;
  float lead=front+wind-r;
- float impulse=acBell(lead/.29)+.32*acBell(lead/.91);
+ // The pulse dissipates as it reaches the last lane.
+ float impulse=(acBell(lead/.22)+.23*acBell(lead/.81))*(1.-smoothstep(12.,12.89,r));
  float written=smoothstep(-.65,.25,front-3.6-j*1.05+wind)*smoothstep(.856,.864,P);
+ // The foreground gives the track away first. One strand after
+ // another straightens into the *actual* lane geometry. The pressure
+ // wave will carry these marks all the way around the heated disc.
+ if(j>=5. && written<1. && d<.49){
+  float pull=trEase((P-.807-.011*(j-5.))/.038);
+  float lock=pull*smoothstep(.02,.62,dir.y+.22*dir.x)*(1.-written);
+  float thread=trStripe(d,max(.032,.73*aa)+.014*(1.-pull),aa);
+  float shoulder=acBell(d/.20);
+  float flash=acBell((dir.x+.51+.07*(8.-j))/.19);
+  col*=1.-lock*.74*shoulder;
+  col+=vec3(1.,.59,.24)*(.16*shoulder+.68*thread)*lock;
+  col+=vec3(.97,.94,.91)*flash*(.15*shoulder+.73*thread)*lock;
+ }
+ float phase=trShapePhase(dir*r,0.,r);
+ vec3 reflection=vec3(0.);
+ if(P>.829 && P<1.015 && r<5.6) {
+  float age=trLapAge(P,0.)-trLapAge(2.*TR_LAUNCH-P,0.);
+  float lag=fract(acRailPhase(age)-phase+.5)-.5;
+  float live=smoothstep(.829,.872,P)*(1.-smoothstep(.333,.41,age))
+         +smoothstep(.49,.526,age)*(1.-smoothstep(.526,.582,age));
+  // A platinum head, white lens flare and long cooling wake.
+  float tip=acBell(lag/.013)*acBell((r-3.6)/(.14+aa));
+  float plume=acBell((lag-.031)/.054)*acBell((r-3.6-.9*lag)/(.30+aa));
+  float spike=acBell(lag/.0032)*acBell((r-3.6)/.75);
+  reflection=live*(vec3(.80,.94,1.)*(1.4*tip+.63*spike)+vec3(.52,.76,1.)*plume*.62);
+ }
+ if(P<=.856)return col+reflection;
  float cool=trEase((P-.921-.026*clamp(radial/8.0,0.0,1.0)+wind*.009)/.062);
  float band=smoothstep(3.6-aa,3.6+aa,r)*(1.0-smoothstep(12.0-aa,12.0+aa,r));
  // Heat pools behind the wave before it sinters into the running surface.
  float molten=written*(1.0-cool);
- float phase=trShapePhase(dir*r,0.,r);
  vec3 clay=trRubber(dir*r/24.0,radial,phase,scale);
- col=mix(col,clay,band*(cool+.44*molten));
+ col=mix(col,clay,band*(cool+.42*molten));
+ col*=1.-.27*molten*band;
  vec3 temper=mix(vec3(1.,.72,.42),vec3(1.,.42,.098),uNight);
- col+=temper*gate*impulse*.67;
+ col+=temper*gate*impulse*.56;
  // A last broad reflection breaks up into the texture of the rubber.
  col+=clay*mix(vec3(.20,.43,.55),vec3(.28,.109,.031),uNight)*molten*band*
       smoothstep(.23,.92,-dir.y)*(.72+.28*arc.x);
- col+=vec3(.61,.20,.042)*molten*((.23+.12*arc.y)*band+.57*exp(-d*6.4));
- if(P>TR_LAUNCH && P<1.015 && r<5.6) {
-  float age=trLapAge(P,0.);
-  float lag=fract(acRailPhase(age)-phase+.5)-.5;
-  float live=smoothstep(0.,.045,age)*(1.-smoothstep(.333,.41,age))
-         +smoothstep(.49,.526,age)*(1.-smoothstep(.526,.582,age));
-  // The hot point has a tail of embers curving into lane one. Keep it
-  // broad enough to read even on the foreshortened side of a phone.
-  float tip=acBell(lag/.018)*acBell((r-3.6)/(.14+aa));
-  float plume=acBell((lag-.036)/.053)*acBell((r-3.6-.9*lag)/(.42+aa));
-  col+=live*(vec3(1.,.93,.65)*tip+mix(vec3(1.,.64,.19),vec3(.52,.83,1.),uNight)*plume*.70);
- }
- return trPaintLap(col,phase,radial,1.05/24.,aa/24.,P,written,0.,dir*r/24.);
+ col+=vec3(.61,.20,.042)*molten*((.13+.09*arc.y)*band+.46*exp(-d*6.4));
+ return trPaintLap(col,phase,radial,1.05/24.,aa/24.,P,written,0.,dir*r/24.)+reflection;
 }
 // Where the disc has been fed by P: from each collision its debris goes round with the disc, spreading ahead
 // and behind until it has closed the ring (dew-plan.js packDew: the angle and radius it broke at, when, and
 // the disc's time then).
-float acFed(vec2 dir,float r,float P){
- float now=acTimeOf(P),rate=1.0/(sqrt(max(r,1.5))*max(r-1.0,.5)),fed=0.0;
+float acFed(vec2 dir,float r,float P,float clock){
+ float fed=0.0;
  int base=int(acData(17).w);
  for(int j=0;j<4;j++){
   vec4 hit=acData(base+j);
   float age=P-hit.z;
   if(age<=0.0)continue;
-  float at=hit.x-(now-hit.w)*rate,along=acos(clamp(dot(dir,vec2(cos(at),sin(at))),-1.0,1.0));
+  float at=hit.x-(clock-hit.w),along=acos(clamp(dot(dir,vec2(cos(at),sin(at))),-1.0,1.0));
   // A narrow wake can wrap round the hole without illuminating the
-  // unvisited portion of a lane. Shear stretches it before it spreads.
+  // unvisited portion of a lane. It spreads from the impact radius.
   float reach=.21+5.6*age,band=(r-hit.y)/(.78+7.5*age);
   fed=max(fed,smoothstep(0.0,.02,age)*exp(-along*along/(reach*reach)-band*band));
  }
  return fed;
 }
 vec3 acSurface(vec3 col,vec2 screen,float P){
- if(P<=.50)return col;
+ if(P<=.522)return col;
  vec2 size=acData(0).xy;
- vec3 frame=acFrame(size,acData(19),P);
+ vec3 frame=trFrame(size,acData(19),P);
  if(P>=1.14){gLap=smoothstep(1.14,1.18,P);return trSurface(col,screen,frame,1.0,1.0,0.0);}
  if(P>=1.02){
   float inner=acRadius(0.0,P);
@@ -376,15 +403,18 @@ vec3 acSurface(vec3 col,vec2 screen,float P){
  vec2 d=screen-frame.xy;
  float pixel=24.0/frame.z;
  vec2 image=vec2(dot(d,trRotate(vec2(1,0))),dot(d,trRotate(vec2(0,1))))*pixel;
+ // The camera moves closer as the disc settles. Measure the
+ // width of a pixel in the inverse image so the rim remains hairline.
+ float rimAA=max(.004,length(dFdx(image)));
  if(abs(image.x)>16.0||abs(image.y)>10.0)return col;
- float b=length(image),pupil=acPupil(P),formed=smoothstep(.535,.585,P);
+ float b=length(image),pupil=acPupil(P),formed=smoothstep(.522,.531,P);
  float lens=acLensStrength(P),fire=1.0-smoothstep(.934,1.008,P);
  vec2 axis=image/max(b,.0001);
  float psi=atan(.34202014,.93969262*axis.y);
  vec2 flatP=image*vec2(1.0,2.9238044);
  float flatR=length(flatP);
  vec2 dir=flatP/max(flatR,.0001);
- float advance=acTurn(P)+uOrbitPhase,spinClock=19.0*P+advance;
+ float spinClock=acClocks(P).y+uOrbitPhase;
  float peak=smoothstep(.762,.827,P)*(1.-smoothstep(.855,.928,P));
  float r=acSourceR(b,psi,flatR,lens);
  float aa=clamp(.66*fwidth(r),pixel*.52,pixel*2.6);
@@ -392,36 +422,46 @@ vec3 acSurface(vec3 col,vec2 screen,float P){
  // The wave of incandescence follows the shear from the inside out.
  if(P<.84){
   vec2 flow=rot(spinClock-r*.54)*dir;
-  float delay=clamp(smoothstep(3.8,11.7,r)+.083*flow.y+.049*flow.x*flow.y,0.,1.);
-  float filled=smoothstep(.707+.050*delay,.794+.046*delay,P);
-  float fed=(b<14. && P>.555 && filled<1.)?acFed(rot(advance)*dir,r,P):0.;
-  float wake=fed*(.115+.22*smoothstep(.67,.768,P))*smoothstep(.56,.604,P);
+  float delay=clamp(smoothstep(3.8,11.7,r)+.20*flow.y+.09*flow.x*flow.y,0.,1.);
+  float filled=smoothstep(.709+.068*delay,.78+.060*delay,P);
+  float fed=(b<14. && P>.555 && filled<1.)?acFed(dir,r,P,spinClock):0.;
+  float wake=fed*(.14+.42*smoothstep(.64,.76,P))*smoothstep(.56,.62,P);
   fire=mix(wake,1.,filled);
  }
 
- // A blue-white gravitational knot closes into a circular shadow. The near
- // crossing belongs in front of that shadow, the sky and far images behind it.
+ // The unresolved shadow takes the light out of the sky behind the
+ // dwindling sun. Resolve its edge only once the sky has bent around it.
  float edge=b-pupil;
- float silhouette=1.0-smoothstep(-pixel,pixel,edge);
- float shadow=silhouette*smoothstep(${g(WORLDS.dies[1]-.012)},${g(WORLDS.dies[1]-.002)},P);
- float rim=acBell((edge-.055)/max(.045,.78*pixel));
- float scatter=exp(-abs(edge)*4.7);
- if(fire>0.0&&b>2.59&&b<13.5){
+ float blur=1.-smoothstep(.531,.543,P);
+ float penumbra=2.4*blur*blur;
+ float width=rimAA+penumbra;
+ float shadow=(1.-smoothstep(-width,width,edge))*formed;
+ shadow=mix(shadow,1.,formed*blur*(1.-smoothstep(.18,4.2,b)));
+ if(fire>0. && b>2.59 && b<13.5){
   vec2 uv=(screen+trRotate(axis)*sin(acDeflection(b))*.08*size)/size;
-  vec3 sky=textureLod(uTexA,clamp(vec2(uv.x,1.0-uv.y),.001,.999),0.0).rgb;
-  // Preserve the copper disk. Only its far, lensed reflection sees
-  // the blue of the departing sky along the raised rim.
-  float rimLight=smoothstep(.09,.88,-axis.y)*acBell((r-7.4)/3.4);
-  col+=(max(sky-.37,0.0)*.105+mix(vec3(.046,.139,.226),vec3(.102,.031,.005),uNight)*rimLight)
-       *fire*(1.0-smoothstep(6.0,13.5,b));
+  vec3 sky=textureLod(uTexA,clamp(vec2(uv.x,1.-uv.y),.001,.999),0.).rgb;
+  col+=max(sky-.65,0.)*.13*fire*(1.-smoothstep(6.,13.5,b));
  }
- col=mix(col,vec3(.001,.002,.004),shadow);
- vec3 edgeLight=mix(vec3(.62,.92,1.0),vec3(1.0,.58,.23),smoothstep(.553,.688,P));
- col+=edgeLight*(rim*.82+scatter*.29)*formed*lens*(.82-.29*axis.x);
- // Newly made, before its disc: what is left of the star's light, caught round the edge.
- float birth=smoothstep(.526,.541,P)*(1.0-smoothstep(.565,.60,P));
- if(birth>0.0)col+=vec3(.62,.90,1.0)*(rim*.85+(1.0-shadow)*scatter*.30)*birth*(.82-.29*axis.x);
- col+=vec3(.55,.86,1.0)*acBell(b)*sin(3.14159265*clamp((P-.50)/.08,0.0,1.0))*.55*(1.0-shadow);
+ col*=1.-shadow;
+ // The refracted light gathers on the bright limb first. The broad
+ // arc falls inwards and sharpens into a thread at the critical radius.
+ float critical=b-acCriticalRadius(P);
+ if(abs(critical)<1.55+penumbra && P>.532){
+  vec2 bent=rot((P-.54)*1.6)*axis;
+  float patchy=noise(6.1*bent+2.8);
+  float limb=smoothstep(-.63,.87,dot(bent,vec2(-.83,-.56)));
+  float light=.12+(.37+limb)*(.085+1.08*patchy);
+  float farSide=(1.-limb)*smoothstep(.37,.83,noise(14.*bent-4.));
+  float sweep=smoothstep(.532,.542,P-.003*(1.-limb));
+  float arc=critical-penumbra*(.44+.18*patchy+.16*limb);
+  float rim=acBell((arc-.019)/max(.008+.012*patchy+.18*penumbra,.82*rimAA));
+  float scatter=exp(-abs(arc)*5.)*(1.-shadow);
+  float ribbon=acBell((arc-.088-.16*patchy)/max(.011+.08*penumbra,.76*rimAA));
+  vec3 tint=mix(vec3(.51,.79,1.),vec3(1.,.57,.23),smoothstep(.553,.688,P));
+  float glimmer=(.04+.12*limb)*scatter+(.78-.32*peak)*rim;
+  col+=sweep/(1.+2.8*penumbra)*(1.-trEase((P-.94)/.08))*
+       (tint*(light*glimmer+.41*ribbon*farSide)+vec3(.61,.72,.86)*rim*farSide);
+ }
  if(fire>0.0){
   // The first winding of the opposite side is visible only close to the rim.
   if(b>2.58&&b<4.6){
@@ -456,17 +496,17 @@ vec3 acSurface(vec3 col,vec2 screen,float P){
    col+=deep*(under+over);
    // A soft extended glow above the far lip leaves the pupil black.
    float halo=acBell((b-4.55)/2.08)*(1.-shadow)*smoothstep(-.4,.93,-axis.y);
-   col+=vec3(1.,.35,.075)*deep*halo*(.17-.08*axis.x);
+   col+=vec3(1.,.46,.17)*deep*halo*(.114-.05*axis.x);
   }
   col*=1.0-fire*inFront*.89;
   col+=fire*plasma;
-  col+=vec3(1.0,.46,.159)*.107*fire*acBell((r-5.2)/4.8)*(1.0-shadow*(1.0-inFront))*(.81-.38*axis.x);
+  col+=vec3(1.0,.46,.159)*.063*fire*acBell((r-5.2)/4.8)*(1.0-shadow*(1.0-inFront))*(.81-.38*axis.x);
   // Compress only the very brightest intersections of the luminous
   // layers. Leave the incoming lane wave its own exposure.
   vec3 excess=max(col-.79,0.);
   col-=peak*(excess-.245*(1.-exp(-excess/.245)));
  }
- if(P>.856){
+ if(P>.807){
   if(P>TR_LAUNCH && r<3.6+aa){
    // Inside the shadow there is no inverse ray. Continue the image of
    // the inner curb to its centre so turf can cross the shadow intact.

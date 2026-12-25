@@ -9,11 +9,11 @@ import { NOISE } from './common.js';
 import { FLIGHT, SEAM_TEX } from './flight.js';
 import { ACCRETION_COMMON, MIRROR_GLINT } from './accretion.js';
 import { TRACK_GLSL, RUBBER } from '../track-plan.js';
-import { DEW, FIELD, FREEZE, CLICK, SKY, SHARD_TEXELS, WORLDS, BAKE } from '../dew-config.js';
+import { DEW, FIELD, FREEZE, CLICK, SKY, SHARD_TEXELS, WORLDS, ICE_SPRAY } from '../dew-config.js';
 import { PALETTE, rgb } from '../palette.js';
 import { photoGLSL } from '../photo-palette.js';
 import { LENS_UNITS } from './lens.js';
-import { WORLD_PATHS, WORLD_SKIN, WORLDS_VS, WORLDS_FS, MEETS_VS, MEETS_FS, MOTES_VS, MOTES_FS, TRAILS_VS, TRAILS_FS } from './worlds.js';
+import { WORLD_PATHS, WORLD_SKIN, WORLD_OPTICS, WORLDS_VS, WORLDS_FS, MEETS_VS, MEETS_FS, MOTES_VS, MOTES_FS, STREAM_VS, STREAM_FS, TRAILS_VS, TRAILS_FS } from './worlds.js';
 import { RING_VS, RING_FS } from './ring-debris.js';
 const pv3 = h => `vec3(${rgb(h).map(x => x.toFixed(4)).join(', ')})`;
 
@@ -636,7 +636,11 @@ vec3 snowDisp(vec3 c) { return sqrt(max(c, 0.0)); }
 `;
 const SNOW_HEAD = TRACK_GLSL + ACCRETION_COMMON + WORLD_PATHS + /* glsl */ `
 vec4 raceProject(vec3 p) {
-  if (uClick < .5) p.xy += acPan(transitP(uH), uRegion.zw) * uRegion.zw;
+  if (uClick < .5 && acData(23).w > .5) {
+    vec4 cam = gravityCamera(transitP(uH));
+    vec2 aim = cam.xy * uRegion.zw / acData(0).xy;
+    p.xy = .5*uRegion.zw + cam.z*(rot(cam.w)*(p.xy-aim));
+  }
   return project(p);
 }
 vec4 dd(int i) { return texelFetch(uReach, ivec2(i % 1024, i / 1024), 0); }
@@ -650,20 +654,36 @@ float clickFlight(float up) { return ${CLICK.fly[0].toFixed(4)} + ${CLICK.fly[1]
 int shardCount() { return int(uClick > .5 ? dd(18).z : dd(2).z); }
 // Cubic capture, then exact arc-length circulation in the moving track frame.
 bool acSecondary=false;
-// Blown out of its world: outward on the screen from the blow, fast and then slower, and drawn back
-// onto its orbit.
-float blownOut(float age) { return age <= 0.0 ? 0.0 : (1.0 - exp(-age / .0075)) * exp(-age * age / .0034); }
+// The initial blast rides around the hole with its fragment. Bend
+// each plume in the direction of the orbit while the pieces gather.
+vec2 debrisAt(int k,float P,float start,vec2 kick) {
+ vec2 orbit=acPosition(k,P,acSecondary);
+ float age=max(P-start,0.);
+ float spread=(1.-exp(-age/.0065))*(1.-smoothstep(.008,.060,age));
+ float curl=-.65*smoothstep(.0,.049,age)-min(1.25,3.2*acTurns);
+ vec2 ejecta=rot(curl)*kick*spread;
+ // On a narrow screen direct the outer spray along the orbit before
+ // it leaves the frame. The launch point and baked orbit stay fixed.
+ float width=dd(0).x;
+ float edge=ejecta.x>0. ? orbit.x : width-orbit.x;
+ float bend=smoothstep(.76,.96,edge/width)*ejecta.x;
+ return orbit+ejecta-vec2(.88,.58)*bend;
+}
 vec2 shardAt(int base,float P,out vec2 tang,out float speed) {
  if(dd(23).w>.5){
   int k=(base-shardBase())/${SHARD_TEXELS};
   float burst=dd(base+3).z,way=dd(base).w;
   vec4 S1=dd(base+1);
-  bool facet=dd(base+5).x>0.0;
-  if(facet)burst=dd(base+5).x*(.30+.75*fract(float(k)*.7548777));
-  else way=.5*(way+S1.x);
+  float parentRadius=dd(base+5).x;
+  // Smaller fragments escape the neighbourhood of the blow first. Keep
+  // the projected kick on the same path for the head and the ribbon.
+  if(parentRadius>0.){
+    float fine=1.-smoothstep(.035,.16,dd(base).z/parentRadius);
+    burst=parentRadius*(.24+(.57+.68*fine)*fract(float(k)*.7548777));
+  } else { way=.5*(way+S1.x); burst*=.80; }
   vec2 out_=vec2(cos(way),sin(way))*burst;
   // Sample the head last so its radiance and shift agree with its displayed position.
-  vec2 next=acPosition(k,P+.00004,acSecondary)+out_*blownOut(P+.00004-S1.y),p=acPosition(k,P,acSecondary)+out_*blownOut(P-S1.y),d=next-p;
+  vec2 next=debrisAt(k,P+.00004,S1.y,out_),p=debrisAt(k,P,S1.y,out_),d=next-p;
   float dist=length(d);speed=dist/.00004;tang=dist>.000001?d/dist:vec2(1,0);return p;
  }
  vec4 S1=dd(base+1),A=dd(base+3),B=dd(base+4),C=dd(base+5);
@@ -935,6 +955,7 @@ flat out vec4 vPrism; // first plane, count, parent radius, freeze progress
 flat out vec4 vWorld;   // a planet's piece: its world's look (glsl/worlds.js worldLook)
 flat out vec4 vSunward; // the way to the sun, how far the world had spun
 flat out vec4 vBlow;    // the way to the world it met, and how long since this piece let go
+flat out vec4 vPeer, vSkin;  // the companion at separation, in parent radii
 flat out float vNear;   // how strongly that one lights it (glsl/worlds.js vGlow)
 // Reuse the actual surviving shard instance and its trail. Shorten the
 // glowing tail into a small piece of matte rubber as the orbit brakes.
@@ -943,7 +964,7 @@ void rubberGrain(int k,float P,vec2 WH,vec2 toS,float seed){
   float stop=acStop(m.y,seed);
   if(m.z<0. || P>=stop+.072){gl_Position=GONE;return;}
   vec2 pos=acPosition(k,P,false);
-  vec3 frame=acFrame(WH,dd(19),P);
+  vec3 frame=trFrame(WH,dd(19),P);
   float velocity=1.-smoothstep(${RUBBER.brake},stop,P);
   float heat=1.-smoothstep(stop-.038,stop+.012,P);
   float contrast=smoothstep(.86,.897,P)*(1.-smoothstep(stop+.006,stop+.072,P));
@@ -983,7 +1004,7 @@ void main() {
   float seed = fract(float(k) * .618034);
   vGrain=vec4(-1.);
   vPrism=vec4(0.);
-  vWorld=vSunward=vec4(0.);
+  vWorld=vSunward=vPeer=vSkin=vec4(0.);
   vBlow=vec4(0.,0.,1.,9.);
   vNear=0.;
   if(orbit && P>.86){
@@ -1004,11 +1025,16 @@ void main() {
   bool belt = orbit && S2.w >= 4.;
   vec4 clock = mirror ? dd(10) : vec4(0.);
   vec4 ice = chrome ? dd(base+5) : vec4(0.);
-  if (belt) vImage *= smoothstep(.385 + .05 * seed, .45 + .05 * seed, P);
-  // Tidal tension opens a few hairlines before contact. The blow
-  // drives the same connected cracks to completion at release.
-  float stress = chrome ? (mirror || worldCell(int(ice.w),2).z>.5 ? .014 : .006) : 0.;
-  if (P < (chrome ? ice.y-ice.z-stress : belt ? .385 : t0-lag) || u >= 1.0 || vImage <= 0.0) { gl_Position = GONE; return; }
+  if (belt) {
+    float unlit = smoothstep(.507,.527,P)*(1.-smoothstep(.538,.568,P));
+    vImage *= (1.-.84*unlit)*smoothstep(.385+.028*seed,.423+.037*seed,P);
+  }
+  // First the closing seam. No plate starts cracking before the
+  // two limbs have pressed together for the initial impulse.
+  float compression = chrome && (mirror || worldCell(int(ice.w),2).z>.5) ? .0049 : 0.;
+  // A moon behind its host must not etch lines into the foreground face.
+  if (chrome && worldCell(int(ice.w),4).w>.5) vImage*=smoothstep(ice.y,ice.y+.009,P);
+  if (P < (chrome ? ice.y-ice.z+compression : belt ? .385 : t0-lag) || u >= 1.0 || vImage <= 0.0) { gl_Position = GONE; return; }
   float r = S0.z, a0 = S0.w, a1 = S1.x, D = a1 - a0, mid = .5 * (a0 + a1), kind = floor(S2.w + .0001), r1 = (S2.w - kind) * 1000.0;
   bool whole = D > 6.0 && r1 < .5;
   float dc = whole ? 0.0 : 4.0 * sin(D * .5) * (r * r * r - r1 * r1 * r1) / (3.0 * D * (r * r - r1 * r1));
@@ -1028,7 +1054,7 @@ void main() {
   vec2 tang = bd, home = S0.xy + bd * (dc + open), anchor = bd * dc;
   if (chrome) {
     vec4 site = dd(base+3), box = dd(base+4);
-    vPrism = vec4(site.zw, ice.x, 1. + (P-ice.y)/(ice.z+stress));
+    vPrism = vec4(site.zw, ice.x, 1. + (P-ice.y)/(ice.z-compression));
     vL = mix(box.xy, box.zw, QUAD[gl_VertexID]);
     home = site.xy;
     l = vL - (home-S0.xy);
@@ -1046,7 +1072,11 @@ void main() {
     vec3 to = vec3(worldScreen(pm, P) - worldScreen(pl, P), worldDepth(pm, P) - worldDepth(pl, P));
     vBlow = vec4(to / max(length(to), 1.0), max(P - t0, 0.0));
     float own = worldRadius(w, min(P, ice.y)), gap = max(length(to) - own - worldRadius(mate, min(P, ice.y)), 0.0) / own;
-    vNear = .95 * exp(-vBlow.w / .006) / (1.0 + 5.0 * gap * gap);
+    if (mirror) {
+      vPeer=vec4(to,worldRadius(mate,ice.y))/own;
+      vSkin=worldLook(mate);
+    }
+    vNear = .43 * exp(-vBlow.w / .006) / (1.0 + 5.0 * gap * gap);
   }
   float speed = 0.0;
   vec2 pos = home;
@@ -1063,7 +1093,9 @@ void main() {
   // shardAt samples the head last. Its accumulated angle, depth and
   // dissipation belong to this exact image of the shard.
   float melt = orbit ? acMelt(P,acTurns,seed,chrome) : 0.;
-  if (orbit) vImage *= (1.0 - .90 * melt) * (1.0 - smoothstep(.789, .856, P));
+  // Transfer the hot head to its curved trail as the material stretches.
+  // The trail is already present beneath it and continues into the track.
+  if (orbit) vImage *= 1. - melt*(.78+.22*smoothstep(.79,.86,P));
   float uu = clamp(u, 0.0, 1.0);
   // Turning toward lying along the field (an axis: either way), spinning about it.
   // A shortest-axis alignment flips every quarter-turn on a curved path.
@@ -1079,28 +1111,34 @@ void main() {
   // Let a slab hinge out of its parent before it starts tumbling. Avoid
   // pre-rotating the separated faces while they still share a silhouette.
   if (orbit) roll = S1.w * TAU * uu * .55 + (seed - .5) * 2.9 * smoothstep(0.0, .024, P - t0);
-  if (belt) roll = S1.w * TAU * (P * 6.0 + seed);
+  // Keep sunlit grains visible as the forming planets sweep up the
+  // last wisps. Carry the same glints through the eclipse and capture.
+  if (belt) roll = S1.w * (.36*acClocks(P).y + TAU*seed);
   vec2 T = tang, Nn = vec2(-T.y, T.x);
   float a = dot(l, T), b = dot(l, Nn);
   float stretch = 1.0 + 1.6 * smoothstep(.45, 1.0, uu) * min(speed / max(15.0 * r, 1.0), 1.5);
-  float shrink = (1.0 - .7 * smoothstep(.9, 1.02, u));
+  float shrink = orbit ? 1. : 1.0 - .7 * smoothstep(.9, 1.02, u);
   float enlarge=1.0+.12*smoothstep(0.0,.12,uu);
   a *= stretch * shrink * enlarge; b *= shrink * enlarge;
   // Lifted toward the camera mid-flight, larger as it comes.
   float captured = click ? 0.0 : smoothstep(t0,t0+.07,P);
   float lift = sin(PI * uu) * (1.0-captured) * (click?1.0:0.0);
-  vec3 frame = acFrame(WH, dd(19), P);
+  vec3 frame = trFrame(WH, dd(19), P);
   float lanePx = mix(.018, TR_LANE, acMorph(P)) * frame.z;
   float fit=min(1.0,lanePx*.84/max(b1-b0,hw*2.0));
   float settleScale=mix(1.0,fit,captured);
   if (chrome && !acSecondary) {
-    // On the near pass we see the wide, turning planes. The opposite
-    // arc recedes behind the hole. Retain the parent's size until the
-    // material begins to draw out along the tangent.
+    // As the brittle margins crumble only the dense core of each
+    // fragment survives. Give heavy pieces a slower first tumble.
     float free = smoothstep(.01,.056,P-t0)*(1.-melt);
     float depth=clamp(acDepth/11.,-1.,1.);
     float size = (1.+.10*seed)/(1.-.28*depth);
     settleScale=mix(settleScale,size,free);
+    float strength=fract(seed*37.14);
+    float decay=smoothstep(.004,.042+.023*strength,P-t0);
+    float core=.66+.32*strength;
+    settleScale*=mix(1.,core,decay);
+    if(!mirror || k+1!=int(clock.w)) roll*=1.+.79*(1.-strength);
     vec3 towards=vec3(frame.xy-pos,-.93969262*acDepth*dd(23).z);
     vSunward.xyz=mix(vSunward.xyz,towards/max(1.,length(towards)),free);
   }
@@ -1109,7 +1147,9 @@ void main() {
     // Hold the broad reflecting face through the first turn. Its centre,
     // roll, lens deflection and destination still come from the same bake.
     float light = 1.-smoothstep(.58,1.1,turn);
-    settleScale = mix(settleScale,1.,.56*light);
+    float pass=smoothstep(.0,.016,P-t0)*(1.-smoothstep(.016,.065,P-t0));
+    settleScale = mix(settleScale,1.,.82*light)*(1.+1.34*pass);
+    roll=mix(roll,1.52,smoothstep(.014,.031,P-t0)*(1.-smoothstep(.031,.056,P-t0)));
     vGrain = vec4(-1.,anchor,turn);
   }
   a *= (1.0 + .9 * lift)*settleScale; b *= (1.0 + .9 * lift)*settleScale;
@@ -1123,6 +1163,8 @@ void main() {
     a *= 1.0 + 1.9 * melt;
     // Budget two pixels across the softened footprint at 1x density.
     b *= mix(1.0, min(1.0, 2.3 / (width * toS.y)), shear);
+    // A rock has a finite thickness when the broken face turns away.
+    if((chrome || belt) && !acSecondary)edgeOn=sqrt(.16+.84*edgeOn*edgeOn);
     edgeOn = mix(edgeOn, 1.0, shear);
   }
   // Behind a world that is still whole it is out of sight.
@@ -1145,9 +1187,23 @@ void main() {
     if (vImage <= 0.0) { gl_Position = GONE; return; }
   }
   vec3 p3 = vec3((pos + T * a + Nn * b * edgeOn) * toS, (b * sin(roll)) * toS.y + 30.0 * lift);
+  if (orbit && !chrome && !belt) {
+    // A packet of hot splinters expands about its centre of mass, then
+    // draws out along the same orbit as the parent speck. No extra bake.
+    float age=max(P-t0,0.);
+    float dust=smoothstep(.0,.022,age)*(1.-smoothstep(.031,.081,age));
+    float radius=max(r,1.18);
+    float spread=radius*(1.31+(2.7+4.3*seed)*dust);
+    vec2 xy=kq*spread;
+    vL=xy/radius;
+    vPrism=vec4(age,-1.,dust,spread/radius);
+    vec2 ejecta=T*xy.x*(1.+.61*dust+2.*melt)+Nn*xy.y*(.62+.36*seed);
+    p3=vec3((pos+ejecta)*toS,0.);
+  }
   if (chrome && P < t0) {
     int w=int(ice.w);
-    p3.xy=mix(worldAt(w,P)*toS,p3.xy,worldRadius(w,P)/ice.x);
+    vec2 center=worldAt(w,P);
+    p3.xy=(center+pressLimb(p3.xy/toS-center,w,P)*worldRadius(w,P)/ice.x)*toS;
   }
   vReflection = tUV(p3.xy);
   vShadow = vec3(0.0);
@@ -1164,7 +1220,7 @@ void main() {
   vU = vec3(u, melt, along);
   gl_Position = raceProject(p3);
 }`;
-const SHARDS_FS = FHEAD + NOISE + SNOW_FS + SHADOW_FS + MIRROR_GLINT + WORLD_SKIN + /* glsl */ `
+const SHARDS_FS = FHEAD + NOISE + SNOW_FS + SHADOW_FS + MIRROR_GLINT + WORLD_SKIN + WORLD_OPTICS + /* glsl */ `
 uniform float uNight;
 uniform sampler2D uReach;
 in vec2 vL;
@@ -1181,8 +1237,39 @@ flat in vec4 vPrism;
 flat in vec4 vWorld;
 flat in vec4 vSunward;
 flat in vec4 vBlow;
+flat in vec4 vPeer, vSkin;
 flat in float vNear;
 vec4 prismData(int i) { return texelFetch(uReach, ivec2(i%1024,i/1024), 0); }
+// Resolve a packet into a hot centre, ash and a loose scattering of
+// cinders. Positions in the expanding cloud stay fixed under a seek.
+vec4 splinterCloud() {
+  float seed=vSec.w,age=vPrism.x,dust=vPrism.z;
+  float heat=exp(-age*(19.+seed*21.));
+  vec2 q=vL/vPrism.w;
+  float radius=length(vL);
+  float aa=clamp(fwidth(radius),.06,1.25);
+  float core=1.-smoothstep(.60-aa,.60+aa,radius+.15*noise(vL*5.+seed));
+  vec3 ember=mix(vec3(1.,.235,.041),vec3(1.,.86,.57),seed*seed);
+  vec3 tint=mix(vCol.rgb,ember,max(heat,.71*vU.y));
+  float flare=.66+.34*abs(vN.z);
+  float beam=core*(.79+.51*heat+.7*vU.y)*flare;
+  float ash=0.;
+  if(dust>0.) {
+    vec2 uv=q*2.65+seed*83.;
+    vec2 fleck=hash2(floor(uv));
+    vec2 local=fract(uv)-.17-.66*fleck;
+    float mask=1.-smoothstep(.38,.91,length(q));
+    float size=.04+.078*fleck.y*fleck.y;
+    float pixel=min(.35,.57*aa*2.65/vPrism.w);
+    float amount=1.-smoothstep(size-pixel,size+pixel,length(local));
+    float clump=dust*mask;
+    beam+=amount*clump*(.13+.87*fleck.x*fleck.x)*(.35+1.2*heat);
+    ash=clump*(.014+.028*heat)*(.12+noise(q*5.3+seed));
+  }
+  float gain=smoothstep(.0,.003,age)*(.52+.54*seed)*vImage*shadowVisibility();
+  vec3 light=tint*beam+ember*(ash+.21*heat*exp(-.87*radius*radius));
+  return vec4(light*gain,(.61*core+ash)*gain*(1.-vU.y));
+}
 void main() {
   if(vGrain.x>=0.){
     float seed=vGrain.z,hot=vGrain.y;
@@ -1201,6 +1288,7 @@ void main() {
     o=vec4((clay+vec3(.23,.162,.12)*glint)*cover+light*(glow+.68*bead)*contact,cover);
     return;
   }
+  if(vPrism.y<0.) { o=splinterCloud(); return; }
   float r = vSec.x, radius = length(vL), rr = radius / r, kind = vCol.a;
   bool whole = vSec.z > 6.0;
   float dArc = r - radius;
@@ -1215,16 +1303,20 @@ void main() {
   vec2 chip = vL;
   int edge = 0;
   bool chrome = vPrism.z > 0.;
+  float grit=.5,cleave=.5;
   if (chrome) {
     r = vPrism.z;
     rr = radius / r;
     dArc = r - radius;
     // All cells sample the same small irregularities in parent space.
     // Each chipped edge stays matched to its neighbour until release.
-    float scale = clamp(r/135.,.33,1.35);
+    float scale = clamp(r/94.,.29,1.08);
     vec2 q = vL / scale;
-    chip += scale * (vec2(noise(q*.136),noise(q*.129+35.))- .5) * 3.1;
-    chip += scale * (noise(q*.47)-.5) * vec2(1.1,-1.3);
+    vec2 bend=vec2(noise(q*.121),noise(q*.143+3.))-.5;
+    chip += scale * (vec2(noise(q*.054),noise(q*.046+9.))-.5)*4.25;
+    chip += scale * (bend*3.15+(noise(q*.52)-.5)*vec2(1.13,-1.61));
+    grit=noise(q*.87+bend);
+    cleave=noise(q*.33+1.45*bend);
     dCut = 1e4;
     for (int j=0; j<int(vPrism.y); j++) {
       int i = int(vPrism.x) + 2*j;
@@ -1232,34 +1324,42 @@ void main() {
       float d = dot(cut.xy, chip) + cut.z;
       if (d < dCut) { dCut = d; lip = cut; edge = i; }
     }
+    // A matching circuit of faults while attached, then flaking edges
+    // and pits in the newly exposed mantle. Spare the reflecting face.
+    float erode=smoothstep(.0005,.019,vBlow.w)*(vGrain.w<0. ? 1. : .25);
+    float loss=erode*vSec.x*(.014+.21*cleave*cleave+.084*grit);
+    dCut-=loss;
+    dArc-=loss*(.75+grit);
   }
   float dIn = min(dArc, dCut);
   float aa = max(fwidth(dIn), .3);
   float cov = smoothstep(-aa, aa, dIn) * shadowVisibility();
   if (uClick > .5 && !whole) cov *= step(0.0, side);
   if (cov <= 0.0) discard;
-  // Propagation along connected fractures: deep primary fork first,
-  // then a finer silver web. The moving tip throws light into the glass.
-  // (The same web lies on the pieces as they part, going as their own edges come up.)
+  // A deep fork opens first. The moving tip illuminates finer cracks
+  // that stay attached to both lips as the pieces come apart.
   vec4 web = vec4(0.);
   if (chrome && vBlow.w < .011) {
     vec4 times = prismData(edge+1);
     float s = dot(chip,vec2(lip.y,-lip.x));
     float age = vPrism.w - mix(times.z, times.w, clamp((s-times.x)*times.y,0.,1.));
-    float depth = lip.w;
+    float depth = lip.w*lip.w;
     float reach = smoothstep(-.018,.032,age);
     float tip = exp(-135.*age*age);
     float light = smoothstep(-.68,.68,dot(lip.xy,vec2(.64,.77)));
-    float width = (.44 + 1.23*depth)*clamp(r/114.,.54,1.15);
+    float width = (.083 + .51*depth)*clamp(r/105.,.38,1.15);
+    width *= .35+1.88*cleave;
     float distanceIn = max(0.,dCut) / max(width,.57*aa);
     float seam = exp(-distanceIn);
     float scatter = exp(-.26*distanceIn);
-    vec3 silver = mix(vec3(.60,.92,1.),vec3(1.,.91,.70),uNight);
-    vec3 cut = mix(vec3(.015,.085,.16),silver,light);
-    float strength = cov*reach*max(.18+.82*depth,smoothstep(.76,1.,vPrism.w)*.84);
-    float opacity = strength*min(1.,1.52*seam+.16*scatter);
-    vec3 gleam = vec3(.31,.72,1.)*scatter*strength*(.13+.72*tip);
-    web = vec4(cut*opacity + gleam + silver*tip*seam*strength,opacity);
+    float temper=smoothstep(.25,.91,.69*cleave+.31*grit);
+    float strength=cov*reach*(.17+.83*depth)*(.16+1.55*temper);
+    float opacity=cov*reach*min(1.,seam*(.19+depth)+.095*scatter);
+    float veins=abs(noise(chip*.24+7.3)+.19*grit-.55);
+    float branch=exp(-veins*64.-distanceIn*.072)*depth;
+    vec3 copper=vec3(1.,.285,.037)*(scatter*(.42+.37*tip)+branch);
+    vec3 gold=vec3(1.,.66,.28)*seam*(.55+light+tip);
+    web=vec4((copper+gold)*strength,opacity);
   }
   web *= vImage;
   if (chrome && vPrism.w < 1.) { o = web; return; }
@@ -1284,15 +1384,44 @@ void main() {
     vec3 skin = worldSkin(face, vWorld, vSunward.w).rgb;
     vec3 seen = normalize(face + vec3(vN.xy * 1.1, 0.0));
     float day = smoothstep(-.25, .9, max(dot(seen, vSunward.xyz), dot(seen, L) * .8));
-    col = skin * (.16 + 1.75 * day) + vec3(1.0, .96, .88) * pow(max(dot(seen, H), 0.0), 60.0) * 1.3;
+    col = skin * (.11 + 1.08 * day) + vec3(1.0, .96, .88) * pow(max(dot(seen, H), 0.0), 60.0) * 1.3;
     // Until it lets go it is lit as the whole world was, by the sun's last light and by the blow; the heat
     // of the break wells up once it is loose.
-    if (loose < 1.0) col = mix(worldEven(worldLit(face, vWorld, vSunward.w, vSunward.xyz, vec3(.50, .78, 1.0) * .34, vBlow.xyz, vec3(1.0, .62, .30) * vNear, 0.0, uNight)), col, loose);
-    float fresh = exp(-max(vU.x, 0.0) * 11.0) * smoothstep(0.0, .009, vBlow.w);
-    col += vec3(1.0, .43, .11) * fresh * (.30 + 1.6 * exp(-max(dCut, 0.0) / clamp(r * .045, 1.0, 4.0)));
+    if (loose < 1.0) col = mix(worldEven(worldLit(face, vWorld, vSunward.w, vSunward.xyz, vec3(.12, .195, .35), vBlow.xyz, vec3(1.0, .51, .20) * vNear, 0.0, uNight)), col, loose);
   } else if (kind > 1.5) {
     // A star's: a point of its light, white-hot at its heart, soft round it (no edge of its own).
     col = mix(tint,vec3(.88,.94,1.0),.6)*(.42+.4*dif)+vec3(1.0)*spec*1.15;
+  } else if (kind > .5 && chrome) {
+    // A spherical patch tilts about the shard's own tangent. Keep the
+    // reflected field on that curved patch all the way to edge-on.
+    vec3 face=vec3(vL/r,dome);
+    vec3 bend=vec3(wF(face*4.+vWorld.x),wF(face*3.5+3.25),wF(face*4.4+8.1))-.5;
+    float strike=exp(-4.*max(.0,1.-dot(face,vBlow.xyz)));
+    vec3 ns=normalize(face+(.055+.79*strike*(1.-loose))*bend+vec3(vN.xy*.91,.022));
+    vec3 ray=reflect(vec3(0.,0.,-1.),ns);
+    float rim=pow(1.-dome,5.);
+    col=platinum(ray,vWorld.x,vSunward.w)*(.75+.32*abs(ray.x));
+    col+=vec3(.51,.74,1.)*rim;
+    float m=max(dot(ray,vBlow.xyz),0.);
+    col+=vec3(1.,.54,.21)*vNear*(pow(m,28.)*.27+pow(m,4.)*.035);
+    // Continue the same rays through the fracture. At first every
+    // plate sees its own patch of the same companion. One broad piece
+    // swings its normal through the reflection before going dark.
+    if (vPeer.w>0. && vBlow.w<.027) {
+      float age=vBlow.w;
+      float turn=vGrain.w<0. ? 0. : smoothstep(.001,.012,age)*(1.-smoothstep(.015,.026,age));
+      vec3 dir=normalize(vPeer.xyz+vec3(0.,0.,1.86*vPeer.w));
+      vec3 halfRay=normalize(dir+vec3(0.,0.,1.));
+      vec2 patchUV=(vL-vGrain.yz)/r;
+      vec3 curved=normalize(halfRay+vec3(2.37*patchUV+.065*vN.xy,.0));
+      vec3 surface=normalize(mix(ns,curved,turn));
+      float spin=vSunward.w+40.*(fract(vSkin.x)-fract(vWorld.x));
+      float visible=mix(1.-smoothstep(.001,.011,age),1.,turn);
+      col=reflectedWorld(col,surface,reflect(vec3(0.,0.,-1.),surface),1./r,
+                         vPeer,vSkin,vec4(1.,1.-turn,spin,visible),1.,
+                         vSunward.xyz,vec3(.12,.195,.35),vec3(1.,.51,.2)*vNear);
+    }
+    col*=.14+.86*smoothstep(.025,.48,abs(vN.z));
   } else if (kind > .5) {
     // A chrome drop's: mirror. Each piece keeps the curve of the sphere it was (its normal there),
     // tilted as it turns, so it reflects Science's sky as that part of the sphere did: dark below, teal
@@ -1317,15 +1446,6 @@ void main() {
       vec3 gas = textureLod(uGas, clamp(uv, .001, .999), 0.0).rgb;
       col = mix(col, snowLin(sky) + snowLin(gas) * 3.0, .46 - .22 * slope);
       col += vec3(.53, .82, 1.0) * ridge * (.16 + .6 * spec) * loose;
-      if (chrome) {
-        // (glsl/worlds.js WORLDS_FS.)
-        vec3 at = vec3(vL / r, dome), sun = vec3(.50, .78, 1.0) * .34;
-        float m = max(dot(rf, vBlow.xyz), 0.0), s = max(dot(rf, vSunward.xyz), 0.0), day = dot(at, vSunward.xyz);
-        vec3 was = col * (.42 + .3375 * smoothstep(-.5, .8, day));
-        was += sun * (pow(s, 90.0) * 3.0 + pow(s, 9.0) * .34 + pow(1.0 - dome, 3.0) * smoothstep(-.3, .7, day) * .5);
-        was += vec3(1.0, .62, .30) * vNear * (pow(m, 16.0) * 1.5 + pow(m, 3.0) * .35);
-        col = loose < 1.0 ? mix(worldEven(was), col, loose) : col;
-      }
     }
   } else {
     // A water drop's: clear ice holding its gas's light, deepest at its middle (the cap's depth), lit
@@ -1333,32 +1453,40 @@ void main() {
     col = tint * (.1 + .55 * dome * dome) * (.75 + .6 * dif) + vec3(.55, .78, 1.0) * pow(rr, 5.0) * .25 + vec3(1.0, .98, .94) * (spec * 1.8 + fres * .2);
   }
   if (uClick < .5) {
-    // Two bevels face opposite light sources. A steep grazing reflection
-    // travels over the shoulder, bordered by a thin internal shadow.
-    float thickness = chrome ? (.89+.87*lip.w)*clamp(r/114.,.52,1.16) : .6;
-    float bevel = exp(-max(dIn, 0.0) / max(thickness, .48 * aa)) * loose;
-    float facing = dot(n.xy, vec2(-.63, -.77)) +
-      (chrome ? dot(lip.xy,vec2(.52,.65)) : sign(vCuts.y) * .28);
-    float key = smoothstep(-.4, .72, facing);
-    vec3 glass = mix(vec3(.12,.48,.78), vec3(.86,.98,1.0), key);
-    float facet = smoothstep(-.1, .95, abs(n.z)) * (.40 + .60 * vSec.w);
-    float shoulder = (1.0 - bevel) * bevel;
-    col *= 1.0 - 1.8 * shoulder * facet;
-    float peak = smoothstep(.79,.99,dot(n,H));
-    // (A planet's pieces are glass through and through: their edges take its colour. A grain has none.)
-    if (kind > 2.5) glass = mix(glass, col * 2.2 + .12, .62);
-    float cutLight = kind > 3.5 ? .12 : 1.0;
-    col += glass * bevel * cutLight * (.21 + .72 * key + 1.5 * spec + .25 * fres + 1.2 * peak);
-    col += vec3(1.0,.72,.39) * (1.0 - key) * bevel * cutLight * (.17 + .68 * vU.y);
     if (chrome) {
-      // Edges facing the hole catch its copper rim. A cold glancing
-      // reflection passes over the other flank as each cut rolls.
-      float hard=smoothstep(.018,.053,vBlow.w)*(1.-smoothstep(.13,.78,vU.y));
-      float lit=dot(lip.xy,vSunward.xy)+n.z*vSunward.z;
-      float hotEdge=smoothstep(-.12,.95,lit);
-      vec3 reflected=mix(vec3(.12,.37,.62),vec3(1.3,.52,.09),hotEdge);
-      col*=mix(1.,.55+.39*key,hard);
-      col+=hard*reflected*bevel*(.36+.95*hotEdge+1.16*peak);
+      // A rough, dark broken wall below the original skin. Only the
+      // flank facing the impact is incandescent. As it cools, it picks
+      // up the copper of the disc and the blue of the opposite sky.
+      float seed=vSec.w;
+      float fresh=exp(-vBlow.w*(23.+21.*seed));
+      float slag=.64*cleave+.36*grit;
+      float cut=max(0.,dIn)/max(.49*aa,vSec.x*(.038+.21*slag));
+      float wall=exp(-cut);
+      float glare=smoothstep(-.2,.97,-dot(lip.xy,vBlow.xy)+.55*n.z);
+      float sunward=smoothstep(-.22,.93,-dot(lip.xy,vSunward.xy)+n.z*vSunward.z);
+      float flame=smoothstep(.24,.75,slag);
+      float lit=mix(sunward,glare,fresh)*(.15+1.85*flame);
+      float fire=(.24+.76*lit)*fresh*(.12+1.8*flame);
+      vec3 basalt=vec3(.057,.042,.037)*slag*(.12+.92*lit);
+      vec3 copper=vec3(1.,.197,.013);
+      vec3 ember=mix(copper,vec3(1.,.68,.24),smoothstep(.72,1.95,fire));
+      float glint=pow(max(.0,dot(n,H)),28.);
+      vec3 cool=mix(vec3(.082,.168,.33),vec3(.71,.28,.066),sunward);
+      vec3 reflected=cool*wall*(.38*lit+2.3*glint);
+      float shielding=vGrain.w>=0. ? .12 : 1.;
+      float albedo=clamp((.051+.66*slag*slag)*(.55+1.21*seed),.025,.8);
+      col*=mix(1.,albedo,loose*shielding);
+      col=mix(col,basalt,wall*loose*.95);
+      float fissure=exp(-abs(cleave-.47)*61.)*flame;
+      // Continue the moving crack front through release. The bright
+      // broken floor emerges as the lips pull apart.
+      float exposed=smoothstep(.0,.006,vBlow.w);
+      col+=reflected*loose+ember*fire*(wall+.64*fissure)*exposed;
+      // Keep the tumbling rock legible in the wide view. Its hot
+      // broken edge survives the flash and ignites the following arc.
+      float coal=(.051+.32*wall+.17*fissure)*(.68+.7*seed);
+      vec3 core=mix(vec3(.99,.21,.036),vec3(1.,.66,.28),sunward);
+      col+=core*coal*loose*shielding;
     }
     // Keep some large, cold facets while the smaller flecks are annealed.
     float heat = min(1.0, 1.12 * vU.y + vEmission.x * loose * smoothstep(.003,.025,vBlow.w));
@@ -1366,7 +1494,7 @@ void main() {
     float taper = exp(-vU.z * vU.z * 2.4);
     col = mix(col, hot * (.16 + taper * 2.5), heat) * vEmission.y;
     if (vGrain.w >= 0. && vGrain.w < 1.1) {
-      col += mirrorGlint(vL,vGrain.yz,1.,1.,vGrain.w,uNight) * (1.-smoothstep(.74,1.1,vGrain.w)) * loose;
+      col += mirrorGlint(vL,vGrain.yz,1.,1.,vGrain.w,uNight) * (1.-smoothstep(.74,1.1,vGrain.w)) * loose * smoothstep(.018,.04,vBlow.w)*.52;
     }
   } else {
     // A click retains its spectral cleavage and flare as it fuses into the card.
@@ -1376,7 +1504,7 @@ void main() {
     col += vec3(.85, .93, 1.0) * exp(-max(dArc, 0.0) / 1.4) * .25;
     col += mix(tint, vec3(1.0), .6) * smoothstep(.86, 1.0, u) * .22;
   }
-  float a = cov * (1.0 - smoothstep(.9, 1.0, u)) * (chrome ? mix(1.0, .86, smoothstep(0.0, .02, vBlow.w)) : .86) * vImage;
+  float a = cov * (uClick>.5 ? 1.0 - smoothstep(.9, 1.0, u) : 1.) * (chrome ? mix(1.0, .86, smoothstep(0.0, .02, vBlow.w)) : .86) * vImage;
   // Plasma emits into the hot material beneath instead of occluding it.
   o = vec4(snowDisp(min(col, vec3(3.0))) * a, a * (1.0 - vU.y));
   web *= 1.0 - loose;
@@ -1409,7 +1537,7 @@ void main() {
   vec2 tang, pos;
   vShadow = vec3(0.0);
   float halfWidth = 1.1;
-  float light = sin(along * PI) * (1.0 - smoothstep(.94, 1.0, u));
+  float light = sin(along * PI) * (click ? 1.0 - smoothstep(.94, 1.0, u) : 1.);
   if (click) {
     vec2 to = uO - hs;
     float tail = max(0.0, u - (1.0 - along) * .10);
@@ -1425,16 +1553,16 @@ void main() {
       // long, straight chords across the shadow instead of wrapping it.
       vec4 meta = dd(23);
       vec4 m=dd(int(meta.x)+2*k),end=dd(int(meta.x)+2*k+1);
-      float spin = abs(end.w) * ${BAKE.rate.toFixed(1)};
       // (Its rate at the end, or now: a piece that has fallen in ends at rest.)
       vec2 head=acOrbit(m,end,meta.y,P);
       float rNow = max(head.x, 1.5);
       heat=acMelt(P,acWinding(m,head.y),seed,dd(base+5).x>0.);
-      spin = max(spin, ${BAKE.rate.toFixed(1)} * mix(${BAKE.slow.toFixed(4)}, 1.0, smoothstep(${BAKE.ramp[0].toFixed(4)}, ${BAKE.ramp[1].toFixed(4)}, P)) / (sqrt(rNow) * (rNow - 1.0)));
-      // The tail samples earlier phases of the same turn. Include
-      // the fastest point along that span while the turn is braking.
-      float reach = mix(.00152,.0072,heat)*(.58+.73*seed);
-      spin += max(acTurnSpeed(P),acTurnSpeed(P-reach));
+      // Estimate the solver speed over the whole trail, including
+      // the change of rate as the final fragments leave their worlds.
+      float gather=smoothstep(.002,.038,P-t0);
+      float reach = mix(.00155+.0041*gather,.0072,heat)*(.68+.66*seed);
+      float rate = (acTimeOf(P)-acTimeOf(P-reach))/reach;
+      float spin = max(abs(end.w), 1.0/(sqrt(rNow)*(rNow-1.0))) * rate;
       span = min(reach, .53 / max(spin, 1.0));
     }
     float speed;
@@ -1447,10 +1575,26 @@ void main() {
     // reverse seeks. Hand off to the incandescent surface, then lane paint.
     halfWidth = (.72 + .78 * along) * (1.1 + .74 * bright);
     float flux = (.074 + .21 * bright) * (.6 + .56 * shift);
-    if (orbit) flux *= mix(.48+.32*bright,1.,heat);
+    if (orbit) {
+      // The hottest fragments draw the first interrupted amber arcs.
+      // As the disc fills, its material takes over their emission.
+      float hot=smoothstep(.002,.032,P-t0)*(1.-smoothstep(.68,.753,P));
+      float sparks=hot*smoothstep(.38,.99,seed);
+      hue=mix(hue,gold,.87*sparks);
+      float rock=dd(base+5).x>0. ? 1. : 0.;
+      hue=mix(hue,gold,.35*hot);
+      // The final icy pair leaves a cool wake. Keep the colour on
+      // each sample of the curve until that point has rounded the bend.
+      if(t0>=${ICE_SPRAY.contact}) {
+        float cold=1.-smoothstep(.16+.09*seed,.48+.13*seed,acTurns);
+        hue=mix(hue,mix(vec3(.23,.53,1.),vec3(.68,.91,1.),bright),cold);
+      }
+      halfWidth*=1.+.35*rock*hot;
+      flux*=mix(.5+.29*bright,1.,heat)+1.21*sparks+(.31+.72*rock)*hot;
+    }
     flux *= 1.0 - .65 * smoothstep(.80,.92,P);
     vLight = hue * light * flux * (1.0 - smoothstep(.86,1.035,P));
-    if (orbit) projectShadow(pos / toS, acFrame(WH,dd(19),P), P);
+    if (orbit) projectShadow(pos / toS, trFrame(WH,dd(19),P), P);
   }
   pos += vec2(-tang.y,tang.x) * vAcross * halfWidth;
   gl_Position = raceProject(vec3(pos, 0.0));
@@ -1475,11 +1619,12 @@ export const UNIT_PROGRAMS = {
   shards: { vs: SHARDS_VS, fs: SHARDS_FS, verts: 6, blend: 'over' },                      // instances: the frozen drops' shards
   // The scroll's solar system (glsl/worlds.js): the dust in the galaxies' arms, each world's thread of
   // light, the planets and their sun, and, over the pieces, the light where two of them meet.
+  streams: { vs: VHEAD + SNOW_HEAD + STREAM_VS, fs: FHEAD + NOISE + STREAM_FS, strip: true, verts: 4, blend: 'over' },
   motes: { vs: VHEAD + SNOW_HEAD + MOTES_VS, fs: FHEAD + MOTES_FS, verts: 6, blend: 'add' },
   trails: { vs: VHEAD + SNOW_HEAD + TRAILS_VS, fs: FHEAD + TRAILS_FS, strip: true, verts: 96, blend: 'add' },
   worlds: { vs: VHEAD + SNOW_HEAD + WORLDS_VS, fs: FHEAD + WORLDS_FS, verts: 6, blend: 'over' },
   ringDust: { vs: VHEAD + SNOW_HEAD + SHADOW_VS + RING_VS, fs: FHEAD + SHADOW_FS + RING_FS, verts: 6, blend: 'add' },
-  meets: { vs: VHEAD + SNOW_HEAD + MEETS_VS, fs: FHEAD + MEETS_FS, verts: 6, blend: 'add' },
+  meets: { vs: VHEAD + SNOW_HEAD + MEETS_VS, fs: FHEAD + MEETS_FS, verts: 6, blend: 'over' },
   // Outdoors → Photography, circles of confusion (glsl/lens.js): the discs.
   ...Object.fromEntries(Object.entries(LENS_UNITS).map(([name, u]) => [name, { vs: VHEAD + u.vs, fs: FHEAD + u.fs, verts: u.verts, blend: u.blend }])),
 };

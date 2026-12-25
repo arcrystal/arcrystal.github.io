@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HOLD, HELD, holdAt, holdFor, easeFor, holdEase, cosmosEase, cosmosRaw, cosmosStorm, transitP,
+  HOLD, HELD, holdAt, holdFor, easeFor, holdEase, cosmosEase, cosmosRaw, cosmosScrollFollower, cosmosStorm, transitP,
 } from '../../../static/site/lerp.js';
 
 const near = (x, y, error = 1e-7) => assert.ok(Math.abs(x - y) <= error, `${x} differs from ${y}`);
@@ -55,6 +55,42 @@ for (const [device, pin, seconds, height, extra] of [
       const P = i / 1000 - .2;
       assert.ok(distance(P) > previous);
       previous = distance(P);
+    }
+  });
+
+  test(`Science on ${device} keeps the river, live instrument, playback and large seeks exact`, () => {
+    const follow = cosmosScrollFollower(pin), dt = 1/60;
+    const enter = config.leadIn / total, exit = 1 - config.leadOut / total;
+    const step = 80 / (height * total);
+    for (const p of [0, step, enter-step, enter, .5, exit, exit+step, 1-step, 1]) {
+      assert.equal(follow(p, dt), p);
+    }
+    assert.equal(follow(.5, dt), .5);
+    assert.equal(follow(.5+step, 0), .5+step);
+    assert.equal(follow(.5, .4), .5);
+    const jump = .5 + .75 / total;
+    assert.equal(follow(jump, dt), jump);
+    assert.equal(follow(.5, dt), .5);
+  });
+
+  test(`Science on ${device} eases wheel ticks, brakes on reversal and settles without drift`, () => {
+    for (const hz of [30, 60, 120]) for (const direction of [-1, 1]) {
+      const follow = cosmosScrollFollower(pin), dt = 1/hz;
+      const start = .5, step = direction * 100 / (height * total);
+      assert.equal(follow(start, dt), start);
+      const first = follow(start + step, dt);
+      assert.ok((first-start)/step > 0 && (first-start)/step < 1);
+      // The finger reverses before the displayed position catches up.
+      const brake = follow(start + .8*step, dt);
+      assert.ok((brake-first)*direction <= 0);
+      let last = brake;
+      for (let i = 0; i < hz * .16; ++i) {
+        const p = follow(start, dt);
+        assert.ok((p-last)*direction <= 0 && (p-start)*direction >= 0);
+        last = p;
+      }
+      assert.equal(last, start);
+      assert.equal(follow(start, dt), start);
     }
   });
 }

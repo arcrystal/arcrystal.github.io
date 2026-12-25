@@ -787,7 +787,7 @@ def gallery_item(ident):
 # The six frames are also direct links. A label appears on hover, focus or first tap.
 REEL_NOTES = {
     'about': 'From identifying writers to rethinking Boston’s trains',
-    'science': 'Three experiments with light',
+    'science': 'Scientific discoveries and emerging technology',
     'racing': 'Running and skiing',
     'outdoors': 'Five years in the White Mountains',
     'photography': 'A walk into the fog on Mount Fuji',
@@ -899,28 +899,23 @@ def band_about(pkg):
 
 
 def band_science(pkg):
-    links = ''.join(f'<a href="{pkg.reg["url"]}{fragment}"><span>0{i}</span>{esc(label)}<span aria-hidden="true">↗</span></a>'
-                    for i, (fragment, label) in enumerate(pkg.meta['index'], 1))
+    url = pkg.reg['url']
     return f'''<section class="band band--science" id="band-science" data-band="science" data-style="cosmos" data-faces aria-labelledby="band-science-title">
   <div class="art art--cosmos band-art" aria-hidden="true">{cosmos_art()}</div>
   {band_algorithms(pkg)}
   <div class="wrap band-inner">
     <header class="band-head">
       <p class="band-n">{chapter_number(pkg.reg)}</p>
-      <h2 class="band-title" id="band-science-title"><a href="{pkg.reg['url']}">Science</a></h2>
+      <h2 class="band-title" id="band-science-title"><a href="{url}">Science</a></h2>
       <p class="band-line">{esc(pkg.meta['preview']['observation'])}</p>
+      <p class="band-cta"><a href="{url}">Explore Science <span aria-hidden="true">→</span></a></p>
     </header>
     <div class="band-body sx-band">
       <figure class="sx-band-sim" data-sim="pulsar" data-sim-compact>
         {read("science/page/observer.html")}
-        <figcaption>
-          <span class="sr-only">A pulsar. The signal peaks as its rotating beam sweeps across our line of sight.</span>
-          <label class="sx-angle">Viewing angle <input type="range" min="0" max="180" value="54" data-view><output>54°</output></label>
-          <span class="sx-reading" data-reading>One pulse per turn</span>
-        </figcaption>
+        <figcaption class="sr-only">A spinning quasar seen edge-on, with bright jets above and below its core.</figcaption>
       </figure>
     </div>
-    <nav class="sx-choices" aria-label="Science experiments">{links}</nav>
   </div>
 </section>'''
 

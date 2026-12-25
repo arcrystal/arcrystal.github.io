@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {potential,omega,epicyclic2,orbitStep,dissipativeImpulse,fitHistory,hermite,ACCRETION} from '../../../static/site/scene/accretion-plan.js';
+import {potential,omega,bakeClock,epicyclic2,orbitStep,dissipativeImpulse,fitHistory,hermite,ACCRETION} from '../../../static/site/scene/accretion-plan.js';
 import {makeOptics,referenceRay,impactAt,impactIndex,OPTICS} from '../../../static/site/scene/accretion-optics.js';
 import {capsulePoint,trackPoint,TRACK,RUBBER,PAINT,orbitDrift} from '../../../static/site/scene/track-plan.js';
-import {glassRaw,glassEase,HOLD,holdFor,transitP,DISC_TURN,integratedRamp,racingScrollFollower} from '../../../static/site/lerp.js';
+import {GRAVITY_SECONDS,glassRaw,glassEase,HOLD,holdFor,transitP,DISC_CLOCK,integratedRamp,racingScrollFollower} from '../../../static/site/lerp.js';
+import {BAKE} from '../../../static/site/scene/dew-config.js';
 const close=(a,b,e=1e-10)=>assert.ok(Math.abs(a-b)<e,`${a} versus ${b}`);
 test('Paczyński–Wiita orbits: frequency, ISCO, ten-orbit conservation',()=>{
  assert.ok(epicyclic2(2.9)<0&&epicyclic2(3.1)>0);close(epicyclic2(3),0);
@@ -74,20 +75,29 @@ test('polar Hermite cache preserves unwrapped revolutions and stationary pre-bir
  for(const [a,b] of f.segments){assert.ok(b[0]>a[0]);const p=hermite(a,b,(a[0]+b[0])/2);assert.ok(Number.isFinite(p[0])&&Number.isFinite(p[1]));}
  assert.ok(h.at(-4)<-80,'angle never wraps');
 });
-test('planet formation gives time to the luminous disc while impacts, debris and lap keep their spacing',()=>{
- for (const [pin,seconds,gather,contact,orbit,disc,finish] of [
-  [HOLD.pin,18.5,1.42,6.21,3.38,1.89,4.33],
-  [HOLD.pinTouch,13.5,.97,4.24,2.44,1.32,3.51],
- ]) {
+test('Gravity follows the same reversible 20.75-second score on desktop and touch',()=>{
+ close(GRAVITY_SECONDS,20.75);
+ for (const pin of [HOLD.pin,HOLD.pinTouch]) {
   const h=holdFor('glass',pin);
-  close((h.pin*pin+h.leadIn)/.6,seconds);
+  const seconds=(h.pin*pin+h.leadIn)/.6;
+  close(seconds,GRAVITY_SECONDS);
   const t=P=>seconds*glassRaw(P,pin);
-  close(t(.43)-t(.226),gather,.01);
-  close(t(.54),contact,.01);
-  close(t(.62)-t(.54),pin===HOLD.pin?1.79:1.24,.01);
-  close(t(.80)-t(.62),orbit,.01);
-  close(t(.86)-t(.80),disc,.01);
-  close(seconds-t(PAINT.ignition),finish,.01);
+  for(const [p,time] of [[.18,3.37],[.24,4.24],[.318,5.65],[.385,6.87],[.43,7.55],[.488,8.40],
+                         [.518,8.91],[.530,9.34],[.535,9.67],[.540,9.93],[.548,10.18],
+                         [.564,10.60],[.582,11.04],[.599,11.46],[.62,11.98],[.667,13.23],
+                         [.86,16.75],[1.037,19.05],[1.135,20.29],[1.2,20.75]]) close(t(p),time,1e-5);
+  close(t(.530)-t(.522),.314,.01); // the sky bends while there is still light
+  close(t(.54)-t(.530),.59,.01); // the shadow grows before the first collision
+  close(t(.552)-t(.532),.83,.01); // one ripple before the rocky pair breaks
+  close(t(.5689)-t(.564),.122,.005); // limbs compress before fracture
+  close(t(.599)-t(.582),.42,.01);
+  close(t(.667)-t(.63),.98,.01); // ice fans out and starts turning before the push in
+  close(seconds-t(.86),4,1e-5);
+  const steps=Array.from({length:72},(_,i)=>t(.549+i/1000)-t(.548+i/1000));
+  assert.ok(Math.max(...steps)<1.18*Math.min(...steps),'no pause in the run of impacts');
+  close(seconds-t(PAINT.ignition),3.08,.01);
+  close(t(1.14)-t(1.02),1.50,.01); // lifting the camera and unfolding the straights
+  close(t(PAINT.ignition+PAINT.lap)-t(PAINT.ignition),1.91,.01);
   let previous=-1;
   for(let i=0;i<=1400;i++){
    const P=(i-200)/1000,raw=glassRaw(P,pin);
@@ -97,35 +107,33 @@ test('planet formation gives time to the luminous disc while impacts, debris and
   }
  }
 });
-const [a,b,d]=DISC_TURN;
-const phase=P=>(integratedRamp(P,a,b)-integratedRamp(P,b,d))*4*Math.PI/(d-a);
-test('the extra disc turn starts in the debris and coasts into the pressure wave',()=>{
- assert.ok(a<.80 && .80<b && b<.86 && .86<d && d<RUBBER.first);
- close(phase(a),0);
- close(phase(d),2*Math.PI);
- for(const P of [a,d]) close((phase(P+1e-6)-phase(P-1e-6))/2e-6,0,1e-5);
- for(let i=1;i<=500;i++) assert.ok(phase(a+(d-a)*i/500)>phase(a+(d-a)*(i-1)/500));
+test('the launch times and full simulation duration survive the change in display speed',()=>{
+ const old=P=>BAKE.slow*(P-BAKE.from)+(1-BAKE.slow)*integratedRamp(P,...BAKE.ramp);
+ for(let i=530;i<=640;i++)close(bakeClock(i/1000),old(i/1000));
+ close(bakeClock(BAKE.to),old(BAKE.to));
 });
-test('steady playback keeps adjacent frames close in speed through the collisions and the extra turn',()=>{
- for(const [pin,seconds] of [[HOLD.pin,18.5],[HOLD.pinTouch,13.5]]){
-  let drift=0,previous,steps;
+test('the motion clock advances uniformly through formation, eclipse, impacts and landing',()=>{
+ const {from,steady,radius}=DISC_CLOCK, seconds=GRAVITY_SECONDS;
+ const speed=(bakeClock.phase(.86)-bakeClock.phase(from))/(seconds*(glassRaw(.86)-glassRaw(from)));
+ assert.ok(speed>2 && speed<4);
+ for(const pin of [HOLD.pin,HOLD.pinTouch]){
+  let previous,step;
   for(let i=0;i<=seconds*60;i++){
    const P=transitP(glassEase(i/(seconds*60),pin));
-   drift=orbitDrift(drift,P,1/60);
-   const angle=phase(P)+drift;
-   const frame=[P,19*P+angle];
-   if(previous){
-    const delta=frame.map((v,k)=>v-previous[k]);
-    if(P>.20 && P<.94){
-     // A fixed scroll used to change speed by over 30% in one frame.
-     for(const k of P>.73?[0,1]:[0]){
-      const ratio=delta[k]/steps[k];
-      assert.ok(ratio>1/1.07 && ratio<1.07, `P ${P}, speed ratio ${ratio}`);
-     }
-    }
-    steps=delta;
+   if(previous>.2 && P<.94){
+    // The underlying scene score still changes speed smoothly.
+    const ratio=(P-previous)/step;
+    assert.ok(ratio>1/1.07 && ratio<1.07, `P ${P}, speed ratio ${ratio}`);
    }
-   previous=frame;
+   close(bakeClock.seconds(P),i/60,.000001);
+   if(previous>=from){
+    close((bakeClock.phase(P)-bakeClock.phase(previous))*60,speed,.0002);
+    if(previous>=steady && P<RUBBER.brake){
+     close((bakeClock(P)-bakeClock(previous))*BAKE.rate*omega(radius)*60,speed,.0002);
+    }
+   }
+   step=P-previous;
+   previous=P;
   }
  }
 });

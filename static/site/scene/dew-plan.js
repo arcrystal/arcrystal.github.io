@@ -28,7 +28,7 @@ import { TRACK, trackFrame, trackLocal, trackToWorld, trackPoint, trackTangent, 
 import { HOLD, holdFor, glassEase, transitP } from '../lerp.js';
 import { GIANTS, giantCount } from './giants.js';
 import { PALETTE, rgb, toLinear } from './palette.js';
-import { DEW, SKY, SN, NOVAE, NEB_RGB, CLICK, SPOTS, FREEZE, FIELD, SHARD_TEXELS, DISC, WORLDS, BAKE } from './dew-config.js';
+import { DEW, SKY, SN, NOVAE, STARDUST, NEB_RGB, CLICK, SPOTS, FREEZE, FIELD, SHARD_TEXELS, DISC, WORLDS, ICE_SPRAY } from './dew-config.js';
 export { DEW, SKY, SN, NEB_RGB, CLICK, SPOTS, FREEZE, FIELD, SHARD_TEXELS, DISC };
 
 // ---- Science's stars ----------------------------------------------------------------------------------
@@ -819,7 +819,7 @@ export function packDew(plan) {
   let scroll = null;
   if (plan.accretion) {
     const { bodies, plane, cast } = plan.worlds, ac = plan.accretion, { scale } = plane, swarm = plan.swarm;
-    const worldBase = cells.length, kind = b => b.sun ? 2 : b.drop !== undefined ? 1 : 0;
+    const worldBase = cells.length, kind = b => b.sun ? 2 : b.reflective ? 1 : 0;
     for (const b of bodies) {
       const mate = bodies.find(o => o !== b && !o.sun && !o.moon && o.pair === b.pair && (b.moon || o.role !== b.role));
       const meet = b.role === 'behind' ? b.contactAt : [0, 0];
@@ -850,8 +850,12 @@ export function packDew(plan) {
       const b = hits[j], mate = b && bodies.find(o => o.pair === b.pair && o.role === 'ahead');
       if (!b) { cells.push([0, 0, 9, 0]); continue; }
       const [x, y] = worldAt(b, b.release).map((v, c) => (v + worldAt(mate, b.release)[c]) / 2);
-      cells.push([Math.atan2(y, x), Math.hypot(x, y), b.release, BAKE.rate * bakeClock(b.release)]);
+      cells.push([Math.atan2(y, x), Math.hypot(x, y), b.release, bakeClock.phase(b.release)]);
     }
+    // The next cell indexes both banks of ice. Depth sorting can put
+    // a moon or another planet between them in the swarm.
+    const ice = bodies.filter(b => b.role && b.contact === ICE_SPRAY.contact);
+    cells.push(ice.flatMap(b => [b.first, b.facets]));
     scroll = { feedBase, worldBase, pathBase, swarmBase, mirror, view: Math.cos(cast.camera * Math.PI / 180) };
   }
   const fieldBase = cells.length, fd = plan.drain?.field ?? plan.field ?? { cols: 0, rows: 0, cell: 1, grid: [] };
@@ -930,9 +934,9 @@ export function packDew(plan) {
     stats: { shards: SH.length, records: records.length, spots: sp.max, bytes: data.byteLength, accretion: plan.accretion?.stats,
       // (The scroll's: its shards, its worlds, the grains in the galaxies' arms, and which giants have gone.)
       orbit: plan.swarm?.length ?? 0, worlds: plan.worlds?.bodies.length ?? 0,
-      motes: scroll ? (plan.worlds.small ? 75 : 135) * (plan.events.length + branches.length) : 0,
-      // (Their grains show once a galaxy is an eighth grown: glsl/worlds.js MOTES.)
-      motesFrom: scroll ? lights[0] + .12 * (SN.cover - lights[0]) : Math.min(...plan.events.map(e => e.t + .12 * e.span)),
+      motes: scroll ? STARDUST.streams * (plan.worlds.small ? STARDUST.tall : STARDUST.wide) * (plan.events.length + branches.length) : 0,
+      // The same sources drive the shock fronts and their fine dust.
+      motesFrom: scroll ? STARDUST.start : Math.min(...plan.events.map(e => e.t + .12 * e.span)),
       gone: plan.events.reduce((m, e) => m | 1 << e.giant, 0) },
   };
 }

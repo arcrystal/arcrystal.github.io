@@ -401,76 +401,37 @@ html.gl .band-art, .is-opening ~ main .from-cover .band-art { opacity: 0; }
 /* The same unobstructed sightline carries the star into the instrument. */
 .band--science .art-drop { opacity: .1; }
 .band--science .band-inner {
-  grid-template-areas: "title lens" "choices lens"; align-items: center;
+  grid-template-areas: "title lens"; align-items: center;
   grid-template-columns: minmax(0, 36fr) minmax(0, 64fr); gap: clamp(16px, 3vh, 32px) clamp(20px, 4vw, 56px);
 }
-.band--science .band-head { grid-area: title; align-self: end; position: relative; text-shadow: 0 1px 5px #04080f, 0 0 16px #04080f; }
+.band--science .band-head { grid-area: title; align-self: center; position: relative; text-shadow: 0 1px 5px #04080f, 0 0 16px #04080f; }
 .band--science .band-title { font-size: min(5.2vw, 4.8rem); }
 .band--science .band-title a::after { position: absolute; translate: .26em .4em; }
 .band--science .band-line { color: var(--c-fg-soft); max-width: 36ch; }
 .sx-band { grid-area: lens; align-self: center; }
-.sx-choices { grid-area: choices; align-self: start; display: grid; }
-.sx-choices a {
-  display: grid; align-items: center; grid-template-columns: auto 1fr auto; gap: 1em;
-  padding: 11px 0; min-height: 44px; border-top: 1px solid var(--c-rule); font-size: clamp(1rem,1.24vw,1.21rem);
-  color: var(--c-fg); text-decoration: none; text-shadow: 0 1px 3px #04080f;
-}
-.sx-choices a span:first-child { font: 500 .77rem var(--font-label); color: var(--c-accent-2); }
-.sx-choices a span:last-child, .sx-choices a:hover { color: var(--c-accent); }
-.sx-choices a span:last-child { transition: translate .3s; }
-.sx-choices a:hover span:last-child { translate: 2px -2px; }
-.sx-band-sim { position: relative; isolation: isolate; margin: 0; text-shadow: 0 1px 4px #04080f; }
+.sx-band-sim { position: relative; isolation: isolate; margin: 0; }
 .sx-pulsar-stage, .sx-trace { position: relative; width: 100%; }
 .sx-pulsar-stage { height: clamp(320px,min(37vw,55svh),570px); }
 .sx-trace { height: clamp(42px,6.4svh,74px); }
 .sx-still { position: absolute; inset: 0; background: url('/science/page/pulsar.svg') center / contain no-repeat; }
 .sx-pulsar-stage canvas, .sx-trace canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.sx-band-sim[data-flying] :is(.sx-pulsar-stage, figcaption) { visibility: hidden; }
-.sx-band-sim[data-flying] .sx-trace { opacity: var(--received,0); }
-.sx-band-sim figcaption { position: relative; }
-.sx-band-sim figcaption::before, .sx-band-sim .sx-trace::before {
-  content: ""; position: absolute; z-index: -1; inset: -36px 0; pointer-events: none;
-  background: radial-gradient(ellipse, #04080ff5 12%, #04080fa8 56%, transparent 72%);
-}
-.sx-band-sim figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; }
+.sx-band-sim[data-flying] .sx-pulsar-stage { visibility: hidden; }
 .sx-angle, .sx-reading { font: 450 .81rem/1.4 var(--font-label); color: var(--c-fg-soft); }
 .sx-angle { display: grid; grid-template-columns: auto minmax(56px,1fr) 4ch; align-items: center; gap: 14px; flex: 1; }
 .sx-angle input { accent-color: var(--c-accent); height: 44px; width: 100%; margin: 0; cursor: ew-resize; }
 .sx-angle output { text-align: right; color: var(--c-accent); }
 .sx-reading { color: var(--c-accent-3); }
-/* The slider must not change length as its readout switches to “No pulse at this angle”. */
-.sx-band-sim .sx-reading { min-inline-size: 22ch; text-align: end; }
-/* A fine scale beneath the pulse, keeping the native 44px target. */
-@media (forced-colors: none) {
-  .sx-band-sim [data-view] {
-    appearance: none; color: var(--c-accent);
-    background: linear-gradient(to right, currentColor var(--view-position),
-      color-mix(in srgb,currentColor 38%,transparent) var(--view-position))
-      center / calc(100% - 12px) 2px no-repeat;
-  }
-  .sx-band-sim [data-view]::-webkit-slider-thumb {
-    appearance: none; width: 12px; height: 12px; border-radius: 50%; background: currentColor;
-  }
-  .sx-band-sim [data-view]::-moz-range-thumb {
-    width: 12px; height: 12px; border: 0; border-radius: 50%; background: currentColor;
-  }
-}
 [data-sim="pulsar"]:not(.is-live) :is(.sx-angle, .sx-transport, .sx-panel, .sx-modes) { visibility: hidden; }
 [data-sim="pulsar"].is-live .sx-still { display: none; }
 [data-sim="pulsar"] canvas[hidden] { display: none; }
 @media (max-width: 859px) and (min-height: 541px), (max-width: 659px) {
-  .band--science .band-inner { grid-template-areas: "lens" "title" "choices"; grid-template-columns: minmax(0,1fr); gap: 9px; max-width: 610px; }
+  .band--science .band-inner { grid-template-areas: "lens" "title"; grid-template-columns: minmax(0,1fr); gap: clamp(12px, 3svh, 28px); max-width: 610px; }
   .band--science .band-head { gap: 8px; }
   .band--science .band-n { display: none; }
   .band--science .band-title { font-size: clamp(2.2rem,min(10vw,6svh),3.35rem); }
   .band--science .band-line { font-size: 1rem; line-height: 1.35; max-width: 47ch; }
   .sx-pulsar-stage { height: clamp(196px, min(86vw,34svh),410px); }
-  .sx-choices a { padding-block: 6px; }
   .sx-trace { height: 37px; }
-  .sx-band-sim .sx-trace { height: 46px; margin-top: -16px; }
-  .sx-band-sim figcaption { display: grid; justify-content: stretch; padding-bottom: 7px; }
-  .sx-band-sim figcaption::before { bottom: -9px; }
-  .sx-band-sim .sx-reading { font-size: .74rem; text-align: center; }
 }
 @media (max-height: 540px) and (min-width: 660px) {
   .band--science .band-inner { gap: 12px 26px; grid-template-columns: 43fr 57fr; }
@@ -479,7 +440,6 @@ html.gl .band-art, .is-opening ~ main .from-cover .band-art { opacity: 0; }
   .band--science .band-title { font-size: clamp(1.8rem,4.2vw,2.4rem); }
   .band--science .band-line { font-size: .91rem; line-height: 1.32; }
   .sx-pulsar-stage { height: max(150px,47svh); }
-  .sx-choices a { padding-block: 4px; min-height: 34px; font-size: .93rem; }
 }
 /* A reflection of the moving stellar front, confined to the letterforms. */
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
@@ -500,7 +460,7 @@ html.gl .band-art, .is-opening ~ main .from-cover .band-art { opacity: 0; }
 }
 .seam-hold + :is(.band--science,.band--outdoors) { min-height: 119svh; align-items: center; padding-bottom: 29svh; }
 @media (max-width: 659px) and (min-height: 541px) {
-  /* Leave the original portrait run-up to Gravity below the three links. */
+  /* Keep the portrait run-up to Gravity below the Science intro. */
   .seam-hold + .band--science { min-height: 124.8svh; align-items: start; }
 }
 .seam-wrap > .band.band--racing { min-height: 115svh; padding-bottom: 19svh; }

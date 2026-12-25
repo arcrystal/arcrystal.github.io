@@ -1,7 +1,7 @@
 // The scroll renderer hands off exactly one projected field, with the same
 // orientation and clock. Only the compact illustration runs on the homepage.
-import { DEFAULT_VIEW, HOME_PHASE, ROTATION, FLOW_RATE, TAU, RAD, pulsarPose, jetOnScreen, poleOnScreen, signal } from '../../../static/site/scene/pulsar-model.js';
-import { drawField, PULSAR_JOB } from '../../../static/site/scene/pulsar-field.js';
+import { DEFAULT_VIEW, HOME_VIEW, ROTATION, FLOW_RATE, TAU, RAD, pulsarPose, jetOnScreen, poleOnScreen, signal } from '../../../static/site/scene/pulsar-model.js';
+import { CORE, drawField, PULSAR_JOB } from '../../../static/site/scene/pulsar-field.js';
 import { arrivals, positionFix, TARGET } from './timing.js';
 
 const ice='#7ef4f4', gold='#ffd188', muted='#9bb8c9';
@@ -40,9 +40,9 @@ function fallback(ctx,pose) {
     const x=r*Math.sin(a), y=r*depth*Math.cos(a), h=.65*r*axis;
     ctx.strokeStyle=i%12<4?'#ffbb634c':'#4ad7ff57';
     ctx.globalAlpha=.71+.29*Math.cos(a);
-    ctx.beginPath();ctx.moveTo(0,.066*axis);
+    ctx.beginPath();ctx.moveTo(0,CORE*axis);
     ctx.bezierCurveTo(.13*x,.13*y+h,x,y+.64*h,x,y);
-    ctx.bezierCurveTo(x,y-.64*h,.13*x,.13*y-h,0,-.066*axis);
+    ctx.bezierCurveTo(x,y-.64*h,.13*x,.13*y-h,0,-CORE*axis);
     ctx.stroke();
   }
   // The light travels out along each jet. Only the viewing angle can
@@ -62,6 +62,22 @@ function fallback(ctx,pose) {
     ctx.globalAlpha=Math.sin(t*Math.PI)*Math.abs(axis);
     ctx.beginPath();ctx.ellipse(0,end*t,.037,.14*Math.abs(axis),0,0,TAU);ctx.fillStyle=light;ctx.fill();
   }
+  // Keep the same two speeds on the lightweight canvas. Draw the hot
+  // inner turns and the slower plasma beneath them with the same tilt.
+  for(let j=0;j<16;j++){
+    const head=(j<10?phase:2*flow+.8)+(j%2)*Math.PI;
+    ctx.strokeStyle=j%2?ice:gold;
+    ctx.globalAlpha=j<10?.47:.23;
+    ctx.lineWidth=.006+.005*(j%3);
+    ctx.beginPath();
+    for(let i=0;i<=52;i++){
+      const t=i/52, a=head-(6.47+.13*j)*t;
+      const r=CORE*1.16+.054*t+(.37+.014*j)*t*t;
+      const lift=.19*Math.sin(a-flow)+.092*Math.sin(3*a-2*head);
+      ctx.lineTo(r*Math.sin(a),r*(depth*Math.cos(a)+axis*lift));
+    }
+    ctx.stroke();
+  }
   const pulse=signal(phase,angle/RAD,tilt/RAD);
   ctx.globalAlpha=.72+.28*pulse;
   const g=ctx.createRadialGradient(0,0,0,0,0,.51);
@@ -72,56 +88,35 @@ function fallback(ctx,pose) {
   const [x,y]=poleOnScreen(pose);
   const z=depth*Math.cos(tilt)-axis*Math.sin(tilt)*Math.cos(phase);
   ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
-  const star=ctx.createRadialGradient(0,0,0,0,0,.066);
+  const star=ctx.createRadialGradient(0,0,0,0,0,CORE);
   star.addColorStop(0,'#ccf7ff');star.addColorStop(.77,'#89d9ff');star.addColorStop(1,'#3483f9');
-  dot(ctx,0,0,.066,star);
+  dot(ctx,0,0,CORE,star);
   ctx.globalAlpha=Math.min(1,4*Math.abs(z));
-  const near=.056*Math.sign(z);
+  const near=.84*CORE*Math.sign(z);
   dot(ctx,near*x,near*y,.024+.023*pulse,'white');
   ctx.restore();
 }
-function trace(ctx,w,h,v,daylight,compact){
-  const left=6, span=w-16, base=compact?h-10:h*.8;
-  const height=compact?base-8:h*.68;
+// The waveform belongs to the full Science experiment.
+function trace(ctx,w,h,v){
+  const left=6, span=w-16, base=h*.8, height=h*.68;
   ctx.clearRect(0,0,w,h);
-  ctx.fillStyle=daylight?'#0b396872':'#6899a47c';
+  ctx.fillStyle='#6899a47c';
   for(let i=0;i<=60;i++)ctx.fillRect(left+span*i/60,base+4,1,i%5===0?5:2);
   const gradient=ctx.createLinearGradient(0,0,w,0);
-  const ink=daylight?'#083a75':'#40d9d5';
-  gradient.addColorStop(0,ink+'00');
-  // Keep the last two turns legible against the open sky. Only the
-  // oldest turn falls away into the left edge of the instrument.
-  if(compact)gradient.addColorStop(.3,ink+'bd');
-  gradient.addColorStop(.55,ink+(compact?'ed':'ac'));
-  gradient.addColorStop(1,daylight?'#002449':ice);
+  gradient.addColorStop(0,'#40d9d500');
+  gradient.addColorStop(.55,'#40d9d5ac');
+  gradient.addColorStop(1,ice);
   ctx.beginPath();
-  let y, strength;
-  const points=Math.max(1,Math.ceil(span*(compact?2:1)));
+  let y;
+  const points=Math.max(1,Math.ceil(span));
   for(let i=0;i<=points;i++){
     const t=i/points;
-    strength=signal(v.phase+(t-1)*TAU*3,v.angle,v.tilt);
-    y=base-height*strength;
+    y=base-height*signal(v.phase+(t-1)*TAU*3,v.angle,v.tilt);
     ctx.lineTo(left+t*span,y);
   }
-  ctx.strokeStyle=gradient;ctx.lineWidth=compact?1.85:1.45;ctx.stroke();
+  ctx.strokeStyle=gradient;ctx.lineWidth=1.45;ctx.stroke();
   const x=left+span;
-  if(!compact){
-    dot(ctx,x,y,5,'#ffe09940');dot(ctx,x,y,2.6,gold);
-    return;
-  }
-  // Retain a little light beneath each measured crest. The live point
-  // brightens from the last sample itself, even when scrubbing in reverse.
-  ctx.lineTo(x,base);ctx.lineTo(left,base);
-  ctx.fillStyle=gradient;ctx.globalAlpha=.21;ctx.fill();ctx.globalAlpha=1;
-  if(strength>0){
-    const glow=ctx.createRadialGradient(x,y,0,x,y,10);
-    glow.addColorStop(0,'#fff9d8');
-    glow.addColorStop(.38,daylight?'#fff4b6cc':'#ffca6ca8');
-    glow.addColorStop(1,'#ffcf7200');
-    ctx.globalAlpha=strength;dot(ctx,x,y,10,glow);ctx.globalAlpha=1;
-  }
-  dot(ctx,x,y,3+strength,daylight?'#082f5d':gold);
-  dot(ctx,x,y,1.5+strength*1.25,daylight?gold:'#fff9df');
+  dot(ctx,x,y,5,'#ffe09940');dot(ctx,x,y,2.6,gold);
 }
 function rhythm(ctx,w,h,events,turns,fold){
   const left=w*.06, width=w-2*left;
@@ -196,7 +191,10 @@ export function mount(el,{compact=false,reducedMotion=false,motion}={}){
   const daySky=()=>compact && document.documentElement.dataset.theme==='light';
   const path=location.pathname;
   const saved=history.state?.pulsar || (!compact && location.hash==='#pulsar' && incoming);
-  const v=el.pulsar={...DEFAULT_VIEW,phase:compact?HOME_PHASE:DEFAULT_VIEW.phase,...saved};
+  // Restore the two clocks on the homepage, even from an old adjustable view.
+  const v=el.pulsar=compact
+    ? {...HOME_VIEW,phase:saved?.phase??HOME_VIEW.phase,flow:saved?.flow??HOME_VIEW.flow}
+    : {...DEFAULT_VIEW,...saved};
   incoming=null;
   const snapshot=()=>({...v});
   function remember(){
@@ -214,8 +212,9 @@ export function mount(el,{compact=false,reducedMotion=false,motion}={}){
     const c=document.createElement('canvas');
     c.setAttribute('aria-hidden','true');parent.append(c);return c;
   };
-  const field=canvas(box), plot=canvas(box), osc=canvas(strip);
-  const ctx=plot.getContext('2d'), line=osc.getContext('2d');
+  const field=canvas(box), plot=canvas(box), osc=strip && canvas(strip);
+  const canvases=osc?[field,plot,osc]:[field,plot];
+  const ctx=plot.getContext('2d'), line=osc?.getContext('2d');
   const gl=document.documentElement.classList.contains('no-gl')?null:
     field.getContext('webgl2',{alpha:true,depth:true,antialias:false,premultipliedAlpha:true});
   let program=gl&&compile(gl);
@@ -231,13 +230,13 @@ export function mount(el,{compact=false,reducedMotion=false,motion}={}){
     fix:'Each pulsar narrows the search to a band. Add another, then observe for longer. The amber ellipse is the estimate. The white arrow is the ship.',
   };
   function measure(){
-    W=box.clientWidth;H=box.clientHeight;tw=strip.clientWidth;th=strip.clientHeight;
+    W=box.clientWidth;H=box.clientHeight;tw=strip?.clientWidth;th=strip?.clientHeight;
     const d=Math.min(devicePixelRatio,2);
-    for(const c of [field,plot,osc]){
+    for(const c of canvases){
       c.width=Math.max(1,Math.round((c===osc?tw:W)*d));
       c.height=Math.max(1,Math.round((c===osc?th:H)*d));
     }
-    ctx.setTransform(d,0,0,d,0,0);line.setTransform(d,0,0,d,0,0);
+    ctx.setTransform(d,0,0,d,0,0);line?.setTransform(d,0,0,d,0,0);
     refresh();
   }
   function refresh(){
@@ -267,7 +266,7 @@ export function mount(el,{compact=false,reducedMotion=false,motion}={}){
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
         drawField(gl,program,pose,W,H,W<600,daySky());
       }else fallback(ctx,pose);
-      if(mode==='signal')trace(line,tw,th,v,daySky(),compact);
+      if(line && mode==='signal')trace(line,tw,th,v);
     }
     field.hidden=!program||!showStar;
     if(mode==='fold'||(zoom>0&&fromFold)){
@@ -287,6 +286,7 @@ export function mount(el,{compact=false,reducedMotion=false,motion}={}){
     if((running&&mode!=='fold')||goal!==fold||zoom>0)raf=requestAnimationFrame(frame);
   }
   function update(){
+    if(compact)return refresh();
     const active=mode==='signal';
     for(const [key,value,unit] of [['view',v.angle,'°'],['tilt',v.tilt,'°'],['turns',turns,''],['duration',minutes,' min']]){
       const input=get(key);
@@ -296,33 +296,26 @@ export function mount(el,{compact=false,reducedMotion=false,motion}={}){
     const hi=signal(0,v.angle,v.tilt),lo=signal(Math.PI,v.angle,v.tilt);
     if(Math.abs(hi-lo)<1e-6&&v.angle*v.tilt===0)reading=hi?'Steady light':reading;
     else if(hi||lo)reading=hi&&lo?'Two pulses per turn':'One pulse per turn';
-    if(!compact){
-      el.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==mode);
-      el.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
-      el.querySelector('.sx-instruction').textContent=instructions[mode];
-      play.hidden=frozen()||mode==='fold';
-      play.textContent=v.playing?'Pause':'Play';
-      strip.style.visibility=active?'visible':'hidden';
-      if(mode==='fold'){
-        events=arrivals(v.angle,v.tilt,turns);
-        foldButton.textContent=folded?'Unfold':'Fold arrivals';
-        foldButton.setAttribute('aria-pressed',folded);
-        reading=events.length+' photons · '+turns+' turns';
-      }else if(mode==='fix'){
-        fix=positionFix(count,minutes);add.textContent=count===4?'Start again':'Add pulsar';
-        reading=count+' of 4 pulsars · '+(fix.major?'±'+fix.major.toFixed(1)+' km on the long axis':'One direction');
-      }
-    }else get('view').style.setProperty('--view-position',v.angle/180*100+'%');
+    el.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==mode);
+    el.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+    el.querySelector('.sx-instruction').textContent=instructions[mode];
+    play.hidden=frozen()||mode==='fold';
+    play.textContent=v.playing?'Pause':'Play';
+    strip.style.visibility=active?'visible':'hidden';
+    if(mode==='fold'){
+      events=arrivals(v.angle,v.tilt,turns);
+      foldButton.textContent=folded?'Unfold':'Fold arrivals';
+      foldButton.setAttribute('aria-pressed',folded);
+      reading=events.length+' photons · '+turns+' turns';
+    }else if(mode==='fix'){
+      fix=positionFix(count,minutes);add.textContent=count===4?'Start again':'Add pulsar';
+      reading=count+' of 4 pulsars · '+(fix.major?'±'+fix.major.toFixed(1)+' km on the long axis':'One direction');
+    }
     get('reading').textContent=reading;
     refresh();
   }
   if (compact) {
     on(document,'themechange',refresh);
-    el.drawSignal=P=>{
-      if(!tw||!th)return;
-      const {phase,angle,tilt}=pulsarPose(P,W,H,undefined,v);
-      trace(line,tw,th,{phase,angle:angle*180/Math.PI,tilt:tilt*180/Math.PI},daySky(),compact);
-    };
     el.syncPulsar=()=>{
       // Draw the exact release frame inside the same animation callback.
       last=0;cancelAnimationFrame(raf);raf=0;frame(performance.now());
@@ -348,7 +341,8 @@ export function mount(el,{compact=false,reducedMotion=false,motion}={}){
   });
   const resize=new ResizeObserver(measure);
   const observer=new IntersectionObserver(([e])=>{visible=e.isIntersecting;refresh();});
-  observer.observe(el);resize.observe(box);resize.observe(strip);
+  observer.observe(el);resize.observe(box);
+  if(strip)resize.observe(strip);
   on(document,'visibilitychange',refresh);on(preference,'change',update);
   const unsubscribe=motion?.subscribe(update);
   measure();update();
@@ -361,7 +355,7 @@ export function mount(el,{compact=false,reducedMotion=false,motion}={}){
     if(incoming===v)remember();
     scope.abort();unsubscribe?.();resize.disconnect();observer.disconnect();
     cancelAnimationFrame(raf);if(program)gl.deleteProgram(program.p);
-    for(const c of [field,plot,osc])c.remove();
-    delete el.pulsar;delete el.syncPulsar;delete el.drawSignal;
+    for(const c of canvases)c.remove();
+    delete el.pulsar;delete el.syncPulsar;
   }};
 }

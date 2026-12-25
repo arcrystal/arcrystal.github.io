@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeDewPlan, makeSystem, packDew, forDewCard, holdStartP, SHARD_TEXELS } from '../../../static/site/scene/dew-plan.js';
 import { makeWorlds, makeSwarm, pathRows, readPath, radiusOf, worldAt, viewAt } from '../../../static/site/scene/worlds-plan.js';
-import { bakeClock, potential, prepareAccretion } from '../../../static/site/scene/accretion-plan.js';
-import { BAKE, DEW, NOVAE, WORLDS, SN } from '../../../static/site/scene/dew-config.js';
-import { glassRaw, glassEase, HOLD, transitP } from '../../../static/site/lerp.js';
+import { ACCRETION, bakeClock, potential, prepareAccretion } from '../../../static/site/scene/accretion-plan.js';
+import { BAKE, DEW, NOVAE, WORLDS, SN, STARDUST, ICE_SPRAY } from '../../../static/site/scene/dew-config.js';
+import { DISC_CLOCK, GRAVITY_SECONDS, glassRaw, glassEase, HOLD, transitP } from '../../../static/site/lerp.js';
 import { TRACK } from '../../../static/site/scene/track-plan.js';
 
 // The first galaxy of a click, on a wide screen and a narrow one.
@@ -20,7 +20,7 @@ const systems = screens.map(([w, h]) => { const p = makeDewPlan(w, h, { samplePa
 test('scroll ignitions overlap the exit from Science and every collision gets a distinct beat', () => {
   for (const p of systems) {
     const { small, bodies } = p.worlds;
-    const pin = small ? HOLD.pinTouch : HOLD.pin, seconds = small ? 13.5 : 18.5;
+    const pin = small ? HOLD.pinTouch : HOLD.pin, seconds = GRAVITY_SECONDS;
     const starts = small ? NOVAE.tall : NOVAE.wide;
     assert.equal(starts.length, p.events.length);
     assert.ok(starts.at(-1) < SN.end && starts[0] < holdStartP(small));
@@ -38,6 +38,67 @@ test('scroll ignitions overlap the exit from Science and every collision gets a 
   }
 });
 
+test('the dust streams have a source and time to reach every host before the gas pass closes', () => {
+  assert.ok(STARDUST.primary > 0 && STARDUST.primary < STARDUST.streams);
+  for (const {worlds:{bodies,small}} of systems) {
+    const burst = small ? NOVAE.tall : NOVAE.wide;
+    // Check both ends of the stagger in carriedGrain, even for a
+    // late fragment from the fourth or seventh shell.
+    for (const b of bodies) {
+      const source = burst[b.event ?? b.parent];
+      const d = STARDUST;
+      const start = b.born[0] + d.delay;
+      const span = d.finish + d.stagger * (b.born[1] - d.reference) - start;
+      const first = b.sun ? d.solar : start + span * d.first;
+      const last = b.sun ? first + d.solarTrain + d.solarScatter : first + span * (d.train + d.scatter);
+      if (!b.sun) {
+        assert.ok(span > 0);
+        const head = start + span * (d.flight + d.front);
+        assert.ok(head < start + span * d.solid && start + span * d.solid < first,
+          'the leading plume arrives before solid rock, then grains cover the surface');
+        assert.ok(last > start + span * 1.03, 'grains keep arriving until the final size');
+        assert.ok(start + span * (d.flight + d.tail) < WORLDS.still, 'the tail clears before the pass ends');
+      }
+      assert.ok(Math.max(source + .034, STARDUST.start) < first, 'launch precedes capture');
+      assert.ok(last < WORLDS.still, 'entire stream reaches the growing surface');
+    }
+  }
+});
+
+test('free dust overlaps formation, solar collapse and the first two strikes', () => {
+  const d = STARDUST.orbit;
+  const seconds = P => glassRaw(P)*GRAVITY_SECONDS;
+  assert.ok(d.start < STARDUST.solar && d.lit <= WORLDS.settled);
+  assert.ok(d.drain > WORLDS.dies[0] && d.drain < WORLDS.dies[1]);
+  assert.ok(seconds(d.end)-seconds(WORLDS.dies[1]) > 2);
+  for (const {worlds:{bodies,small}} of systems) {
+    const hits = bodies.filter(b=>b.role === 'behind').map(b=>b.contact).sort((a,b)=>a-b);
+    assert.ok(seconds(d.end)-seconds(hits[1]) > .6 && d.end < hits[2]);
+    const n = small ? d.tall : d.wide;
+    assert.ok(n > 0 && n < STARDUST.streams * (small ? STARDUST.tall : STARDUST.wide) * bodies.length);
+  }
+});
+
+test('the two visible limbs stay pressed together until their plates separate', () => {
+  for (const {worlds: {bodies,plane}} of systems) {
+    const mirror = bodies.find(b => b.drop === 0), ring = bodies.find(b => b.ring);
+    const gap = P => {
+      const [x,y] = plane.toScreen(worldAt(mirror,P),P), [u,v] = plane.toScreen(worldAt(ring,P),P);
+      return Math.hypot(x-u,y-v) / plane.scale - mirror.hitR - ring.hitR;
+    };
+    const at=mirror.contact;
+    near(gap(at),0,1e-6);
+    // Foreshortening used to stall the approach in portrait. Measure
+    // separation in projection, right up to first contact.
+    const speed=(p,dt)=> (gap(p-dt)-gap(p))/dt;
+    assert.ok(speed(at,.002)>.94*speed(at-.006,.002),'carry closing speed through the last tenth of a second');
+    assert.ok(speed(at,.002)>1.3*speed(at-.018,.002),'accelerate into the collision');
+    near(speed(at+1e-6,1e-6)/speed(at,1e-6),1,.005,'continuous closing speed at contact');
+    for (let p=mirror.contact+.0005; p<=mirror.release; p+=.0005) assert.ok(gap(p)<gap(p-.0005));
+    assert.ok(gap(mirror.release)<-.24);
+  }
+});
+
 test('one clock: it runs forward, slowly while the worlds collide, and the shader keeps the same', () => {
   near(bakeClock(BAKE.from), 0, 1e-12);
   let last = -Infinity;
@@ -45,9 +106,9 @@ test('one clock: it runs forward, slowly while the worlds collide, and the shade
     const t = bakeClock(P);
     assert.ok(t > last); last = t;
     near(bakeClock.inverse(t), P, 1e-9, 'its inverse');
-    near((bakeClock(P + 1e-5) - bakeClock(P - 1e-5)) / 2e-5, bakeClock.speed(P), 1e-5, 'its speed');
+    near((bakeClock(P + 1e-6) - bakeClock(P - 1e-6)) / 2e-6, bakeClock.speed(P), 1e-5, 'its speed');
   }
-  near(bakeClock.speed(0.55), BAKE.slow, 1e-12); near(bakeClock.speed(0.8), 1, 1e-12);
+  near(bakeClock.speed(0.55), BAKE.slow, 1e-12); near(bakeClock.speed(0.60), BAKE.slow, 1e-12);
   // glsl/accretion.js acTimeOf, term by term.
   const src = readFileSync(new URL('../../../static/site/scene/glsl/accretion.js', import.meta.url), 'utf8');
   assert.match(src, /u\*u\*u-\.5\*u\*u\*u\*u\)\+max\(0\.0,P-\$\{g\(BAKE\.ramp\[1\]\)\}\)/);
@@ -59,7 +120,7 @@ test('every world starts in a remnant, with planets sharing an explosion and moo
     assert.deepEqual(bodies.filter(b => b.event !== undefined).map(b => b.event).sort((a, b) => a - b), p.events.map((_, i) => i));
     assert.deepEqual(bodies.filter(b => b.drop !== undefined).map(b => b.drop).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5]);
     assert.equal(bodies.filter(b => b.sun).length, 1); assert.ok(bodies.at(-1).sun);
-    assert.equal(bodies.filter(b => b.role).length, small ? 6 : 8);
+    assert.equal(bodies.filter(b => b.role).length, 8);
     const parents = bodies.filter(b => b.role).map(b => b.event ?? b.parent);
     assert.ok(new Set(parents).size < parents.length, 'at least two planets from the same nova');
     for (const b of bodies) {
@@ -76,6 +137,9 @@ test('every world starts in a remnant, with planets sharing an explosion and moo
         const d = Math.hypot(b.q[0]-e.S[0],b.q[1]-e.S[1]);
         assert.ok(d > 0 && d <= 1.1*e.Rmax, 'secondary knot on an arm');
         assert.ok(b.born[0] > WORLDS.split && b.born[1] < WORLDS.settled);
+      } else if (b.sun) {
+        assert.deepEqual(b.q,p.worlds.plane.center);
+        for (const t of [WORLDS.from, ...b.born, ...WORLDS.dies]) assert.deepEqual(worldAt(b,t),[0,0]);
       } else assert.deepEqual(b.q,e.S);
       assert.equal(b.u0,b.u);
       const s = p.worlds.plane.toScreen(worldAt(b, WORLDS.from), WORLDS.from);
@@ -124,7 +188,7 @@ test('no two worlds change places while one covers the other', () => {
     const p = makeDewPlan(w, h, { samplePaths: false }), { bodies, plane, cast } = makeWorlds(p);
     const key = (b, P) => {
       if (b.sun) return -1e6;
-      const then = Math.min(P, b.contact - 0.01), early = b.moon ? (P < 0.48 ? 1e5 * (b.i + 1) : 0) : b.drop !== undefined && P < 0.38 ? 5e4 : 0;
+      const then = Math.min(P, b.contact - 0.01), early = b.moon ? (P < 0.48 ? 1e5 * (b.i + 1) : 0) : b.reflective && P < 0.38 ? 5e4 : 0;
       return (worldAt(b, then)[1] * Math.sqrt(1 - viewAt(cast.camera, P) ** 2) - (b.ring ? 0.5 * radiusOf(b, then) : 0)) * plane.scale + early;
     };
     for (const [i, a] of bodies.entries()) for (const b of bodies.slice(i + 1)) {
@@ -146,11 +210,66 @@ test('no two worlds change places while one covers the other', () => {
 test('a click’s galaxies keep their own time, whatever pace the scroll is given', () => {
   for (const [w, h, first] of [[1440, 900, DEW.first[0]], [390, 844, DEW.first[1]]]) {
     const { phone, events } = makeDewPlan(w, h, { samplePaths: false });
-    near(first, holdStartP(phone), 0.03, 'close to where the scroll starts its hold');
+    near(holdStartP(phone), -.064, .002, 'full viewport at the same point on both layouts');
+    assert.ok(first > holdStartP(phone), 'click schedule is independent of the scroll hold');
     assert.equal(Math.min(...events.map(e => e.t)).toFixed(6), GOLD[w]);
   }
   const src = readFileSync(new URL('../../../static/site/scene/dew-plan.js', import.meta.url), 'utf8');
   assert.match(src, /plan\.events = makeEvents\(W, H, phone \? DEW\.first\[1\] : DEW\.first\[0\], seed\)/);
+});
+
+test('the projected system carries its motion out of the dust and into the first orbit', () => {
+  // Compare the final 1.5 s of gathering to the next 1.4 s. An even
+  // angular clock alone cannot catch a burst just before settlement.
+  const start = GRAVITY_SECONDS * glassRaw(WORLDS.settled);
+  for (const {W,H,worlds:{bodies,plane}} of systems) {
+    const planets = bodies.filter(b => b.role);
+    const projected = frame => {
+      const P = transitP(glassEase((start + frame/60) / GRAVITY_SECONDS));
+      return planets.map(b => plane.toScreen(worldAt(b, P), P));
+    };
+    let last = projected(-90), peak = 0, floor = Infinity;
+    for (let frame = -89; frame <= 84; frame++) {
+      const now = projected(frame);
+      const distance = now.reduce((d,[x,y],i) => d + Math.hypot(x-last[i][0], y-last[i][1]), 0);
+      const speed = distance * 60 / (planets.length * plane.scale);
+      if (frame <= 0) peak = Math.max(peak, speed);
+      else floor = Math.min(floor, speed);
+      last = now;
+    }
+    assert.ok(floor > 4.5 && peak < 2.5*floor, `${W}×${H} projected speeds ${peak} → ${floor}`);
+  }
+});
+
+test('settled worlds and moons keep their angular velocity through the stellar collapse', () => {
+  const start = GRAVITY_SECONDS * glassRaw(WORLDS.settled);
+  for (const { worlds: { bodies } } of [systems[0], systems[3]]) {
+    const rows = bodies.map(b => pathRows(b).map(row => Float32Array.from(row)));
+    const baked = (b, P) => readPath(rows[b.i], b, P);
+    for (const b of bodies.filter(b => !b.sun)) {
+      // Each pair starts matching speeds .015 before its .062 approach.
+      // Measure moons relative to the moving host all the way to contact.
+      const duration = GRAVITY_SECONDS * glassRaw(b.contact) - start;
+      const free = b.moon ? duration : duration * (1 - .077 / (b.contact - WORLDS.settled));
+      for (const [sample, tolerance] of [[worldAt, .0005], [baked, .006]]) {
+        const at = frame => {
+          const P = transitP(glassEase((start + frame / 60) / GRAVITY_SECONDS));
+          const [x, y] = sample(b, P);
+          if (!b.moon) return [x, y];
+          const [u, v] = sample(bodies[b.host], P);
+          return [x - u, y - v];
+        };
+        let [x, y] = at(0), low = Infinity, high = 0;
+        for (let frame = 1; frame <= free * 60; frame++) {
+          const [u, v] = at(frame);
+          const speed = 60 * Math.atan2(u*y - v*x, u*x + v*y);
+          low = Math.min(low, speed); high = Math.max(high, speed);
+          x = u; y = v;
+        }
+        assert.ok(low > 0 && high / low < 1 + tolerance, `body ${b.i} at ${low}–${high} rad/s`);
+      }
+    }
+  }
 });
 
 test('on their orbits the worlds are the same on every screen of a kind, and the baked paths follow them', () => {
@@ -178,6 +297,7 @@ test('the worlds break into bound debris, each piece leaving its own world as it
       const at = plane.toScreen([s.x, s.y], s.t0);
       near(at[0], s.start[0], 0.01); near(at[1], s.start[1], 0.01);
       if (s.world < 0) continue;
+      if (r > 5) assert.ok(s.x*s.vx + s.y*s.vy < 0, 'outer debris heads inward from release');
       const b = bodies[s.world], home = plane.toScreen(worldAt(b, s.t0), s.t0);
       assert.ok(s.t0 >= b.release - 0.0021 && s.t0 <= b.release + 0.0075);
       assert.ok(Math.hypot(at[0] - home[0], at[1] - home[1]) <= b.hitR * plane.scale * 1.001, 'from within its world');
@@ -186,11 +306,41 @@ test('the worlds break into bound debris, each piece leaving its own world as it
   }
 });
 
+test('the facing hemispheres break more finely than the backs of both worlds', () => {
+  for (const p of systems) {
+    const { bodies, small } = p.worlds;
+    const swarm = p.swarm ?? makeSwarm(p);
+    for (const b of bodies.filter(b => b.ring || b.drop === 0)) {
+      const plates = swarm.slice(b.first,b.first + b.facets);
+      assert.ok(plates.length >= (small ? 60 : 125), 'resolve the fracture fan on both layouts');
+      const toward = s => (s.start[0]-s.c[0])*b.nick[0]+(s.start[1]-s.c[1])*b.nick[1];
+      const near = plates.filter(s => toward(s)>0), far = plates.filter(s => toward(s)<=0);
+      const mean = a => a.reduce((sum,s)=>sum+s.mass,0)/a.length;
+      assert.ok(near.length>far.length && mean(near)<.8*mean(far), 'lighter, denser fragments near the impact');
+      const dust = swarm.filter(s=>s.world===b.i && !s.facet);
+      assert.ok(dust.length>0 && dust.every(s=>s.mass>0), 'retain fine grains within the solver budget');
+    }
+  }
+});
+
 test('the scroll is packed beside a click, not over it, and every body can be read back', async () => {
   const p = makeDewPlan(390, 844, { samplePaths: false }), click = packDew(p);
   const before = JSON.stringify([p.shards, p.records]);
   makeSystem(p);
   await prepareAccretion(p, { retainHistory: false });
+  // Every piece either enters the shadow or spends a full revolution
+  // on a bound orbit before the disc hands its material to the lanes.
+  assert.ok(p.accretion.stats.collectedMass > .98);
+  for (const s of p.swarm) {
+    if (s.world < 0) continue;
+    const [radius, angle] = s.acFinal;
+    if (s.absorbed) {
+      assert.ok(radius < ACCRETION.absorb && s.t1 < BAKE.to);
+    } else {
+      assert.ok(radius < ACCRETION.outer && s.t1 > BAKE.to);
+      assert.ok(Math.atan2(s.y,s.x) - angle > 2*Math.PI, 'a full turn of the surviving shard');
+    }
+  }
   assert.equal(JSON.stringify([p.shards, p.records]), before, 'the click’s plan is as it was');
   const full = packDew(p), at = i => [...full.data.subarray(4 * i, 4 * i + 4)], was = i => [...click.data.subarray(4 * i, 4 * i + 4)];
   assert.ok(full.data.every(Number.isFinite));
@@ -203,7 +353,30 @@ test('the scroll is packed beside a click, not over it, and every body can be re
   // The scroll's own.
   const { bodies, plane } = p.worlds, [, worldBase, pathBase] = at(1), [, swarmBase, swarm, n] = at(2);
   assert.equal(n, bodies.length); assert.equal(swarm, p.swarm.length);
+  assert.equal(full.stats.motes, n * STARDUST.streams * STARDUST.tall);
+  assert.equal(full.stats.motesFrom, STARDUST.start);
+  assert.equal(click.stats.motes, 0);
   assert.deepEqual(at(23).slice(1), [Math.fround(p.accretion.duration), Math.fround(plane.scale), 1]);
+  // Read the clock from the address used by acClocks, including the
+  // tangents between the collision, collection and braking intervals.
+  const clockBase = at(23)[0] - DISC_CLOCK.count;
+  // The dust belt extrapolates the tangent at launch in angular time.
+  // It must enter the solver on the same frame with the same velocity.
+  const knot = (BAKE.from - DISC_CLOCK.from) * DISC_CLOCK.density;
+  near(knot, Math.round(knot), 1e-8);
+  const launch = at(clockBase + Math.round(knot));
+  near(launch[0], 0, 1e-7);
+  const dp = 1e-5;
+  const slope = (bakeClock(BAKE.from + dp) - bakeClock(BAKE.from)) /
+    (bakeClock.phase(BAKE.from + dp) - bakeClock.phase(BAKE.from));
+  near(launch[2] / launch[3], slope, 1e-5, 'belt velocity at launch');
+  for (const P of [.5615, .6388, .6542, .7791, .8597, .8825, .9418]) {
+    const x = (P - DISC_CLOCK.from) * DISC_CLOCK.density, i = Math.floor(x), u = x - i, v = 1 - u;
+    const a = at(clockBase + i), b = at(clockBase + i + 1);
+    const read = k => a[k] + (b[k] - a[k]) * u*u*(1+2*v) + u*v*(v*a[k+2] - u*b[k+2]);
+    near(read(0), bakeClock(P), 1e-7, 'solver time');
+    near(read(1), bakeClock.phase(P), 1e-6, 'gas azimuth');
+  }
   for (const [i, b] of bodies.entries()) {
     const t = at(worldBase + 5 * i + 1);
     near(t[2], b.contact, 1e-6); near(t[3], b.release, 1e-6);
@@ -224,7 +397,16 @@ test('the scroll is packed beside a click, not over it, and every body can be re
     const b = pairs[j], row = at(feed + j);
     if (!b) { assert.equal(row[2], 9); continue; }
     const mate = worldAt(bodies.find(o => o.pair === b.pair && o.role === 'ahead'), b.release), [x, y] = worldAt(b, b.release).map((v, c) => (v + mate[c]) / 2);
-    near(row[0], Math.atan2(y, x), 1e-5); near(row[1], Math.hypot(x, y), 1e-5); near(row[2], b.release, 1e-6); near(row[3], BAKE.rate * bakeClock(b.release), 1e-3);
+    near(row[0], Math.atan2(y, x), 1e-5); near(row[1], Math.hypot(x, y), 1e-5); near(row[2], b.release, 1e-6); near(row[3], bakeClock.phase(b.release), 1e-5);
+  }
+  // Ice particles follow real facets through the entire first bend.
+  const ice = bodies.filter(b => b.role && b.contact === ICE_SPRAY.contact);
+  assert.equal(ice.length, 2);
+  assert.deepEqual(at(feed+4), ice.flatMap(b => [b.first, b.facets]));
+  for (const b of ice) for (const s of p.swarm.slice(b.first, b.first+b.facets)) {
+    assert.ok(s.facet && s.world === b.i && !s.absorbed);
+    const atDisc = s.acFit.segments.find(([,z]) => z[0] >= bakeClock(.84)*BAKE.rate);
+    assert.ok(Math.atan2(s.y,s.x)-atDisc[0][2] > .92*2*Math.PI, 'ice reaches the disc before the pass ends');
   }
   // Which galaxy falls into which world, and when (in place of the phases its remnant had).
   const [events, eventBase] = at(25);

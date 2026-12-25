@@ -65,6 +65,8 @@ vec2 trGrainCenter(vec2 cell) {
 }
 vec2 trRotate(vec2 p) { return mat2(${Math.cos(TRACK.tilt)}, ${Math.sin(TRACK.tilt)}, ${-Math.sin(TRACK.tilt)}, ${Math.cos(TRACK.tilt)}) * p; }
 float trEase(float x) { x=clamp(x,0.0,1.0); return x*x*x*(x*(x*6.0-15.0)+10.0); }
+// Follow the outer rail toward the Racing card while the lens is
+// unwinding. Start this move before the camera lifts at 1.02.
 vec3 trFrame(vec2 wh, vec4 card, float P) {
   vec3 big=vec3(wh*vec2(.5,.49)+vec2(0.0,20.0),min(wh.x*.84,(wh.y-150.0)/.65));
   vec3 small=vec3(card.xy+card.zw*.5,min(card.z*.88,card.w/.70));
@@ -138,10 +140,6 @@ float acBrake(float P,float stop) {
 }
 float acMorph(float P){return trEase((P-1.02)/.12);}
 float acSquash(float P){return cos(mix(1.2217304764,acos(.86),acMorph(P)));}
-vec3 acFrame(vec2 wh,vec4 card,float P){
- vec3 big=trFrame(wh,card,0.0),small=trFrame(wh,card,1.2);
- return mix(big,small,trEase((P-1.02)/.12));
-}
 vec2 acWorld(vec2 p,vec3 f,float P){return f.xy+trRotate(p*vec2(1.0,acSquash(P))*f.z);}
 vec2 acLocal(vec2 p,vec3 f,float P){vec2 d=p-f.xy;return vec2(dot(d,trRotate(vec2(1,0))),dot(d,trRotate(vec2(0,1))))/f.z/vec2(1.0,acSquash(P));}
 float acRadius(float q,float P){return mix((3.6+8.4*q)/24.0,TR_IN+8.0*TR_LANE*q,acMorph(P));}

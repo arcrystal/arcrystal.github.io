@@ -57,7 +57,7 @@ async function prepare() {
     band: box(band), title: box(band.querySelector('.band-title')), figure: box(figure),
     stage: box(figure.querySelector('.sx-pulsar-stage')),
     canvas: box(figure.querySelector('canvas')), live: figure.classList.contains('is-live'),
-    phase: figure.pulsar?.phase, flow: figure.pulsar?.flow, angle: figure.pulsar?.angle, pulse: figure.received ?? 0, flying: figure.inFlight,
+    phase: figure.pulsar?.phase, flow: figure.pulsar?.flow, angle: figure.pulsar?.angle, flying: figure.inFlight,
     shine: titleLink.style.getPropertyValue('--shine'),
     windows: Number(bridge.style.getPropertyValue('--window-light')),
     sunrise: sunrise?.width > 0 && Number(getComputedStyle(sunrise).opacity) === 1,
@@ -181,7 +181,6 @@ try {
           if (!(Math.abs(storm.turns - expected) < .001)) errors.push(label + ' wind rotation mismatch');
         }
       }
-      if (!(s.pulse >= 0 && s.pulse <= 1)) errors.push(label + ' missing signal clock');
       if ((s.p <= .79 || s.p >= .999) && s.shine) errors.push(label + ' lingering reflection');
       // The title scrolls into view during the clearing, immediately below the hold.
       if (p === 1 && !(s.title && s.title[1] > 0 && s.title[1] + s.title[3] < hold.height)) errors.push(label + ' missing Science heading');
@@ -221,7 +220,7 @@ try {
     const live = await sample('live1');
     await sleep(250);
     const later = await sample('live2');
-    if (!live.canvas || !live.live || later.angle !== 54 || later.phase === live.phase || later.flying)
+    if (!live.canvas || !live.live || later.angle !== 90 || later.phase === live.phase || later.flying)
       errors.push('The pulsar did not transfer to the live stage');
     const advance = delta => (delta + 2*Math.PI) % (2*Math.PI);
     const spin = advance(later.phase - live.phase), plasma = advance(later.flow - live.flow);
@@ -246,45 +245,14 @@ try {
           JSON.stringify(first.projected?.wave) !== JSON.stringify(back.projected?.wave) ||
           Math.abs(first.projected.pose.centre[0]-back.projected.pose.centre[0]) > .1 ||
           Math.abs(first.projected.pose.centre[1]-back.projected.pose.centre[1]) > .1 ||
-          Math.abs(first.pulse - back.pulse) > .004 || first.shine !== back.shine) {
+          first.shine !== back.shine) {
         errors.push('Storm or Science lighting changed on reversal at ' + p);
       }
     }
-    await sample('return', 1);
-    // A three-turn trace should retain two distinct, legible crests at
-    // any rotation phase. Read the canvas above the baseline and ticks.
-    const readSignal = () => page.eval(() => {
-      const fig = document.querySelector('.sx-band-sim');
-      const line = fig.querySelector('.sx-trace canvas');
-      const {width, height} = line;
-      const pixels = line.getContext('2d').getImageData(0, 0, width, Math.floor(height / 2)).data;
-      let first = width, last = -1;
-      for (let i = 3; i < pixels.length; i += 4) {
-        if (pixels[i] < 128) continue;
-        const x = (i >> 2) % width;
-        first = Math.min(first, x);
-        last = Math.max(last, x);
-      }
-      return { span: Math.max(0, last - first + 1) / width, slider: fig.querySelector('[data-view]').clientWidth };
-    });
-    const onBeam = await readSignal();
-    if (onBeam.span < .25) errors.push('Fewer than two clear peaks on the live signal');
-    await page.eval(() => {
-      const fig = document.querySelector('.sx-band-sim');
-      fig.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-      const angle=fig.querySelector('[data-view]');
-      angle.value=15;
-      angle.dispatchEvent(new Event('input'));
-    });
-    const away=await sample('away');
-    await sleep(250);
-    const missed=await sample('missed');
-    if(missed.angle!==15||missed.phase===away.phase||
-        !(await page.eval(()=>document.querySelector('.sx-band-sim [data-reading]').textContent.includes('No pulse'))))
-      errors.push('Missing the beam must not stop rotation');
-    const offBeam = await readSignal();
-    if (offBeam.span) errors.push('The trace still peaks outside the beam');
-    if (onBeam.slider !== offBeam.slider) errors.push('Viewing angle control resized during input');
+    const returned = await sample('return', 1);
+    if (returned.angle !== 90 || await page.eval(() =>
+        !!document.querySelector('.sx-band-sim :is(input,.sx-trace,[data-reading])')))
+      errors.push('The homepage should show only the star at 90 degrees');
   } finally {
     report.problems = page.problems();
     for (const kind of ['exceptions', 'consoleErrors', 'logErrors', 'failedRequests', 'httpErrors']) {

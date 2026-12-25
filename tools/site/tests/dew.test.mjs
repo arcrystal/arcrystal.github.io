@@ -301,12 +301,22 @@ test('the hold releases at GLASS_RELEASE 1.2, keeping the click and the longer s
     }
   }
   for (const pin of [HOLD.pin, HOLD.pinTouch]) {
-    const rate = P => glassRaw(P + 0.01, pin) - glassRaw(P, pin);
-    for (const P of [0, 0.2, 0.34, 0.9]) assert.ok(rate(P) < rate(1.04), `slower at the dawn than at ${P}`);
-    for (const P of [0.56, 0.59, 0.7]) assert.ok(rate(P) > 2 * rate(0.45) && rate(P) > 2 * rate(0.2), `slow at impact and in the debris (${P})`);
-    assert.ok(rate(.75) > rate(1.04), 'time to follow the broken surfaces around the hole');
-    assert.ok(rate(0.33) < rate(0.15), 'the planets collect more quickly than their parent spirals');
-    assert.ok(rate(.75)<rate(.80) && rate(.80)<rate(.83), 'no speed spike as the debris fills the disc');
+    const span = P => glassRaw(P + 0.01, pin) - glassRaw(P, pin);
+    // Compare with the last grains arriving just before settlement at
+    // .43. The supernovae at .25 still have their own expansion rate.
+    for (const P of [.43,.44,.45,.46]) {
+      assert.ok(span(P) > .95 * span(.42) && span(P) <= span(.42), 'gentle pickup into the first orbit');
+    }
+    assert.ok(span(.53) > 2 * span(.56), 'let the shadow resolve before impact');
+    // The first pair compresses until .56. Check the speed across that
+    // release, then keep the free fragments on an even cadence.
+    assert.ok(Math.abs(span(.55) / span(.56) - 1) < .05, 'smooth release of the rocky pair');
+    for (const P of [.55,.56,.57,.58,.59,.60,.61]) {
+      if (P >= .56) assert.ok(Math.abs(span(P) / span(.58) - 1) < .025, `steady through the impacts (${P})`);
+      assert.ok(span(P) > span(.45) && span(P) < 2 * span(.2), `keep the collisions distinct and moving (${P})`);
+    }
+    assert.ok(span(.62)>span(.70) && span(.70)>span(1.04), 'accelerate into the track');
+    assert.ok(span(.75)<span(.80) && span(.83)>span(.90), 'linger on the bright disk');
     for (let r = 0; r <= 1; r += 0.01) near(glassRaw(transitP(glassEase(r,pin)),pin), r, 1e-6, 'its inverse');
   }
   const home = readFileSync(new URL('../../../static/site/home.js', import.meta.url), 'utf8');

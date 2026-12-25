@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DEFAULT_VIEW, HOME_PHASE, ROTATION, FLOW_RATE, TAU, pulsarPose, jetFronts, jetOnScreen, poleOnScreen, signal } from '../../../static/site/scene/pulsar-model.js';
+import { DEFAULT_VIEW, HOME_VIEW, HOME_PHASE, ROTATION, FLOW_RATE, TAU, RAD, pulsarPose, jetFronts, jetOnScreen, poleOnScreen, signal } from '../../../static/site/scene/pulsar-model.js';
 import { HOLD, cosmosEase, transitP } from '../../../static/site/lerp.js';
 import { arrivals, positionFix, TARGET } from '../../../science/page/sims/timing.js';
 
@@ -34,10 +34,10 @@ test('A seekable pulsar lands exactly on the observer and retains its orientatio
   }
 });
 
-test('Axial jets hold steady as the surface overtakes the slower plasma', () => {
-  const observer = {...DEFAULT_VIEW,phase:HOME_PHASE};
-  for (const [w,h,seconds,pin] of [[1440,900,8,HOLD.pin],[390,844,6,HOLD.pinTouch]]) {
-    let prev, turns=0, wind=0;
+test('Axial jets hold steady through a fast, smooth bank over slower plasma', () => {
+  const observer = HOME_VIEW;
+  for (const [w,h,seconds,pin,min,max] of [[1440,900,8,HOLD.pin,3.4,3.7],[390,844,6,HOLD.pinTouch,4.2,4.7]]) {
+    let prev, speed, turns=0, wind=0;
     for(let i=0;i<=seconds*60;i++){
       const p=transitP(cosmosEase(i/(seconds*60),pin));
       if(p<.29)continue;
@@ -48,12 +48,18 @@ test('Axial jets hold steady as the surface overtakes the slower plasma', () => 
       if(prev){
         const drift=pose.flow-prev.flow, spin=pose.phase-prev.phase;
         assert.ok(drift>0 && drift<spin && spin<Math.PI/6);
+        const rate=spin*60/TAU;
+        if(speed!==undefined)assert.ok(Math.abs(rate-speed)<.15,'abrupt spin change at '+p);
+        if(p>=.46 && p<=.55)assert.ok(rate>=min && rate<=max,'close pass at '+rate+' turns/s');
+        if(p>1.17)assert.ok(Math.abs(spin-4*drift)<1e-9);
+        speed=rate;
         turns+=spin;wind+=drift;
       }
       prev=pose;
     }
-    assert.ok(turns>4*TAU && wind<turns/2);
+    assert.ok(turns>10*TAU && wind>2*TAU && wind<turns/2);
   }
+  assert.equal(ROTATION,1.45*TAU);
   assert.equal(FLOW_RATE,ROTATION/4);
 });
 
@@ -96,6 +102,31 @@ test('Only the magnetic caps cross the sightline when a pulse arrives', () => {
   assert.ok(Math.hypot(...jetOnScreen(hit))>.8);
 });
 
+test('The homepage sweep misses once and reaches the observer one turn later before landing', () => {
+  const observer = HOME_VIEW;
+  const received = pose => signal(pose.phase, pose.angle/RAD, pose.tilt/RAD);
+  for (const [w,h] of [[1440,900], [390,844]]) {
+    const pose = (p, view = observer) => pulsarPose(p,w,h,undefined,view);
+    const miss = pose(.800), hit = pose(.910);
+    for (let i=249; i<=900; i++)assert.equal(received(pose(i/1000)),0,'early pulse at P '+i/1000);
+    const [x,y] = poleOnScreen(miss);
+    assert.ok(Math.abs(x) < .001 && y < -.3, 'The last missed sweep should pass above the observer');
+    assert.equal(received(miss), 0);
+    assert.ok(Math.abs(hit.phase-miss.phase-TAU) < .001);
+    assert.ok(hit.dock < .05 && Math.hypot(...poleOnScreen(hit)) < .001);
+    assert.ok(received(hit) > .99);
+    const landed = pose(1.2);
+    assert.equal(landed.angle, Math.PI/2);
+    assert.equal(received({...landed, phase:0}),1);
+    assert.equal(received({...landed, phase:Math.PI}),.72);
+
+    const away = pose(.910, {...observer, angle: 15});
+    assert.equal(away.phase, hit.phase);
+    assert.ok(Math.abs(away.angle/RAD-15) < 1e-7);
+    assert.equal(received(away), 0);
+  }
+});
+
 test('The last bank approaches the reading position without a dip or rebound', () => {
   // Representative resting rectangles on desktop, phone and phone landscape.
   for (const [w,h,box] of [[1440,900,[568,201,824,495]], [390,844,[20,108,350,287]], [844,390,[382,123,430,183]]]) {
@@ -111,21 +142,30 @@ test('The last bank approaches the reading position without a dip or rebound', (
   }
 });
 
-test('Even a saved observer half a turn away keeps the star spinning forward', () => {
+test('Even a saved observer half a turn away keeps the star and wind moving forward', () => {
   for (const phase of [HOME_PHASE, HOME_PHASE-Math.PI, HOME_PHASE+Math.PI]) {
-    const observer = {...DEFAULT_VIEW, phase};
-    const pose = p => pulsarPose(p,1440,900,undefined,observer);
-    assert.equal(pose(.69).phase, pulsarPose(.69,1440,900).phase);
-    let previous = pose(.69).phase;
-    for (let i=139; i<=240; i++) {
-      const current = pose(i/200).phase;
-      assert.ok(current > previous, 'spin stalled at P ' + i/200);
-      previous = current;
+    for (const flow of [DEFAULT_VIEW.flow, DEFAULT_VIEW.flow-Math.PI, DEFAULT_VIEW.flow+Math.PI]) {
+      const observer = {...HOME_VIEW, phase, flow};
+      const pose = p => pulsarPose(p,1440,900,undefined,observer);
+      assert.equal(pose(.69).phase, pulsarPose(.69,1440,900).phase);
+      for (const [seconds,pin] of [[8,HOLD.pin],[6,HOLD.pinTouch]]) {
+        let previous = pose(.25);
+        for (let i=0; i<=seconds*60; i++) {
+          const p = transitP(cosmosEase(i/(seconds*60),pin));
+          if (p<=.25) continue;
+          const current = pose(p);
+          const drift = current.flow-previous.flow, spin = current.phase-previous.phase;
+          assert.ok(drift>0 && spin>drift, 'spin or wind stalled at P ' + p);
+          assert.ok(spin<Math.PI/6, 'saved phase advanced too far at P ' + p);
+          previous = current;
+        }
+        assert.ok(Math.cos(previous.phase-phase) > 1-1e-10);
+        assert.ok(Math.cos(previous.flow-flow) > 1-1e-10);
+      }
     }
-    assert.ok(Math.cos(previous-phase) > 1-1e-10);
   }
-  const firstPulse = (TAU-HOME_PHASE)/ROTATION;
-  assert.ok(firstPulse > .3 && firstPulse < .45);
+  const firstPrimaryPulse = (TAU-HOME_PHASE)/ROTATION;
+  assert.ok(Math.abs(firstPrimaryPulse-.36) < 1e-10);
 });
 
 test('The same arrival stream folds into a pulse only on the beam', () => {

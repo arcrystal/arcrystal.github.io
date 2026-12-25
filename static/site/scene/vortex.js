@@ -1,11 +1,12 @@
 import { PULSAR_JOB, drawField, fieldPose } from './pulsar-field.js';
-import { DEFAULT_VIEW, HOME_PHASE, pulsarPose } from './pulsar-model.js';
+import { HOME_VIEW, pulsarPose } from './pulsar-model.js';
 // Private colour and depth for the rotating paper. The default framebuffer
 // has no depth attachment. The original cube passes can draw directly onto
 // it if any optional lighting program or attachment fails.
 import { CONTACT, stormPlan, stormTurns, stormCurrents, stormRelease, stormFormation, IGNITION, WIND_END } from './vortex-plan.js';
-import { BOW_VS, BOW_FS, BOW_STEPS, BOW_END } from './glsl/vortex-burst.js';
+import { BOW_VS, BOW_FS, BOW_STEPS, BOW_END, BOW_LAYERS, CANOPY_END } from './glsl/vortex-burst.js';
 import { EJECTA_VS } from './glsl/vortex-release.js';
+import { WATER_VS, WATER_FS } from './glsl/vortex-water.js';
 import { smoothstep, transitP, vortexPlan, vortexPlanTexels } from '../lerp.js';
 import { RESONANCE_VS, RESONANCE_FS, MARKS, SHELLS } from './glsl/resonance.js';
 import { VERTEX } from './glsl/index.js';
@@ -16,8 +17,6 @@ import {
   STORM_STEEL, STEEL_FINISH,
 } from './glsl/vortex.js';
 
-const initialView = { ...DEFAULT_VIEW, phase: HOME_PHASE };
-
 export const VORTEX_JOBS = [
   { name:'resonance', vs:RESONANCE_VS, fs:RESONANCE_FS },
   { name:'stormCubes', vs:STORM_CUBES, fs:STORM_FINISH },
@@ -25,6 +24,7 @@ export const VORTEX_JOBS = [
   { name:'stormWake', vs:STORM_WAKE, fs:STORM_THREAD },
   { name:'stormCrest', vs:STORM_CREST, fs:CREST_FINISH },
   { name:'stormSteel', vs:STORM_STEEL, fs:STEEL_FINISH, optional:true },
+  { name:'stormWater', vs:WATER_VS, fs:WATER_FS, optional:true },
   PULSAR_JOB,
   { name:'stormBow', vs:BOW_VS, fs:BOW_FS, optional:true },
   { name:'stormEjecta', vs:EJECTA_VS, fs:STEEL_FINISH, optional:true },
@@ -35,6 +35,7 @@ export const VORTEX_JOBS = [
 ];
 
 export function createVortex(gl, programs, coarse) {
+  const fullGrid=[124,96], mobileGrid=[96,64], lowGrid=[72,48];
   let lastUse=0, state={active:false}, surface, light, leaders, source, plan, lastWidth, lastHeight;
   let warmed=false, failed=false, soft=false;
   function bind(unit,t) {
@@ -99,6 +100,8 @@ export function createVortex(gl, programs, coarse) {
     if(U.uTurnRate)gl.uniform1f(U.uTurnRate,state.turnRate);
     if(U.uStorm)gl.uniform4fv(U.uStorm,state.wave);
     if(U.uFormation)gl.uniform4fv(U.uFormation,state.formation);
+    if(U.divisions)gl.uniform2fv(U.divisions,state.waterGrid);
+    if(U.bowCentre)gl.uniform2fv(U.bowCentre,state.pose.centre);
     if(U.uRiver)gl.uniform4fv(U.uRiver,s.river ?? [0,0,f.vpW,2]);
     if(U.uNight)gl.uniform1f(U.uNight,f.night ?? 0);
     if(U.uArc)gl.uniform3f(U.uArc,arc.phase,arc.light,arc.heat);
@@ -139,8 +142,9 @@ export function createVortex(gl, programs, coarse) {
       // Sample the actual device-dependent spin over the longest wake.
       const turnRate=(turns-stormTurns(P-WAKE_SPAN,phone))*Math.PI*2/WAKE_SPAN;
       const formation=stormFormation(P,(s.clip?.[1] ?? 0)/h,phone);
-      const pose=pulsarPose(P,w,h,s.pulsar?.box,s.pulsar?.view ?? initialView);
-      state={active:true,pose,cols,rows,stars:plan.stars,P,turns,angle,turnRate,formation,wave:stormRelease(P,w,h)};
+      const pose=pulsarPose(P,w,h,s.pulsar?.box,s.pulsar?.view ?? HOME_VIEW);
+      const waterGrid=soft?lowGrid:phone?mobileGrid:fullGrid;
+      state={active:true,pose,cols,rows,stars:plan.stars,P,turns,angle,turnRate,formation,waterGrid,wave:stormRelease(P,w,h)};
       gl.bindFramebuffer(gl.FRAMEBUFFER,surface.fb);
       gl.viewport(0,0,W,H);
       gl.disable(gl.SCISSOR_TEST);
@@ -150,6 +154,8 @@ export function createVortex(gl, programs, coarse) {
       gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
       const draw=(name,n,verts,pass=0,arc)=>drawUnits(name,n,verts,pass,grid,f,s,arc);
       const ribbon=(name,n,steps,pass=0,arc)=>drawUnits(name,n,2*(steps+1),pass,grid,f,s,arc,gl.TRIANGLE_STRIP);
+      if(P>-.175&&P<.363&&programs.stormWater)
+        ribbon('stormWater',2*waterGrid[1],waterGrid[0]);
       if(P<.81) {
         const dust=soft?6000:phone?12400:28600;
         draw('resonance',SHELLS*MARKS+dust,6);
@@ -187,12 +193,15 @@ export function createVortex(gl, programs, coarse) {
       gl.depthMask(true);
       gl.disable(gl.DEPTH_TEST);
 
+      if(P<.232&&programs.stormWater)draw('stormWater',2,6,1);
       if(P>CONTACT && P<BOW_END && programs.stormBow){
         ribbon('stormBow',soft?72:phone?108:153,BOW_STEPS);
         draw('stormBow',soft?1850:phone?3420:6200,6,1);
       }
       if(P>IGNITION.start&&P<IGNITION.end&&programs.stormEjecta)
         draw('stormEjecta',soft?1100:phone?2300:4900,6,3);
+      if(P>.307&&P<CANOPY_END&&programs.stormBow)
+        ribbon('stormBow',BOW_LAYERS,BOW_STEPS,2);
       if(P>.249&&P<1.19999&&(!f.warm||P>.8))drawField(gl,programs.magnetosphere,pose,w,h,soft||phone||f.warm,!f.night);
       gl.disable(gl.BLEND);
       gl.bindFramebuffer(gl.FRAMEBUFFER,light.fb);
@@ -225,6 +234,8 @@ export function createVortex(gl, programs, coarse) {
     gl.uniform2f(U.pixels,gl.drawingBufferWidth,gl.drawingBufferHeight);
     gl.uniform1f(U.quality,soft?0:1);
     gl.uniform1f(U.dock,state.pose.dock);
+    gl.uniform1f(U.progress,state.P);
+    gl.uniform1i(U.bowActive,!!programs.stormBow);
     const {centre,size,close}=state.pose;
     gl.uniform4f(U.coreView,centre[0]/lastWidth,1-centre[1]/lastHeight,
       lastWidth/(size*gl.drawingBufferWidth),smoothstep(close*1.5));

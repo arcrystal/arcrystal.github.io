@@ -25,7 +25,7 @@ function instrument(mode) {
   const api = WebGL2RenderingContext.prototype;
   const probe = window.scienceProbe = {
     rejected: 0, back: 0, front: 0, cover: 0, cubes: 0, crest: 0, steel: 0,
-    helix: 0, sparks: 0, shells: 0, field: 0, cubeOverlap: 0,
+    helix: 0, sparks: 0, shells: 0, field: 0, water: 0, canopy: 0, cubeOverlap: 0,
   };
   if (mode === 'legacy' || mode === 'steel') {
     const marker = mode === 'legacy' ? '// STORM_CUBES' : '// STORM_STEEL';
@@ -44,6 +44,11 @@ function instrument(mode) {
     // The crest and its sparks share uArc. Only the sparks use a single quad.
     if (this.getUniformLocation(program, 'family') && this.getUniformLocation(program, 'spin') && this.isEnabled(this.DEPTH_TEST)) {
       probe.field |= 1 << this.getUniform(program, this.getUniformLocation(program, 'family'));
+    } else if (mode === this.TRIANGLE_STRIP && this.getUniformLocation(program, 'divisions')) {
+      probe.water += instances;
+    } else if (mode === this.TRIANGLE_STRIP && this.getUniformLocation(program, 'bowCentre') &&
+        this.getUniform(program, this.getUniformLocation(program, 'uPass')) === 2) {
+      probe.canopy += instances;
     } else if (count === 6 && this.getParameter(this.DEPTH_WRITEMASK) && this.getUniformLocation(program, 'uFormation') &&
         this.getUniformLocation(program, 'uStorm') && !this.getUniformLocation(program, 'uPass')) {
       const p = this.getUniform(program, this.getUniformLocation(program, 'uH'));
@@ -166,7 +171,7 @@ async function run(browser, mode) {
       assert.ok(initial.racing, 'Racing hold lost');
       // Ignore the small offscreen shader warmup.
       await page.eval(() => Object.assign(window.scienceProbe,
-        { steel: 0, crest: 0, shells: 0, field: 0, cubeOverlap: 0 }));
+        { steel: 0, crest: 0, shells: 0, field: 0, water: 0, canopy: 0, cubeOverlap: 0 }));
       const geometry = await page.eval(seek, .46);
       console.log('Hold', geometry);
       const mid = await page.eval(state), pose = await page.eval(storm);
@@ -180,11 +185,16 @@ async function run(browser, mode) {
         assert.equal(mid.draws.cubes, pose.cols * pose.rows, 'Incomplete cube draw');
         assert.ok(mid.draws.helix > 0, 'Missing depth-tested outer helix');
         assert.ok(mid.draws.sparks > 0, 'Missing sparks on the wind');
+        assert.ok(mid.draws.water > 0, 'Missing river folds on the funnels');
         await page.eval(seek, .64);
         const star = await page.eval(state);
         assert.ok(star.draws.shells >= 3 * 224 + 6000, 'Missing dipole marks and sparks');
         assert.equal(star.draws.cubeOverlap, 0, 'The field should turn clear of the cube swarm');
         assert.equal(star.draws.field & 63,63,'Incomplete magnetosphere');
+        assert.ok(star.draws.field & (1 << 9), 'Missing rotating magnetic beams');
+        assert.ok(star.draws.field & (1 << 10), 'Missing equatorial spiral arms');
+        assert.ok(star.draws.field & (1 << 11), 'Missing spray from the spinning arms');
+        assert.ok(star.draws.canopy > 0, 'Missing underside of the shock');
       }
       if (mode === 'context') await checkRecovery(page, pose);
       if (mode === 'pause') {

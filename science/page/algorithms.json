@@ -147,7 +147,7 @@
      "what": "Each cube swerves through a short stretch of Lorenz’s chaotic system (σ = 10, ρ = 28, β = 8/3). Subtracting the straight line between the ends of that path gives a deviation that vanishes at both ends. The cube can tumble through the air and still land squarely in its assigned place.",
      "where": "Arriving at Science, scrolled", "bands": {"science": "arrival"}},
     {"id": "pulsar", "field": "Physics", "name": "A rotating magnetic axis",
-     "what": "The jets follow the spin axis. The magnetic poles rotate around it. A pulse reaches us when a pole points our way, and the same angle controls the glow and the trace.",
+     "what": "The jets follow the spin axis. The magnetic poles rotate around it. The core brightens each time a pole points toward us.",
      "where": "Science and its homepage illustration", "bands": {"science": "piece"}},
     {"id": "fold", "field": "Mathematics", "name": "Folding photon arrivals",
      "what": "Divide arrival time by the rotation period and keep the fractional part. Stacking the results in a histogram reveals the recurring signal.",

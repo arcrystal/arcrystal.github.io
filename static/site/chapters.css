@@ -122,7 +122,7 @@ html:not(.gl) .sx-chart { display: none; }
 @media (prefers-color-scheme: light) {
   html:not([data-theme]) :is(.art--cosmos, .art--folio, .art--darkroom) { opacity: .14; }
   html:not([data-theme]) main[data-style="folio"] .d-hero::before { background: none; }
-  html:not([data-theme]) :is(.band--outdoors, .band--science .band-head, .sx-choices a) { text-shadow: none; }
+  html:not([data-theme]) :is(.band--outdoors, .band--science .band-head) { text-shadow: none; }
   html:not([data-theme]) :is(.band--outdoors, .band--photography) { --c-accent: var(--c-fg); --c-fg-mute: var(--c-fg); }
   html:not([data-theme]) .band--photography .band-cta a { color: var(--c-fg); }
   html:not([data-theme]) [data-destination="science"] .d-index { background: #0b3968; color-scheme: dark; color: #f6fcff; }
@@ -171,18 +171,12 @@ html[data-theme="dark"] .site-header[data-studio] { color: #fff1dc; }
 [data-theme="light"] .sx-chart #sx-dec { stroke: #07467e; }
 [data-theme="light"] .sx-chart circle:first-of-type { stroke: #f7fdff; }
 [data-theme="light"] .sx-chart { filter: drop-shadow(0 1px 2px #0a56884d); }
-[data-theme="light"] .band--science :is(.band-head,.sx-choices a,.sx-band-sim) { text-shadow: none; }
+[data-theme="light"] .band--science .band-head { text-shadow: none; }
 [data-theme="light"] .sx-band-sim .sx-pulsar-stage:not(:has(> canvas:first-of-type:not([hidden])))::before {
   content: ""; pointer-events: none; position: absolute; inset: -18% 0 -10%;
   background: radial-gradient(ellipse, #062b5bcd 0, #07387765 34%, transparent 68%);
 }
 [data-theme="light"] .sx-band-sim[data-flying] .sx-pulsar-stage::before { display: none; }
-[data-theme="light"] .sx-band-sim .sx-trace::before { background: none; }
-[data-theme="light"] .sx-band-sim figcaption::before {
-  inset: -64px 0 -9px;
-  background: radial-gradient(ellipse, #c9ecff91 10%, #b8deff57 45%, transparent 70%);
-}
-[data-theme="light"] .sx-band-sim figcaption { --c-fg-soft: #092641; --c-accent: #082e57; --c-accent-3: #132e46; }
 [data-theme="light"] .band.band--outdoors {
   --c-accent: #144b2a; --c-fg-mute: #203f28; --c-focus: #173f26;
   text-shadow: none;

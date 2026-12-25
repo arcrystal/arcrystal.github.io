@@ -17,7 +17,7 @@ export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkr
 const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uNight', 'uOrbitPhase', 'uStorm', 'uFormation', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
   'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGone', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On',
-  'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uEasel', 'uFieldView', 'uRiver', 'uSkyCopy', 'uSkyMeter', 'uGlass', 'uRelief'];
+  'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uEasel', 'uFieldView', 'uRiver', 'uSkyCopy', 'uSkyStar', 'uGlass', 'uRelief'];
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
 const EFFECT_PX = 6e6;
@@ -95,7 +95,7 @@ function createScene() {
   surfaceSize.observe(canvas);
   addEventListener('resize', measureViewport, { passive: true });
   document.addEventListener('visuals:ready', measureViewport);
-  let drift = 0;
+  let drift = 0, lastOrbitP = 0, orbitRest = 0;
   let time = 7, ptrX = innerWidth * 0.62, ptrY = innerHeight * 0.4, tx = ptrX, ty = ptrY, ptrOn = 0, ptrTarget = 0;
 
   // On WebKit, COMPLETION_STATUS_KHR can be true several seconds
@@ -320,7 +320,7 @@ function createScene() {
   const empty = new Float32Array(4);
   function skyBounds(sky) {
     gl.uniform4fv(U.uSkyCopy,sky?.copy ?? empty);
-    gl.uniform4fv(U.uSkyMeter,sky?.meter ?? empty);
+    gl.uniform4fv(U.uSkyStar,sky?.star ?? empty);
   }
   // s.clip, where given, is the part of the region to show (a held seam scrolling in or out).
   function draw(s) {
@@ -534,7 +534,11 @@ function createScene() {
     // the baked launch positions before the first fragments reassemble.
     const orbit = list.find(s => s.mode === 6 && s.a === STYLE_ID.cosmos && s.b === STYLE_ID.glass);
     const orbitP = orbit ? transitP(orbit.p) : 0;
-    drift = orbitDrift(drift, orbitP, paused ? 0 : dt);
+    // Let the scroll clock own motion while scrolling. Ease into the
+    // idle drift after a short hold and retain that angle on resuming.
+    orbitRest = !paused && orbitP === lastOrbitP ? orbitRest + dt : 0;
+    lastOrbitP = orbitP;
+    drift = orbitDrift(drift, orbitP, dt * smoothstep((orbitRest - .05) / .16));
     const orbitPhase = drift * smoothstep((orbitP - .63) / .07);
     gl.uniform1f(U.uOrbitPhase, orbitPhase);
     gl.uniform1f(U.uTime, time);

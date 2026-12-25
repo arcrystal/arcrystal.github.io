@@ -5,13 +5,31 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {parseArgs} from 'node:util';
 import {launch} from './cdp.mjs';
+import {STARDUST,ICE_SPRAY} from '../../static/site/scene/dew-config.js';
 const {values:o}=parseArgs({options:{base:{type:'string',default:'http://localhost:8100/'},full:{type:'boolean',default:false},size:{type:'string',default:'1440x900'},out:{type:'string',default:'/tmp/racing-track'},preset:{type:'string',default:'gpu'},'reduced-motion':{type:'boolean',default:false},lifecycle:{type:'boolean',default:false},paused:{type:'boolean',default:false},'context-loss':{type:'boolean',default:false}}});
 const [width,height]=o.size.split('x').map(Number),wait=ms=>new Promise(r=>setTimeout(r,ms));
 fs.mkdirSync(o.out,{recursive:true});
 const browser=await launch({preset:o.preset});
 try{
  const page=await browser.newPage({width,height,deviceScaleFactor:width<600?2:1,mobile:width<600});
- await page.send('Page.addScriptToEvaluateOnNewDocument',{source:"window.__trackWarnings=[];window.__trackDraws=[];if(typeof WebGL2RenderingContext!=='undefined'){const draw=WebGL2RenderingContext.prototype.drawArraysInstanced;WebGL2RenderingContext.prototype.drawArraysInstanced=function(...a){if(a[2]===6&&a[3]>100){window.__trackDraws.push(a[3]);if(window.__trackDraws.length>100)window.__trackDraws.shift();}return draw.apply(this,a);};}const warn=console.warn;console.warn=(...a)=>{window.__trackWarnings.push(a.map(String).join(' '));warn.apply(console,a);};"});
+ await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`
+   window.__trackWarnings=[];
+   window.__trackDraws=[];
+   window.__plumes=0;
+   if(typeof WebGL2RenderingContext!=='undefined'){
+     const draw=WebGL2RenderingContext.prototype.drawArraysInstanced;
+     WebGL2RenderingContext.prototype.drawArraysInstanced=function(...a){
+       if(a[0]===this.TRIANGLE_STRIP && a[2]===4 && a[3]>1)window.__plumes=a[3];
+       if(a[2]===6 && a[3]>100){
+         window.__trackDraws.push(a[3]);
+         if(window.__trackDraws.length>100)window.__trackDraws.shift();
+       }
+       return draw.apply(this,a);
+     };
+   }
+   const warn=console.warn;
+   console.warn=(...a)=>{window.__trackWarnings.push(a.map(String).join(' '));warn.apply(console,a);};
+ `});
  if(o.paused)await page.send('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.setItem('ac-motion','paused');"});
  if(o['reduced-motion'])await page.setMedia({reducedMotion:true});
  await page.goto(o.base,{waitUntil:'load'});
@@ -26,16 +44,43 @@ try{
    const h=wrap.querySelector('[data-to="glass"]'),top=wrap.getBoundingClientRect().top+scrollY,lead=holdFor('glass').leadIn*innerHeight;
    scrollTo({top:top-lead+glassRaw(P,innerWidth<700||matchMedia('(pointer:coarse)').matches?HOLD.pinTouch:HOLD.pin)*(h.offsetHeight+lead),behavior:'instant'});return true;
  },P);
+ const loose=width<700?STARDUST.orbit.tall:STARDUST.orbit.wide;
+ const plumesReady=()=>page.eval(n=>window.__plumes===(innerWidth<700?9:12) &&
+   window.__trackDraws.includes(n+(innerWidth<700?9120:20748)),loose);
  await seek(-.2);await wait(1000);
  const early=o.full?[-.16,-.124,-.074,-.04,.05,.125,.185,.225,.26,.29,.31,.325,.358,.38,.435,.48]:[];
  let population;
- for(const P of [...early,.50,.54,...(o.full?[.56,.57]:[]),.58,...(o.full?[.595,.615,.63]:[]),.65,...(o.full?[.69,.735,.765]:[]),.78,...(o.full?[.805,.825,.833]:[]),.84,...(o.full?[.85,.859,.86,.861]:[]),.89,.93,.97,...(o.full?[.985,1.005]:[]),1.02,1.06,1.08,1.14,1.19]){
-   await page.eval(()=>{window.__trackDraws=[];});
-   const on=await seek(P);await wait(350);
-   if(on && o.full && (P===.615 || P===.63 || P===.89)){
-     // The two ridges trail the collision, then dissolve before the lanes form.
-     const hasDust=await page.eval(()=>window.__trackDraws.includes(innerWidth<700?800:1900));
-     if(hasDust!==(P<.84))throw Error('Unexpected ring debris pass at '+P);
+ const collapse=o.full?[.504,.518,.526,.531,.536]:[];
+ const impacts=o.full?[.55,.56,.564,.567,.575,.58,.585,.592,.595,.604,.615,.62,.63]:[.58];
+ for(const P of [...early,.50,...collapse,.54,...impacts,.65,...(o.full?[.69,.735,.765]:[]),.78,...(o.full?[.805,.825,.833]:[]),.84,...(o.full?[.85,.859,.86,.861]:[]),.89,.93,.97,...(o.full?[.985,1.005]:[]),1.02,1.06,1.08,1.14,1.19]){
+   const on=await seek(P);
+   // The scroll follower draws intermediate frames for a small seek.
+   // Count only settled frames, particularly across a draw cutoff.
+   await wait(250);
+   await page.eval(()=>{window.__trackDraws=[];window.__plumes=0;});
+   await wait(100);
+   if(on && o.full && (P===.31 || P===.38 || P===.435)){
+     // All eight planets and their moons draw plumes and moving grains.
+     if(!(await plumesReady()))throw Error('Missing cloud or grain stream at '+P);
+   }
+   if(on && P>=.48 && P<=.615){
+     // The diffuse grains outlive the last planet and surround the
+     // collapsing star. Only impact debris remains after the drain.
+     const airborne=await page.eval(n=>window.__trackDraws.includes(n),loose);
+     if(airborne!==(P<STARDUST.orbit.end))throw Error('Unexpected free dust population at '+P);
+   }
+   if(on && o.full && (P===.585 || P===.65 || P===.69)){
+     // The fine spray must stay in flight through the return to the disc.
+     const jets=await page.eval(()=>window.__trackDraws.includes(innerWidth<700?4310:8513));
+     if(!jets)throw Error('Missing impact jet at '+P);
+   }
+   if(on && o.full && [.615,.63,.65,.69,.78,.89].includes(P)){
+     // The ice joins the ring particles on impact. Follow both groups
+     // through the bend and check the whole pass ends before the lanes.
+     const ring=width<700?800:1900, ice=width<700?ICE_SPRAY.tall:ICE_SPRAY.wide;
+     const draws=await page.eval(()=>window.__trackDraws);
+     if(draws.includes(ring)!==(P<ICE_SPRAY.contact) ||
+        draws.includes(ring+ice)!==(P>ICE_SPRAY.contact && P<.84))throw Error('Unexpected ice or ring debris at '+P);
    }
    if(on && P>=.89 && P<=1.08){
      // After the secondary arc disappears, every surviving fleck keeps
@@ -87,7 +132,10 @@ try{
    await wait(300);await page.screenshot(path.join(o.out,'context-lost.png'));
    await page.eval(()=>window.__lostGL.restoreContext());
    await page.waitFor(async()=>{const {getScene}=await import('/static/site/scene/scene.js');return getScene()?.iceReady();},{timeout:120000});
-   await seek(-.2);await wait(300);await page.eval(()=>{window.__trackDraws=[];});
+   await seek(-.2);await wait(300);await page.eval(()=>{window.__trackDraws=[];window.__plumes=0;});
+   await seek(.358);await wait(400);
+   if(!(await plumesReady()))throw Error('Dust streams missing after context restoration.');
+   await page.eval(()=>{window.__trackDraws=[];});
    await seek(.84);await wait(300);await page.screenshot(path.join(o.out,'context-restored.png'));
    if(!(await page.eval(()=>window.__trackDraws.length)))throw new Error('Orbit draws missing after context restoration.');
  }

@@ -11,7 +11,7 @@ import { mountTrain } from './train.js';
 import { createCover, sectionCaption } from './cover.js';
 import { galleryLayout, fitCaption } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
-import { approach, smoothstep, seamAt, HOLD, HELD, holdAt, holdFor, easeFor, darkroomScrollFollower, racingScrollFollower, ORDER_SCENE, transitP } from './lerp.js';
+import { approach, smoothstep, seamAt, HOLD, HELD, holdAt, holdFor, easeFor, cosmosScrollFollower, darkroomScrollFollower, racingScrollFollower, ORDER_SCENE, transitP } from './lerp.js';
 import { headerLight, trackLight } from './scene/header-light.js';
 import { getScene, STYLE_ID } from './scene/scene.js';
 import { skyline } from './skyline.js';
@@ -83,7 +83,7 @@ export function mount(main, ctx) {
   const bridge = main.querySelector('.ab-plate');
   const trip = bridge?.querySelector('.ab-trip');
   const sketch = bridge?.querySelector('.ab-sketch');
-  let windowLight = 0, skyCopy, skyMeter, riverBox;
+  let windowLight = 0, skyCopy, riverBox;
   // The optional stop control takes some of the margin below the bridge.
   // Keep the shoreline in place for the departure into Science.
   function sizeBridge(h) {
@@ -116,9 +116,8 @@ export function mount(main, ctx) {
   }
   let starBox, shine, instrumentY = 0;
   function lightScience(P, rest) {
-    // The sky releases before the heading clears the masthead. Bring the
-    // instrument to its reading position as the trace begins to draw, and
-    // let the scrolling page catch up to it without moving the star again.
+    // The sky releases before the heading clears the masthead. Let the
+    // scrolling page catch up without moving the star a second time.
     const offset = P == null ? 0 : Math.min(0, frameY - rest) * smoothstep((P-.88)/.18);
     if (telescope && offset !== instrumentY) {
       instrumentY = offset;
@@ -130,14 +129,6 @@ export function mount(main, ctx) {
       telescope.inert = arriving;
       telescope.toggleAttribute('data-flying',arriving);
       telescope.syncPulsar?.();
-    }
-    if (arriving && telescope) {
-      const received = smoothstep((P-1.06)/.14);
-      if (received !== telescope.received) {
-        telescope.received=received;
-        telescope.style.setProperty('--received',received.toFixed(3));
-      }
-      if (received) telescope.drawSignal?.(P);
     }
     if (!scienceTitle) return;
     const start = vw < 700 ? 1.106 : 1.014;
@@ -170,7 +161,7 @@ export function mount(main, ctx) {
   };
   // Advance the camera once per tick. The header, caption, artwork and
   // live prints all read that same sample, even as a wheel step settles.
-  let photoHold, racingHold, playerCarry;
+  let photoHold, racingHold, scienceHold, playerCarry;
   function holdState(hold, dt) {
     if (hold.sy !== frameY || dt !== undefined) {
       // During playback take the exact distance, including fractions of
@@ -192,11 +183,11 @@ export function mount(main, ctx) {
   function skyAt(s) {
     if (!skyCopy || !s || s.style !== 'cosmos') return;
     const top = bandTop(s);
-    // The falloff behind the two rectangles extends at most 82px.
+    // The falloff behind the text extends at most 82px.
     // Leave the whole sky untouched throughout the fast part of the turn.
-    if (top + Math.min(skyCopy[1], skyMeter[1]+instrumentY) >= vh+82) return;
+    if (top + skyCopy[1] >= vh+82) return;
     const rect = (r, dy) => [r[0], r[1]+dy, r[2], r[3]];
-    return { copy: rect(skyCopy, top), meter: rect(skyMeter, top+instrumentY) };
+    return { copy: rect(skyCopy, top), star: rect(starBox, top+instrumentY) };
   }
   // (A seam's darkroom is the Photography band's, above or below it: its heading's box.)
   const darkKeep = (a, c) => keepAt(c.style === 'darkroom' ? c : a.style === 'darkroom' ? a : null);
@@ -252,11 +243,7 @@ export function mount(main, ctx) {
         const box = stage.getBoundingClientRect();
         starBox = [box.x, box.y - r.y - instrumentY, box.width, box.height];
         const head = b.querySelector('.band-head').getBoundingClientRect();
-        const links = b.querySelector('.sx-choices').getBoundingClientRect();
-        const trace = telescope.querySelector('.sx-trace').getBoundingClientRect();
-        const controls = telescope.querySelector('figcaption').getBoundingClientRect();
-        skyCopy = [head.left, head.top-r.top, head.width, links.bottom-head.top];
-        skyMeter = [trace.left, trace.top-r.top-instrumentY, trace.width, controls.bottom-trace.top];
+        skyCopy = [head.left, head.top-r.top, head.width, head.height];
       }
       // Chess's board, drawn by the scene (scene/board3d.js): its box, from the band's top.
       const bw = b.querySelector('.pv-board-wrap'), bwr = bw?.getBoundingClientRect();
@@ -297,6 +284,8 @@ export function mount(main, ctx) {
     // Only the drawing area should change when the address bar retracts.
     const coverVh = cover.enabled ? holdVh : vh;
     cover.measure(sections[0], hr, coverVh, sy);
+    scienceHold = sections.find(s => s.style === 'cosmos')?.hold;
+    if (scienceHold) scienceHold.follow = cosmosScrollFollower(pin);
     photoHold = sections.find(s => s.el === archive)?.hold;
     if (photoHold) photoHold.follow = darkroomScrollFollower(pin);
     headerY = undefined;
@@ -638,11 +627,12 @@ export function mount(main, ctx) {
     const lastY = frameY;
     frameY = scrollY;
     vel = approach(vel, (frameY - lastY) / Math.max(dt, 1 / 120) / Math.max(vh, 1), dt, 0.12);
-    const before = photoHold?.raw, raceBefore = racingHold?.raw;
+    const before = photoHold?.raw, raceBefore = racingHold?.raw, skyBefore = scienceHold?.raw;
+    if (scienceHold) holdState(scienceHold, dt);
     if (photoHold) holdState(photoHold, dt);
     if (racingHold) holdState(racingHold, dt);
     frameGlass();
-    if (frameY !== headerY || photoHold?.raw !== before || racingHold?.raw !== raceBefore) {
+    if (frameY !== headerY || photoHold?.raw !== before || racingHold?.raw !== raceBefore || scienceHold?.raw !== skyBefore) {
       headerInk(frameY);
       headerY = frameY;
     }
@@ -687,7 +677,7 @@ export function mount(main, ctx) {
         if (s.style === 'cosmos' && s.hold &&
             frameY < s.hold.top + s.hold.h - vh * (1 - HOLD.by.cosmos.leadOut)) return null;
         // Once the first pulse starts, Racing draws this same sky over
-        // the full viewport, including behind the departing meter.
+        // the full viewport, including behind the departing star.
         if (s.style === 'cosmos' && sections[i+1]?.style === 'glass' && sections[i+1].hold &&
             holdState(sections[i+1].hold).raw > 0) return null;
         // The seams above and below draw their halves of the band, so the band leaves them out.

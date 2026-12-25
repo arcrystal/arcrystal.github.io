@@ -4,7 +4,8 @@
 // its orbit on it is the same on every screen, so the debris and the disc they make are too.
 import { TRACK, trackFrame } from './track-plan.js';
 import { ACCRETION, omega, potential, circularL, bakeClock } from './accretion-plan.js';
-import { WORLDS, BAKE, DISC, SN, NOVAE } from './dew-config.js';
+import { WORLDS, BAKE, DISC, SN, NOVAE, ICE_SPRAY } from './dew-config.js';
+import { GRAVITY_SECONDS, glassEase, transitP } from '../lerp.js';
 
 const TAU = 2 * Math.PI, { cos, sin, hypot, atan2, sqrt, exp, log, min, max, abs } = Math;
 const clamp = (x, a = 0, b = 1) => max(a, min(b, x));
@@ -16,22 +17,22 @@ function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let
 // crush before they let go; then who runs into whom. The one behind rides the inner, faster orbit (a) and
 // catches the other up. u, hit: a world's radius on its orbit, and once the camera has closed in; off: how
 // far behind (+) or ahead (−) of the meeting place it runs while they are still apart (degrees); teal, band,
-// axis, pale, ring: how its glass looks (glsl/worlds.js). drop identifies a reflective body, independent
+// axis, pale, ring: how its glass looks (glsl/worlds.js). drop identifies a secondary knot, independent
 // of the positions of the drops on Science. moons: [the drop, whose moon, its radius].
 const CAST = {
   wide: {
     camera: 54, sun: 0.96, belt: [6.35, 7.0],
     hits: [
-      { at: 130, r: 5.3, P: 0.540, hold: 0.020,
+      { at: 149, r: 5.8, P: 0.540, hold: 0.020,
         behind: { a: 4.7, u: 0.36, hit: 0.52, off: 58, teal: 0.94, band: 0.35, axis: 0.35 },
         ahead: { a: 5.95, u: 0.46, hit: 0.65, off: -9, teal: 0.05, band: 0.7, axis: -0.4 } },
-      { at: 45, r: 8.8, P: 0.564, hold: 0.018,
+      { at: 45, r: 8.8, plunge: .034, P: 0.564, hold: 0.018,
         behind: { drop: 0, a: 7.5, u: 1.18, hit: 2.0, off: 50 },
         ahead: { a: 8.95, u: 0.88, hit: 1.5, off: -10, teal: 0.12, band: 0.9, axis: -0.25, pale: 1, ring: 1 } },
-      { at: -58, r: 10.4, P: 0.584, hold: 0.018,
+      { at: -58, r: 10.4, P: 0.599, hold: 0.012,
         behind: { a: 10.0, u: 0.70, hit: 1.02, off: 54, teal: 0.88, band: 0.8, axis: 0.45 },
         ahead: { a: 10.95, u: 0.60, hit: 0.86, off: -9, teal: 0.03, band: 0.25, axis: 0.6 } },
-      { at: -133, r: 11.7, P: 0.601, hold: 0.018,
+      { at: -133, r: 11.7, P: ICE_SPRAY.contact, hold: 0.010,
         behind: { a: 11.75, u: 0.46, hit: 0.68, off: 46, teal: 0.2, band: 0.6, axis: 0.2, pale: 1 },
         ahead: { drop: 1, a: 12.6, u: 0.66, hit: 0.92, off: -11 } },
     ],
@@ -40,17 +41,20 @@ const CAST = {
   tall: {
     camera: 36, sun: 1.25, belt: [7.1, 7.7],
     hits: [
-      { at: 135, r: 5.7, P: 0.545, hold: 0.018,
-        behind: { drop: 2, a: 5.0, u: 0.66, hit: 0.95, off: 58 },
+      { at: 135, r: 5.7, P: 0.540, hold: 0.020,
+        behind: { drop: 2, a: 5.0, u: 0.66, hit: 0.95, off: 58, band: .35, axis: .36, teal: .85 },
         ahead: { a: 6.4, u: 0.8, hit: 1.2, off: -10, teal: 0.05, band: 0.7, axis: -0.4 } },
-      { at: 31, r: 9.2, P: 0.572, hold: 0.018,
+      { at: 31, r: 9.2, plunge: .127, P: 0.564, hold: 0.018,
         behind: { drop: 0, a: 8.2, u: 1.6, hit: 2.6, off: 54 },
         ahead: { a: 9.8, u: 1.17, hit: 1.95, off: -9, teal: 0.12, band: 0.9, axis: -0.25, pale: 1, ring: 1 } },
-      { at: -73, r: 11.6, P: 0.598, hold: 0.018,
+      { at: -73, r: 11.6, P: 0.599, hold: 0.012,
         behind: { a: 11.4, u: 0.95, hit: 1.4, off: 48, teal: 0.92, band: 0.6, axis: 0.4 },
         ahead: { drop: 1, a: 12.6, u: 0.85, hit: 1.2, off: -11 } },
+      { at: -117, r: 8.6, P: ICE_SPRAY.contact, hold: 0.010,
+        behind: { drop: 3, a: 8.1, u: .43, hit: .69, off: 53 },
+        ahead: { drop: 4, a: 9.4, u: .55, hit: .79, off: -13 } },
     ],
-    moons: [[5, [0, 'ahead'], 0.3], [3, [2, 'behind'], 0.36], [4, [1, 'behind'], 0.36]],
+    moons: [[5, [0, 'ahead'], 0.3]],
   },
 };
 const PULL = 0.062;    // how long before a collision the two leave their orbits for each other
@@ -78,6 +82,27 @@ function table(from, to, slope, at, value) {
   return P => read(P) + k;
 }
 const rateAt = P => BAKE.rate * bakeClock.speed(P);
+// Hold each pair's angle at settlement and first contact. Interpolate
+// between those anchors in seconds so the longer exposure during the
+// stellar collapse leaves the velocity of a free orbit unchanged.
+function orbitalClock({P:contact, hold, ahead}) {
+  const {from, settled} = WORLDS, t0 = bakeClock.seconds(settled);
+  const pace = (contact-settled)/(bakeClock.seconds(contact)-t0);
+  return (P, moon = false) => {
+    if (P <= from || P >= contact + .72*hold) return P;
+    const free = settled + (bakeClock.seconds(P)-t0)*pace;
+    // Give the mirror its original final approach and compression.
+    // The other pairs recover their launch velocity while in contact.
+    const press = 1-smooth((P-contact)/(.72*hold));
+    const weight = ahead.ring && !moon ? smooth((contact-.004-P)/.016) : press;
+    // Let the condensations take up their orbital speed over the whole
+    // approach. A late correction races the bright knots ahead of the gas.
+    const phase = P + (free-P)*smooth((P-from)/(settled-from))*weight;
+    // The outer moons need a little more arc to clear one another.
+    // Preserve the split and the position at first contact.
+    return moon ? phase + .15*(phase-contact)*smooth((P-from)/(settled-from))*press : phase;
+  };
+}
 // A world on its way to its collision (polar: its radius, its angle, unwound).
 function orbitOf(hit, me, other, behind) {
   const at = hit.at * Math.PI / 180, start = hit.P - PULL, end = hit.P + hit.hold + RIPPLE + 0.002, wh = omega(hit.r);
@@ -87,9 +112,19 @@ function orbitOf(hit, me, other, behind) {
   const m = me.hit ** 3, mo = other.hit ** 3, side = (behind ? -1 : 1) * (sin(at) >= 0 ? 1 : -1), D = me.hit + other.hit;
   const x = hit.r * cos(at) + side * D * mo / (m + mo), y = hit.r * sin(at), cr = hypot(x, y), ca = Math.atan2(sin(atan2(y, x) - at), cos(atan2(y, x) - at));
   const off = me.off * Math.PI / 180;
-  // Past contact they go on closing a little and stop: crushed.
-  const reach = hypot(cr * cos(ca) - me.a * cos(off), cr * sin(ca) - me.a * sin(off)), give = DEEP * D * mo / (m + mo) / max(reach, 0.5), tc = give / (1.5 / PULL);
-  const e = P => { const f = clamp((P - start) / PULL); return P <= hit.P ? (3 * f * f - f * f * f) / 2 : 1 + give * (1 - exp(-(P - hit.P) / tc)); };
+  // Late capture. The ringed pair is already turning away from the eye
+  // as they meet. Most of the closing speed builds in that final arc.
+  const capture = hit.ahead.ring ? .84 : 0, plunge = hit.plunge ?? 0;
+  // The narrow view sees more of the last arc foreshortened. Carry
+  // more of the attraction into the turn, preserving the contact slope.
+  const slope = 1.5*(1-capture) + 3.4*(capture-plunge) + 22*plunge;
+  const reach = hypot(cr * cos(ca) - me.a * cos(off), cr * sin(ca) - me.a * sin(off));
+  const give = DEEP * D * mo / (m + mo) / max(reach, 0.5), tc = give * PULL / slope;
+  const e = P => {
+    if (P > hit.P) return 1 + give * (1 - exp(-(P - hit.P) / tc));
+    const f = clamp((P - start) / PULL);
+    return (1-capture) * (.5*f*f*(3-f)) + (capture-plunge) * f**3.4 + plunge * f**22;
+  };
   return P => { const k = e(P); return [me.a + (cr - me.a) * k, base(P) + off * (1 - k) + ca * k]; };
 }
 // From its place on the screen onto that path: it goes round from the start, from rest, at a growing share of
@@ -157,7 +192,7 @@ export function makeWorlds(plan) {
   let best = null, least = Infinity;
   for (const order of perms(discs.map((_, k) => k))) { const c = order.reduce((a, k, j) => a + ways[j][k].cost, 0); if (c < least) { least = c; best = order; } }
   dust.forEach((b, j) => { b.event = discs[best[j]]; b.q = events[b.event].S; b.path = ways[j][best[j]].path; b.u0 = b.u; });
-  const taken = [...dust, { q: events[sunEvent].S, u: cast.sun }];
+  const taken = [...dust, { q: center, u: cast.sun }];
   const lights = small ? NOVAE.tall : NOVAE.wide;
   for (const b of bodies.filter(b => b.drop !== undefined).sort((a,b) => a.drop-b.drop)) {
     const { parent, q } = branchOf(b, events, lights, plane, taken, W, H);
@@ -165,16 +200,54 @@ export function makeWorlds(plan) {
     Object.assign(b, { parent, q, u0: b.u, born: [start, start+.127], path: joinOrbit(toPlane(q, WORLDS.from), b.orbit) });
     taken.push(b);
   }
+  // Each pair shares its clock. Its path and the launch coordinates
+  // are unchanged at contact and throughout fracture.
+  const clocks = cast.hits.map(orbitalClock);
+  for (const body of bodies) {
+    const path = body.path, phase = clocks[body.pair];
+    body.path = P => path(phase(P));
+    body.path.rest = path.rest;
+  }
+  // The oblique view can make a pair appear to slip apart again
+  // during contact. Keep closing the visible limbs about their shared
+  // centre of mass. Apply this to the paths before the fracture bake.
+  const mirror = bodies.find(b => b.drop === 0), ring = bodies.find(b => b.ring);
+  const left = mirror.path, right = ring.path;
+  const diameter = (mirror.hitR + ring.hitR) * plane.scale;
+  const lead = 1e-5, approach = mirror.contact - lead;
+  const [ax,ay] = plane.toScreen(worldAt(mirror, approach), approach);
+  const [bx,by] = plane.toScreen(worldAt(ring, approach), approach);
+  const speed = (hypot(bx-ax,by-ay)/diameter - 1) / lead;
+  for (const [body, mate, path] of [[mirror,ring,left],[ring,mirror,right]]) {
+    const fraction = mate.hitR**3 / (body.hitR**3 + mate.hitR**3);
+    body.path = P => {
+      if (P <= body.contact) return path(P);
+      const project = ([r,a]) => plane.toScreen([r*cos(a), r*sin(a)], P);
+      const a = project(left(P)), b = project(right(P));
+      const d = hypot(b[0]-a[0],b[1]-a[1]);
+      // Match incoming speed, then separate the short impulse from
+      // the slower yielding of the mantle under the fractured crust.
+      const dt = P - body.contact;
+      const crush = 1 - .092*(1-exp(-dt*(speed-4.5)/.092)) - .054*(1-exp(-dt/.012));
+      const k = fraction * (1 - crush * diameter / d);
+      const [from,to] = body === mirror ? [a,b] : [b,a];
+      const [x,y] = plane.toPlane(from.map((v,i) => v + k*(to[i]-v)), P);
+      const phase = path(P)[1];
+      return [hypot(x,y),phase+atan2(y*cos(phase)-x*sin(phase),x*cos(phase)+y*sin(phase))];
+    };
+    body.path.rest = path.rest;
+  }
   // Moons split from their host's cloud. Stay with it as it falls,
   // instead of sweeping in from an unrelated point in the sky.
   for (const [drop, [pair, role], u] of cast.moons) {
     const host = bodies.find(b => b.pair === pair && b.role === role), turn = drop * 2.4;
     const orbit = P => {
       const [r, f] = host.path(max(P, WORLDS.from)), x = r * cos(f), y = r * sin(f);
-      const span = WORLDS.settled - WORLDS.from, t = clamp((P-WORLDS.from)/span), age = smoother(t);
+      const phase = clocks[pair](P, true);
+      const span = WORLDS.settled - WORLDS.from, t = clamp((clocks[pair](P)-WORLDS.from)/span), age = smoother(t);
       const far = (radiusOf(host, P) + u + .32) * (.46 + .54*age);
       // Integrate the rise in speed so the moon never backs up at the split.
-      const a = turn - .16 * rateAt(0) * (P - WORLDS.settled + .78*span*(.5-t+t*t*t*(1-.5*t)));
+      const a = turn - .16 * rateAt(0) * (phase - WORLDS.settled + .78*span*(.5-t+t*t*t*(1-.5*t)));
       const px = x + far * cos(a), py = y + far * sin(a);
       return [hypot(px, py), f + atan2(cos(f) * py - sin(f) * px, cos(f) * px + sin(f) * py)];
     };
@@ -184,13 +257,14 @@ export function makeWorlds(plan) {
     moon.q = plane.toScreen(worldAt(moon, WORLDS.from), WORLDS.from);
     bodies.push(moon);
   }
-  const p0 = toPlane(events[sunEvent].S, WORLDS.from), r0 = hypot(...p0), f0 = atan2(p0[1], p0[0]);
-  bodies.push({ sun: true, event: sunEvent, q: events[sunEvent].S, u: cast.sun, u0: cast.sun, hitR: cast.sun, contact: WORLDS.dies[1], release: WORLDS.dies[1],
-    path: P => { const w = smoother((P - WORLDS.from) / (0.41 - WORLDS.from)); return [r0 * (1 - w), f0 - 1.1 * w]; } });
+  // The remnant feeds the same focus that all the worlds orbit. The
+  // gathering gas carries the displacement before the photosphere forms.
+  bodies.push({ sun: true, event: sunEvent, q: center, u: cast.sun, u0: cast.sun, hitR: cast.sun,
+    contact: WORLDS.dies[1], release: WORLDS.dies[1], path: () => [0, 0] });
   // The outermost disc falls in first and the sun's last, so the eye is at the middle when the system is.
   const order = bodies.filter(b => b.event !== undefined).sort((a, b) => !!a.sun - !!b.sun || (b.a ?? 0) - (a.a ?? 0)), [t0, step, long] = WORLDS.fall;
   order.forEach((b, i) => { b.born = [t0 + step * i, t0 + step * i + long + (b.sun ? 0.03 : 0)]; });
-  bodies.forEach((b, i) => { b.i = i; b.born ??= [WORLDS.from, WORLDS.settled]; b.seed = ((b.event ?? b.drop + 7) * 0.618034 + 0.137) % 1; });
+  bodies.forEach((b, i) => { b.i = i; b.reflective = b.drop !== undefined && (b.pair !== 0 || !!b.moon); b.born ??= [WORLDS.from, WORLDS.settled]; b.seed = ((b.event ?? b.drop + 7) * 0.618034 + 0.137) % 1; });
   return plan.worlds = { cast, small, plane, bodies, sunEvent, stats: { rest: bodies.filter(b => b.path.rest !== undefined).map(b => +b.path.rest.toFixed(2)) } };
 }
 // How large a world is (r_s) once it is whole: from what it was to its size on its orbit, then larger as the
@@ -218,48 +292,73 @@ export function readPath(rows, b, P) {
 
 // ---- the debris ---------------------------------------------------------------------------------------
 // Where a face breaks: n pivots in the unit disc, closer together toward the contact (the unit vector c).
-function pivots(n, c, random) {
-  const size = (x, y) => 0.5 + 0.5 * clamp(hypot(x - c[0], y - c[1]) / 1.6), out = [];
-  for (let k = 0; k < n; k++) {
+function pivots(n, c, random, mirror) {
+  // Crush the contact zone to fine splinters. Leave one longer
+  // uninterrupted curve on the mirror for its last reflection.
+  const out = mirror ? [[-.48, -.14, 1]] : [];
+  for (let k = out.length; k < n; k++) {
     let best = null, far = -1;
-    for (let j = 0; j < 12 + k; j++) {
-      const r = sqrt(random()) * 0.96, a = TAU * random(), x = r * cos(a), y = r * sin(a);
-      let d = 1.6 * (1.04 - r) / size(x, y);
-      for (const q of out) d = min(d, hypot(q[0] - x, q[1] - y) / ((size(x, y) + q[2]) / 2));
-      if (d > far) { far = d; best = [x, y, size(x, y)]; }
+    for (let j = 0; j < 10; j++) {
+      const r = sqrt(random()) * .985, a = TAU * random(), x = r * cos(a), y = r * sin(a);
+      const size = .31 + .76 * smooth(hypot(x - c[0], y - c[1]) / 1.68);
+      let d = 3 * (1.04 - r) ** 2 / (size * size);
+      for (const q of out) {
+        const gap = (q[0] - x) ** 2 + (q[1] - y) ** 2;
+        if (mirror && q === out[0] && gap < .16) { d = 0; break; }
+        d = min(d, 4 * gap / (size + q[2]) ** 2);
+      }
+      if (d > far) { far = d; best = [x, y, size]; }
     }
     out.push(best);
   }
-  return out;
-}
-// The velocity a piece leaves with: its kick trimmed until it is bound, goes round with the rest, and
-// neither plunges nor flies past the disc.
-function bound(x, y, v, k) {
-  const r = hypot(x, y), apo = max(14, r * 1.05), low = min(2.98, 0.985 * circularL(max(r, 3.05)));
-  for (let i = 0, a = 1; i < 14; i++, a *= 0.82) {
-    const vx = v[0] + a * k[0], vy = v[1] + a * k[1], L = y * vx - x * vy, E = 0.5 * (vx * vx + vy * vy) + potential(r);
-    if (L >= low && E < potential(apo) + 0.5 * (L / apo) ** 2) return [vx, vy];
+  // Estimate exposed area by sampling the face on a golden-angle spiral.
+  // The mass and the radius used for tidal shear vary together.
+  const area = new Float64Array(n);
+  for (let k = 0; k < 24 * n; k++) {
+    const r = sqrt((k + .5) / (24 * n)), a = k * 2.39996323, x = r * cos(a), y = r * sin(a);
+    let best = 0, nearest = Infinity;
+    for (let j = 0; j < n; j++) {
+      const d = (out[j][0] - x) ** 2 + (out[j][1] - y) ** 2;
+      if (d < nearest) { best = j; nearest = d; }
+    }
+    area[best]++;
   }
-  const g = clamp(r * 0.9, min(r, 7), 11.2), L = min(circularL(g), 0.94 * r * sqrt(2 / max(r - 1, 0.3)));
-  return [L / r * y / r, -L / r * x / r];
+  for (let j = 0; j < n; j++) out[j][2] = sqrt((area[j] + 1) / 25);
+  return out;
 }
 // Every world into its facets (cut along one connected web, dew-plan.js mirrorFacets) and the splinters
 // between them; with the belt of dust that was there all along they are the swarm the disc is made of.
 export function makeSwarm(plan) {
   const { bodies, plane, small, cast } = plan.worlds, { toPlane, toScreen, scale } = plane, random = rng(plan.seed * 131 + 17);
   const N = small ? 1050 : 3000, belt = Math.round(N * 0.24), k = clamp(scale / 48, 0.42, 2.6), swarm = [];
-  // (The farthest first, as the worlds themselves were drawn: glsl/worlds.js WORLDS_VS.)
-  const deep = b => worldAt(b, b.contact - 0.01)[1] - (b.ring ? 0.5 * b.hitR : 0);
+  // Sort farthest first just before contact. Sample at the same fraction
+  // of the impact sequence so retiming the orbits preserves fracture seeds.
+  const lead = .105 * (bakeClock.seconds(cast.hits.at(-1).P) - bakeClock.seconds(cast.hits[0].P));
+  const deep = b => {
+    const raw = (bakeClock.seconds(b.contact) - lead) / GRAVITY_SECONDS;
+    return worldAt(b, transitP(glassEase(raw)))[1] - (b.ring ? .5 * b.hitR : 0);
+  };
   const solid = bodies.filter(b => !b.sun).sort((a, b) => deep(a) - deep(b)), area = b => b.hitR ** 1.35;
-  const count = b => Math.round(b.moon ? 7 : clamp((small ? 24 : 38) * b.hitR ** 1.7 + (small ? 3 : 4), 8, small ? 84 : 120));
+  // Spend more of the same solver budget on independently turning pieces
+  // of crust. The remainder carry smaller clouds of ejecta in the shader.
+  const count = b => {
+    if (b.drop === 0) return small ? 92 : 176;
+    if (b.ring) return small ? 68 : 138;
+    if (b.moon) return 9;
+    return Math.round((small ? 32 : 68) * b.hitR ** 1.5 + 6);
+  };
   const facets = solid.reduce((a, b) => a + count(b), 0), total = solid.reduce((a, b) => a + area(b), 0);
   let left = N - belt - facets;
   const add = (b, at, P, kick, extra) => {
-    // Its place on the broken face, taken as a place in the plane; from the pair's own velocity there to the
-    // circular one where it has landed, and away from the blow.
-    const [x, y] = toPlane(at, P), r = hypot(x, y), home = worldAt(b, P), rh = hypot(...home), vh = rh * omega(rh), rc = clamp(r, 5.2, 12), vc = rc * omega(rc), far = clamp(abs(r - rh) / 4);
-    const v = [vh * home[1] / rh, -vh * home[0] / rh].map((a, i) => a + ([vc * y / r, -vc * x / r][i] - a) * far);
-    const [vx, vy] = bound(x, y, v, kick.map(a => a * vh));
+    // Launch the outer fragments below circular speed. The direction
+    // of the blow sets each piece's angular momentum and inward speed.
+    const [x, y] = toPlane(at, P), r = hypot(x, y);
+    const across = clamp((y*kick[0] - x*kick[1])/r, -.18, .18);
+    const along = clamp((x*kick[0] + y*kick[1])/r, -.14, .14);
+    const guide = clamp(5.6+(r-6)*.55+4.8*across, 5.45, 9.8);
+    const vt = min(circularL(guide)/r, .94*sqrt(-2*potential(r)));
+    const vr = -vt*(.09-.42*along)*smooth((r-5.)/3);
+    const vx = (vt*y + vr*x)/r, vy = (-vt*x + vr*y)/r;
     swarm.push({ world: b.i, x, y, vx, vy, born: BAKE.rate * bakeClock(P), t0: P, start: at, seed: random(), spin: (random() < 0.5 ? -1 : 1) * (1.5 + 3 * random()), ...extra });
   };
   solid.forEach((b, bi) => {
@@ -269,30 +368,46 @@ export function makeSwarm(plan) {
     const l = hypot(there[0] - here[0], there[1] - here[1]) || 1, c = [(there[0] - here[0]) / l, (there[1] - here[1]) / l];
     b.nick = c; b.first = swarm.length;
     b.contactAt = [here[0] + c[0] * R, here[1] + c[1] * R];
-    const n = count(b), cut = pivots(n, c, random), sum = cut.reduce((a, q) => a + q[2] ** 2, 0), mass = b.hitR ** 2;
+    const n = count(b), cut = pivots(n, c, random, b.drop === 0), sum = cut.reduce((a, q) => a + q[2] ** 2, 0), mass = b.hitR ** 2;
+    // Crust near the seam is expelled mostly across the blow. The
+    // far side follows the orbit, in slower, heavier shields. Give the
+    // dust the same direction as the visible blade while it shears off.
+    const strike = b.ring || b.drop === 0;
+    const eject = (x, y, near) => {
+      const axial = near * (x*c[0]+y*c[1]);
+      return [x-axial*c[0], y-axial*c[1]];
+    };
     for (const [x, y, s] of cut) {
-      const P = b.release + RIPPLE * hypot(x - c[0], y - c[1]) / 2, at = toScreen(worldAt(b, P), P), out = [x - 1.1 * c[0], y - 1.1 * c[1]], ol = hypot(...out) || 1;
-      const a = 0.04 + 0.08 * random();
-      add(b, [at[0] + x * R, at[1] + y * R], P, [out[0] / ol * a, out[1] / ol * a], { facet: true, c: at, r: R * s * 1.1 / sqrt(n), rin: 0, a0: atan2(out[1], out[0]), a1: atan2(out[1], out[0]) + TAU, burst: 0, kind: b.drop !== undefined ? 1 : 3, col: [1, 1, 1], mass: 0.72 * mass * s * s / sum });
+      const q = hypot(x - c[0], y - c[1]), near = strike ? exp(-1.25*q) : 0;
+      const P = b.release + RIPPLE * q / 2, at = toScreen(worldAt(b, P), P);
+      const out = eject(x - 1.1*c[0], y - 1.1*c[1], .89*near), ol = hypot(...out) || 1;
+      const a = 0.04 + 0.08 * random() + .23*near;
+      add(b, [at[0] + x * R, at[1] + y * R], P, [out[0] / ol * a, out[1] / ol * a], { facet: true, c: at, r: R * s * 1.1 / sqrt(n), rin: 0, a0: atan2(out[1], out[0]), a1: atan2(out[1], out[0]) + TAU, burst: 0, kind: b.reflective ? 1 : 3, col: [1, 1, 1], mass: 0.72 * mass * s * s / sum });
     }
     b.facets = n;
     const m = bi === solid.length - 1 ? left : Math.round((N - belt - facets) * area(b) / total);
     left -= m;
+    let dust = 0;
     for (let j = 0; j < m; j++) {
       // Splinters: from everywhere the web runs, most of them near the blow.
       const q = random() ** 0.8 * 1.7, a = (random() + random() - 1) * 1.5, x = c[0] - q * (c[0] * cos(a) - c[1] * sin(a)), y = c[1] - q * (c[1] * cos(a) + c[0] * sin(a)), rr = hypot(x, y), f = rr > 0.95 ? 0.95 / rr : 1;
-      const P = b.release + RIPPLE * q / 2 - 0.002 * random(), at = toScreen(worldAt(b, P), P), start = [at[0] + x * f * R, at[1] + y * f * R], out = atan2(y * f - 1.05 * c[1], x * f - 1.05 * c[0]) + (random() - 0.5) * 0.8;
-      const big = random(), r = (1.5 + 3.2 * big * big * big + (big > 0.86 ? 4 * random() : 0)) * k, D = 0.9 + 1.1 * random(), dc = 4 * sin(D / 2) * r / (3 * D), kick = 0.03 + 0.10 * random();
-      const teal = b.drop !== undefined ? 2 : random() < (b.teal ?? 0) * 0.8 + 0.12 ? 1 : 0;
-      add(b, start, P, [cos(out) * kick, sin(out) * kick], { c: [start[0] - cos(out) * dc, start[1] - sin(out) * dc], r, rin: 0, a0: out - D / 2, a1: out + D / 2, burst: R * (0.35 + 1.5 * random() ** 1.6), kind: 0, col: teal === 2 ? [0.72, 0.9, 1] : teal ? [0.3, 0.95, 0.88] : b.pale ? [1, 0.86, 0.62] : [1, 0.66, 0.3], mass: 0.28 * mass / m });
+      const near = strike ? exp(-1.8*q) : 0;
+      const v = eject(x*f - 1.05*c[0], y*f - 1.05*c[1], .98*near);
+      const P = b.release + RIPPLE * q / 2 - 0.002 * random(), at = toScreen(worldAt(b, P), P), start = [at[0] + x * f * R, at[1] + y * f * R], out = atan2(v[1], v[0]) + (random() - 0.5) * (0.8 - .56*near);
+      const big = random(), r = (0.82 + 2.3 * big ** 3 + (big > 0.86 ? 3 * random() : 0)) * k, D = 0.9 + 1.1 * random(), dc = 4 * sin(D / 2) * r / (3 * D), kick = 0.03 + 0.10 * random() + .33*near;
+      const teal = b.reflective ? 2 : random() < (b.teal ?? 0) * 0.8 + 0.12 ? 1 : 0;
+      const weight = .62 + 1.85 * big ** 3;
+      dust += weight;
+      add(b, start, P, [cos(out) * kick, sin(out) * kick], { c: [start[0] - cos(out) * dc, start[1] - sin(out) * dc], r, rin: 0, a0: out - D / 2, a1: out + D / 2, burst: R * (0.35 + 1.5 * random() ** 1.6 + 1.1*near), kind: 0, col: teal === 2 ? [0.72, 0.9, 1] : teal ? [0.58, 0.79, 0.96] : b.pale ? [1, 0.86, 0.62] : [1, 0.66, 0.3], mass: weight });
     }
+    for (let j = swarm.length - m; j < swarm.length; j++) swarm[j].mass *= .28 * mass / dust;
   });
   // The belt: circular orbits, already going round when the bake begins.
   const [b0, b1] = cast.belt, debris = swarm.reduce((a, s) => a + s.mass, 0);
   for (let j = 0; j < belt; j++) {
     // Most of it in one lane between the orbits, the rest thin across the plane.
     const mid = (b0 + b1) / 2, u = random(), lane = random() < 0.84, r = lane ? mid + (b1 - b0) * 0.62 * (random() + random() + random() - 1.5) : 4.2 + 8.6 * u ** 0.8, f = TAU * random(), v = r * omega(r), x = r * cos(f), y = r * sin(f), at = toScreen([x, y], BAKE.from), s = (0.55 + 1.15 * random() ** 4) * max(k, 0.7);
-    swarm.push({ world: -1, x, y, vx: v * sin(f), vy: -v * cos(f), born: 0, t0: BAKE.from, start: at, c: at, r: s, rin: 0, a0: f, a1: f + TAU, burst: 0, kind: 4, col: random() < 0.3 ? [0.5, 0.95, 0.9] : [1, 0.8, 0.52], seed: random(), spin: 3 * random() - 1.5, mass: 0.22 / 0.78 * debris / belt });
+    swarm.push({ world: -1, x, y, vx: v * sin(f), vy: -v * cos(f), born: 0, t0: BAKE.from, start: at, c: at, r: s, rin: 0, a0: f, a1: f + TAU, burst: 0, kind: 4, col: random() < 0.3 ? [0.64, 0.82, 1] : [1, 0.8, 0.52], seed: random(), spin: 3 * random() - 1.5, mass: 0.22 / 0.78 * debris / belt });
   }
   return plan.swarm = swarm;
 }

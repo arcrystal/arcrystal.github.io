@@ -28,36 +28,37 @@ function diagram() {
   const c=fig.querySelector('.sx-pulsar-stage canvas:last-child');
   const pixel=c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data;
   if(pixel[0]<180||pixel[3]<180)throw Error('Missing star on '+location.href);
-  return {angle:fig.pulsar.angle, tilt:fig.pulsar.tilt, caption:fig.querySelector('[data-reading]').textContent};
+  return {angle:fig.pulsar.angle, tilt:fig.pulsar.tilt, caption:fig.querySelector('[data-reading]')?.textContent ?? null};
 }
 
 async function science(page) {
   await page.eval(() => document.querySelector('.band--science').scrollIntoView({block:'center',behavior:'instant'}));
   await arrived(page,'','.sx-band-sim.is-live canvas');
   await page.waitFor(() => getComputedStyle(document.querySelector('.sx-band')).opacity === '1');
+  const preview = {angle:90, tilt:90, caption:null};
+  assert.deepEqual(await page.eval(diagram),preview);
+  assert.equal(await page.eval(()=>document.querySelectorAll('.sx-band-sim :is(input,.sx-trace)').length),0);
+  const intro = '.band--science .band-cta a';
+  assert.deepEqual(await page.eval(() => [...document.querySelectorAll('.band--science .band-inner a')]
+    .map(a => a.getAttribute('href'))), ['/science/', '/science/'], 'title and CTA both open the overview');
+  await page.click(intro);
+  await arrived(page,'','.d-index a[href="#pulsar"]');
+  await page.click('.d-index a[href="#pulsar"]');
+  await arrived(page,'#pulsar','#pulsar .is-live canvas');
+  await page.waitFor(()=>document.querySelector('#pulsar .sx-pulsar-stage').clientHeight>0);
+  await page.eval(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true)))));
   assert.equal((await page.eval(diagram)).angle,54);
-  await page.eval(()=>document.querySelector('[data-view]').focus());
+  await page.waitFor(() => {
+    const trace = document.querySelector('#pulsar .sx-trace canvas');
+    if (!trace || trace.height < 2) return false;
+    const pixels = trace.getContext('2d').getImageData(0, 0, trace.width, trace.height / 2).data;
+    return pixels.some((value, i) => i % 4 === 3 && value > 128);
+  });
+  await page.eval(()=>document.querySelector('#pulsar [data-view]').focus());
   await page.press('Home');
   const selected=await page.eval(diagram);
   assert.equal(selected.angle,0);
   assert.match(selected.caption,/No pulse/);
-  await page.eval(()=>{
-    document.addEventListener('xp:reveal',()=>{
-      const figure=document.querySelector('#pulsar [data-sim]');
-      window.enteringTelescope={
-        angle:figure?.pulsar?.angle, mounted:figure?.classList.contains('is-live'),
-        canvases:figure?.querySelectorAll('canvas').length,
-      };
-    },{once:true});
-  });
-  await page.click('.sx-choices a:first-child');
-  await arrived(page,'#pulsar','#pulsar .is-live canvas');
-  assert.deepEqual(await page.eval(()=>window.enteringTelescope),
-    {angle:0,mounted:true,canvases:3},'the live instrument is present in the incoming snapshot');
-  await page.waitFor(()=>document.querySelector('#pulsar .sx-pulsar-stage').clientHeight>0);
-  await page.eval(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true)))));
-  assert.deepEqual(await page.eval(diagram),selected);
-  await page.eval(()=>document.querySelector('#pulsar [data-view]').focus());
   await page.press('ArrowRight');
   assert.equal((await page.eval(diagram)).angle,1);
   await page.click('[data-mode="fold"]');
@@ -66,18 +67,17 @@ async function science(page) {
   await page.click('[data-mode="fix"]');
   await page.click('[data-add]');
   assert.match(await page.eval(()=>document.querySelector("#pulsar [data-reading]").textContent),/2 of 4/);
-  await back(page,'.sx-band-sim.is-live canvas');
-  await page.waitFor(()=>document.querySelector('[data-view]').value==='0');
-  assert.deepEqual(await page.eval(diagram),selected);
+  await back(page,'.d-index');
   await page.setMedia({reducedMotion:true});
-  await page.click('.sx-choices a:nth-child(2)');
-  await arrived(page,'#interference','#interference .is-live canvas');
-  await back(page,'.band--science');
-  await page.click('.sx-choices a:last-child');
-  await arrived(page,'#imaging','#imaging .is-live canvas');
-  await back(page,'.band--science');
+  for (const hash of ['#interference', '#imaging']) {
+    await page.click(`.d-index a[href="${hash}"]`);
+    await arrived(page,hash,hash+' .is-live canvas');
+    await back(page,'.d-index');
+  }
+  await back(page,'.sx-band-sim.is-live canvas');
+  assert.deepEqual(await page.eval(diagram),preview);
   await page.setMedia({reducedMotion:false});
-  console.log('  Science – beam, measuring, stellar fix, Back and both optics links');
+  console.log('  Science – overview, beam, measuring, stellar fix, both optics links and Back');
 }
 
 async function racing(page) {
@@ -211,7 +211,7 @@ async function photography(page) {
 async function keyboardHolds(page) {
   await page.eval(async () => {
     await document.fonts.ready;
-    const link = document.querySelector('.sx-choices a:last-child');
+    const link = document.querySelector('.band--science .band-cta a');
     link.scrollIntoView({ block: 'center', behavior: 'instant' });
     link.focus({ preventScroll: true });
   });

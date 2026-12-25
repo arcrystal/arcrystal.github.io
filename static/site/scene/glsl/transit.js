@@ -90,6 +90,10 @@ vec3 windSky(vec3 sky, vec2 q, float P) {
   return mix(sky,reserve,close);
 }
 vec3 stormGround(vec2 q, vec2 px, float P) {
+  // While the light is still confined to the river, nothing above
+  // the shoreline sees the lensed sky or the approaching funnels.
+  bool beforeLight=P<-.067 && uRiver.w<.665;
+  if(beforeLight && q.y<uRiver.y)return sceneHouse(px);
   vec2 S=uRegion.zw;
   float U=uStorm.w;
   vec2 uv=q/S;
@@ -133,10 +137,13 @@ vec3 stormGround(vec2 q, vec2 px, float P) {
     float age=bowAge(P);
     if(age>0. && age<2.1){
       float fan=bowRadius(age);
-      float shift=pos.y+.138*pos.x;
-      float height=shift/max(.16,fan);
-      float lane=abs(fan-length(vec2(pos.x,shift*2.15)));
-      float rim=exp(-abs(length(vec2(pos.x,shift*2.3))-fan*.84)*4.8);
+      vec2 plane=pos-bowFollow(age)*(uFieldView.xy-.5*S)/U;
+      float shift=plane.y+bowSlope(age)*plane.x;
+      float steep=bowPitch(age);
+      float axial=shift*inversesqrt(.024+.976*steep*steep);
+      float height=axial/max(.16,fan);
+      float lane=abs(fan-length(vec2(plane.x,axial*2.15)));
+      float rim=exp(-abs(length(vec2(plane.x,axial*2.3))-fan*.84)*4.8);
       vec2 dir=pos/max(.025,r);
       float ray=noise(dir*18.+gas+age*.31);
       float scatter=.49*gas+.51*wisps;
@@ -149,6 +156,7 @@ vec3 stormGround(vec2 q, vec2 px, float P) {
     sky+=vapour*bank*bank*(.15+.65*pull+1.31*spin+.52*fold)*(1.-smoothstep(.79,.94,P))*smoothstep(.08,.315,r);
   }
   vec3 col=P<.161 ? riverSky(q,px,sky,P) : sky;
+  if(beforeLight)return col;
   float bridge=smoothstep(.25,.359,P);
   if(P<.39){
     // Opposed cores of the two funnels collide at the zero crossing.
@@ -157,16 +165,30 @@ vec3 stormGround(vec2 q, vec2 px, float P) {
     float power=mix(lower,uFormation.z,upper)*flow*(1.-bridge);
     vec2 a=vec2(pos.x,tipDistance(uv.y)*S.y/U);
     float l=length(a);
-    vec3 tint=mix(vec3(.023,.51,1.),vec3(1.,.37,.056),upper);
+    float hold=drawIn(P);
+    col*=1.-.52*hold;
+    // Focus the broad glow into two needles at the lip. Only the
+    // tips themselves cast a sharp shadow across the slit.
+    float blur=.00042+.43*abs(a.x);
+    float facing=smoothstep(-blur,.00085+blur,a.y);
+    power*=1.-.942*hold;
+    vec3 cold=vec3(.023,.51,1.),hot=vec3(1.,.37,.056);
+    vec3 tint=mix(cold,hot,upper);
     col+=power*(tint*(.43*exp(-l*10.)+.86*exp(-l*33.))+vec3(1.)*exp(-l*138.));
     // Incandescent gas converges on the tips. The short, bright
     // atmospheric bloom is local to the contact, never a white frame.
     float throat=exp(-12.*l);
     col+=power*pull*tint*(.22+1.23*throat)*throat;
+    float tip=exp(-abs(a.x)/(.00156+.039*abs(a.y))-abs(a.y)*15.);
+    float ember=exp(-abs(a.x)*132.-abs(a.y)*38.);
+    vec3 needle=mix(cold,hot,1.-smoothstep(.498,.502,uv.y));
+    col+=hold*facing*((vec3(1.32)+needle)*tip*1.75+needle*ember*.88);
     vec2 crosswind=vec2(pos.x,pos.y+.138*pos.x);
-    float fire=smoothstep(.224,.255,P)*(1.-smoothstep(.258,.326,P));
+    float fire=smoothstep(contactP,.258,P)*(1.-smoothstep(.264,.326,P));
     float line=abs(crosswind.y), along=abs(crosswind.x);
-    float spread=smoothstep(.241,.29,P);
+    float spread=smoothstep(contactP,.29,P);
+    float bead=smoothstep(contactP-.001,contactP,P)*exp(-abs(P-contactP)*256.-r*152.);
+    col+=bead*vec3(2.7,2.49,2.16);
     vec3 flare=mix(vec3(.24,.61,1.),vec3(1.,.52,.17),smoothstep(-.18,.18,pos.x));
     col+=fire*(flare*exp(-line*25.-along*3.6)+vec3(.75,.92,1.)*
       (exp(-line*430.-along*(14.-spread*12.))*1.93+exp(-21.*r)*1.82));

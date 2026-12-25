@@ -2,10 +2,21 @@ import { CONTACT } from '../vortex-plan.js';
 
 // One axis and clock for the light on the page, the ribbons, the sparks
 // and the orbiting cubes. y runs down the screen before tilt or perspective.
-export const FORMATION = /* glsl */ `
+export const CHARGE = /* glsl */ `
+const float contactP=${CONTACT};
+// The eyes keep travelling during the short drop in exposure.
+// Send energy back along the same curves, indexed from eye to lip.
+float drawIn(float P){
+  return smoothstep(contactP-.043,contactP-.009,P)*(1.-smoothstep(contactP,contactP+.019,P));
+}
+float recoil(float P,float q){
+  float dt=P-contactP-.008-.067*q;
+  return smoothstep(contactP,contactP+.011,P)*exp(-abs(dt)*(dt<0.?285.:78.));
+}
+`;
+export const FORMATION = CHARGE + /* glsl */ `
 uniform vec4 uFormation; // bottom tip, top tip, crown light, throat opening
 uniform vec4 uRiver; // engraving left, shoreline y, engraving width, screens travelled
-const float contactP=${CONTACT};
 vec2 stormBand(float P, vec2 S) {
   vec2 band=vortexBand(P,S);
   band.x=mix(.117*S.y,band.x,uFormation.w);
@@ -67,6 +78,9 @@ vec3 funnel(float q, float side, float turn, float width, float phase, float P, 
   vec2 radial=vec2(cos(a),sin(a));
   float waist=mix(.355,.457,smoothstep(1.,2.,uView.y/uView.x));
   float radius=q*mix(waist,1.,q*q);
+  // Stretch the last curl into a pair of taut needles. The mouths keep
+  // their full orbit and the precise centres meet as before.
+  radius*=1.-.70*drawIn(P)*(1.-smoothstep(.0,.21,q));
   float r=mouthRadius()*radius*width*mix(.72,1.,open);
   r*=1.+.086*sin(roll+phase)+.067*sin(2.*a-1.1*uTime);
   // Lean the banks in opposite directions. Cancel the perspective drag

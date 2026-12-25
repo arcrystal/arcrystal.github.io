@@ -8,6 +8,6 @@
   "styles": ["page.css", "optics.css"],
   "fragments": {"deep-space":"experiments", "plantae":"experiments", "animalia":"experiments", "deep-time":"experiments", "discovery":"experiments", "silicon":"experiments"},
   "preview": {
-    "observation": "I’m fascinated by how much you can figure out from a few particles of light. Here are three experiments you can play with."
+    "observation": "I love how scientific discoveries change what we can build, and how new technology changes what we can discover."
   }
 }
