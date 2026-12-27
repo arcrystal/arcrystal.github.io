@@ -1,7 +1,7 @@
 // One mesh from the printed graph to the Boston skyline.
 import {PANEL_VS,PLOT_FS} from './glsl/critical-angle.js';
 import {cueTime,cuePhase} from './opening-plan.js';
-import {facades,columns,rows,foldPose,foldTime,ballRotation,ballTrace,rulesEnd,ballEnd} from './fold-plan.js';
+import {facades,columns,sheetStrips,foldPose,foldTime,ballRotation,ballTrace,rulesEnd,ballEnd} from './fold-plan.js';
 import {PLOT_VS,SKY_FS,FOLD_VS,FOLD_FS} from './glsl/fold.js';
 import {CHARLES_FS} from './glsl/charles.js';
 import {compilePrograms} from './programs.js';
@@ -132,10 +132,11 @@ export function createOpening(gl,programs) {
       gl.uniform1f(U.seconds,seconds);
       gl.uniform1f(U.night,night);
       gl.uniform4fv(U.frame,frame);
-      if(U.flow)gl.uniform2fv(U.flow,pose.flow);
+      if(U.profile)gl.uniform4fv(U.profile,pose.profile);
+      if(U.bendAxis)gl.uniform2fv(U.bendAxis,pose.bendAxis);
       if(U.bead)gl.uniform2fv(U.bead,pose.bead);
       for(const k of ['eye','forward','right','up'])gl.uniform3fv(U[k],pose[k]);
-      for(const k of ['focal','phone','pan','open','curl','bloom','shore','river','rise'])gl.uniform1f(U[k],pose[k]);
+      for(const k of ['focal','phone','load','fan','ridge','bloom','shore','river','rise'])gl.uniform1f(U[k],pose[k]);
       return U;
     }
     try {
@@ -154,7 +155,7 @@ export function createOpening(gl,programs) {
       bindGrid();
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LESS);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,warm?4:columns*2,warm?1:rows);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,warm?4:2*columns,warm?1:sheetStrips(seconds));
       if(warm||pose.shore===1){
         gl.uniform1f(grid.projectShadow,1);
         gl.colorMask(false,false,false,true);
@@ -167,9 +168,9 @@ export function createOpening(gl,programs) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
         const plot=use('plot');
-        gl.uniform4fv(plot.attitude,ballRotation(seconds,pose.phone));
+        gl.uniform4fv(plot.attitude,ballRotation(seconds));
         if(seconds<rulesEnd)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,74,40);
-        else gl.drawArraysInstanced(gl.TRIANGLE_STRIP,74,4,2);
+        else gl.drawArrays(gl.TRIANGLE_STRIP,74,4);
         gl.disable(gl.BLEND);
       }
       gl.disable(gl.DEPTH_TEST);

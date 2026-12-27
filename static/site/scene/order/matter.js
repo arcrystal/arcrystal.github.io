@@ -1,123 +1,140 @@
+import { BOARD_LIGHT, BOARD_FINISH } from '../glsl/board3d.js';
+import { contour } from './condensation.js';
 import { vs, fs } from './light.js';
-import { INLET_SAMPLES } from './currents.js';
-import { front, carve } from './condensation.js';
-export { role } from './condensation.js';
+import { INLET_SAMPLES, RUNOUT } from './currents.js';
+import { dose } from './deposition.js';
 
-// data: 0 ivory / 1 carbon, 0 turned / 1 square / 2 rim, height, seed.
-// angles.w is the local collection clock, in [0,1].
-const form = vs+front+`
+
+// Orthographic view along the live board's key. Project onto the plane
+// of the ranks, so the shadow of an airborne piece can reach a different
+// moving square. One texel is about a hundredth of a board square.
+const keyProjection = `
+vec3 keySpace(vec3 p) {
+  vec2 onPaper=p.xz-p.y*LKEY.xz/LKEY.y;
+  return vec3(onPaper*vec2(1.,-1.)/6.4,-.125*p.y);
+}
+`;
+
+export const shadowV=vs+BOARD_LIGHT+keyProjection+dose+`
+out float opacity;
+void main(){
+  opacity=1.;
+  if(angles.w<1.){
+    vec4 d=milestones(a,data.z,extra.y);
+    opacity=smoothstep(d.z,d.w,angles.w);
+  }
+  gl_Position=vec4(keySpace(center.xyz+center.w*turn(a)),1.);
+}`;
+export const shadowF=`#version 300 es
+precision highp float;
+in float opacity;
+void main(){
+  if(opacity<.5) discard;
+}`;
+
+const lighting = BOARD_LIGHT+BOARD_FINISH+keyProjection+`
+uniform highp sampler2DShadow shadows;
+uniform bool casting;
+float sunlit(vec3 point, vec3 normal, float width) {
+  if(!casting)return 1.;
+  vec3 p=.5+.5*keySpace(point+.014*normal);
+  if(min(p.x,p.y)<.01 || max(p.x,p.y)>.99)return 1.;
+  // Rotate a little tent across the light's depth buffer. Keep the
+  // penumbra stable in world space as the camera takes up its station.
+  vec2 dx=width*vec2(.906,.423)/12.8;
+  vec2 dy=vec2(-dx.y,dx.x);
+  float shade=0.;
+  for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++){
+    vec2 shift=float(i)*dx+float(j)*dy;
+    float bias=.00031+.053*length(shift)*12.8;
+    shade+=texture(shadows,p+vec3(shift,-bias))*(i==0 ? 2. : 1.)*(j==0 ? 2. : 1.);
+  }
+  return shade*.0625;
+}
+vec3 finish(vec3 point, vec3 coord, vec3 N, vec3 V, vec4 ink, float index, float down){
+  if(ink.y<.5){
+    float shadow=sunlit(point,N,.014);
+    float ao=mix(1.,.57+.43*smoothstep(.0,.135,coord.y),down);
+    return tone(finishPiece(ink.x>.5,coord,N,V,shadow,ao,0.));
+  }
+  bool rail=ink.y>1.5;
+  if(rail && N.y<.5){
+    return tone(sideColour(vec3(point.x,coord.y*8.84-.11,point.z),N,-V));
+  }
+  vec2 square=vec2(mod(index-32.,8.),floor((index-32.)/8.))-3.5;
+  vec2 xy=rail ? point.xz : square+clamp(coord.xz,-.49999,.49999);
+  float gloss;
+  vec3 base=boardStock(xy,ink.x>.5,rail,gloss);
+  float ao=1.;
+  if(!rail){
+    float foot=1.-smoothstep(.211,.46,length(coord.xz));
+    ao-=.68*down*foot;
+    base*=.54+.46*max(0.,N.y);
+  }
+  float shadow=sunlit(point,N,.031);
+  return tone(lacquer(base,N,V,gloss,shadow,ao,.6*env(reflect(-V,N))));
+}
+`;
+
+export const bodyV = vs+dose+contour+`
 out vec3 coord,point,normal;
 out vec4 ink;
 out float wetness;
 out float age;
-flat out float settleAt;
-float level(float g){return smoothstep(.04,.956,g);}
-void send(vec3 p,vec3 norm,float wet){
+flat out vec3 seat;
+void main(){
+  float g=angles.w;
+  vec3 p=a;
+  vec3 norm=n;
+  age=1.;
+  if(data.y>1.5){
+    p.y*=.22/(.128*8.84);
+  }else if(g<1.){
+    vec4 d=milestones(a,data.z,extra.y);
+    age=smoothstep(d.z,d.w,g);
+    float moving=1.-age;
+    float k=data.w+.79*t;
+    vec3 curl=sin(a.yzx*12.7+a.zxy*7.11+vec3(k,-.82*k,.75*k));
+    p+=moving*.008*curl;
+    if(data.y>.5) {
+      p.y+=moving*.083*sin(7.*p.x+k+1.18*sin(9.*p.z-k));
+      p.xz+=moving*.031*curl.zx;
+    }
+  }
+  p=crest(p,extra.w,g);
   coord=p;
   normal=turn(norm);
   point=center.xyz+center.w*turn(p);
   ink=data;
-  settleAt=extra.x;
-  wetness=wet;
+  seat=extra.xyz;
+  wetness=1.-age;
   gl_Position=project(point);
-}
-`;
-export const bodyV = form+carve+`
-void main(){
-  float g=angles.w;
-  age=1.;
-  vec3 p=a;
-  if(data.y>1.5){
-    p.y*=.22/(.128*8.84);
-  }else if(data.y<.5){
-    // The setting layer moves with the same head, mitre or battlement
-    // as the still-liquid sheets wrapped round it.
-    age=g<1. ? setFraction(deposit(currents(a,data.w),g)) : 1.;
-    vec3 norm=n;
-    if(g<1.) shape(p,norm,a,extra.w,g,data.z);
-    send(p,norm,1.-age);
-    return;
-  }else if(g<1.){
-    age=g-coat(a,data.w);
-    float drift=1.-smoothstep(.26,.725,age);
-    float k=data.w-1.83*t;
-    vec3 fold=sin(a.yzx*14.+a.zxy*6.+vec3(k,-k,k*.7));
-    p+=drift*(fold*.021+.019*sin(22.*a.y+k)*n);
-    float r=max(abs(a.x),abs(a.z))*2.;
-    // A thin lens first. The turning front presses its corners flat.
-    p.xz*=1.-.31*r*r*drift;
-    p.y+=drift*(.061*sin(k+5.*a.z)+.09*(1.-r*r));
-  }
-  send(p,n,1.-smoothstep(.53,.78,age));
-  if(data.y<1.5){
-    // Once the many small faces merge to six flat ones, a per-vertex
-    // shaft would suddenly be interpolated across the entire square.
-    float loose=1.-smoothstep(.843,1.,g);
-    shaft*=loose;
-    windowLight=mix(.5,windowLight,loose);
+  if(data.y>.5){
+    shaft*=1.-smoothstep(.81,1.,g);
+    windowLight=mix(windowLight,.5,smoothstep(.81,1.,g));
   }
 }`;
 
-// A coil is a tapered tube with two smaller counter-flowing filaments.
-// u=0 runs into the supplying cloud. u=1 is buried in the growth lip.
-export const threadV = form+`
-vec3 path(float u,float g){
-  float tile=data.y, l=level(g), seed=data.w;
-  float phase=extra.w;
-  float hand=sign(extra.x);
-  float coil=smoothstep(.06,.96,u);
-  float theta=hand*(u*(6.1+1.8*tile)-t*1.83+.54*sin(7.*u+seed)) + phase;
-  float sink=smoothstep(.62,.99,g);
-  float v=clamp(l-(1.-u)*.17,.02,.97);
-  float r=mix(.266+.078*cos(v*6.28),.33+.2*l,tile)+.12*(1.-u);
-  r*=1.-sink*.89*(1.-tile);
-  r*=smoothstep(.01,.33,g);
-  float h=mix(data.z*v,.02+.12*(1.-u),tile)-.04*sink;
-  vec3 p=vec3(r*cos(theta),h+.059*sin(3.*theta+seed),r*sin(theta));
-  p.xz*=1.-mix(.68,.12,tile)*smoothstep(.87,1.,u);
-  p.y-=.085*smoothstep(.91,1.,u);
-  vec3 q=mix(extra.xyz,p,smoothstep(.0,.68,u));
-  q.y+=.11*sin(3.14159*coil)*(1.-sink);
-  q.z+=.13*sin(u*6.+phase)*sin(u*3.14159);
-  return q;
-}
-void main(){
-  float u=a.x, g=angles.w;
-  float k=extra.w;
-  vec3 p=path(u,g);
-  vec3 d=normalize(path(u+.003,g)-path(u-.003,g));
-  vec3 b=normalize(cross(d,vec3(.02,1.,.001)));
-  float az=a.y*6.283185;
-  vec3 norm=cos(az)*b+sin(az)*cross(d,b);
-  float strength=smoothstep(.0,.18,g)*(1.-smoothstep(.62,.892,g));
-  float r=mix(.159,.026,pow(u,.46))*(1.+.28*sin(29.*u-7.*t+k));
-  r+=.032*pow(max(0.,cos(19.*u-4.*t+k)),5.);
-  r*=k==0.?1.:(k<2.?.43:.14);
-  r*=strength*(1.-smoothstep(.91,1.,u));
-  age=-2.;
-  send(p+r*.46*norm,norm,1.);
-}`;
-
-export const bodyF = fs+`
+export const bodyF = fs+lighting+`
 in vec3 coord,point,normal;
 in vec4 ink;
 in float wetness;
 in float age;
-flat in float settleAt;
-uniform sampler2D wash;
+flat in vec3 seat;
 uniform bool translucent;
+layout(location=1) out vec4 wetScreen;
 void main(){
-  bool isPiece=ink.y<.5 && age>=0.;
-  if(isPiece && (age<.001 || (age<.999)!=translucent)) discard;
-  // Deposit each sealed patch into the depth buffer immediately. A
-  // complete tile must not change its occlusion when it goes flat.
-  if(ink.y>.5 && ink.y<1.5 && age>=0. && (age<.78)!=translucent) discard;
+  bool isPiece=ink.y<.5;
+  float settleAt=seat.x;
+  if(age<.001 || (age<.999)!=translucent) discard;
   vec3 V=normalize(eye-point);
   vec3 N=normalize(normal);
   if(dot(V,N)<0.) N=-N;
   vec3 light=normalize(vec3(-.58,.89,.48));
   float nl=dot(N,light)*.5+.5;
-  float grazing=max(0.,1.-abs(dot(V,N)));
+  // The liquid tiles catch a bright rim. On the pieces only light
+  // from the scene can pick out a ridge, never the viewer's angle.
+  float grazing=isPiece ? 0. : max(0.,1.-abs(dot(V,N)));
   float rim=grazing*grazing*grazing;
   float wet=wetness;
   vec3 R=reflect(-V,N);
@@ -165,94 +182,37 @@ void main(){
     vec3 under=mix(vec3(.43,.53,.73),vec3(.21,.28,.48),uNight);
     c*=mix(vec3(1.),under,closeUp*(1.-.78*nl*nl)*(1.-.66*shaft)*(1.-ink.x));
     float crest=smoothstep(-.53,.34,N.y)*(.26+.74*windowLight);
-    c+=vec3(.56,.83,1.)*closeUp*(.13*ink.x*crest+.43*edgeLight+.14*band);
+    c+=vec3(.56,.83,1.)*closeUp*(.13*ink.x*crest+.14*band);
   }
   vec3 shoulder=max(c-.79,vec3(0.));
   c-=shoulder*shoulder/(.30+shoulder);
   if(ink.y<.5)c*=.71+.29*smoothstep(.0,.13,coord.y);
   float dry=smoothstep(-3.72,-.17,t-strike);
   if(dry>0.){
-    vec3 finish=mix(vec3(1.,.958,.874),vec3(.261,.235,.212),ink.x);
-    finish*=.39+.625*nl;
-    if(ink.y<.5){
-      float sky=max(0.,dot(N,normalize(vec3(-.35,.82,-.4))));
-      finish+=vec3(.078,.074,.069)*pow(sky,4.);
-      finish*=.75+.25*smoothstep(0.,.092,coord.y);
-    }
-    finish+=vec3(.32*glint+.035*rim+.057*strip);
-    if(ink.y>.5 && ink.y<1.5){
-      float tooth=noise(45.*point.xz)+noise(123.*point.xz)-1.;
-      finish=mix(vec3(.881,.866,.833),vec3(.687,.667,.63)+.116*tooth,ink.x);
-      finish*=.66+.34*abs(N.y);
-      // Ink-wash board: soft contact and the cast shadow of the two ranks.
-      float side=sign(point.z);
-      vec2 v=point.xz;
-      v.y*=side;
-      vec2 cell=v-vec2(floor(v.x)+.5,clamp(floor(v.y)+.5,2.5,3.5));
-      float foot=1.-smoothstep(.12,.46,length(cell));
-      vec2 ray=vec2(.35,-.38*side);
-      float reach=clamp(dot(cell,ray)/dot(ray,ray),0.,1.);
-      float shade=1.-smoothstep(.114,.234,length(cell-reach*ray));
-      finish*=1.-smoothstep(-.97,-.15,t-strike)*(.275*foot+.32*shade);
-    }
-    if(ink.y>1.5) {
-      finish=vec3(.173,.158,.146)*(.7+.3*abs(N.y));
-      // The last reflection from the bed is pinched off at contact.
-      float edge=1.-smoothstep(-.4,0.,t-strike);
-      finish+=vec3(.106,.124,.18)*edge*(1.-abs(N.y))*smoothstep(.1,.66,-coord.y*5.);
-    }
-    c=mix(c,finish,dry);
+    c=mix(c,finish(point,coord,N,V,ink,seat.y,seat.z),dry);
   }
-  float coverage=1.;
-  if(age<-.5){
-    // Fine, translucent filaments carried by the larger current.
-    coverage=(.055+.24*vein)*(1.-rim)*smoothstep(.36,1.1,range);
-  }else if(isPiece){
-    coverage=translucent ? age : 1.;
-    vec3 solution=mix(vec3(.756,.799,.988),vec3(.034,.037,.088),ink.x);
-    c=mix(solution,c,mix(smoothstep(.18,.92,age),1.,shaft*.22));
-  }else if(age<.78){
-    // Turbulent strata stay visible through the open shell. A curl
-    // darkens in carbon and whitens in ivory before it takes a polish.
-    vec2 flow=vec2(coord.x-.43*coord.z,coord.y+.22*coord.z)*vec2(7.,14.);
-    float eddy=fb(.85*flow+vec2(ink.w,-t*.68));
-    float lace=fb(flow*2.3+vec2(2.8*eddy+ink.w,vein+1.9*eddy-.48*t));
-    // Backlight the same folded wash that surrounds the casting. Warp
-    // it in local space so the camera can see it turn inside the shell.
-    vec2 uv=vec2(coord.x+.6*coord.z,coord.y/ink.z-.5);
-    float roll=ink.w+1.36*t-4.*uv.y+eddy;
-    uv+=.108*vec2(cos(roll),sin(roll))+.073*(vec2(eddy,lace)-.5);
-    vec2 cell=vec2(ink.x,step(.5,fract(ink.w)));
-    vec3 film=texture(wash,.5*(cell+clamp(.5+.79*uv,.004,.996))).rgb;
-    float fold=.34*vein+.23*lace+.19*eddy+.24*film.r;
-    float local=age+(fold-.5)*.24;
-    float seated=smoothstep(.48,.747,local);
-    float smoke=smoothstep(.27,.605,local);
-    vec3 milk=mix(vec3(.50,.586,.714),vec3(1.,.995,.942),.54*fold+.53*nl);
-    vec3 coal=mix(vec3(.006,.009,.028),vec3(.195,.234,.341),fold*nl);
-    vec3 mist=mix(milk,coal,ink.x);
-    mist+=vec3(.59,.69,.93)*(.48*film.g-.19*film.r+.19*(lace-.5));
-    // Light catches the corners as the square flattens.
-    float ridge=1.-smoothstep(.005,.062,abs(local-.577));
-    float edge=pow(grazing,1.8);
-    vec3 reflection=mix(vec3(1.,.947,.813),vec3(.678,.784,1.),ink.x);
-    mist+=reflection*(edge*(.59+.55*ink.x)+.38*ridge)*(.61+.66*lace);
-    mist+=vec3(.60,.754,1.)*((.22+.3*fold)*rim+.104*ridge+.126*max(0.,lace-.37));
-    // The square can still show the current below it.
-    coverage=mix(smoke*(.68+.31*edge),1.,seated);
-    c=mix(mist,c,seated);
-    float finalSeal=smoothstep(.68,.78,age);
-    coverage=mix(coverage,1.,finalSeal);
-    if(coverage<.003)discard;
+  float coverage=translucent ? age*(2.-age) : 1.;
+  if(translucent){
+    vec3 liquid=mix(vec3(.923,.9,.988),vec3(.036,.026,.074),ink.x);
+    c=mix(liquid,c,.19+.81*smoothstep(.13,.96,age));
   }
-  if(ink.y>.5 && ink.y<1.5 && age>=0.){
+  if(ink.y>.5 && ink.y<1.5){
     // A narrow bevel stays visible edge-on during the dive. Widen by at
     // most one pixel as the tile recedes, so the highlight cannot blink.
     float edge=max(.5-max(abs(coord.x),abs(coord.z)),.064-abs(coord.y));
     float aa=min(.042,fwidth(edge));
-    float bevel=1.-smoothstep(.001,.012+aa,edge);
+    float bevel=1.-smoothstep(.0005,.006+.69*aa,edge);
     float wetEdge=smoothstep(.49,.76,age)*(1.-dry);
-    c+=vec3(.52,.78,1.)*bevel*wetEdge*(.19+.28*ink.x+.32*grazing);
+    // Compressed folds are still visible under the wet surface.
+    // Resolve the last ridges in the coloured reflections of the water.
+    vec2 curl=coord.xz*5.92+vec2(ink.w+.53*t,-.37*t);
+    float eddy=fb(curl);
+    float veins=fb(vec2(.77,2.67)*curl+3.8*eddy+.45*vec2(t,-t));
+    float flute=.5+.5*cos(28.*veins+eddy*11.3);
+    vec3 reflected=mix(vec3(.39,.27,.651),vec3(.89,.756,1.),veins);
+    float streak=.28*veins+.18*flute*flute+.12*eddy;
+    c=mix(c,reflected,(1.-dry)*(.138+.61*ink.x)*streak);
+    c+=vec3(.67,.57,.96)*bevel*wetEdge*(.17+.14*ink.x+.24*grazing);
     // Only the flat batch supplies a landing time. Sweep the reflection
     // across each face in the direction its diagonal is travelling.
     if(settleAt>10.){
@@ -264,7 +224,10 @@ void main(){
       c+=silver*lock*(.061+.56*bevel+.30*flash);
     }
   }
-  outColor=vec4(fog(c,range)+(hash(gl_FragCoord.xy)-.5)*.016,coverage);
+  float reach=transmission(range);
+  c+=(dither(gl_FragCoord.xy)-.5)*.011*(1.-dry);
+  wetScreen=vec4(1.,range/16.,0.,coverage);
+  outColor=translucent ? vec4(c,coverage*reach) : vec4(c*reach,reach);
 }`;
 
 // A falling parcel is indexed by when it passed the meniscus. Follow the
@@ -274,11 +237,16 @@ export const jetV = vs+`
 uniform vec2 feedRadius[${INLET_SAMPLES}];
 out vec4 dye;
 out vec4 mist;
+flat out float ends;
 void main(){
   float u=a.x, across=2.*a.y-1.;
   float layer=extra.w, seed=data.w, skin=layer/5.;
   float side=2.*mod(layer,2.)-1.;
   float age=angles.x, throat=angles.y, spread=angles.z;
+  if(age-center.w>=data.y){
+    gl_Position=vec4(2.,0.,0.,1.);
+    return;
+  }
   float travel=center.w*(.84+.16*u)*u;
   float born=age-travel;
   float phase=seed+6.2*born+.47*sin(3.3*born+seed);
@@ -322,14 +290,30 @@ void main(){
   p+=right*radius*(across+wet*.14*sin(fold));
   p+=fwd*radius*wet*(.47*across*across-.19+.27*cos(fold));
   p.y+=radius*wet*(across*(.25*sin(swirl)+.21*roll*across)+.16*sin(fold));
+
+  // Advect a sequence of smaller shears with each section of the
+  // column. The last folds continue to roll after the inlet shuts.
+  vec3 frame=mix(center.xyz,extra.xyz,u)+vec3(0.,3.*born,0.);
+  vec3 q=p-frame;
+  float wrinkle=fan*(.55+.23*skin);
+  q.x+=wrinkle*.066*sin(9.6*q.y+3.7*q.z+phase);
+  q.z+=wrinkle*.049*sin(8.1*q.x-6.7*q.y-2.*phase);
+  q.y+=wrinkle*.081*sin(10.9*q.x-5.4*q.z-.7*swirl);
+  q.x+=wrinkle*.022*sin(22.4*q.y+16.8*q.z+phase);
+  q.y+=wrinkle*.018*cos(21.3*q.x+19.4*q.z-1.4*phase);
+  q.x+=wrinkle*.0081*sin(38.4*q.y+21.8*q.z-swirl);
+  q.y+=wrinkle*.0076*cos(39.3*q.x+29.6*q.z+phase);
+  p=frame+q;
   gl_Position=project(p);
   dye=vec4(across,born,seed+layer*1.57,skin);
   mist=vec4(data.x,u,wet,roll);
+  ends=data.y;
 }`;
 
 export const jetF = fs+`
 in vec4 dye;
 in vec4 mist;
+flat in float ends;
 uniform sampler2D wash;
 vec3 fallingWash(vec2 uv,float cell){
   vec2 atlas=vec2(mod(cell,2.),floor(cell/2.));
@@ -346,8 +330,15 @@ void main(){
   float visible=veil*edge*taper*smoothstep(.44,1.6,range);
   // A sheet viewed almost edge on should trail off into filaments.
   // Shorten its optical path as the eye passes through the tip.
-  visible*=1.-.52*skin;
+  visible*=(1.-.52*skin)*(1.-smoothstep(ends-${RUNOUT},ends,born));
   visible*=1.-smoothstep(.24,.94,abs(x))*(.36+.44*skin);
+  // Estimate compression in a section of birth times as the jet
+  // fans out. A grazing fold still has a finite optical path.
+  vec2 dx=dFdx(dye.xy),dy=dFdy(dye.xy);
+  float scale=.5*res.y*lens.y*gl_FragCoord.w;
+  float area=abs(dx.x*dy.y-dx.y*dy.x)*scale*scale;
+  vec2 slope=scale*vec2(dFdx(range),dFdy(range));
+  float stainPath=1.17*area*inversesqrt(1.+.39*area*area+.125*dot(slope,slope));
   if(visible<.004)discard;
 
   // Stretch and shear the same translucent folds that collect in the
@@ -374,6 +365,7 @@ void main(){
   // The turn thins out before the flanks pass the lens. Small
   // variations in width remain visible through the core.
   depth*=mix(.89+.53*a,.38+1.9*veins.r,skin);
+  depth*=mix(1.,stainPath,.66);
   float alpha=visible*mix(.91*neck,1.-exp(-depth),wet);
   if(alpha<.004)discard;
   float light=clamp(.28+.21*windowLight+.29*a+.23*b+

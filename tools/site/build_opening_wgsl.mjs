@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { segments } from '../../static/site/scene/fold-plan.js';
 import { OPENING_JOBS } from '../../static/site/scene/opening.js';
 
 // Both stages read the same uniform buffer (opening-gpu.js). The three-
@@ -13,9 +14,11 @@ const uniforms = `layout(std140,set=0,binding=0) uniform Params {
   vec2 size;
   float seconds,night;
   vec4 frame;
-  float focal,phone,open,curl,bloom,shore,river,rise,projectShadow,trainShift;
+  float focal,phone,fan,ridge,bloom,shore,river,rise,projectShadow,trainShift;
   vec2 bead;
-  vec3 eye,forward,right,up,paper;
+  vec3 eye,forward,right,up;
+  float load;
+  vec3 paper;
   vec4 windowPx;
   TAIL
 };`;
@@ -26,7 +29,7 @@ function desktop(source, vertex) {
   // The material and the lettering never share a frame. Keep their
   // stage-specific names at the same offsets in the last five vectors.
   let tail='vec4 beam,lines[4];';
-  if(vertex)tail='vec2 flow; float pan;';
+  if(vertex)tail=`vec2 bendAxis; vec4 reservedSlots[4]; vec4 profile[${2*(segments+1)}];`;
   else if(source.includes('uniform vec4 contacts['))tail='vec4 beam,attitude,contacts[3];';
   else if(source.includes('uniform vec4 attitude;'))tail='vec4 beam,attitude;';
   const block=uniforms.replace('TAIL',tail);

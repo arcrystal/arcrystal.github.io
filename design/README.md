@@ -43,7 +43,7 @@ frames. The player, scroll distances, cameras and reading intervals are shared.
 
 | Destination | Daylight | Night | Watch across the join |
 |---|---|---|---|
-| About Me | A cyan reflection crosses emerald glass. Rings of gold spread across butter yellow paper. | Violet and mint curves glow against deep teal. The red train crosses the bridge in bronze light. | Follow a gridline from the wave through the spiral to the vertical edge of a tower. |
+| About Me | A brass bead banks left across an emerald grid. The crest catches it and lifts it into sunrise. | A mint edge travels across the dark blue sheet and turns gold over the Charles. | Follow the edge from the bead’s first turn to the reflection beneath the red train. |
 | Science | Amber water deepens to indigo. A pocket of cobalt keeps the copper beam visible against the returning blue sky. | The warm train windows reflect in dark water. Gold and turquoise catch successive folds in the wind. | The reflection curls into the poles. The last sweep leaves the live pulse in phase. |
 | Racing | A blue-white shock darkens the daylight sky. The sun contracts to a pinpoint in a platinum mirror. | The first shell lights the dust from within. The eclipsed rings break into two gold streams. | Follow the last hot glint over the infield, into the first lane and across the white start line. |
 | Outdoors | A window reflects off wet paint and snow. Warm light slips through the saddle during the thaw. | A smaller lamp gives way to blue hour, with the last warm light on the exposed ridge. | The mapped water catches the sky between ridges. Keep the selected pane as the relief settles. |
@@ -87,92 +87,73 @@ work if the scripts or the graphics context are unavailable.
 ### Critical Angle
 
 The opening takes 19.5 seconds on desktop and 13.93 seconds on touch
-screens. Manual scrolling and playback use the same camera. The player
-moves at a constant scroll speed. The mesh, bead, camera and light share
-a fold clock that gives the breaking wave and spiral an extra 0.39 seconds,
-then returns to the original timing before the train crosses the bridge.
-The times below are for desktop playback.
+screens. The player scrolls at constant speed. Wheel smoothing starts
+before the window lifts, so the print, aperture and camera move together.
 
-1. **0–2.66 s**. The yellow bead rolls down the printed saddle. The
-   near edge gives way as the yellow frame expands around the well.
-2. **2.66–6.69 s**. The grid turns inside out. The bead banks left
-   close to the camera, dives through the opening and climbs the far
-   wall on the right. A gold line lingers where it touched the grid.
-3. **6.69–9.1 s**. The bead comes up over the right shoulder of the
-   wave as it crests at 7.49 seconds, cuts diagonally down its face
-   and rounds the trough below the camera.
-4. **9.1–13.07 s**. Two ripple patterns interfere. The right edge
-   winds into a logarithmic spiral. The bead crosses its ribs as the
-   mouth of the spiral swings left, then rolls right across the fan.
-5. **13.07–15.6 s**. A ridge launches the bead into the sky. The
-   whole fan folds into Boston as the bead becomes the sun. Its
-   reflection catches the river as the train approaches midspan.
-6. **15.6–19.5 s**. The same city settles into its frame by 17.6 seconds.
-   From 16.1 to 19.1 seconds the sun traces the lines of text together
-   from left to right. Each ray follows the ink and dims over spaces.
-   On stacked layouts the city clears the copy first and writing starts
-   at 16.7 seconds. The last 0.4 seconds are already interactive.
+The yellow dot follows the 33 points printed on the cover. The brass
+ball takes shape as the last few lines give under its weight. In
+`scene/glsl/critical-angle.js` the orthographic view opens into
+perspective. The camera rises to show the full depth of the bank.
+The ball sweeps toward the viewer, rounds the left wall and climbs
+the far shoulder. The camera lowers once, then holds its angle for
+the leap. On narrow screens it leads the turn and lets the ball
+overtake it.
 
-In `scene/glsl/critical-angle.js` an angular harmonic shapes three
-travelling lobes around the well. The entire sheet lifts onto a 3-sphere
-and turns in the XY and WZ planes with a radial phase lead. It projects
-from outside the sphere to keep the near wall finite. The wave phase is
-measured in the original material coordinates so the rotating grid
-cannot sweep across several wavelengths in one frame. The crest
-overturns as the lip travels forward faster than the rows beneath it.
+The ball sets a ridge in motion as it bears down on the left wall.
+A mint highlight follows the ridge up the bank. The far corner
+relaxes to leave clear sky behind the ball. At 6.85 seconds the ball
+leaves the surface. The highlight slips away, then reappears beneath
+it. At 7.95 seconds the returning ridge is descending with the ball.
+The shadow closes, the surface gives and the engraved rows catch
+the light in succession.
 
-Two cubic B-splines in `scene/fold-plan.js` describe the path of the
-bead and the flow of the grid through the folds. Each axis maps a grid
-coordinate `u` to `(u + f) / (1 + u*f)`. The endpoints stay fixed and
-the slope stays positive because `|f| < 1`. Reversing the sign of `f`
-gives the grid coordinate under the bead. Six earlier contacts define
-the fading gold line. Those marks move with the material and disappear
-behind a nearer fold even if the viewer scrolls backwards.
+`scene/fold-plan.js` keeps the ball, sheet and camera on one reversible
+clock. A cubic spline lays out the path on the flat grid. As the well
+opens, the sheet bends along straight lines that converge outside its
+edges. A moving change in curvature shapes the ridge while preserving
+distances along the sheet. The converging lines become parallel as
+the last arch rises.
 
-In `scene/glsl/fold.js` the front edge of the coil flares outward and
-the trailing corner folds back to keep the inner turn visible.
-The shader samples both sides of the footprint to find the slope and sets
-the centre one radius above the small contact dent. Nearby grid points
-cast rays towards the light to find the bead's shadow. At cue 12.9,
-the bead leaves the ridge with its upward and sideways velocity. The
-launch accounts for the changing surface normal at the crown. The
-ridge recoils as the bead follows an arc. The sky, river and writing
-rays all use that same projected sun position.
+Each frame stores 49 positions and tangents spaced by distance along
+the profile. In `scene/glsl/fold.js`, cubic interpolation of this
+profile gives the grid, contact shadow and ball one shared surface.
+The highlight follows the same curve as the ridge. Four narrow strips
+give the unbroken sheet thickness along its edges.
 
-The off-centre gold inlay turns with distance along the stretched grid.
-`tools/site/reel_check.mjs` takes 60 samples per unit of the fold clock.
-It holds each fold still to measure travel along the two tangent axes.
-The player reads those distances from `scene/roll-steps.js` to recover
-the same rotation on a forward or reverse seek. After changing the path,
-flow or surface, run `node tools/site/reel_check.mjs --write-roll` against the local site,
-then rebuild the pages. The regular check moves the bead away to verify
-that the underlying fold stays put. It compares the projected height
-and size of the bead on both banks, measures its sweep through the spiral
-and checks for stalls, jolts, slipping, loss of contact and misalignment
-with the shadow.
+Six previous contacts give the gold trail its curve. The trail breaks
+at liftoff and resumes on landing. The inlay turns with the distance
+rolled and coasts over the gap. Tangent distances in
+`scene/roll-steps.js` restore the same spin on a reverse seek.
+After changing the path or bend, regenerate those distances with
+`node tools/site/reel_check.mjs --write-roll` against the local site,
+then regenerate the WebGPU shaders and rebuild the pages.
+
+After the catch, the ball rolls through the foreground. The ridge
+broadens into a single arch and the mint edge warms to gold. At
+12.9 seconds on the sheet’s clock, about 13.1 seconds into playback,
+the ball carries the upward speed of the arch into the sunrise. The
+crest falls away as the brass turns white hot. One glint runs down
+the last illuminated rule, breaks across the ripples of the Charles
+and travels up a bridge arch to meet the train’s headlamp.
 
 `scene/opening.js` and `scene/opening-gpu.js` carry one depth-tested
 mesh through the sequence. WebKit starts compiling the shaders from the
-homepage head and crops the expanding tile inside the render pass. When
-the water shader finishes, the next chapter can start compiling during
-normal playback. A fast first scroll or a reversal defers that work until
-the camera settles, the shot ends or the viewer selects a chapter.
+homepage head and crops the expanding tile inside the render pass. If
+a jump outruns the water shader, scrolling still moves the sheet. The
+full range returns over 180 ms once the shader is ready. Reversing
+pauses that adjustment.
 
-If a jump reaches Boston before the water shader is ready, scroll still
-moves through the curl and rising skyline. The full range returns over
-180 ms after the shader finishes. Reversing pauses that adjustment.
+The 649-column mesh has 144 strips. Creases at rows 48, 64 and 80 form
+the shoreline, the near roofs and the foot of the far towers. The far
+edge rises into Boston’s skyline using the rooflines from the About
+illustration. Projecting the uprights along the sun’s rays into the
+framebuffer’s alpha channel records which parts of the river lie in
+shadow.
 
-`scene/fold-plan.js` reads the rooflines from the About illustration
-and sets the camera. Its `foldTime` gives the outer lip more time to roll.
-Both renderers use the same clock for the camera, surface and lighting,
-returning to player speed as the train reaches midspan.
-`scene/glsl/fold.js` deforms one grid with
-649 columns and 144 strips. The grid coordinates stay fixed on the
-surface through the wave, spiral and launch. Three creases at rows
-48, 64 and 80 form the shoreline, the first row of roofs and the foot
-of the far towers. The other edge of the sheet becomes the skyline.
-Projecting the uprights along the sun’s rays into the framebuffer’s
-alpha channel records which parts of the river lie in shadow.
+On desktop the city settles into its frame between 15.6 and 17.6 seconds.
+Sunlight traces the text from left to right starting at 16.1 seconds,
+or 16.7 seconds on stacked layouts to let the city clear the copy.
+Both finish at 19.1 seconds, leaving the last 0.4 seconds interactive.
 
 `scene/glsl/charles.js` reflects the camera view in the river and
 breaks up the sunlight across the ripples. The bridge and train share a shader
@@ -753,6 +734,8 @@ the shot.
   gallery and live board remain usable when motion is off or rendering fails.
 - `prints.js` packs all twelve gallery crops into a texture, bends each
   image along its flow and reflects the result at the shared waterline.
+  On first use it uploads one crop per frame. The live gallery stays in
+  place until all twelve are ready for the dive.
 - `passage.js` determines the camera path, when and where each piece and tile
   forms, and how it travels to its final square. Its last view uses the live
   board rectangle supplied by `home.js`.

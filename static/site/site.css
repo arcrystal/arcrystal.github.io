@@ -763,9 +763,18 @@ html.gl .band-art, .is-opening ~ main .from-cover .band-art { opacity: 0; }
 .gl .ch-band .pv--chess { width: min(100%, 560px); }
 .gl .ch-band .pv-board-wrap { aspect-ratio: 1.2; padding: 0; background: none; box-shadow: none; rotate: none; }
 .gl .pv-board-wrap.is-gl > .pv-board { visibility: hidden; }
+/* The caption wash extends 44px above the label. Leave the near
+   rail clear as the controls come in, even with the 8px gap below. */
+.gl .ch-band .pv-board-wrap.is-gl + .ch-example::before {
+  mask-image: linear-gradient(transparent 36px, black 53px);
+}
 /* In a short landscape hold, fit the caption and the whole landing
    between the header and the lower edge. The live board uses this box too. */
 @media (orientation: landscape) and (min-width: 540px) and (max-height: 650px) {
+  /* Stop the header wash above the far rank in a shallow landing. */
+  .ink-passage:not([hidden]) ~ .site-header[data-exposure] :is(.brand, .site-controls, .site-nav)::before {
+    mask-image: linear-gradient(black 58%, transparent 77%);
+  }
   .gl .seam-wrap > .band--chess { padding-top: calc(var(--header-h) + 10px); }
   .gl .band--chess .band-inner { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); align-items: start; gap: 4vw; }
   .gl .band--chess .band-head { position: relative; isolation: isolate; padding-top: clamp(6px, 13svh - 30px, 58px); gap: 8px; }

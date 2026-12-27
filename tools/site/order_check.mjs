@@ -2,14 +2,37 @@
 // node tools/site/order_check.mjs — real home page, local assets and hardware WebGL2.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { withBrowser } from './cdp.mjs';
+import { intervalStats, withBrowser } from './cdp.mjs';
 import { decode } from './lens-common.mjs';
 import { createServer } from './serve.mjs';
 import { ORDER_SECONDS, SCREENS_PER_SECOND } from '../../static/site/lerp.js';
+import { frameCamera, framePoints, project } from '../../static/site/scene/staunton.js';
 import { CROSSING, DURATION, IMPACT } from '../../static/site/scene/order/passage.js';
 
 const desktop = { width: 1440, height: 900, deviceScaleFactor: 2 };
 const phone = { width: 390, height: 844, mobile: true, deviceScaleFactor: 3 };
+
+// Detect a quiet drop to direct alpha after resize. The default framebuffer
+// can still show an image even when a shared attachment is the wrong size.
+function observeIntegration() {
+  const p = WebGL2RenderingContext.prototype;
+  const blendFunc = p.blendFunc;
+  p.blendFunc = function (src, dst) {
+    if (src === this.ONE && dst === this.ONE && this.canvas.closest('.ink-passage')) {
+      this.canvas.lastIntegration = [this.drawingBufferWidth, this.drawingBufferHeight];
+    }
+    return blendFunc.call(this, src, dst);
+  };
+}
+
+async function checkIntegration(page) {
+  const { size, integrated, error } = await page.eval(() => {
+    const c = document.querySelector('.ink-passage canvas');
+    return { size: [c.width, c.height], integrated: c.lastIntegration, error: c.getContext('webgl2').getError() };
+  });
+  assert.equal(error, 0, 'WebGL rendered without errors');
+  assert.deepEqual(integrated, size, 'liquid integrated at the current resolution');
+}
 
 // Use the layout a visitor sees. The extra travel on short displays lets the
 // sticky board clear the header and is part of the chapter.
@@ -158,6 +181,76 @@ async function relight(page) {
   if (original !== 'light') await toggle();
 }
 
+// Keep the viewport stationary. Clipping the screenshot in CDP can
+// temporarily resize a short landscape page and move its sticky hold.
+async function boardFrame(page) {
+  const { rect, y } = await page.eval(() => {
+    const board = document.querySelector('#band-chess .pv-board-wrap.is-gl').getBoundingClientRect();
+    const rect = [board.left, board.top, board.width, board.height].map(x => x * devicePixelRatio);
+    return { rect, y: scrollY };
+  });
+  const pixels = decode((await page.screenshot(null)).buffer);
+  assert.equal(await page.eval(() => scrollY), y, 'screenshot kept the scroll position');
+  return { ...pixels, rect };
+}
+
+function aligned(a, b) {
+  assert.deepEqual(a.rect, b.rect);
+  assert.equal(a.w, b.w);
+  assert.equal(a.h, b.h);
+  const [left, top, width, height] = a.rect;
+  const camera = frameCamera(width / height);
+  // Trace the far rail, silhouettes of the back rank and both front
+  // corners down to the underside of the slab in framePoints order.
+  const points = framePoints();
+  const outline = [0, 8, 14, 4, 6, 7, 3, 2, 0].map(i => {
+    const [x, y] = project(camera, points[i]);
+    return [left + (1 + x) * width / 2, top + (1 - y) * height / 2];
+  });
+  let centre = 0, peak = 0, total = 0, count = 0;
+  for (let y = 0; y < a.h; y++) {
+    let lo = a.w, hi = -1;
+    for (let i = 1; i < outline.length; i++) {
+      const [x0, y0] = outline[i - 1], [x1, y1] = outline[i];
+      if (y < Math.min(y0, y1) || y >= Math.max(y0, y1)) continue;
+      const x = x0 + (x1 - x0) * (y - y0) / (y1 - y0);
+      lo = Math.min(lo, x);
+      hi = Math.max(hi, x);
+    }
+    const v = (y - top) / height;
+    for (let x = Math.floor(lo); x < Math.ceil(hi); x++) {
+      const u = (x - left) / width;
+      for (let j = 0; j < 3; j++) {
+        const k = 3 * (y * a.w + x) + j, d = Math.abs(a.rgb[k] - b.rgb[k]);
+        if (u > .16 && u < .83 && v > .16 && v < .83) centre += d;
+        total += d;
+        count++;
+        peak = Math.max(peak, d);
+      }
+    }
+  }
+  assert.ok(count > 1.5 * width * height, 'the comparison includes the board');
+  assert.equal(centre, 0, 'the live board is exposed after recoil');
+  // The negative space between pieces includes the moving paper grain.
+  assert.ok(peak <= 3 && total / count < .08, `registration at the rails (peak ${peak}, mean ${total / count})`);
+}
+
+async function exposedBoard(page) {
+  await seek(page, (IMPACT + .94) / DURATION);
+  await active(page);
+  await checkIntegration(page);
+  const ocean = visibility => page.eval(v => {
+    document.querySelector('.ink-passage canvas').style.visibility = v;
+  }, visibility);
+  const settling = await boardFrame(page);
+  await ocean('hidden');
+  const game = await boardFrame(page);
+  await ocean('');
+  aligned(settling, game);
+  await seek(page, (DURATION - .042) / DURATION);
+  aligned(await boardFrame(page), game);
+}
+
 async function landing(page) {
   // Sample before the lettering arrives, while the sea is still opaque.
   // Re-enter from the live game to exercise a complete release and remount.
@@ -167,6 +260,7 @@ async function landing(page) {
   await seek(page, front);
   const lifted = await sample(page);
   assert.ok(!falling.equals(lifted), 'impact displaces the bed');
+  await exposedBoard(page);
   await seek(page, 1);
   await live(page);
   await seek(page, front);
@@ -241,6 +335,7 @@ async function reverse(page) {
   const crest = 7.25 / DURATION;
   await seek(page, crest);
   const first = await sample(page);
+  await checkIntegration(page);
   const descent = 8.43 / DURATION;
   await seek(page, descent);
   const middle = await sample(page);
@@ -269,6 +364,7 @@ async function resize(page, viewport) {
   assert.ok(Math.abs(after.progress - progress) * after.span < 2,
     `resize kept the scroll position (${progress} → ${after.progress})`);
   await active(page);
+  await checkIntegration(page);
 }
 
 async function accessibility(page) {
@@ -298,6 +394,18 @@ async function playback(page) {
   const initial = await range(page);
   let { progress } = initial;
   assert.ok(progress >= 0 && progress < .1, 'player entered through Photography');
+  // Sample the real player, independently of CDP polling and film capture.
+  // Keep device-specific frame intervals descriptive, not a pass threshold.
+  await page.eval(({ start, span }) => {
+    const dt = window.inkIntervals = [];
+    let previous;
+    function sample(now) {
+      if (previous !== undefined) dt.push(now - previous);
+      previous = now;
+      if (scrollY < start + span) requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  }, initial);
   const start = performance.now();
   while (progress < 1) {
     assert.ok(performance.now() - start < 60000, 'chapter did not finish');
@@ -315,13 +423,16 @@ async function playback(page) {
   assert.ok(Math.abs(played - expected) < .5, `player took ${played.toFixed(2)}s, expected ${expected.toFixed(2)}s`);
   await page.press('Escape');
   await live(page);
+  const intervals = await page.eval(() => window.inkIntervals);
+  const fps = 1000 * intervals.length / intervals.reduce((a, b) => a + b, 0);
+  console.log('Player frame intervals (ms)', intervalStats(intervals), fps.toFixed(2), 'fps');
   console.log('Player traversed Photography to the live board in', played.toFixed(2), 's');
 }
 
 const server = await createServer();
 try {
   await withBrowser({ preset: 'gpu' }, async browser => {
-    const page = await browser.newPage(desktop);
+    const page = await browser.newPage({ ...desktop, init: [`(${observeIntegration})()`] });
     async function home() {
       await page.goto(server.url);
       await page.waitFor(() => document.querySelector('.gl.app-ready [data-autoscroll]:enabled:not([hidden])') &&
@@ -340,6 +451,20 @@ try {
       await live(page);
       await photos(page);
       await seek(page, .46);
+      await resize(page, { width: 844, height: 390, mobile: true, deviceScaleFactor: 2 });
+      await exposedBoard(page);
+      await seek(page, .46);
+      await resize(page, phone);
+      // Rotate through the closest pass. A shorter document can clamp
+      // scrollY before the chapter has measured the new spacers.
+      await seek(page, 11.14 / DURATION);
+      await resize(page, { ...phone, width: 844, height: 390 });
+      await resize(page, { ...phone, width: 402, height: 681 });
+      // Some engines truncate a scrollTo at a fractional sticky offset.
+      const { start, span } = await range(page);
+      await page.eval(top => scrollTo({ top, behavior: 'instant' }), Math.floor(start + span));
+      await live(page);
+      await seek(page, 11.14 / DURATION);
       await resize(page, phone);
       await edgeJets(page);
       await formations(page);

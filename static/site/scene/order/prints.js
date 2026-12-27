@@ -283,7 +283,8 @@ export function createPrints(canvas, frames) {
             .join('\n'),
       );
     const U = {};
-    for (let i = 0; i < gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS); i++) {
+    const count = gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i++) {
       const key = gl.getActiveUniform(id, i).name;
       U[key] = gl.getUniformLocation(id, key);
     }
@@ -339,7 +340,7 @@ export function createPrints(canvas, frames) {
   }
 
   // Bake the same crops as the live contact sheet once per layout.
-  function measure(layout, decoded) {
+  async function measure(layout) {
     prints = frames.map((el, id) => {
       const img = el.querySelector('img');
       const { rect, tilt } = layout?.[id] ?? {
@@ -362,38 +363,43 @@ export function createPrints(canvas, frames) {
     if (!lead) return;
     const tall = document.documentElement.clientWidth < innerHeight;
     prints = filmOrder(prints, tall);
-    if (!decoded || gl.isContextLost()) return;
+    if (gl.isContextLost()) return;
+    const batch = prints;
+    const cold = !cropW;
     resize(document.documentElement.clientWidth, innerHeight);
     cropW = Math.min(512, Math.ceil(Math.max(...prints.map((p) => p.width)) * 3));
     cropH = Math.min(448, Math.ceil(Math.max(...prints.map((p) => p.height)) * 3));
-    const atlas = document.createElement('canvas');
-    atlas.width = cropW * 4;
-    atlas.height = cropH * 3;
-    const ctx = atlas.getContext('2d');
+    // The browser can evict all twelve decoded photos during a long tour.
+    // Stage one crop per frame on first use. Keep only one tile in CPU
+    // memory, and never read a full canvas back from the GPU.
+    const tile = document.createElement('canvas');
+    tile.width = cropW;
+    tile.height = cropH;
+    const ctx = tile.getContext('2d', { willReadFrequently: true });
     ctx.fillStyle = '#f2eee6';
-    ctx.fillRect(0, 0, atlas.width, atlas.height);
-    for (const { img, id, width, height } of prints) {
-      if (!img.naturalWidth || !width || !height) continue;
-      const scale = Math.min(img.naturalWidth / width, img.naturalHeight / height);
-      const w = scale * width,
-        h = scale * height;
-      ctx.drawImage(
-        img,
-        (img.naturalWidth - w) / 2,
-        (img.naturalHeight - h) / 2,
-        w,
-        h,
-        (id % 4) * cropW,
-        Math.floor(id / 4) * cropH,
-        cropW,
-        cropH,
-      );
-    }
     gl.bindTexture(gl.TEXTURE_2D, sheet);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cropW * 4, cropH * 3, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const { img, id, width, height } of batch) {
+      if (cold) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        // A resize replaces the batch. Disposal clears it altogether.
+        if (prints !== batch || gl.isContextLost()) return false;
+      }
+      ctx.fillRect(0, 0, cropW, cropH);
+      if (img.naturalWidth && width && height) {
+        const scale = Math.min(img.naturalWidth / width, img.naturalHeight / height);
+        const w = scale * width, h = scale * height;
+        ctx.drawImage(img, (img.naturalWidth - w) / 2, (img.naturalHeight - h) / 2,
+          w, h, 0, 0, cropW, cropH);
+      }
+      gl.bindTexture(gl.TEXTURE_2D, sheet);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, (id % 4) * cropW, Math.floor(id / 4) * cropH,
+        gl.RGBA, gl.UNSIGNED_BYTE, tile);
+    }
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    atlas.width = atlas.height = 0;
+    tile.width = tile.height = 0;
+    return true;
   }
 
   function draw(t, w, h, night) {

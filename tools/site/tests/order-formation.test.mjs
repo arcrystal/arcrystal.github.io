@@ -1,92 +1,420 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formation, maySet, maySeal, setFraction } from '../../../static/site/scene/order/condensation.js';
-import { currents } from '../../../static/site/scene/order/currents.js';
-import { cast, DURATION, pose, view } from '../../../static/site/scene/order/passage.js';
 import { ORDER_SECONDS } from '../../../static/site/lerp.js';
+import { DURATION, leads, view } from '../../../static/site/scene/order/passage.js';
+import { currents, inlets, transitTime } from '../../../static/site/scene/order/currents.js';
+import {
+  account,
+  bankPosition,
+  inventory,
+  reservoirs,
+  transferred,
+} from '../../../static/site/scene/order/pigment.js';
+import { deposition, rest } from '../../../static/site/scene/order/deposition.js';
+import { KNOTS } from '../../../static/site/scene/order/anatomy.js';
+import { sampler } from '../../../static/site/scene/order/condensation.js';
+import { DENSITY, EXTENT, filaments, VARIANTS } from '../../../static/site/scene/order/filaments.js';
+import { bodies, banks, fields, paths, receivers, ledger } from '../order-world.mjs';
 
-const bodies = cast();
-const pieces = bodies.filter(o => !o.tile);
-const at = (o, t) => formation(o, t, pose(o, t).g);
-const shot = (id, seconds) => at(pieces.find(o => o.id === id), seconds * DURATION / ORDER_SECONDS);
+const field = deposition();
+for (const r of receivers) field.fill(r);
+const pieces = receivers.filter(r => !r.o.tile);
+const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, a + ' differs from ' + b);
+const sum = (arr, f) => arr.reduce((total, item) => total + f(item), 0);
+const portion = (r, t) => {
+  const { travelling, liquid, solid } = account(r, t, field.locked);
+  return { moving: travelling / r.mass, caught: (liquid + solid) / r.mass, solid: solid / r.mass };
+};
+const shot = (id, seconds) =>
+  portion(
+    pieces.find(r => r.o.id === id),
+    (seconds * DURATION) / ORDER_SECONDS,
+  );
 
-test('all 32 pieces gather continuously, stay set and arrive solid on the existing clock', () => {
+test('all 96 receivers gather continuously and seat the last delivery before landing', () => {
   assert.equal(pieces.length, 32);
   let landing = 0;
-  for (const o of bodies) {
+  for (const r of receivers) {
     let previous = 0;
     for (let frame = 0; frame <= 900; frame++) {
-      const t = DURATION * frame / 900;
-      const g = at(o,t);
-      assert.ok(g >= previous && g <= 1 && g - previous < .025, o.id + ' at ' + t);
-      if (o.tile) assert.equal(g, pose(o,t).g);
-      if (t <= o.start) assert.equal(g, 0);
-      if (t >= o.land) assert.equal(g, 1);
+      const t = (DURATION * frame) / 900;
+      const g = sum(r.folds, f => transferred(f, t).caught) / r.mass;
+      assert.ok(g >= previous - 1e-12 && g <= 1 + 1e-12 && g - previous < 0.025, r.o.id + ' at ' + t);
+      if (t <= r.start) close(g, 0);
+      if (t >= r.last) close(g, 1);
       previous = g;
     }
-    if (!o.tile && at(o,o.leave) < 1) landing++;
-    assert.equal(at(o,o.land), 1);
+    assert.ok(r.last < r.stop && r.stop <= r.o.land);
+    close(portion(r, r.o.land).solid, 1);
+    if (!r.o.tile && portion(r, r.o.leave).solid < 0.999) landing++;
   }
   assert.ok(landing > 2 && landing < 32);
 });
 
-test('the close passes have distinct amounts of liquid left', () => {
-  assert.equal(maySet(shot('g1', 4.08)), false);
-  const knight = shot('g1', 4.78), rook = shot('h8', 4.78);
-  assert.ok(knight > .6 && maySet(knight) && !maySeal(knight));
-  assert.ok(rook < .5 && !maySet(rook));
-  assert.ok(shot('h8', 5.56) > knight && shot('h8', 6.32) < 1);
-  for (const id of ['e2','g1','h8','f1','d8','c7']) assert.equal(shot(id, 9.53), 1);
-  for (const id of ['c8','e1']) {
-    const rise = shot(id, 9.53);
-    assert.ok(maySeal(rise) && setFraction(rise,[1,1,1]) < 1);
-    assert.ok(shot(id,10.1) > rise && shot(id,10.1) < 1);
+test('close passes overlap and the last two knights are still flowing through the low turn', () => {
+  const early = shot('g1', 4.08),
+    knight = shot('g1', 4.78),
+    rook = shot('h8', 4.78);
+  assert.ok(early.caught < 0.5 && early.moving > 0.2 && early.solid === 0);
+  assert.ok(knight.caught > 0.6 && knight.solid < 0.05 && rook.caught < 0.5 && rook.solid === 0);
+  assert.ok(shot('h8', 5.56).caught > knight.caught && shot('h8', 6.32).solid < 0.5);
+  for (const id of ['e2', 'g1', 'h8', 'f1']) close(shot(id, 9.53).solid, 1);
+  for (const id of ['d8', 'c7']) {
+    const nearly = shot(id, 9.53);
+    assert.ok(nearly.solid > 0.95 && nearly.solid < 1);
+    close(shot(id, 10.2).solid, 1);
+  }
+  for (const id of ['c8', 'e1']) {
+    const rise = shot(id, 9.53).solid,
+      later = shot(id, 10.1).solid;
+    assert.ok(rise > 0 && rise < later && later < 1);
+  }
+  for (const id of ['b8', 'b1']) {
+    const across = shot(id, 9.53),
+      above = shot(id, 10.1);
+    assert.ok(across.caught > 0.4 && across.moving > 0.25 && across.solid < 0.1);
+    assert.ok(above.caught > 0.82 && above.solid < 0.1);
   }
 });
 
-test('crossing streams harden before cavities and a reverse seek restores the same pocket', () => {
-  const dense = [-1,-1,-1], neck = [.52,-.86,.29], hollow = [1,1,1];
-  const result = g => [dense,neck,hollow].map(point => setFraction(g,point));
-  const forward = Array.from({length:1001}, (_,i) => result(i/1000));
-  for (let i=1000; i>=0; i--) {
-    const g=i/1000, [crest,mid,last] = forward[i];
-    assert.ok(crest >= mid && mid >= last);
-    assert.equal(maySet(g), crest>0);
-    assert.equal(maySeal(g), crest>=.999);
-    if (i) assert.ok(forward[i].every((v,j) => v>=forward[i-1][j]));
-    assert.deepEqual(result(g), forward[i]);
+test('the internal current continues after the supply runs out', () => {
+  for (const r of pieces) {
+    const last = portion(r, r.last);
+    close(last.caught, 1);
+    close(last.moving, 0);
+    const later = portion(r, r.last + 0.23 * (r.stop - r.last));
+    assert.ok(last.solid > 0 && last.solid < 0.99 && later.solid > last.solid && later.solid < 1);
   }
-  assert.deepEqual(forward[0], [0,0,0]);
-  assert.deepEqual(forward.at(-1), [1,1,1]);
-  const direct = result(.76);
-  assert.equal(direct[0], 1);
-  assert.ok(direct[1] > 0 && direct[1] < 1);
-  assert.equal(direct[2], 0);
-  assert.deepEqual(direct, forward[760]);
 });
 
-test('each first current starts at its own moving cap on the way down and back', () => {
-  const flow = currents(bodies);
-  const shots = [2.12, 2.36, 2.68, 2.85];
-  for (const o of bodies.filter(o => o.star && (o.id === 'e5' || o.id === 'e2'))) {
-    const sample = t => {
-      const camera = view(t,1440,900,[575,155,568,475]);
-      flow.prepare(t,camera,1440,900);
-      flow.supply(o,pose(o,t),t,[]);
-      const { wash, jets } = flow.buffers();
-      // Six skins per stream. Their tip and the first section of
-      // travelling wash share a position, but have different tangents.
-      const first = o.black ? 0 : 6*16;
-      const tip = jets.slice(first+12, first+15);
-      let joined = false;
-      for (let i=0; i<wash.length; i+=16) {
-        if (wash[i+15] !== 1.5 || wash[i+8] !== +o.black) continue;
-        if (tip.every((v,j) => Math.abs(wash[i+j]-v)<1e-5)) joined = true;
+test('photographic pigment cannot enter the cap before it has crossed the waterline and travelled down the jet', () => {
+  const feeds = banks.filter(b => b.cap >= 0);
+  assert.equal(feeds.length, 4);
+  for (const bank of feeds) {
+    const i = bank.cap,
+      birth = leads[i][1],
+      inlet = inlets[i];
+    assert.equal(bank.black, leads[i][4]);
+    let previous = 0;
+    for (let frame = 0; frame <= 480; frame++) {
+      const t = frame / 120,
+        age = t - birth;
+      const stock = inventory(bank, t);
+      assert.ok(stock.pending >= 0 && stock.jet >= 0 && stock.unclaimed >= 0);
+      if (age <= 0) {
+        close(stock.pending, bank.initial);
+        close(stock.jet + stock.unclaimed + stock.share, 0);
+      } else {
+        close(inlet.received(t), inlet.released(t - transitTime(age)));
       }
-      assert.ok(joined, o.id + ' follows the plume at ' + t);
-      return wash;
-    };
-    const forward = shots.map(sample);
-    for (let i=shots.length-1; i>=0; i--) assert.deepEqual(sample(shots[i]),forward[i]);
+      assert.ok(stock.share >= previous && stock.share <= 1);
+      previous = stock.share;
+      close(stock.pending + stock.jet + stock.unclaimed + bank.take * stock.share, bank.initial);
+    }
+    close(previous, 1);
+    for (const f of bank.folds) {
+      assert.ok(f.depart > inlet.ready);
+      close(transferred(f, f.depart).free, f.mass);
+    }
   }
+});
+
+test('on the dive the four photographed reservoirs originate at the actual jet tips in both directions', () => {
+  const flow = currents(),
+    shots = [2.2, 2.28, 2.32, 2.38];
+  const sample = t => {
+    flow.prepare(t, view(t, 1440, 900, [575, 155, 568, 475]), 1440, 900);
+    const { jets } = flow.buffers();
+    return banks
+      .filter(b => b.cap >= 0)
+      .map(b => {
+        const first = b.cap * 6 * 16;
+        const p = bankPosition(b, t, flow.caps);
+        assert.equal(jets[first + 8], +b.black);
+        p.forEach((v, j) => close(v, jets[first + 12 + j], 1e-6));
+        return p;
+      });
+  };
+  const forward = shots.map(sample);
+  for (let i = shots.length - 1; i >= 0; i--) assert.deepEqual(sample(shots[i]), forward[i]);
+  assert.notDeepEqual(forward[0], forward.at(-1));
+});
+
+test('shared supplies conserve each colour through release, departure, circulation and setting', () => {
+  assert.ok(banks.filter(b => new Set(b.folds.map(f => f.owner)).size > 1).length >= 20);
+  for (const black of [true, false]) {
+    const sources = banks.filter(b => b.black === black),
+      destinations = receivers.filter(r => r.o.black === black);
+    const initial = sum(sources, b => b.initial);
+    assert.ok(initial > 0);
+    close(initial, 5 * sum(destinations, r => r.mass));
+    for (const b of sources) {
+      close(b.free, 0.8 * b.initial);
+      close(
+        sum(b.folds, f => f.mass),
+        b.initial / 5,
+      );
+    }
+    const state = t => {
+      let pending = 0,
+        jet = 0,
+        free = 0,
+        travelling = 0,
+        liquid = 0,
+        solid = 0;
+      for (const b of sources) {
+        const stock = inventory(b, t);
+        pending += stock.pending;
+        jet += stock.jet;
+        free += stock.unclaimed;
+        // Check the source debit separately. The receiver may share a
+        // bank, but it may never count another destination's cargo.
+        const removed = sum(b.folds, f => {
+          const p = transferred(f, t);
+          return p.travelling + p.caught;
+        });
+        const left = stock.unclaimed + sum(b.folds, f => transferred(f, t).free);
+        close(b.initial - stock.pending - stock.jet - removed, left);
+        if (t >= Math.max(...b.folds.map(f => f.depart + f.sweep))) close(left, b.free);
+      }
+      for (const r of destinations) {
+        const s = account(r, t, field.locked);
+        assert.ok(Object.values(s).every(x => x >= -1e-11 && x <= r.mass + 1e-11));
+        free += s.free;
+        travelling += s.travelling;
+        liquid += s.liquid;
+        solid += s.solid;
+      }
+      close(pending + jet + free + travelling + liquid + solid, initial);
+      return { pending, jet, free, travelling, liquid, solid };
+    };
+    const times = [
+      0,
+      1.23,
+      1.42,
+      1.84,
+      2.35,
+      2.85,
+      3.4,
+      4.1,
+      5,
+      5.9,
+      7.64,
+      8.44,
+      9.37,
+      10.2,
+      11.67,
+      12.8,
+      13.27,
+      14.4,
+      15.61,
+      DURATION,
+    ];
+    const forward = times.map(state);
+    assert.ok(forward[0].pending > 0 && forward.some(s => s.jet > 0 && s.travelling > 0));
+    for (let i = times.length - 1; i >= 0; --i) {
+      if (i) assert.ok(forward[i].solid >= forward[i - 1].solid - 1e-9);
+      assert.deepEqual(state(times[i]), forward[i]);
+    }
+    const end = forward.at(-1);
+    close(end.solid, 0.2 * initial);
+    close(end.free, 0.8 * initial);
+    close(end.jet + end.pending + end.travelling + end.liquid, 0);
+  }
+});
+
+test('the cubic ledger agrees with the moving lip of each labelled surface', () => {
+  // Directly sample the same travelling interval as the vertex shader,
+  // integrating mass in u independently of the analytic cumulative curve.
+  for (const r of receivers)
+    for (const f of r.folds) {
+      for (const fraction of [0.2, 0.43, 0.71, 0.91]) {
+        const t = f.depart + fraction * (f.arrive + f.sweep - f.depart);
+        const accumulated = [0, 0, 0],
+          n = 256;
+        for (let j = 0; j < n; j++) {
+          const u = (j + 0.5) / n,
+            travel = (t - f.depart - u * f.sweep) / (f.arrive - f.depart);
+          accumulated[travel <= 0 ? 0 : travel >= 1 ? 2 : 1] += (6 * u * (1 - u)) / n;
+        }
+        const { free, travelling, caught } = transferred(f, t);
+        [free, travelling, caught].forEach((m, i) => close(m / f.mass, accumulated[i], 0.006));
+      }
+    }
+});
+
+test('the isolated pull follows its own share of every bank, including the photographic inlets', () => {
+  for (const id of ['b8', 'e2', 'c1']) {
+    const { sample, mass, ids } = ledger(id);
+    if (id === 'b8') assert.equal(ids.length, 12);
+    const previous = sample(0).sources;
+    close(sum(previous, v => v) + sample(0).pending, mass);
+    for (let j = 0; j <= 92; j++) {
+      const t = (DURATION * j) / 92;
+      const { pending, jet, free, travelling, liquid, solid, sources } = sample(t);
+      const parts = [pending, jet, free, travelling, liquid, solid];
+      assert.ok(parts.every(n => n >= -1e-12));
+      close(
+        sum(parts, v => v),
+        mass,
+      );
+      close(
+        sum(sources, v => v),
+        free,
+      );
+      for (const [i, n] of sources.entries()) {
+        if (banks[ids[i]].cap < 0) assert.ok(n <= previous[i] + 1e-10);
+        previous[i] = n;
+      }
+    }
+    close(sample(DURATION).solid, mass);
+  }
+});
+
+test('fine translucent pleats redistribute the same mass in every cross section', () => {
+  const layers = Array.from(filaments());
+  assert.equal(layers.length, VARIANTS);
+  const data = layers.at(-1);
+  for (let k = 0; k < VARIANTS; k++)
+    for (let x = 0; x < EXTENT; x++) {
+      let n = 0,
+        peak = 0;
+      for (let y = 0; y < EXTENT; y++) {
+        const value = (data[(k * EXTENT + y) * EXTENT + x] * DENSITY) / 255;
+        n += value;
+        peak = Math.max(peak, value);
+      }
+      close(n / EXTENT, 1, 1e-4);
+      assert.ok(peak > 2);
+    }
+});
+
+test('the centre of every delivered fold ultimately lies inside its own carving, including between guide samples', () => {
+  for (const kind of Object.keys(paths)) {
+    const r = receivers.find(r => r.o.kind === kind);
+    const distance = r.o.tile
+      ? (x, y, z) => Math.min(0.5 - Math.abs(x), 0.064 - Math.abs(y), 0.5 - Math.abs(z))
+      : sampler(fields[kind], r.height);
+    for (const f of r.folds) {
+      assert.equal(f.guide.points.length, KNOTS * 9);
+      assert.equal(f.guide.landing.length, KNOTS * 3);
+      for (let j = 0; j <= 2 * (KNOTS - 1); j++) {
+        const p = rest(f, j / (2 * (KNOTS - 1)));
+        assert.ok(distance(...p) >= 0, kind + ' escaped at ' + p.join(','));
+      }
+    }
+  }
+});
+
+test('late material cannot set before arriving even when an adjoining current is already packed', () => {
+  for (const r of receivers)
+    for (const f of r.folds)
+      for (const u of [0.02, 0.25, 0.49, 0.77, 0.98]) {
+        const delivered = f.arrive + f.sweep * u;
+        const [light, full, start, end] = field.sample(r, rest(f, u));
+        assert.ok(light > 0 && light <= full && full <= start && start < end && end <= 1 + 1e-12);
+        close(field.locked(r, f, u, delivered), 0);
+        let before = 0;
+        for (let j = 0; j <= 16; j++) {
+          const t = delivered + ((r.stop - delivered) * j) / 16;
+          const fraction = field.locked(r, f, u, t);
+          assert.ok(fraction >= before && fraction <= 1);
+          before = fraction;
+        }
+        close(before, 1);
+      }
+});
+
+test('retiming or moving one incoming current changes its landing region and leaves distant deliveries alone', () => {
+  // Two sites, three deliveries. Only the second delivery changes.
+  const patch = (x, mass, arrive) => {
+    const landing = new Float32Array(3 * KNOTS);
+    for (let i = 0; i < landing.length; i += 3) landing.set([x, 0.4, 0], i);
+    return { guide: { landing }, reverse: false, mass, arrive, sweep: 0.12 };
+  };
+  const bake = (x, t) => {
+    const r = {
+      o: { index: 0 },
+      height: 1,
+      mass: 4,
+      start: 0,
+      end: 4.5,
+      stop: 5,
+      folds: [patch(-0.36, 0.5, 1), patch(x, 1.5, t), patch(0.36, 2, 2)],
+    };
+    const d = deposition();
+    d.fill(r);
+    return [-0.36, 0.36].map(x => d.sample(r, [x, 0.4, 0]));
+  };
+  const [left, right] = bake(-0.36, 2.2);
+  const [later, same] = bake(-0.36, 3.8);
+  assert.deepEqual(same, right);
+  close(left[0], later[0]);
+  assert.ok(later[2] > left[2] + 0.25 && later[3] > left[3]);
+  const [without, withMore] = bake(0.36, 3.8);
+  assert.ok(without[2] < left[2] && withMore[2] > right[2]);
+});
+
+test('the neck, muzzle and crest of the same knight can be liquid, setting and set at once', () => {
+  const r = pieces.find(r => r.o.id === 'b8');
+  const p = [
+    [0.045, 0.43, 0.03],
+    [0.35, 0.61, 0],
+    [-0.25, 0.49, -0.024],
+  ];
+  const distance = sampler(fields.N, r.height);
+  assert.ok(
+    p.every(q => distance(...q) > 0),
+    'sample inside the actual carving',
+  );
+  const at = t =>
+    p.map(point => {
+      const [, , start, stop] = field.sample(r, point);
+      const g = (t - r.start) / (r.stop - r.start);
+      return Math.min(1, Math.max(0, (g - start) / (stop - start)));
+    });
+  const forward = Array.from({ length: 501 }, (_, i) => at(r.start + ((r.stop - r.start) * i) / 500));
+  assert.deepEqual(forward[0], [0, 0, 0]);
+  assert.deepEqual(forward.at(-1), [1, 1, 1]);
+  const [throat, muzzle, mane] = at(12.88);
+  assert.ok(throat === 1 && muzzle > 0 && muzzle < 1 && mane === 0);
+  // Check the material itself as well as the interpolated field.
+  const observed = new Set();
+  for (const f of r.folds)
+    for (let i = 0; i < 32; i++) {
+      const u = (i + 0.5) / 32;
+      if (f.arrive + u * f.sweep > 12.88) continue;
+      const q = field.locked(r, f, u, 12.88);
+      observed.add(q === 0 ? 'liquid' : q < 1 ? 'setting' : 'solid');
+    }
+  assert.equal(observed.size, 3);
+  for (let j = 500; j >= 0; j--) {
+    assert.deepEqual(forward[j], at(r.start + ((r.stop - r.start) * j) / 500));
+    if (j) assert.ok(forward[j].every((x, k) => x >= forward[j - 1][k]));
+  }
+});
+
+test('the shader inputs and local deposition atlas survive a rebuild and reversed evaluation order', () => {
+  const again = reservoirs(bodies, paths);
+  const d = deposition();
+  for (const r of again.receivers.slice().reverse()) {
+    d.fill(r);
+    const packet = b =>
+      b.folds.map(f => [
+        f.bank.id,
+        f.bank.seed,
+        f.guide.length,
+        f.phase,
+        f.turn,
+        f.depart,
+        f.arrive,
+        f.sweep,
+        f.mass,
+        f.reverse,
+        ...rest(f, 0.14),
+        ...rest(f, 0.78),
+      ]);
+    assert.deepEqual(packet(r), packet(receivers[r.o.index]));
+  }
+  assert.deepEqual(d.atlas, field.atlas);
 });

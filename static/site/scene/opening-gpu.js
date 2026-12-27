@@ -2,11 +2,15 @@
 // queue compiles the other chapters. Both renderers use the same camera,
 // shoreline, scroll clock and shader sources.
 import { shaders } from './opening-wgsl.js';
-import { cueTime } from './opening-plan.js';
-import { facades, columns, rows, foldPose, foldTime, ballRotation, ballTrace, rulesEnd, ballEnd } from './fold-plan.js';
+import { crossing, cueTime } from './opening-plan.js';
+import { facades, columns, segments, sheetStrips, foldPose, foldTime, ballRotation, ballTrace, rulesEnd, ballEnd } from './fold-plan.js';
 import { ink, rgb } from './plot-palette.js';
 
 const papers = [rgb(ink.day), rgb(ink.night)];
+// The profile follows the 64 frame values. Both passes start on a
+// 256-byte boundary, including the second view used by the shadow.
+const frameWords = 64 * Math.ceil((64 + 8 * (segments + 1)) / 64);
+const frameBytes = frameWords * Float32Array.BYTES_PER_ELEMENT;
 const transparent = [0, 0, 0, 0];
 const over = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
 const grid = [{ arrayStride: 32, attributes: [
@@ -44,17 +48,16 @@ async function pipelines(device, format, uniformLayout, riverLayout) {
   jobs.push({ ...fold, label: 'shadow', fragment: {
     ...fold.fragment, targets: [{ format, writeMask: GPUColorWrite.ALPHA }],
   } });
-  // The waterfront shader takes longer to compile than the whole wave.
-  // It isn't needed until the crest recedes. Launch both in parallel.
+  // The waterfront shader can finish compiling while the ball rolls.
   const programs = {};
   const build = async job => { programs[job.label] = await device.createRenderPipelineAsync(job); };
   const first = jobs.filter(job => job.label !== 'charles' && job.label !== 'shadow');
-  const wave = Promise.all(first.map(build));
+  const sheet = Promise.all(first.map(build));
   // Observe both batches immediately, including a city failure before
-  // the wave finishes. A failure in either one selects the WebGL path.
+  // the sheet finishes. A failure in either one selects the WebGL path.
   const city = Promise.all(jobs.filter(job => !first.includes(job)).map(build))
     .then(() => null, error => error);
-  await wave;
+  await sheet;
   return { programs, city };
 }
 
@@ -72,7 +75,7 @@ async function prepare(request) {
   const format = gpu.getPreferredCanvasFormat();
   const device = await adapter.requestDevice();
   try {
-    const params = { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { minBindingSize: 256 } };
+    const params = { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { minBindingSize: frameBytes } };
     const layout = device.createBindGroupLayout({ entries: [params] });
     const riverLayout = device.createBindGroupLayout({ entries: [
       params,
@@ -136,12 +139,12 @@ function makeRenderer(canvas, context, device, format, layout, riverLayout, prog
   const sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
   // Use one aligned uniform block for the frame and a second for the
   // projection. Queue writes precede the entire render pass.
-  const data = new Float32Array(128), frame = data.subarray(0, 64);
+  const data = new Float32Array(2*frameWords), frame = data.subarray(0,frameWords);
   const buffer = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const trace = frame.subarray(52,64);
-  const binding = offset => ({ binding: 0, resource: { buffer, offset, size: 256 } });
+  const binding = offset => ({ binding: 0, resource: { buffer, offset, size: frameBytes } });
   const uniforms = device.createBindGroup({ layout, entries: [binding(0)] });
-  const shadow = device.createBindGroup({ layout, entries: [binding(256)] });
+  const shadow = device.createBindGroup({ layout, entries: [binding(frameBytes)] });
   let depth, color, river, lastUse = 0;
   function release() {
     depth?.destroy();
@@ -162,7 +165,7 @@ function makeRenderer(canvas, context, device, format, layout, riverLayout, prog
   function draw({ phase,frame:rect,paper,box,beam,lines,aperture,trainShift=0 }, { vpW,vpH,night=0,now }) {
     const [x,y,w,h] = box || [0,0,vpW,vpH];
     // Before the river enters the shot this pass only adds bloom. The
-    // illuminated sheet can already roll into the shell while it compiles.
+    // sheet can already catch the light while the river compiles.
     const seconds = foldTime(cueTime(phase)), city = seconds >= 8.5 && !!programs.charles;
     lastUse = now;
     layers(city);
@@ -179,28 +182,30 @@ function makeRenderer(canvas, context, device, format, layout, riverLayout, prog
     const pose = foldPose(seconds, w/h);
     frame.set([w,h,seconds,night]);
     frame.set(rect,4);
-    frame.set([pose.focal,pose.phone,pose.open,pose.curl,pose.bloom,pose.shore,pose.river,pose.rise,0,trainShift],8);
+    frame.set([pose.focal,pose.phone,pose.fan,pose.ridge,pose.bloom,pose.shore,pose.river,pose.rise,0,trainShift],8);
     frame.set(pose.bead,18);
     frame.set(pose.eye,20);
     frame.set(pose.forward,24);
     frame.set(pose.right,28);
     frame.set(pose.up,32);
+    frame[35]=pose.load;
     frame.set(paper ?? papers[+!!night],36);
     frame.set([x,y,vpW,vpH],40);
-    // Reuse the ray uniforms for the lens, the rotating inlay and six
-    // previous contacts. Always clear beam.w on reversal into the coil.
-    if (seconds<ballEnd) {
-      frame.set(pose.flow,44);
-      frame[46]=pose.pan;
+    // The outer columns finish bending after the shadow pass starts.
+    // Keep both views of the profile valid until the city settles.
+    // Clear beam.w when reversing out of the writing pass.
+    if (seconds<crossing) {
+      frame.set(pose.bendAxis,44);
+      frame.set(pose.profile,64);
       frame[47]=0;
-      frame.set(ballRotation(seconds,pose.phone),48);
+      frame.set(ballRotation(seconds),48);
       ballTrace(seconds,trace);
     } else {
       frame.set(beam || transparent,44);
       if (lines) frame.set(lines,48);
     }
     const cast = pose.shore === 1;
-    if (cast) { data.set(frame,64); data[64+16]=1; }
+    if (cast) { data.set(frame,frameWords); data[frameWords+16]=1; }
     device.queue.writeBuffer(buffer,0,cast ? data : frame);
     const pass = begin(city ? color.createView() : screen, transparent);
     if(aperture){
@@ -217,11 +222,11 @@ function makeRenderer(canvas, context, device, format, layout, riverLayout, prog
     pass.draw(3);
     pass.setPipeline(programs.fold);
     pass.setVertexBuffer(0,mesh);
-    pass.draw(2*columns,rows);
+    pass.draw(2*columns,sheetStrips(seconds));
     if (seconds<ballEnd) {
       pass.setPipeline(programs.plot);
       if(seconds<rulesEnd)pass.draw(74,40);
-      else pass.draw(4,2,74);
+      else pass.draw(4,1,74);
     }
     if (cast) {
       pass.setBindGroup(0,shadow);

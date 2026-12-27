@@ -171,13 +171,21 @@ export function view(t, w, h, rect) {
   const eye = [x, y, z].map((v, i) => v - setback * fwd[i] + dock * (cam.eye[i] - end[i + 1]));
   const d = Math.max(0, t - IMPACT);
   const recoil = -.027 * Math.sin(d * 27) * Math.exp(-d * 8) * clamp(1 - 2 * d);
-  const f = mix(1 / (tan * portrait), bh / h / cam.tanY, dock);
+  // As the two sentries meet, open the lens and leave a little more
+  // space behind the dark mane. The framing correction scales with the
+  // cropped field and is gone before docking. Eye, aim and roll are shared.
+  const pair = glide(9.97, 11.01, t) * glide(11.86, 11.15, t);
+  const crop = h / (w * portrait);
+  const width = 1 + (.061 + .415 * glide(.405, 1.132, crop)) * pair;
+  const shift = .114 * glide(.38, .68, crop) * pair;
+  const f = mix(1 / (tan * portrait * width), bh / h / cam.tanY, dock);
   return {
     eye,
     right: blend(basis(r, u, 1), cam.right),
     up: blend(basis(u, r, -1), cam.up),
     fwd: blend(fwd, cam.fwd),
-    window: [(f * h) / w, f, ((2 * bx) / w + bw / w - 1) * dock, (1 - (2 * by) / h - bh / h) * dock + recoil],
+    window: [(f * h) / w, f, ((2 * bx) / w + bw / w - 1) * dock + shift,
+      (1 - (2 * by) / h - bh / h) * dock + recoil - .049 * pair / portrait],
   };
 }
 
@@ -264,7 +272,9 @@ function seat(o) {
 const clearance = {
   e2: [11.4, 13.68, -1.02, .08, -.75],
   c8: [9.96, 13.69, -1.56, 1.92, -2.92],
-  d8: [9.6, 13.84, 1.68, .83, -.63],
+  // Sweep outside the white knight's shoulder until the crane can
+  // see both ranks. This last bend has no effect on either landing.
+  d8: [9.6, 13.84, 1.87, 1.55, 1.12],
   c7: [10.24, 13.62, 2.08, .44, -1.16],
   a1: [11.82, 13.84, -.83, .36, .71],
   h1: [11.37, 13.84, .7, .29, 1.05],

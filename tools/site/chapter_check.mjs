@@ -227,6 +227,9 @@ async function keyboardHolds(page) {
     await page.waitFor(sel => {
       const el = document.activeElement;
       if (!el.matches(sel) || el.closest('[inert]')) return false;
+      // A hit on a moving ridge can leave focus offscreen one frame later.
+      const ridge = el.closest('.band--outdoors');
+      if (ridge && parseFloat(ridge.style.getPropertyValue('--ridge-rise')) !== 0) return false;
       const box = el.getBoundingClientRect();
       const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
       return el.contains(hit);

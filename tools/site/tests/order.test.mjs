@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { frameCamera, framePoints, project, startSlots, TALL, TYPES } from '../../../static/site/scene/staunton.js';
-import { BED, cast, CROSSING, DURATION, IMPACT, leads, pose, tide, track, view, waveArrival } from '../../../static/site/scene/order/passage.js';
-import { currents, drawdown, INLET_SAMPLES, parcel, suspended, transitTime } from '../../../static/site/scene/order/currents.js';
+import { BED, CROSSING, DURATION, IMPACT, leads, pose, tide, track, view, waveArrival } from '../../../static/site/scene/order/passage.js';
+import { currents, INLET_SAMPLES, transitTime } from '../../../static/site/scene/order/currents.js';
 import { entryRadius, waterline } from '../../../static/site/scene/order/prints.js';
 import { sculpt } from '../../../static/site/scene/order/sculpt.js';
 import { ORDER_SECONDS } from '../../../static/site/lerp.js';
 import { playbackDistance } from '../../../static/site/player.js';
+import { bodies, banks, receivers } from '../order-world.mjs';
+import { bankPosition, inventory, suspended, transferred } from '../../../static/site/scene/order/pigment.js';
 
-const bodies = cast();
 const layouts = [
   [1440, 900, [575, 155, 568, 475]],
   [390, 844, [20, 345, 350, 294]],
@@ -234,7 +235,7 @@ test('the diver leaves all four jets behind before they are removed', () => {
           }
         }
       }
-      previous = jets;
+      previous = jets.slice();
     }
     assert.equal(previous.length, 0);
   }
@@ -251,13 +252,13 @@ test('all 96 bodies have distinct histories, a supply line and a destination', (
   for (const o of bodies) {
     assert.ok(o.start + o.span < o.land && o.land < IMPACT);
     assert.ok(o.span > 2.8);
-    const t = o.start + 0.62 * o.span;
-    const lines = [],
-      flow = currents();
-    flow.prepare(t, view(t, ...layouts[0]), 1440, 900);
-    flow.supply(o, pose(o, t), t, lines);
-    assert.ok(lines.length >= 32 && lines.every(Number.isFinite));
-    assert.deepEqual(lines.slice(0, 3), pose(o, t).pos);
+    const { folds, start, end, mass } = receivers[o.index];
+    const t = start + .62 * (end - start);
+    assert.ok(folds.length >= (o.tile ? 10 : 30));
+    const cargo = folds.map(f => transferred(f, t));
+    assert.ok(cargo.some(c => c.caught > 0) && cargo.some(c => c.free > 0));
+    const travelling = cargo.reduce((sum, c) => sum + c.travelling, 0);
+    assert.ok(travelling > mass * .2 && travelling < mass * .8, o.id);
     const { pos, rot, size, g, f } = pose(o, DURATION);
     close(pos[0], o.x);
     close(pos[1], o.tile ? -0.064 : 0);
@@ -295,94 +296,73 @@ test('the featured square and all six types of pieces form in frame on both layo
     }
 });
 
-test('a close contour draws in its own ink and releases the surrounding banks after sealing', () => {
-  const flow = currents();
-  const featured = bodies.filter(o => o.star);
-  assert.equal(featured.length, 9);
-  for (const o of featured) {
-    function supply(g, [w, h, rect]) {
-      const t = o.start + g * o.span, p = pose(o, t);
-      const { inlet, source, pool } = drawdown(o, p, t);
-      flow.prepare(t, view(t, w, h, rect), w, h);
-      const stretch = flow.supply(o, p, t, []) ?? [0, 0, 0];
-      const { wash } = flow.buffers();
-      const feed = [], banks = [];
-      // Feed layers carry the endpoints of the curved skin. For a
-      // gathering bank the last vector instead points to its sink.
-      for (let i = 0; i < wash.length; i += 16) {
-        if (wash[i + 15] < 0) feed.push(wash.slice(i, i + 16));
-        if (wash[i + 15] > 2) banks.push(wash.slice(i, i + 16));
-      }
-      for (const b of [...feed, ...banks]) assert.equal(b[8], +o.black);
-      for (const layer of feed) {
-        close(layer[3], pool * p.size);
-        // The deforming mesh and the trailing mist share one displacement,
-        // measured in local and world space respectively.
-        const distance = Math.hypot(...[0,1,2].map(j => layer[12 + j] - layer[j]));
-        close(distance, p.size * Math.hypot(...stretch), 2e-6);
-        close(distance, p.size * Math.hypot(...source.map((x, j) => x - inlet[j])), 2e-6);
-        for (const b of banks) assert.deepEqual(b.slice(12, 15), layer.slice(0, 3));
-      }
-      return { banks, feed, distance: Math.hypot(...stretch) };
-    }
-    for (const layout of layouts.slice(0, 2)) {
-      const open = supply(.66, layout), closing = supply(.8, layout);
-      assert.ok(open.feed.length > 1 && closing.feed.length === open.feed.length);
-      assert.ok(open.distance > 1 && closing.distance < .72 * open.distance, o.id);
-      assert.ok(closing.banks.length > 0, 'the surrounding volume is involved');
-      const sealed = supply(1, layout);
-      assert.equal(sealed.feed.length, 0);
-      close(sealed.distance, 0);
-      assert.ok(sealed.banks.length > 0, 'the wake outlives the supplied lobe');
-      assert.equal(supply(1 + 1.06 / o.span, layout).banks.length, 0);
+test('the featured pieces draw from multiple elevations and depths and leave moving banks behind', () => {
+  const featured = receivers.filter(({ o }) => o.star || o.guard);
+  assert.equal(featured.length, 11);
+  for (const { o, start, end, stop, mass, folds, pools } of featured) {
+    assert.ok(pools.length >= 4);
+    const centers = pools.map(b => bankPosition(b, start));
+    assert.ok(centers.some(p => p[1] < o.y0) && centers.some(p => p[1] > o.y0));
+    const z = centers.map(p => p[2]);
+    assert.ok(Math.max(...z) - Math.min(...z) > 2.2);
+    const loose = t => folds.reduce((sum, f) => sum + transferred(f, t).free, 0);
+    const early = start + .41 * (end - start), late = start + .8 * (end - start);
+    assert.ok(loose(early) > .28 * mass && loose(late) < .18 * mass, o.id);
+    const active = folds.filter(f => transferred(f, early).travelling > 0);
+    assert.ok(new Set(active.map(f => f.bank)).size >= 3);
+    for (const bank of pools) {
+      const drawn = folds.filter(f => f.bank === bank);
+      assert.ok(drawn.length > 0 && drawn.every(f => f.arrive + f.sweep < stop));
+      const at = bankPosition(bank, stop), after = bankPosition(bank, stop + .4);
+      assert.ok(Math.hypot(...at.map((x, j) => x - after[j])) > .01, 'residual ink still turns');
+      close(inventory(bank, stop).unclaimed, .8 * bank.initial);
     }
   }
 });
 
-test('every piece and tile receives a finite moving fold of its own pigment', () => {
-  const flow = currents(bodies);
-  for (const o of bodies) {
-    const t = o.start + .78 * o.span, p = pose(o,t);
-    const cam = view(t,...layouts[0]);
-    // Use the same view basis at a fixed distance so a piece outside the
-    // normal shot can also be tested without bypassing the depth filter.
-    cam.eye = p.pos.map((v,i) => v-8*cam.fwd[i]);
-    flow.prepare(t,cam,1440,900);
-    flow.supply(o,p,t,[]);
-    const {wash} = flow.buffers();
-    let count = 0;
-    for (let j=0; j<wash.length; j+=16) {
-      if (wash[j+15] !== 1.5) continue;
-      count++;
-      assert.equal(wash[j+8],+o.black);
-      assert.ok(wash[j+5]>0 && wash[j+5]<1);
-    }
-    assert.ok(count>0, o.id);
-    for (const arm of o.star ? [0,1] : [0]) {
-      let reserve = 1;
-      for (let i=0; i<=40; i++) {
-        const at = pose(o,o.start + o.span * i/40);
-        const part = parcel(o,at,arm,.8);
-        assert.ok(part.pos.every(Number.isFinite));
-        assert.ok(part.reserve<=reserve, 'no spring back after collection');
-        reserve = part.reserve;
+test('each piece and square receives an exclusive, finite share of its own pigment', () => {
+  const allocated = new Set();
+  for (const { o, mass, start, end, stop, folds } of receivers) {
+    const t = start + .78 * (end - start);
+    let total = 0, travelling = 0;
+    for (const f of folds) {
+      assert.equal(f.bank.black, o.black);
+      assert.equal(f.owner, o.index);
+      assert.ok(f.bank.folds.includes(f) && !allocated.has(f));
+      allocated.add(f);
+      assert.ok(f.mass > 0 && f.sweep > 0 && f.depart >= start && f.arrive > f.depart);
+      assert.ok(f.arrive + f.sweep < stop && f.guide.points.every(Number.isFinite));
+      total += f.mass;
+      travelling += transferred(f, t).travelling;
+      let reserve = f.mass;
+      for (let i = 0; i <= 40; ++i) {
+        const { free } = transferred(f, f.depart + i / 40 * f.sweep);
+        assert.ok(free >= -1e-12 && free <= reserve + 1e-12, 'withdrawals never refill a bank');
+        reserve = free;
       }
-      close(reserve,0);
+      close(reserve, 0);
     }
+    close(total, mass);
+    assert.ok(travelling > .1 * mass && travelling < .7 * mass, o.id);
   }
+  assert.equal(allocated.size, banks.flatMap(b => b.folds).length);
 });
 
 test('the main suspension lasts through the close views, drains before the strike and leaves only the low shoals', () => {
   const ratio = DURATION/ORDER_SECONDS;
   let prev = 1;
   for (let i=0; i<=960; i++) {
-    const amount = suspended(i*DURATION/960,bodies);
+    const amount = suspended(i*DURATION/960);
     assert.ok(amount>=0 && amount<=prev);
     prev = amount;
   }
-  assert.ok(suspended(8*ratio,bodies)>.5);
-  assert.ok(suspended(12*ratio,bodies)<.1);
-  close(suspended(IMPACT-.03,bodies),0);
+  assert.ok(suspended(8*ratio)>.5);
+  assert.ok(suspended(12*ratio)<.1);
+  close(suspended(IMPACT-.03),0);
+  for (const bank of banks) {
+    const [, y] = bankPosition(bank, IMPACT);
+    assert.ok(y + bank.radius < -5, 'the remaining plumes have moved below the camera');
+  }
   for (const layout of layouts.slice(0,2)) {
     const flow = currents(bodies);
     flow.prepare(IMPACT,view(IMPACT,...layout),layout[0],layout[1]);
@@ -440,6 +420,19 @@ test('the dolly passes between two real tiles and cranes between the opposing kn
         close(g, 1);
         assert.equal(camera.eye[1] > pos[1] + size * .66, t === 11.7);
       }
+    }
+  }
+});
+
+test('the returning queen clears the opposing knight until the camera rises past its shoulder', () => {
+  const queen = bodies.find(o => o.id === 'd8' && !o.tile);
+  const { vertices } = sculpt('Q');
+  for (const layout of layouts) {
+    for (let t=11.13; t<=11.6; t+=DURATION/900) {
+      const box = contour(view(t,...layout), t, queen, vertices);
+      // On short, wide displays the lens can see further past the
+      // knight. The returning crown may enter at the extreme right.
+      assert.ok(box.left > (layout[0] > 2*layout[1] ? .76 : 1), 'queen at '+t);
     }
   }
 });
@@ -532,23 +525,20 @@ test('the descent picks out the bishop, queen, pawn and finally the king in turn
 });
 
 test('the bank and descent pass one world-space curl from different depths', () => {
-  const flow = currents();
+  // A single source under the king is visible through the preceding
+  // turn, before the lens is pointed at the king itself.
+  const king = receivers.find(r => r.o.kind === 'K' && !r.o.black);
+  const bank = king.pools.find(b => b.pos[1] < 0 && b.pos[2] > 0);
   const shot = ([w,h,r], seconds) => {
     const t = seconds * DURATION / ORDER_SECONDS, cam = view(t,w,h,r);
-    flow.prepare(t,cam,w,h);
-    const {wash} = flow.buffers();
-    const curls = [];
-    for(let i=0; i<wash.length; i+=16) if(wash[i+15]) curls.push(wash.slice(i,i+16));
-    assert.equal(curls.length,1);
-    const [curl] = curls;
-    const p = curl.slice(0,3), [x,y] = ndc(cam,p);
-    assert.ok(Math.abs(x)<.66 && Math.abs(y)<.62 && curl[9]>.4, 'curl stays in the crop');
-    return {p,seed:curl[7],depth:cam.fwd.reduce((v,k,i)=>v+k*(p[i]-cam.eye[i]),0)};
+    const p = bankPosition(bank, t), [x,y] = ndc(cam,p);
+    assert.ok(Math.abs(x)<.66 && Math.abs(y)<.62, 'curl stays in the crop');
+    assert.ok(inventory(bank, t).unclaimed > .2);
+    return {p, depth:cam.fwd.reduce((v,k,i)=>v+k*(p[i]-cam.eye[i]),0)};
   };
   for(const layout of layouts.slice(0,2)) {
-    const first = shot(layout,6.60), second = shot(layout,7.95);
-    assert.equal(first.seed, second.seed);
-    assert.ok(second.depth < first.depth*.6, 'the camera closes on the roll');
+    const first = shot(layout,6.60), second = shot(layout,7.82);
+    assert.ok(second.depth > 0 && second.depth < first.depth*.6, 'the camera closes on the roll');
     assert.deepEqual(first.p, shot(layouts[0],6.60).p, 'same world point across layouts and reverse seeks');
   }
 });
@@ -562,6 +552,13 @@ test('both pigments remain at multiple depths behind the flight and landing', ()
       flow.prepare(t, cam, layout[0], layout[1]);
       const { wash } = flow.buffers();
       const depths = [[], []];
+      for (const bank of banks) {
+        const center = bankPosition(bank, t, flow.caps);
+        if (center[1] < -5 || inventory(bank, t).unclaimed < .04 * bank.radius ** 2) continue;
+        if (ndc(cam, center).some(v => Math.abs(v) > 1)) continue;
+        const depth = cam.fwd.reduce((d, v, j) => d + v * (center[j] - cam.eye[j]), 0);
+        if (depth > .35 && depth < 16) depths[+bank.black].push(depth);
+      }
       for (let i = 0; i < wash.length; i += 16) {
         if (wash[i + 9] < .08) continue;
         const center = wash.slice(i, i + 3);
@@ -620,10 +617,13 @@ test('direct seeks and reverse reproduce the world including transparent depth o
   function sample(t) {
     const cam = view(t, ...layouts[0]);
     flow.prepare(t, cam, 1440, 900);
-    const lines = [],
-      states = bodies.map(o => pose(o, t));
-    bodies.forEach((o, i) => flow.supply(o, states[i], t, lines));
-    return { cam, lines, states, ...flow.buffers() };
+    const states = bodies.map(o => pose(o, t));
+    const centers = banks.map(b => bankPosition(b, t, flow.caps));
+    const cargo = receivers.map(b => b.folds.map(f => transferred(f, t)));
+    // The inlet buffers are deliberately reused between frames.
+    const buffers = structuredClone(flow.buffers());
+    assert.ok(buffers.depths.every((d, i, a) => i === 0 || d <= a[i-1]));
+    return { cam, centers, cargo, states, ...buffers };
   }
   const times = [1.86, 2.25, 2.54, 2.9, 4.42, 5.88, 6.41, 7.33, 7.88, 8.43, 10.2, 11.6, 13.75,
     IMPACT, IMPACT + .18, IMPACT + .49, IMPACT + .81, DURATION];

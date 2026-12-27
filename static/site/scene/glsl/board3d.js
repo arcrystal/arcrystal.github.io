@@ -34,6 +34,15 @@ float washGranules(vec2 p){
 }
 `;
 
+export const BOARD_LIGHT = BOARD_NOISE + /* glsl */ `
+const float PI = 3.14159265;
+const float HALF = ${f(BOARD.half)}, FRAME = ${f(BOARD.half + BOARD.frame)}, SLAB = ${f(BOARD.slab)};
+const vec3 LKEY = normalize(vec3(-.46, .8, .44));
+const vec3 KEY = vec3(1.0, .965, .91) * 1.75;
+const vec3 RIMD = normalize(vec3(.55, .35, -.76));
+const vec3 RIM = vec3(.62, .72, 1.0) * .9;
+`;
+
 const PIECE_SHAPES = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
@@ -55,20 +64,14 @@ uniform sampler2DArray uProf;
 uniform sampler2D uHead;
 layout(location = 0) out vec4 o;
 
-const float PI = 3.14159265;
+${BOARD_LIGHT}
 const float PC = ${f(PROF.cell)}, PY0 = ${f(PROF.y0)};
 const vec2 PEXT = vec2(${f(PROF.w * PROF.cell)}, ${f(PROF.h * PROF.cell)});
 const vec2 HEXT = vec2(${f(HEAD.w * HEAD.cell)}, ${f(HEAD.h * HEAD.cell)});
 const float HX0 = ${f(HEAD.x0)};
-const float HALF = ${f(BOARD.half)}, FRAME = ${f(BOARD.half + BOARD.frame)}, SLAB = ${f(BOARD.slab)};
 const float HTOP = ${f(BOARD.top + 0.04)}, LIFT = .7;
-const vec3 LKEY = normalize(vec3(-.46, .8, .44));
-const vec3 KEY = vec3(1.0, .965, .91) * 1.75;
-const vec3 RIMD = normalize(vec3(.55, .35, -.76));
-const vec3 RIM = vec3(.62, .72, 1.0) * .9;
 const float TALLS[6] = float[6](${['K','Q','B','N','R','P'].map(k => f(TALL[k])).join(', ')});
 
-${BOARD_NOISE}
 float smin(float a, float b, float k) { float h = clamp(.5 + .5 * (b - a) / k, 0.0, 1.0); return mix(b, a, h) - k * h * (1.0 - h); }
 float sdBox(vec3 p, vec3 b, float r) { vec3 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r; }
 
@@ -360,37 +363,69 @@ vec3 pieceColour(int s, vec3 p, vec3 rd, bool cheap) {
 }
 `;
 
-export const BOARD3D_FS = PIECE_SHAPES + PIECE_VISIBILITY + PIECE_MATERIAL + PIECE_BOARD_LIGHT + /* glsl */ `
-// The board's face at p (on y = 0): its squares, the frame and inlay, the last move's indigo wash, a drop
-// of ink where the move landed, the pools pieces melted into.
-${BOARD_PAPER}
-vec3 boardBase(vec3 p, out float gloss) {
-  vec2 g = p.xz + HALF;
+export const BOARD_FINISH = PIECE_MATERIAL + BOARD_PAPER + /* glsl */ `
+// Shared by the ray marcher and the travelling, free-standing tiles.
+// 'point' is in the paper's own frame even before a square has landed.
+vec3 boardStock(vec2 point, bool dark, bool frame, out float gloss) {
+  vec2 g = point + HALF;
+  ivec2 c = ivec2(floor(g));
   vec3 paper = vec3(.8, .77, .7), ink = vec3(.012, .011, .009), wash = vec3(.15, .138, .124);
-  float grain = fbm(p.xz * 6.0);
-  if (max(abs(p.x), abs(p.z)) > HALF) {
+  float grain = fbm(point * 6.0);
+  if (frame) {
     // The frame: lacquered ink, and an indigo hairline just inside it.
     gloss = .7;
-    float e = max(abs(p.x), abs(p.z)) - HALF;
+    float e = max(abs(point.x), abs(point.y)) - HALF;
     vec3 c = ink * (1.4 + .5 * grain);
     c = mix(c, vec3(.012, .03, .075), smoothstep(.016, .006, abs(e - .045)));
     return c;
   }
-  ivec2 c = ivec2(floor(g));
-  bool dark = ((c.x + c.y) & 1) == 1;
   // Paper: a faint tooth.
-  vec3 col = paper * (.975 + .035 * paperTooth(p.xz) + .02 * (grain - .5));
+  vec3 col = paper * (.975 + .035 * paperTooth(point) + .02 * (grain - .5));
   if (dark) {
     // Ink washed on: soft blotches where the pigment pooled, granules where it settled into the paper's
     // tooth, a darker line where the wash dried at its edge.
     vec2 f = fract(g);
     float edge = smoothstep(.07, 0.0, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
-    float blot = washBlot(p.xz,vec2(c));
-    float gran = washGranules(p.xz);
+    float blot = washBlot(point,vec2(c));
+    float gran = washGranules(point);
     float w = .74 + .3 * (blot - .5) + .14 * edge + .16 * gran;
     col = mix(col, wash, clamp(w, 0.0, 1.0));
   }
   gloss = dark ? .8 : .55;
+  return col;
+}
+vec3 lacquer(vec3 base, vec3 n, vec3 v, float gloss, float sun, float ao, vec3 refl) {
+  vec3 c = base * (vec3(.36, .345, .33) * ao + KEY * LKEY.y * sun * .58);
+  vec3 F = fres(vec3(.04), max(dot(n,v), 0.0)) * gloss;
+  return c + F * refl * ao + lamp(n, v, LKEY, KEY, vec3(.04), .12) * sun * gloss;
+}
+// The board's sides: ink lacquer, a bright bevel where they meet the top.
+vec3 sideColour(vec3 p, vec3 n, vec3 rd) {
+  vec3 base = vec3(.014, .013, .011);
+  float nv = max(dot(n, -rd), 0.0);
+  vec3 c = base * (vec3(.4) + KEY * max(dot(n, LKEY), 0.0) * .5);
+  c += fres(vec3(.04), nv) * env(reflect(rd, n)) * .7;
+  c += vec3(.5) * smoothstep(-.012, 0.0, p.y) * max(dot(n, LKEY) + .3, 0.0);
+  return c;
+}
+vec3 tone(vec3 c) {
+  c *= .82;
+  c = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14);
+  return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+}
+`;
+
+export const BOARD3D_FS = PIECE_SHAPES + PIECE_VISIBILITY + BOARD_FINISH + PIECE_BOARD_LIGHT + /* glsl */ `
+// The board's face at p (on y = 0): its squares, the frame and inlay, the last move's indigo wash, a drop
+// of ink where the move landed, the pools pieces melted into.
+vec3 boardBase(vec3 p, out float gloss) {
+  vec2 g = p.xz + HALF;
+  ivec2 c = ivec2(floor(g));
+  bool dark = ((c.x + c.y) & 1) == 1;
+  bool frame = max(abs(p.x), abs(p.z)) > HALF;
+  vec3 col = boardStock(p.xz, dark, frame, gloss);
+  if (frame) return col;
+  vec3 ink = vec3(.012, .011, .009);
   // The last move: an indigo wash on its squares.
   if (uMarks.x >= 0.0) {
     vec2 cf = vec2(c);
@@ -416,26 +451,14 @@ vec3 boardColour(vec3 p, vec3 rd) {
   float gloss;
   vec3 base = boardBase(p, gloss), n = vec3(0.0, 1.0, 0.0), v = -rd;
   float sun = sunlit(p + vec3(0.0, .002, 0.0)), ao = occlusion(p, n);
-  vec3 c = base * (vec3(.36, .345, .33) * ao + KEY * LKEY.y * sun * .58);
   // The lacquer: the room and the pieces in it.
-  float nv = max(v.y, 0.0);
-  vec3 F = fres(vec3(.04), nv) * gloss, r = reflect(rd, n);
+  vec3 r = reflect(rd, n);
   vec3 refl = env(r) * .6;
   if (max(abs(p.x), abs(p.z)) <= HALF) {
     vec2 h = pieces(p + n * .002, r, 3.0);
     if (h.x < 1e8) refl = pieceColour(int(h.y), p + r * h.x, r, true) * smoothstep(3.0, .5, h.x);
   }
-  c += F * refl * ao + lamp(n, v, LKEY, KEY, vec3(.04), .12) * sun * gloss;
-  return c;
-}
-// The board's sides: ink lacquer, a bright bevel where they meet the top.
-vec3 sideColour(vec3 p, vec3 n, vec3 rd) {
-  vec3 base = vec3(.014, .013, .011);
-  float nv = max(dot(n, -rd), 0.0);
-  vec3 c = base * (vec3(.4) + KEY * max(dot(n, LKEY), 0.0) * .5);
-  c += fres(vec3(.04), nv) * env(reflect(rd, n)) * .7;
-  c += vec3(.5) * smoothstep(-.012, 0.0, p.y) * max(dot(n, LKEY) + .3, 0.0);
-  return c;
+  return lacquer(base, n, v, gloss, sun, ao, refl);
 }
 // The board's shadow on the page under it, and how dark (premultiplied black's alpha).
 float pageShadow(vec3 p) {
@@ -446,12 +469,6 @@ float pageShadow(vec3 p) {
   float dc = length(max(qc, 0.0));
   return .42 * (1.0 - smoothstep(-.3, .9, d)) + .3 * (1.0 - smoothstep(0.0, .12, dc));
 }
-vec3 tone(vec3 c) {
-  c *= .82;
-  c = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14);
-  return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
-}
-
 void main() {
   vec2 uv = ((gl_FragCoord.xy + uJit) / uSize * 2.0 - 1.0) * uView.xy + uView.zw;
   vec3 ro = uEye, rd = normalize(uFwd + uRight * uv.x * uTan.x + uUp * uv.y * uTan.y);

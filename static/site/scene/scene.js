@@ -24,7 +24,7 @@ const EFFECT_PX = 6e6;
 const OPENING_PX = 1.92e6;
 // Science → Racing's pane is wet glass and frost, soft by nature: on big screens it draws at no more
 // than about 2.2 megapixels while its seam is in play.
-const DEW_PX = 2.2e6, DEW_PX_BIG = 1.85e6;
+const DEW_PX = 2.2e6, DEW_PX_BIG = 1.85e6, SUPERNOVA_PX = 1.10e6;
 const root = document.documentElement;
 
 let instance;
@@ -284,7 +284,7 @@ function createScene() {
   addEventListener('blur', () => { ptrTarget = 0; });
 
   // ---- drawing --------------------------------------------------------------------------------
-  function resize(opening, wetGlass, mountains) {
+  function resize(opening, wetGlass, mountains, supernova = false) {
     const w = vpW, h = vpH;
     const density = Math.min(devicePixelRatio || 1, w < 900 ? 1.25 : 1.5);
     let d = density * scale;
@@ -300,10 +300,10 @@ function createScene() {
       // the native grid where it already fits the wet-glass budget.
       const area = Math.max(1, w * h);
       let budget = area > 2.5e6 ? DEW_PX_BIG : DEW_PX;
-      // Leave room for the supernova gas pass without dropping below
-      // native resolution on a laptop. Use one budget through the lap
-      // so the framebuffer never has to resize at an impact.
-      if (wetGlass && !effect) budget = Math.min(budget, DEW_PX_BIG);
+      // The two skies, shock fronts and scattering overlap at the start.
+      // Reserve their headroom up front instead of repeatedly resizing
+      // after missed frames. Restore the finer grid as the dust clears.
+      if (wetGlass && !effect) budget = supernova ? SUPERNOVA_PX : DEW_PX_BIG;
       if (mountains) budget = Math.min(budget, Math.max(area, DEW_PX_BIG));
       d = Math.min(d, Math.sqrt(budget / area));
     }
@@ -505,7 +505,7 @@ function createScene() {
       (s.a === STYLE_ID.glass || s.b === STYLE_ID.glass));
     const wetGlass = effect ? effect.racing : seam?.a === STYLE_ID.cosmos && seam.b === STYLE_ID.glass;
     const mountains = seam?.a === STYLE_ID.glass && seam.b === STYLE_ID.folio;
-    resize(false, wetGlass, mountains);
+    resize(false, wetGlass, mountains, wetGlass && !effect && transitP(seam.p) < .38);
     const front = effect?.front ? effect.state() : null;
     const behind = !front && effect?.behind ? effect.state() : null;
     // (A reveal under the page it uncovers keeps clear the text that page's host keeps: the host draws

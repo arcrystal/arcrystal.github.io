@@ -118,24 +118,28 @@ export function createCover(hero, about, header, scope) {
       });
     });
   }
-  // Draw straight rules parallel to the advancing rim. Each trace lands
-  // one end at a time. Keep the top traces above and the others below.
+  // The loose ends straighten under tension before leaving the prints.
+  // Feed them into the two edges of the frame in shallow hanging arcs.
   function seatTraces(p,X,Y,W,H,cell) {
     threads.forEach((el,i)=>{
       const inset=cell*(.65+.48*(i<2?i:i-2));
       const ty=i<2?Y+inset:Y+H-inset;
+      const path=curves[i],start=path[0],end=path.at(-1);
+      const pull=step(lift+.002*i,.115+.002*i,p);
       const d=curves[i].map(([a,b],j)=>{
         const u=j/36;
         const tx=X+inset+(W-2*inset)*u;
-        const f=step(lift+.002*i+.018*u,.122+.002*i+.022*u,p);
-        const slack=Math.sin(f*Math.PI)*Math.sin(Math.PI*u);
-        const px=a+(tx-a)*f;
-        const py=b+(ty-b)*f+slack*(i<2?-1:1)*H*.065;
+        const f=step(lift+.002*i+.013*u,.13+.002*i+.013*u,p);
+        const slack=4*f*(1-f)*4*u*(1-u);
+        const x=a+(start[0]+u*(end[0]-start[0])-a)*pull;
+        const y=b+(start[1]+u*(end[1]-start[1])-b)*pull;
+        const px=x+(tx-x)*f;
+        const py=y+(ty-y)*f+slack*(i<2?-1:1)*H*.14;
         return (j?'L':'M')+px.toFixed(1)+' '+py.toFixed(1);
       }).join('');
       el.setAttribute('d',d);
       el.setAttribute('stroke-width',1.65*cell/9);
-      el.setAttribute('opacity',1-step(.139,seated,p));
+      el.setAttribute('opacity',(.4+.6*pull)*(1-step(.14,seated,p)));
     });
   }
   function setHandle(el,x,y,side) {
@@ -155,7 +159,7 @@ export function createCover(hero, about, header, scope) {
     if(!previous || (previous.glass>0 && previous.glass<windowEnd)!==open)
       canvas?.classList.toggle('plot-window',open);
     // Keep the printed backing in the compositor during a flick back
-    // from the wave. It leaves in normal flow under the incoming city.
+    // from the bank. It leaves in normal flow under the incoming city.
     const next=Math.max(0,Math.min(sy-excess,top-excess-h));
     if(drift!==next){
       drift=next;

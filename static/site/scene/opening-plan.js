@@ -1,6 +1,6 @@
 import {clamp01,smoothstep,scrollFollower,stretch,SCREENS_PER_SECOND} from '../lerp.js';
 
-// One second of playback per cue, including the full wave and curl.
+// One second of playback per cue, including both passes across the sheet.
 export const duration=19.5, cueEnd=duration, crossing=15.6;
 const written=19.1;
 export const cueTime=p=>p*duration;
@@ -28,12 +28,13 @@ export function openingStartup(){
     return travel-(travel-start)*hold*(1-smoothstep(ready));
   };
 }
-// Smooth short wheel steps once the plot fills the canvas. Direct seeks
-// and the live DOM at either end follow the actual page position.
+// Start absorbing wheel notches while the glass is still on the page.
+// The aperture, printed guides and camera all follow this single sample.
+// Direct seeks, playback and the live controls at the ends stay exact.
 export function openingScrollFollower(touch){
-  const screens=openingScreens(touch), start=cuePhase(windowEnd*14);
+  const screens=openingScreens(touch), start=cuePhase(.26);
   const follow=scrollFollower(40,1.1/screens,p=>
-    smoothstep((p-start)*screens/.42)*smoothstep((release-p)*screens/.76),
+    smoothstep((p-start)/cuePhase(.65))*smoothstep((release-p)*screens/.76),
     {settle:.125,track:.26});
   // Don't pay for a missed refresh with one oversized camera step. Keep
   // exact seeks, playback and the first sample after a suspension intact.

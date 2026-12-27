@@ -17,7 +17,10 @@ async function check(browser){
   await page.goto(url);
   const result=await page.eval(async writeRoll=>{
     const scene='/static/site/scene/';
-    const [{PLOT_VS,FOLD_VS},{BASE},{readStars},{siderealMotion},{plate,descent},{columns,rows,facades,foldPose,foldTime,ballAt,ballRadius,ballRotation,takeoff}]=await Promise.all([
+    const [{PLOT_VS,FOLD_VS},{BASE},{readStars},{siderealMotion},{plate,descent},{
+      columns,rows,sheetStrips,crest:apex,airtime,
+      sheetSize,facades,foldPose,foldTime,ballAt,ballRadius,ballRotation,trough,takeoff,
+    }]=await Promise.all([
       'glsl/fold.js','glsl/sidereal.js','star-field.js','sidereal-motion.js','fit-plan.js','fold-plan.js',
     ].map(src=>import(scene+src)));
     const photo=new Image();
@@ -53,7 +56,7 @@ async function check(browser){
       for(const [key,x] of Object.entries(uniforms)){
         const location=gl.getUniformLocation(p,key);
         if(typeof x==='number')gl.uniform1f(location,x);
-        else gl['uniform'+x.length+'fv'](location,x);
+        else gl['uniform'+Math.min(4,x.length)+'fv'](location,x);
       }
       const out=new Float32Array(count*instances*(varyings.length===2?5:4));
       const buffer=gl.createBuffer();
@@ -100,31 +103,32 @@ async function check(browser){
         testPoint=vec4(dot(d,tangent),dot(d,cross(lift,tangent)),dot(tangent,lift),length(lift));
         gl_Position=vec4(0.,0.,0.,1.);
       }`;
-    const hz=60,steps=[],portrait=[];
-    for(const phone of [0,1]){
-      // Only the shell and fan change scale for the portrait camera.
-      for(let i=phone?9*hz:0;i<takeoff*hz;i++){
-        if(!writeRoll && i%13)continue;
-        const t=i/hz,end=(i+1)/hz,seconds=(t+end)/2;
-        const pose=foldPose(seconds,phone ? .46 : 1.6);
-        const [dx,dy,orthogonal,unit]=probe(travel,1,{
-          ...pose,seconds,endpoints:[...ballAt(t),...ballAt(end)],
-        })[0];
-        if(Math.abs(orthogonal)>.001 || Math.abs(1-unit)>.001)throw Error('Invalid tangent frame at '+t);
-        if(writeRoll){
-          (phone?portrait:steps).push(Math.round(dx*1e5),Math.round(dy*1e5));
-        }else{
-          const a=ballRotation(t,phone),b=ballRotation(end,phone);
-          const cosine=Math.min(1,a.reduce((sum,x,j)=>sum+x*b[j],0));
-          if(Math.abs(2*ballRadius*Math.acos(cosine)-Math.hypot(dx,dy))>.0001)
-            throw Error('Bead slipped at '+t+'s. Refresh with --write-roll');
-        }
+    // Both cameras see the same sheet, so the inlay has one rolling frame.
+    const liftoff=apex-airtime/2, landing=apex+airtime/2;
+    const hz=60,steps=[];
+    for(let i=0;i<takeoff*hz;i++){
+      if(!writeRoll && i%13)continue;
+      const t=i/hz,end=(i+1)/hz,seconds=(t+end)/2;
+      const [dx,dy,orthogonal,unit]=probe(travel,1,{
+        ...foldPose(seconds,1.6),seconds,endpoints:[...ballAt(t),...ballAt(end)],
+      })[0];
+      if(Math.abs(orthogonal)>.001 || Math.abs(1-unit)>.001)throw Error('Invalid tangent frame at '+t);
+      if(writeRoll){
+        steps.push(Math.round(dx*1e5),Math.round(dy*1e5));
+      }else if(t<liftoff || t>=landing+.2){
+        // The inlay coasts through the gap and takes up the landing.
+        const a=ballRotation(t),b=ballRotation(end);
+        const cosine=Math.min(1,a.reduce((sum,x,j)=>sum+x*b[j],0));
+        if(Math.abs(2*ballRadius*Math.acos(cosine)-Math.hypot(dx,dy))>.0001)
+          throw Error('Bead slipped at '+t+'s. Refresh with --write-roll');
       }
     }
-    if(writeRoll)return {hz,steps,portrait};
+    if(writeRoll)return {hz,steps};
 
-    const data=facades(), folds=[], stride=2*columns*5;
+    const data=facades(), folds=[];
     if(data.length!==2*columns*8)throw Error('Incomplete facade attributes');
+    // The optional four side walls follow the ruled surface in the draw.
+    // Probe the top rows only, in the same order at every cue.
     const project=(size,seconds,frame=[0,0,180,120])=>probe(FOLD_VS,2*columns,
       {...foldPose(seconds,size[0]/size[1]),size,seconds,frame},rows,data,true);
     // Recover the printed line centres. The trace has 33 samples, resampled
@@ -190,7 +194,7 @@ async function check(browser){
     for(const [w,h,frame] of tiles){
       for(const seconds of [.88,1,1.13,1.24,1.3,1.38,1.5]){
         const params={...foldPose(seconds,w/h),size:[w,h],seconds,frame};
-        const [x,y,r]=probe(bead,4,params,2,null,false,74)[4];
+        const [x,y,r]=probe(bead,4,params,1,null,false,74)[0];
         const k=openingPose(cuePhase(seconds),0,h).cover;
         const right=(frame[0]+frame[2])*k+w*(1-k), bottom=(frame[1]+frame[3])*k+h*(1-k);
         if(Math.min(x-frame[0]*k,right-x,y-frame[1]*k,bottom-y)<r+2)
@@ -199,43 +203,56 @@ async function check(browser){
     }
     // Smooth material coordinates alone cannot detect a jolt from a moving
     // fold. Bound the screen velocity and its change on the real camera.
-    for(const [w,h,frame] of tiles.slice(0,2)){
-      let last,velocity,turn=0;
+    for(const [w,h,frame] of [...tiles.slice(0,2),[320,800,[14,113,96,64]]]){
+      let last,velocity;
       const route=[];
       for(let i=0;i<=duration*cuePhase(14.1)*60;i++){
         const seconds=foldTime(cueTime(i/(60*duration)));
         const params={...foldPose(seconds,w/h),size:[w,h],seconds,frame};
-        const [x,y,r]=probe(bead,4,params,2,null,false,74)[4];
+        const [x,y,r]=probe(bead,4,params,1,null,false,74)[0];
         if(last){
-          const dx=(x-last[0])/h,dy=(y-last[1])/h;
-          if(seconds>2 && seconds<takeoff && Math.hypot(dx,dy)<.001)
-            throw Error('Roll stalled on '+[w,h,seconds]);
-          if(Math.hypot(dx,dy)>.011 || (velocity && Math.hypot(dx-velocity[0],dy-velocity[1])>.0008))
+          const dx=(x-last[0])/h,dy=(y-last[1])/h,speed=Math.hypot(dx,dy);
+          if(seconds>2 && seconds<takeoff && speed<.001)
+            throw Error('Roll stalled on '+[w,h,seconds,speed]);
+          // The bead should carry its momentum through the bottom
+          // of the bank, even where its vertical speed reaches zero.
+          if(Math.abs(seconds-trough)<.08 && speed<(w<h?.15:.38)/60)
+            throw Error('Braked in the trough on '+[w,h,seconds,speed]);
+          if(speed>.011 || (velocity && Math.hypot(dx-velocity[0],dy-velocity[1])>.0008))
             throw Error('Abrupt roll on '+[w,h,seconds,dx,dy]);
-          // Signed angle around the camera axis. A straight traverse
-          // could match both extrema without ever following the coil.
-          if(seconds>9.4 && seconds<12){
-            const a=last[0]-w/2,b=last[1]-h/2,c=x-w/2,d=y-h/2;
-            turn+=Math.atan2(a*d-b*c,a*c+b*d);
-          }
           velocity=[dx,dy];
         }
         last=[x,y];
         route.push({seconds,x,y,r});
       }
       const at=t=>route.find(sample=>sample.seconds>=t);
-      const near=at(3.8),far=at(4.75),crest=at(7.49),face=at(8.4),trough=at(9);
-      // Check the visible course as well as spin. The earlier route
-      // circled the centre while the rotating sheet did most of the work.
-      if(at(4.95).x-at(3.56).x<.34*w || at(7.52).x-at(8.65).x<.21*w ||
-         at(12.89).x-at(11.11).x<.19*w)
-        throw Error('Lost the bank, diagonal descent or run up the ridge on '+[w,h]);
-      if(route.some(({x,y,r})=>Math.min(x,w-x,y,h-y)<r))
-        throw Error('Clipped the roll on '+[w,h]);
-      if(near.x>=w/2 || far.x<=w/2 || near.r<far.r*2)
-        throw Error('Lost depth through the flip on '+[w,h]);
-      if(face.r<1.25*crest.r || trough.y-crest.y<.38*h || turn>-5)
-        throw Error('Lost the wave or spiral on '+[w,h,turn]);
+      // Between the opening aperture and the leap, there is one wide
+      // turn around the left wall. A second orbit adds lateral travel
+      // even when the camera and endpoints still line up.
+      const approach=route.filter(p=>p.seconds>=2.66 && p.seconds<=liftoff);
+      const bank=approach.reduce((a,b)=>a.x<b.x?a:b);
+      const near=approach.reduce((a,b)=>a.y>b.y?a:b);
+      const far=at(liftoff), crest=at(apex), low=at(trough), left=at(10.23);
+      let distance=0;
+      for(let i=1;i<approach.length;i++)distance+=Math.abs(approach[i].x-approach[i-1].x);
+      const sweep=approach[0].x+approach.at(-1).x-2*bank.x;
+      if(approach[0].x-bank.x<.15*w || far.x-bank.x<.20*w || distance-sweep>.12*w)
+        throw Error('Lost the single banked turn on '+[w,h,bank.x,sweep,distance]);
+      if(near.r<far.r*1.15 || near.y-far.y<(w<h?.15:.25)*h)
+        throw Error('Lost depth on the first bank on '+[w,h,near.r,far.r,near.y,far.y]);
+      if(crest.x-left.x<.30*w || at(takeoff).x-left.x<.19*w)
+        throw Error('Lost the return from the catch on '+[w,h]);
+      const clipped=route.find(({x,y,r})=>Math.min(x,w-x,y,h-y)<r);
+      if(clipped)throw Error('Clipped the roll on '+[w,h,clipped.seconds,clipped.x,clipped.y,clipped.r]);
+      // The camera now holds back during the catch. The descent should
+      // still read in both the silhouette's size and its vertical travel.
+      if(low.r<(w<h?1.25:1.35)*crest.r || low.y-crest.y<(w<h?.20:.36)*h)
+        throw Error('Lost the descent into the catch on '+[w,h,low.r/crest.r,(low.y-crest.y)/h]);
+      // Measure the whole illuminated arc. The moving lens should
+      // settle within a couple of pixels of the final sun longitude.
+      const longitude=route.at(-1).x;
+      if(route.some(p=>p.seconds>takeoff && p.x>longitude+.003*h))
+        throw Error('Bead overshot the sun on '+[w,h]);
     }
     // After the printed well, moving just the bead must leave the
     // undented sheet intact, including the slope under the footprint.
@@ -264,42 +281,55 @@ async function check(browser){
         vec2 px=(.5+vec2(.5,-.5)*centre.xy/centre.w)*size;
         testPoint=vec4(px,length(toBall),world.y);
       }`;
+    const contactAt=(params,col,row)=>probe(contact,1,params,row+1,null,false,2*col)[row];
     for(const [w,h] of [[1440,900],[390,844],[320,800]]){
-      // The tip must physically rise and fall while the ball carries
-      // the same upward velocity through release on both layouts.
-      const launch=dt=>{
+      // The arch lifts the ball into the sun. Limit the speed of its
+      // last stroke and the rise after release to rule out a second leap.
+      const carry=dt=>{
         const seconds=takeoff+dt;
         const params={...foldPose(seconds,w/h),seconds,size:[w,h],frame:[0,0,180,120]};
-        const [x,y,r]=probe(bead,4,params,2,null,false,74)[4];
+        const [x,y,r]=probe(bead,4,params,1,null,false,74)[0];
         const [u,v]=ballAt(takeoff);
         const col=Math.round((u+1)*(columns-1)/2),row=Math.round((v+1)*rows/2);
-        const tip=probe(contact,1,params,row+1,null,false,2*col)[row][3];
+        const tip=contactAt(params,col,row)[3];
         return {x:x/h,y:y/h,r:r/h,tip};
       };
-      const [low,before,off,after,high]=[-.72,-.01,0,.01,.72].map(launch);
-      const up=before.y-off.y,air=off.y-after.y;
-      if(off.tip-low.tip<.14 || off.tip-high.tip<.10 || off.y-high.y<3*off.r)
-        throw Error('Ridge did not launch the bead at '+[w,h]);
-      if(up<.0018 || Math.abs(up-air)>.00022 ||
+      const [low,before,off,after,sun]=[-.72,-.01,0,.01,.32].map(carry);
+      const up=before.y-off.y, rise=off.y-after.y;
+      if(off.tip-low.tip<.05 || Math.abs(after.tip-before.tip)>.005 || Math.abs(off.y-sun.y)>off.r)
+        throw Error('Lost the gentle carry into sunrise at '+[w,h,off.tip-low.tip,after.tip-before.tip,(off.y-sun.y)/off.r]);
+      if(Math.abs(up-rise)>.00022 ||
          Math.abs(before.x+after.x-2*off.x)>.0005 || Math.abs(after.r-before.r)>.0002)
-        throw Error('Discontinuous takeoff at '+[w,h,up,air]);
-      for(const t of [2.66,3.7,4.5,5.67,6.9,7.49,8.64,9.2,10.35,11.1,11.7,12.8,12.92,12.95,13.3,13.7,14.1]){
-        const seconds=foldTime(t);
+        throw Error('Discontinuous sunrise at '+[w,h,up,rise]);
+      let lastGap=Infinity;
+      for(const seconds of [2.66,3.7,4.5,5.67,liftoff,6.9,7.1,7.26,apex,7.49,7.61,
+        landing-.2,landing-.1,landing-.025,landing,7.97,8.12,8.64,trough,10.35,11.1,
+        11.7,12.8,12.89,takeoff,12.95,13.3,13.7,14.1]){
         const params={...foldPose(seconds,w/h),seconds,size:[w,h],frame:[0,0,180,120]};
-        const pts=probe(bead,4,params,2,null,false,74);
+        const pts=probe(bead,4,params,1,null,false,74);
         const [x,y,r,error]=pts[0];
         if(error<0 || r<4 || Math.min(x,w-x,y,h-y)<r)
-          throw Error('Bead left the frame at '+[w,h,t,x,y,r]);
+          throw Error('Bead left the frame at '+[w,h,seconds,x,y,r]);
         if(seconds>=takeoff && error>.001)
-          throw Error('Sun and bead diverged at '+[w,h,t,error]);
+          throw Error('Sun and bead diverged at '+[w,h,seconds,error]);
         if(seconds<takeoff){
           const col=Math.round((params.bead[0]+1)*(columns-1)/2);
           const row=Math.round((params.bead[1]+1)*rows/2);
           params.bead=[2*col/(columns-1)-1,2*row/rows-1];
-          const [u,v,d]=probe(contact,1,params,row+1,null,false,2*col)[row];
-          const [cx,cy]=probe(bead,4,params,2,null,false,74)[4];
-          if(Math.abs(d-1)>.001 || Math.hypot(u-cx,v-cy)>.01)
-            throw Error('Lost contact with grid at '+[w,h,t,d,u,v,cx,cy]);
+          const [u,v,d]=contactAt(params,col,row);
+          const [cx,cy]=probe(bead,4,params,1,null,false,74)[0];
+          if(Math.hypot(u-cx,v-cy)>.01)throw Error('Shadow slipped at '+[w,h,seconds]);
+          if((seconds<=liftoff || seconds>=landing) && Math.abs(d-1)>.001)
+            throw Error('Lost contact with grid at '+[w,h,seconds,d,u,v,cx,cy]);
+          if(d<.999 || (Math.abs(seconds-apex)<.15 && d<2.5))
+            throw Error('Missed the crest at '+[w,h,seconds,d]);
+          // The shadow should close progressively. In the last 25 ms
+          // there must be less than a tenth of a radius left to fall.
+          if(seconds>=landing-.2 && seconds<=landing){
+            if(d>lastGap+.001 || (seconds>=landing-.025 && d>1.1))
+              throw Error('Abrupt catch at '+[w,h,seconds,lastGap,d]);
+            lastGap=d;
+          }
         }
         samples+=pts.length;
       }
@@ -307,14 +337,26 @@ async function check(browser){
 
     // Capture the production shader's world and UV outputs directly.
     // Drawing points retains strip order, including both copies of a seam.
-    const profiles=[];
+    const profiles=[], stride=columns*10;
     for(const size of [[1440,900],[390,844]]){
-      const frame=time=>{
-        const seconds=foldTime(time);
-        return probe(FOLD_VS,2*columns,{...foldPose(seconds,size[0]/size[1]),seconds,size},rows,data);
+      const frame=seconds=>{
+        const mesh=probe(FOLD_VS,2*columns,
+          {...foldPose(seconds,size[0]/size[1]),seconds,size},sheetStrips(seconds),data);
+        // The four edges, when visible, must meet the unbroken top.
+        if(mesh.length!==rows*stride){
+          if(mesh.length!==(rows+4)*stride)throw Error('Unexpected sheet layout at '+seconds);
+          for(let edge=0;edge<4;edge++)for(let j=0;j<(edge<2?columns:rows+1);j++){
+            const x=edge<2?j:(edge-2)*(columns-1), r=edge<2?edge*rows:j;
+            const top=Math.min(r,rows-1)*stride+x*10+(r===rows?5:0);
+            const side=(rows+edge)*stride+j*10;
+            for(let k=0;k<5;k++)if(Math.abs(mesh[top+k]-mesh[side+k])>1e-5)
+              throw Error('Detached edge '+edge+' at '+[seconds,x,r]);
+          }
+        }
+        return mesh.subarray(0,rows*stride);
       };
       const history=[];
-      for(const seconds of [1.9,3.6,5.7,7.49,8.5,8.988,9.4,9.9,11.45,12.55,13.8,15.5]){
+      for(const seconds of [1.9,2.77,3.6,4.9,5.7,6.3,6.71,apex,landing,8.5,trough,10.4,11.45,12.55,12.89,13.8,15.5]){
         const mesh=frame(seconds), prev=history.at(-1)?.mesh;
         const label=size.join('x')+' at '+seconds+'s';
         let change=0;
@@ -331,7 +373,7 @@ async function check(browser){
           if(prev)for(let k=0;k<3;k++)change+=(mesh[i+k]-prev[i+k])**2;
         }
         change=Math.sqrt(change/(columns*rows));
-        if(prev && change<.05)throw Error('Stationary mesh on '+label);
+        if(prev && seconds>=6.71 && change<.005)throw Error('Stationary mesh on '+label);
         // A tilted plane also has depth range. Measure displacement out
         // of the plane through three interior vertices in world space.
         const point=(u,v)=>{
@@ -344,29 +386,41 @@ async function check(browser){
         let variance=0;
         for(let i=0;i<mesh.length;i+=10)
           variance+=((mesh[i]-a[0])*nx+(mesh[i+1]-a[1])*ny+(mesh[i+2]-a[2])*nz)**2;
-        const relief=Math.sqrt(variance/(columns*rows))/Math.hypot(nx,ny,nz);
-        if(!(relief>.05))throw Error('Flat grid on '+label);
+        const relief=Math.sqrt(variance/(mesh.length/10))/Math.hypot(nx,ny,nz);
+        if([3.6,apex,10.4].includes(seconds) && !(relief>.1))throw Error('Flat bank on '+label);
         const stats={size:size.join('x'),seconds,relief,change};
-        if(seconds===7.49){
-          // The crest rolls over physically. Look for triangles that face
-          // back down towards the water, independent of the moving camera.
-          let overturned=0;
+        if(seconds>=2.58 && seconds<=takeoff){
+          // A bank can tilt, but neither triangle of a cell may flip.
+          // After the print opens, measure lengths and angles in 3D,
+          // including the loaded patch under the ball.
+          const du=2*sheetSize[0]/(columns-1),dv=2*sheetSize[1]/rows;
+          let stretch=0,shear=0;
           for(let i=0;i<mesh.length;i+=10){
             if(i%stride===stride-10)continue;
-            const dx=mesh[i+10]-mesh[i], dz=mesh[i+12]-mesh[i+2];
-            if(dx*(mesh[i+7]-mesh[i+2])>dz*(mesh[i+5]-mesh[i]))overturned++;
+            const dx=mesh[i+10]-mesh[i],dy=mesh[i+11]-mesh[i+1],dz=mesh[i+12]-mesh[i+2];
+            const tx=mesh[i+5]-mesh[i],ty=mesh[i+6]-mesh[i+1],tz=mesh[i+7]-mesh[i+2];
+            const bx=mesh[i+15]-mesh[i+5],bz=mesh[i+17]-mesh[i+7];
+            const rx=mesh[i+15]-mesh[i+10],rz=mesh[i+17]-mesh[i+12];
+            if(!(dz*tx>dx*tz && bz*rx>bx*rz))throw Error('Overturned surface on '+label);
+            if(seconds<6.71)continue;
+            const by=mesh[i+16]-mesh[i+6],ry=mesh[i+16]-mesh[i+11];
+            stretch=Math.max(stretch,Math.abs(Math.hypot(dx,dy,dz)/du-1),Math.abs(Math.hypot(tx,ty,tz)/dv-1),
+              Math.abs(Math.hypot(bx,by,bz)/du-1),Math.abs(Math.hypot(rx,ry,rz)/dv-1));
+            shear=Math.max(shear,Math.abs(dx*tx+dy*ty+dz*tz)/(du*dv),Math.abs(bx*rx+by*ry+bz*rz)/(du*dv));
           }
-          if(overturned<.001*columns*rows)throw Error('Lost the plunging crest on '+label);
-          stats.overturned=overturned;
+          if(seconds>=6.71){
+            if(!(stretch<.005 && shear<.01))throw Error('Stretched grid on '+label+' '+[stretch,shear]);
+            Object.assign(stats,{stretch,shear});
+          }
         }
-        if(seconds===12.55){
-          // Keep the fan intact until the launch. No roof should
-          // break through the shell while the bead is still inside.
+        if(seconds===12.89){
+          // A continuous arch should reach the horizon without any roofs
+          // breaking through the sheet under the bead.
           const spire=(490+148)/2*10+(rows-1)*stride+6;
           const step=Math.abs(mesh[spire]-.5*(mesh[spire-10]+mesh[spire+10]));
           const lip=[.1,.3,.5,.7,.9].map(u=>point(u,.1)[1]);
           const depth=Math.max(...lip)-Math.min(...lip);
-          if(step>.01 || depth<.15)throw Error('Broken fan on '+label+' '+[step,depth]);
+          if(step>.01 || depth<.15)throw Error('Broken ramp on '+label+' '+[step,depth]);
         }
         if(seconds===15.5){
           // Recover the far roofline in the About print's coordinates.
@@ -399,23 +453,24 @@ async function check(browser){
         folds.push(stats);
         history.push({seconds,mesh});
       }
-      // Sample the projected surface on both sides of the 4D turn,
-      // change of lens, ripple onset and breaker handoff.
-      for(const seconds of [1.04,1.32,3.24,4.53,5.35,6.69,7.78,8.5,8.988,9.62,9.72]){
-        const before=project(size,seconds-.0001), after=project(size,seconds+.0001);
+      // Check both sides of the print, leap, catch and city handoff.
+      for(const seconds of [1.06,1.32,2.58,3.24,4.1,5.88,liftoff,apex,landing,8.5,trough,10.28,11.4,takeoff,13.58]){
+        const source=project(size,seconds-.0001), target=project(size,seconds+.0001);
         let jump=0, low=1, high=-1;
-        for(let i=0;i<before.length;i+=4){
-          const x=before[i]/before[i+3], y=before[i+1]/before[i+3];
-          if(before[i+3]<=0 || Math.abs(x)>1 || Math.abs(y)>1)continue;
-          const dx=(x-after[i]/after[i+3])*size[0]/2, dy=(y-after[i+1]/after[i+3])*size[1]/2;
+        for(let i=0;i<source.length;i+=4){
+          const x=source[i]/source[i+3], y=source[i+1]/source[i+3];
+          if(source[i+3]<=0 || Math.abs(x)>1 || Math.abs(y)>1)continue;
+          const dx=(x-target[i]/target[i+3])*size[0]/2, dy=(y-target[i+1]/target[i+3])*size[1]/2;
           jump=Math.max(jump,Math.hypot(dx,dy));
           low=Math.min(low,y);
           high=Math.max(high,y);
         }
         const height=(high-low)/2;
-        // The first ripple is still in the tile. At the start of the
-        // rotation it has grown to about a sixth of a portrait viewport.
-        const minHeight=seconds===1.04?.1:seconds===1.32?.14:.2;
+        // The first samples are still inside the printed tile.
+        // At sunrise the camera looks along the arch, so the visible
+        // arc in a portrait frame is limited by its screen width.
+        const ramp=Math.min(.2,.15*size[0]/size[1]);
+        const minHeight=seconds===1.06?.1:seconds===1.32?.14:seconds>=takeoff?ramp:.2;
         if(!(height>minHeight && jump<1))throw Error('Fold lost continuity '+JSON.stringify({size,seconds,height,jump}));
         profiles.push({size:size.join('x'),seconds,height,jump});
       }
@@ -513,13 +568,10 @@ async function check(browser){
   if(writeRoll){
     const format=a=>a.join(',').replace(/((?:-?\d+,){24})/g,'$1\n  ');
     const data=`// Generated by tools/site/reel_check.mjs --write-roll. Pairs of tangent
-// distances in 1/100000 world units per step. Portrait replaces the tail.
+// distances in 1/100000 world units per step.
 export const hz=${result.hz};
 export const steps=[
   ${format(result.steps)}
-];
-export const portrait=[
-  ${format(result.portrait)}
 ];
 `;
     writeFileSync(new URL('../../static/site/scene/roll-steps.js',import.meta.url),data);

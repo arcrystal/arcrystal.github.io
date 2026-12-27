@@ -4,9 +4,12 @@ import { ORDER_SECONDS } from '../../lerp.js';
 import { DURATION, CROSSING, IMPACT } from './passage.js';
 
 export function passage(archive, frames, scope) {
+  const board = archive.closest('main')?.querySelector('#band-chess .pv-board-wrap');
   const body = archive.querySelector('.band-body');
   let layer, sea, prints, shot, layout, preparing;
-  let previous, previousBox, previousNight, ready = false, failed = false, decoded = false;
+  let previous, previousBox, previousNight, previousLive, ready = false, failed = false, decoded = false, packed = false;
+  const handoff = { live: true };
+
   function hide() {
     if (!layer || layer.hidden) return;
     layer.hidden = true;
@@ -14,13 +17,31 @@ export function passage(archive, frames, scope) {
     body.style.visibility = '';
   }
 
+  function release() {
+    hide();
+    shot?.dispose();
+    prints?.dispose();
+    if (sea) sea.width = sea.height = 0;
+    layer?.remove();
+    shot = prints = layer = sea = undefined;
+  }
+
   function fallback(err) {
     if (scope.disposed || failed) return;
     failed = true;
-    hide();
+    release();
     console.warn('The Chess chapter is using the still board.', err);
     document.documentElement.classList.add('ink-static');
     document.dispatchEvent(new CustomEvent('ink:static'));
+  }
+
+  function packPrints() {
+    if (!prints || !decoded || failed || scope.disposed) return;
+    prints.measure(layout).then(complete => {
+      if (!complete || failed || scope.disposed) return;
+      packed = true;
+      previous = undefined;
+    }).catch(fallback);
   }
 
   async function load() {
@@ -33,8 +54,7 @@ export function passage(archive, frames, scope) {
     })).then(() => {
       if (scope.disposed) return;
       decoded = true;
-      previous = undefined;
-      prints?.measure(layout, decoded);
+      packPrints();
     }).catch(fallback);
     const [{ loadWash, ocean }, { createPrints }] = await Promise.all([import('./ocean.js'), import('./prints.js')]);
     const wash = await loadWash();
@@ -52,7 +72,7 @@ export function passage(archive, frames, scope) {
       return el;
     }
     sea = canvas();
-    const gl = sea.getContext('webgl2', { alpha: true, antialias: true });
+    const gl = sea.getContext('webgl2', { alpha: true, antialias: false });
     if (!gl) throw Error('WebGL2 unavailable');
     scope.on(sea, 'webglcontextlost', fallback);
     shot = await ocean(gl, wash, () => scope.disposed || failed);
@@ -63,12 +83,12 @@ export function passage(archive, frames, scope) {
     const plate = canvas();
     scope.on(plate, 'webglcontextlost', fallback);
     prints = createPrints(plate, frames);
-    prints.measure(layout, decoded);
+    packPrints();
     ready = true;
   }
   function prepare() {
     preparing ??= load().catch(fallback);
-    return (ready && decoded) || failed;
+    return (ready && packed) || failed;
   }
   function draw(p, w, h, box, dt) {
     if (p <= 0 || p >= 1) {
@@ -79,12 +99,14 @@ export function passage(archive, frames, scope) {
     if (!ready || failed) return;
     // A cold seek to the first two seconds can beat the photo decodes.
     // Leave the gallery in place until the contact sheet is available.
-    if (!decoded && p * DURATION < CROSSING) return hide();
+    if (!packed && p * DURATION < CROSSING) return hide();
     // Both canvases can be at rest during a theme change. Relight the same
     // frame together, keeping the lens and the current's history in place.
     const night = document.documentElement.dataset.theme === 'dark';
-    if (previous === p && previousNight === night && box.every((v, i) => v === previousBox[i])) return;
+    const live = p * DURATION > IMPACT && board?.classList.contains('is-gl');
+    if (previous === p && previousNight === night && previousLive === live && box.every((v, i) => v === previousBox[i])) return;
     previousNight = night;
+    previousLive = live;
     previousBox = box;
     // Filter only small wheel steps. Big seeks are absolute, and the
     // built-in player already advances at the display refresh rate.
@@ -92,7 +114,10 @@ export function passage(archive, frames, scope) {
     if (dt && gap > 0.0008 && gap < 0.45) p += (previous - p) * Math.exp(-dt / 0.04);
     previous = p;
     const t = p * DURATION;
-    const scale = Math.min(devicePixelRatio, 2, Math.sqrt(1450000 / (w * h)));
+    // Limit the shared multisample storage as well as the backing canvas.
+    // Keep the choice stable while paused, reversing or seeking.
+    const pixels = w < 650 || h < 470 ? 1000000 : 1320000;
+    const scale = Math.min(devicePixelRatio, 2, Math.sqrt(pixels / (w * h)));
     const width = Math.round(w * scale),
       height = Math.round(h * scale);
     if (sea.width !== width) sea.width = width;
@@ -107,13 +132,10 @@ export function passage(archive, frames, scope) {
     // The live game underneath carries the very same settled crests.
     const s = Math.max(0, Math.min(1, (t - IMPACT - .86) / .88));
     layer.style.opacity = String(1 - s * s * (3 - 2 * s));
-    if (s < 1) shot.render(t, w, h, box, t, night);
+    if (s < 1) shot.render(t, w, h, box, t, night, live ? handoff : null);
   }
   scope.add(() => {
-    hide();
-    shot?.dispose();
-    prints?.dispose();
-    layer?.remove();
+    release();
     if (failed) document.documentElement.classList.remove('ink-static');
   });
   return {
@@ -123,7 +145,7 @@ export function passage(archive, frames, scope) {
     measure(items) {
       previous = undefined;
       layout = items;
-      prints?.measure(layout, decoded);
+      packPrints();
     },
   };
 }

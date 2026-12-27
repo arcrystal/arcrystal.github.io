@@ -183,7 +183,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
     const base = w * h > 2.5e6 ? 0.32 : w * h > 0.6e6 ? 0.6 : 0.75;
     // The fine, folded shock fronts need more samples than the
     // diffuse gas. Keep this size fixed so scrubbing never reallocates.
-    const sc = time === null ? base : Math.min(.86, Math.sqrt(6.2e5/(w*h)));
+    const sc = time === null ? base : Math.min(.86, Math.sqrt(4.8e5/(w*h)));
     const tw = Math.max(1, Math.round(w * sc)), th = Math.max(1, Math.round(h * sc));
     if (!snap.gas || snap.gas.tw !== tw || snap.gas.th !== th) {
       if (snap.gas) { gl.deleteTexture(snap.gas.t); gl.deleteFramebuffer(snap.gas.fb); }

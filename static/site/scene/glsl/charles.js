@@ -29,6 +29,7 @@ vec3 crossRiver(vec2 uv,float tide,float train,float pixel){
   float scale=bridgeScale();
   // The bridge moves past more quickly than the distant city.
   float drift=.34*(1.-river)+.036*(1.-beat(14.66,15.6));
+  float pier=bank-mix(1.05,.151-.025*phone,river);
   float sunX=sunrise().x;
   vec2 shore=q;
   float wave=0.;
@@ -62,11 +63,31 @@ vec3 crossRiver(vec2 uv,float tide,float train,float pixel){
     float direct=mix(.40,1.,front.a);
     c*=mix(.68,1.,front.a);
     c+=gold*glints*.12+path*(gold*glare+pearl*reflection*glints)*direct;
+    if(seconds<14.97){
+      // The last glint on the folded sheet breaks into horizontal
+      // fragments of light. Catch them on the rising bridge rib.
+      float fit=1.-.36*phone;
+      vec2 spark=shoreGlint();
+      // The swell bends the reflection into the opening just clear
+      // of the granite tower as it comes up into view.
+      spark-=vec2((.098-.012*phone)*beat(14.18,14.75),(.038+.017*phone)*beat(14.12,14.75));
+      float xArc=brGlint();
+      vec2 rib=vec2(xArc,brArch(xArc/123.-1.)+1.3)*(.001*scale);
+      rib+=vec2(-drift,pier-bank);
+      spark=mix(spark,rib,beat(14.67,14.93));
+      vec2 delta=(vec2(q.x,y)-spark)/fit;
+      float breadth=beat(13.59,14.33)*(1.-beat(14.69,14.9));
+      float stripe=delta.y+.014*(wave-.5)*breadth;
+      float glint=gauss(delta.x/(.012+.017*breadth))*gauss(stripe/max(.0022,pixel/fit));
+      float sheen=gauss(delta.x/.042)*gauss(delta.y/.024);
+      float hot=gauss(length(delta)/.008);
+      float handoff=1.-beat(14.8,14.97);
+      c+=handoff*(gold*sheen*(.28+1.17*glints)+pearl*(.78*hot+1.16*glint));
+    }
   }
   if(river>0.){
     // The viaduct is nearer than the far shore. Clear its leading edge
     // before the train arrives, and reflect it about its own footings.
-    float pier=bank-mix(1.05,.151-.025*phone,river);
     float dy=q.y-pier;
     vec2 p=vec2(q.x+drift,dy);
     if(dy<0.)p=vec2(shore.x+drift,-dy+(wave-.5)*(.03-dy));

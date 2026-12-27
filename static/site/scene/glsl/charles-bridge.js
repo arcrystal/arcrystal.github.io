@@ -10,6 +10,10 @@ float brBox(vec2 p,vec2 extent){
   vec2 d=abs(p)-extent;
   return max(d.x,d.y);
 }
+// The right springing of the first span catches the reflection. The
+// moving highlight meets the headlight above the crown at 15.26 s.
+float brGlint(){return mix(209.,50.,beat(14.87,15.59));}
+float brArch(float a){return 73.-65.*a*a;}
 
 // Four cars, three pairs of doors per car, as in the About Me print.
 // The windows travel with the train. The band of light passing through
@@ -85,7 +89,7 @@ vec3 bridge(vec3 behind,vec2 p,float train,float sunX,float pixel){
   if(y<105.){
     // The deck sits on open steel spandrels above curved arch ribs.
     float a=1.-abs(pier)*2./span;
-    float rib=y-(73.-65.*a*a);
+    float rib=y-brArch(a);
     float post=abs(mod(x+10.25,20.5)-10.25);
     float brace=abs(mod(x+.52*y,20.5)-10.25);
     float web=max(max(-rib,y-89.),min(post-1.1,brace-.78));
@@ -98,6 +102,19 @@ vec3 bridge(vec3 behind,vec2 p,float train,float sunX,float pixel){
     steel+=brGold*(.12+.64*flare)*(brCover(abs(y-99.)-.75,aa)
            +.52*brCover(abs(rib-.55)-.86,aa)*smoothstep(12.,20.,abs(pier)));
     c=mix(c,steel,brCover(frame,aa));
+    if(seconds>14.8 && seconds<15.39 && x>0. && x<span){
+      float across=x-brGlint();
+      float hot=gauss(across/12.);
+      float tail=gauss(across/67.)*smoothstep(-22.,9.,across);
+      float light=beat(14.8,14.94)*(1.-beat(15.23,15.39));
+      // Follow the steel itself, including the foreshortened lower
+      // edge close to the pier. The river samples the same stroke.
+      float d=(rib-1.3)*inversesqrt(1.+1.12*a*a);
+      float edge=gauss(d/max(1.62,1.62*aa));
+      vec3 stroke=brGold*(.50*hot+.28*tail)*gauss(d/6.);
+      stroke+=mix(brGold,pearl,hot)*edge*(1.32*hot+1.04*tail);
+      c+=light*(stroke+amber*.31*hot*gauss(d/17.));
+    }
   }
   c=brTrain(c,dx-2480.*(train-.58),y-100.,flare,aa);
   // Foreground lamps pass in front of the train and behind the towers.

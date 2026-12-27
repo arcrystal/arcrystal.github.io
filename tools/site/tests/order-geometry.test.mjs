@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DETAIL, TALL, TYPES } from '../../../static/site/scene/staunton.js';
 import { sculpt } from '../../../static/site/scene/order/sculpt.js';
-import { shellSamples } from '../../../static/site/scene/order/condensation.js';
+import { cageSamples, role, shellSamples } from '../../../static/site/scene/order/condensation.js';
+import { SEGMENTS, STRANDS, wispPaths } from '../../../static/site/scene/order/wisps.js';
 
 const set = Object.fromEntries([...TYPES].map(type => [type, sculpt(type)]));
 
@@ -33,6 +34,75 @@ test('the collecting mist traces the muzzle without filling in the hollow beneat
     assert.ok(!(x>.22 && y>.42 && y<.50));
   }
   assert.ok(nose>20 && neck>20);
+});
+
+test('smoke reaches the interior and the edge without filling the carved openings', () => {
+  for (const kind of TYPES) {
+    const mesh = set[kind], seed = 769 + role[kind];
+    const points = cageSamples(mesh, kind, 2560, seed);
+    assert.deepEqual(points, cageSamples(mesh, kind, 2560, seed));
+    assert.ok(points.every(Number.isFinite));
+    let core = 0, edge = 0;
+    for (let j = 0; j < points.length; j += 6) {
+      const [x,y,z,tx,ty,tz] = points.subarray(j,j+6);
+      const distance = Math.hypot(x-tx,z-tz);
+      if (distance > .065) core++;
+      if (distance < .018) edge++;
+      assert.equal(y,ty);
+      if (kind === 'N' && y > .25 || kind === 'B' && y > .60 || kind === 'K' && y > DETAIL.cross[7]) {
+        assert.equal(tx,x);
+        assert.ok(Math.abs(tz) <= Math.abs(z));
+      }
+      if (kind === 'R') {
+        const r = Math.hypot(tx,tz);
+        if (y > Math.fround(mesh.height - DETAIL.crenel[1])) assert.ok(r > .14);
+        else assert.ok(r <= Math.hypot(x,z) + 1e-6);
+      }
+    }
+    assert.ok(core > 500 && edge > 350, kind);
+  }
+});
+
+test('wisps follow connected paths with unit normals through each piece', () => {
+  const strand = SEGMENTS+1;
+  for (const [kind, mesh] of Object.entries(set)) {
+    const { vertices: v } = wispPaths(mesh,kind);
+    assert.equal(v.length, STRANDS*strand*6);
+    assert.ok(v.every(Number.isFinite));
+    let low = Infinity, high = 0, tip = 0;
+    for (let s=0; s<STRANDS; s++) {
+      const first = s*strand;
+      for (let i=0; i<=SEGMENTS; i++) {
+        const k = 6*(first+i);
+        const [x,y,z,nx,ny,nz] = v.subarray(k,k+6);
+        assert.ok(Math.abs(Math.hypot(nx,ny,nz)-1)<1e-6);
+        if (i) {
+          const prev = k-6;
+          const step = Math.hypot(x-v[prev], y-v[prev+1], z-v[prev+2]);
+          assert.ok(step>0 && step<.055, kind+' strand '+s);
+        }
+        if (s<6) { low=Math.min(low,y); high=Math.max(high,y); }
+        tip = Math.max(tip,y);
+        if (kind==='N' && y>.39 && y<.53) assert.ok(x<.2, 'open throat');
+        if (kind==='R' && y>Math.fround(mesh.height-DETAIL.crenel[1])) {
+          assert.ok(Math.hypot(x,z)>.14, 'open tower');
+        }
+      }
+    }
+    assert.ok(low<mesh.height*.15 && high>mesh.height*.9, kind+' distant contours');
+    assert.ok(tip>mesh.height*.96, kind+' upper detail');
+  }
+});
+
+test('the first knight wisp runs from the chest over the mane to the muzzle', () => {
+  const path = wispPaths(set.N,'N');
+  assert.deepEqual(path, wispPaths(set.N,'N'));
+  const point = i => path.vertices.subarray(6*i);
+  const chest = point(0), mane = point(SEGMENTS/3), ears = point(SEGMENTS*.5), nose = point(SEGMENTS);
+  assert.ok(chest[0]<-.2 && chest[1]<.4);
+  assert.ok(mane[0]<-.15 && mane[1]>.7);
+  assert.ok(ears[1]>.95);
+  assert.ok(nose[0]>.36 && nose[1]>.56 && nose[1]<.72);
 });
 
 for (const [type, mesh] of Object.entries(set)) {

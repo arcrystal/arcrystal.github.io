@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { duration, release, crossing, cueTime, cuePhase, cueEnd, exposeCity, glassPhase, openingScreens, openingProgress, openingPose, openingPhase, openingScrollFollower, openingStartup } from '../../../static/site/scene/opening-plan.js';
-import { facades, columns, rows, foldPose, foldTime, ballAt, ballRadius, ballRotation, ballTrace, takeoff, ridgeTip, launchSpeed } from '../../../static/site/scene/fold-plan.js';
-import { hz, steps, portrait } from '../../../static/site/scene/roll-steps.js';
+import { facades, columns, rows, crest, airtime, segments, spacing, sheetSize, sheetStrips, sheetBend, foldPose, foldTime, ballAt, ballRadius, ballRotation, ballTrace, takeoff, ridgeTip, launchSpeed, contactLoad, trough } from '../../../static/site/scene/fold-plan.js';
+import { hz, steps } from '../../../static/site/scene/roll-steps.js';
 import { createOpening, OPENING_JOBS } from '../../../static/site/scene/opening.js';
 import { descent, gradient, height, plate } from '../../../static/site/scene/fit-plan.js';
 import { createCover } from '../../../static/site/cover.js';
@@ -54,37 +54,75 @@ test('the bead rolls from the printed trace through the last ridge and unwinds o
 });
 
 test('the bead rolls continuously across the crest, down the face and off the ridge',()=>{
-  // The sheet makes the large turns. Check the motion relative to the
-  // material here and the projected spiral in reel_check.
+  // Measure motion relative to the material. reel_check measures the projected path.
   const hz=120;
   let prev=ballAt(1.2),velocity=[0,0];
   for(let i=1.2*hz+1;i<=takeoff*hz;i++){
     const t=i/hz, p=ballAt(t), v=p.map((x,k)=>(x-prev[k])*hz);
     assert.ok(distance(v,velocity)*hz<3.4,'Kink in the roll at '+t);
-    if(t>6.3 && t<8.6)assert.ok(v[1]<0,'Reversed on the wave at '+t);
+    if(t>6.85 && t<9.46)assert.ok(v[1]<0,'Reversed on the descent at '+t);
     prev=p;
     velocity=v;
   }
-  // Measure the crossing in the wave's coordinates. The grid rows
-  // themselves are now moving through the wave at the same time.
-  const waveRow=t=>{
-    const {bead:[,y],flow:[,f]}=foldPose(t,1.6);
-    return (y+f)/(1+y*f);
-  };
-  assert.ok(waveRow(6.3)>.35 && waveRow(8.6)<-.6);
-  assert.ok(ballAt(6.3)[1]-ballAt(8.6)[1]>.55);
+  assert.ok(ballAt(6.85)[1]>.6 && ballAt(9.46)[1]<-.39);
   assert.ok(distance(velocity,[launchSpeed,0])<.001);
+});
+
+test('the bead rounds the left bank once, leaving the turn open at liftoff',()=>{
+  const start=2.66, end=crest-airtime/2;
+  const at=t=>ballAt(t).map((x,i)=>x*sheetSize[i]);
+  let [x,y]=at(start),sweep=0,leaving=false;
+  for(let i=Math.ceil(start*hz);i<=end*hz;i++){
+    const [a,b]=at(i/hz);
+    const turn=Math.atan2(a*y-b*x,x*a+y*b);
+    assert.ok(turn>0 && turn<.035,'Turn reversed or skipped at '+i/hz);
+    if(leaving)assert.ok(a>x,'Started a second loop at '+i/hz);
+    else if(a>x){
+      assert.ok(x<-.65 && Math.abs(y)<.17,'Missed the left wall');
+      leaving=true;
+    }
+    sweep+=turn;
+    x=a;
+    y=b;
+  }
+  assert.ok(leaving);
+  assert.ok(sweep>Math.PI && sweep<1.5*Math.PI);
+  assert.ok(at(start)[1]<-.35 && x>.4 && y>.63);
+});
+
+test('one ridge runs ahead from the loaded wall, catches the ball and lifts the arch',()=>{
+  const catchTime=crest+airtime/2;
+  const separation=t=>{
+    const {bendAxis:[a,b],fan,ridge}=sheetBend(t);
+    const [x,y]=ballAt(t).map((q,i)=>q*sheetSize[i]);
+    return Math.atan2(fan*(a*x-b*y),1-fan*(b*x+a*y))/fan-ridge;
+  };
+  assert.ok(Math.abs(separation(3.85))<ballRadius && contactLoad(3.85)>2);
+  assert.ok(separation(5.5)<-.7 && separation(crest)<-.13);
+  assert.ok(Math.abs(separation(catchTime))<ballRadius*.25);
+  assert.ok(Math.abs(separation(catchTime+.3))<ballRadius);
+  for(const [from,to,sign] of [[3.5,6.69,1],[6.69,10.88,-1],[10.88,takeoff,1]]){
+    let previous=sheetBend(from).ridge;
+    for(let i=Math.floor(from*hz)+1;i<=to*hz;i++){
+      const t=i/hz, {ridge}=sheetBend(t);
+      assert.ok(sign*(ridge-previous)>=0 && Math.abs(ridge-previous)<.013);
+      assert.equal(sheetStrips(t),rows+4);
+      previous=ridge;
+    }
+  }
+  assert.ok(Math.abs(sheetBend(takeoff).ridge)<1e-8);
 });
 
 test('the roll keeps crossing the grid while the sheet turns beneath it',()=>{
   // Arc lengths in the tangent frame exclude movement of the surface.
-  // Check both banks and the inside of the coil, where the sheet alone
-  // can carry a stationary ball through a long arc on screen.
   for(const [from,to] of [[2,3.6],[3.6,5.6],[6.3,8.6],[9.5,10.6],[10.7,12.1]]){
     let angle=0;
     for(let i=from*hz;i<to*hz;i++){
       const turn=Math.hypot(steps[2*i],steps[2*i+1])*1e-5/ballRadius;
-      assert.ok(turn<.26,'Inlay strobes at '+i/hz);
+      // The deep well covers more arc length. Even at the fastest
+      // point it takes at least 16 frames to complete one revolution.
+      const limit=i/hz>2.36 && i/hz<6.4 ? 2*Math.PI/16 : .26;
+      assert.ok(turn<limit,'Inlay strobes at '+i/hz);
       angle+=turn;
     }
     assert.ok(angle>2*Math.PI,'Lost the roll at '+from);
@@ -102,26 +140,75 @@ test('the fading mark stays on the last six contacts after an arbitrary seek',()
   assert.equal(ballTrace(14,trace),false);
 });
 
-test('the inlay turns by the folded arc length and stays registered across a resize',()=>{
+test('the sheet unloads at the crest, compresses at the trough and recovers before release',()=>{
+  assert.ok(contactLoad(7.49)<.25);
+  assert.ok(contactLoad(trough)>2);
+  assert.equal(contactLoad(takeoff-.005),1);
+  assert.equal(contactLoad(takeoff),1);
+  for(let i=1;i<takeoff*hz;i++){
+    const t=i/hz;
+    assert.ok(contactLoad(t)>0 && Math.abs(contactLoad(t)-contactLoad(t-1/hz))<.08);
+    assert.ok(foldTime(t)>foldTime(t-1/hz));
+  }
+});
+
+test('the inlay turns by the folded arc length and keeps spinning in flight',()=>{
   assert.equal(steps.length,2*takeoff*hz);
   assert.ok(distance(ballAt(takeoff),ridgeTip)<1e-8);
-  assert.deepEqual(ballRotation(takeoff+.3),ballRotation(takeoff));
-  for(const phone of [0,1,.45]){
-    const forward=Array.from({length:steps.length/2+1},(_,i)=>ballRotation(i/hz,phone));
-    ballRotation(12.3,1-phone);
-    for(let i=forward.length-2;i>=0;i--){
-      const step=k=>{
-        const j=k-steps.length+portrait.length;
-        return j<0?steps[k]:steps[k]+phone*(portrait[j]-steps[k]);
-      };
-      const d=Math.hypot(step(2*i),step(2*i+1))*1e-5;
-      const [a,b]=[forward[i],forward[i+1]];
+  // The last tangent carries through free flight until the disc lights.
+  const last=ballRotation(takeoff);
+  const turn=dot(last,ballRotation(takeoff-1/hz));
+  assert.ok(turn<.99999);
+  for(let i=1;i<=24;i++)
+    assert.ok(Math.abs(dot(ballRotation(takeoff+(i-1)/hz),ballRotation(takeoff+i/hz))-turn)<1e-9);
+  const forward=Array.from({length:steps.length/2+1},(_,i)=>ballRotation(i/hz));
+  const edge=Math.round((crest-airtime/2)*hz);
+  const spin=dot(forward[edge-1],forward[edge]);
+  for(let i=forward.length-2;i>=0;i--){
+    const d=Math.hypot(steps[2*i],steps[2*i+1])*1e-5;
+    const [a,b]=[forward[i],forward[i+1]];
+    if(i>=edge && i/hz<crest+airtime/2-.08)
+      assert.ok(Math.abs(dot(a,b)-spin)<1e-9,'Changed spin over the crest');
+    else if(i<edge || i/hz>=crest+airtime/2+.2)
       assert.ok(Math.abs(dot(a,b)-Math.cos(d/(2*ballRadius)))<1e-9);
-      const mid=ballRotation((i+.5)/hz,phone);
-      assert.ok(Math.abs(dot(a,mid)-Math.cos(d/(4*ballRadius)))<1e-9);
-      assert.deepEqual(ballRotation(i/hz,phone),a);
-    }
+    else assert.ok(Math.abs(dot(a,b)-dot(forward[i-1],a))<.002,'Abrupt touchdown');
+    const mid=ballRotation((i+.5)/hz);
+    assert.ok(Math.abs(dot(a,mid)-Math.sqrt((1+dot(a,b))/2))<1e-9);
+    assert.deepEqual(ballRotation(i/hz),a);
   }
+});
+
+test('the bank stays upright, with the same curvature and bead position on both layouts',()=>{
+  let last=sheetBend(0);
+  for(let i=1;i<=takeoff*hz;i++){
+    const t=i/hz, shape=sheetBend(t);
+    const {bendAxis,fan,profile}=shape;
+    assert.ok(Math.abs(Math.hypot(...bendAxis)-1)<1e-10);
+    assert.ok(distance(bendAxis,last.bendAxis)<.02 && Math.abs(fan-last.fan)<.02);
+    // The virtual apex cannot enter the sheet. Bound its angular
+    // extent in the same units as the sampled profile.
+    const reach=Math.hypot(...sheetSize);
+    assert.ok(Math.abs(fan)*reach<.6 && 1.25*reach<spacing*segments/2);
+    let changes=0;
+    for(let k=0;k<profile.length;k+=8){
+      const [x,y,z,bend,tx,ty,tz]=profile.subarray(k,k+7);
+      const g=[fan*x,fan*y,1+fan*z], tangent=[tx,ty,tz];
+      assert.ok(Math.abs(Math.hypot(...g)-1)<1e-5 && Math.abs(Math.hypot(...tangent)-1)<1e-5);
+      assert.ok(Math.abs(dot(tangent,g))<1e-5);
+      assert.ok(g[2]*tx-g[0]*tz>.2,'Overturned bank at '+t);
+      if(k && Math.abs(k/8-segments/2)*spacing<1.5 && bend*profile[k-5]<0)changes++;
+    }
+    if(t>4 && t<10.8)assert.ok(changes>=2,'Lost the ridges at '+t);
+    for(const aspect of [.4,1.6]){
+      const pose=foldPose(t,aspect);
+      for(const key in shape)assert.deepEqual(pose[key],shape[key]);
+      assert.deepEqual(pose.bead,ballAt(t));
+    }
+    last=shape;
+  }
+  assert.equal(sheetStrips(1),rows);
+  assert.equal(sheetStrips(3.6),rows+4);
+  assert.equal(sheetStrips(13.58),rows);
 });
 
 test('the last folds follow the two engraved Boston rooflines',()=>{
@@ -145,7 +232,7 @@ test('the last folds follow the two engraved Boston rooflines',()=>{
   }
 });
 
-test('the crest reaches the camera at 7.49 seconds and writing takes three seconds',()=>{
+test('the high bank stays at 7.49 seconds and writing takes three seconds',()=>{
   assert.equal(foldTime(cueTime(7.49/duration)),7.49);
   assert.ok(Math.abs((release-cuePhase(16.1))*duration-3)<1e-12);
 });
@@ -184,7 +271,12 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
     assert.equal(follow(.9,dt),.9,'A large seek should be immediate');
     assert.equal(follow(release,dt),release);
     assert.equal(follow(1,dt),1);
-    assert.equal(follow(.08,dt),.08);
+    assert.equal(follow(.005,dt),.005);
+    assert.equal(follow(.01,dt),.01);
+    assert.equal(follow(.08,0),.08);
+    const lift=follow(.09,dt);
+    assert.ok(lift>.08 && lift<.084,'Wheel notch jumped through the expanding frame');
+    for(let i=0;i<10;i++)follow(.09,dt);
     assert.equal(follow(.09,dt),.09);
   });
   test(view + ' quick reversals brake during catch-up and settle on the exact scroll sample',()=>{
@@ -319,22 +411,25 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
     assert.ok(last + poseAt(last).shift < 2, 'The last .001 must register with the live plate');
   });
 
-  test(view + ' camera pushes forward on one arc from the print through the curl to Boston',()=>{
+  test(view + ' camera descends once, holds through the catch and levels with Boston',()=>{
     const at=t=>foldPose(foldTime(cueTime(t/duration)),w/h);
     const start=at(0);
     assert.ok(distance(start.right,[.8,0,.6])<1e-6);
     assert.ok(distance(start.up,[.3,Math.sqrt(.75),-.4])<1e-6);
     assert.ok(at(cuePhase(7.49)*duration).up[1]>.95);
-    assert.ok(at(cuePhase(8.988)*duration).open>.5);
+    const range=t=>-dot(at(t).eye,at(t).forward);
+    for(let i=2*hz;i<=9*hz;i++)
+      assert.ok(range(i/hz)<=range((i-1)/hz),'Unexpected pullback at '+i/hz);
+    assert.ok(range(9.35)<range(13.34)-.25);
+    assert.ok(distance(at(6.92).up,at(8.3).up)<.024);
+    assert.ok(at(1.8).up[1]<start.up[1]);
     let prev=start;
     for(let i=1;i<=duration*100;i++){
       const pose=at(i/100);
       assert.deepEqual(pose,at(i/100));
       assert.equal(openingPhase(i/(duration*100)),i/(duration*100));
-      const step=pose.eye.map((x,k)=>x-prev.eye[k]);
-      const axis=pose.forward.map((x,k)=>(x+prev.forward[k])/2);
-      assert.ok(dot(step,axis)>-1e-9,'Camera backed up at '+i);
-      assert.ok(pose.right[2]<=prev.right[2] && pose.forward[1]>=prev.forward[1],'Orbit reversed at '+i);
+      assert.ok(pose.right[2]<=prev.right[2],'Camera reversed at '+i);
+      if(i>308)assert.ok(pose.up[1]>=prev.up[1],'Horizon rose twice at '+i);
       assert.ok(pose.focal>=prev.focal,'Lens pulled back at '+i);
       for(const key of ['eye','forward','right','up'])
         assert.ok(distance(pose[key],prev[key])<.05,'Camera jumped at '+i);
@@ -343,17 +438,14 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
     assert.deepEqual(at(cuePhase(crossing)*duration),at(duration),'Sun and camera should remain registered with the train');
   });
 
-  test(view + ' the grid opens, curls, fans out and folds before the sun clears the towers',()=>{
+  test(view + ' the launch lights the sheet before the waterfront rises',()=>{
     const at=t=>foldPose(t,w/h);
-    const times=[7.78,9.95,11.4,12.72,14.46,15.05,15.99];
-    const stages=['open','curl','bloom','shore','river','rise'];
-    for(const [i,key] of stages.entries()){
-      assert.equal(at(times[0])[key],0,key);
-      assert.equal(at(times[i+1])[key],1,key);
+    for(const [key,start,end] of [['bloom',10.42,takeoff],['shore',12.66,14.46],
+        ['river',13.75,15.05],['rise',13.21,crossing]]){
+      assert.equal(at(start)[key],0,key);
+      assert.equal(at(end)[key],1,key);
     }
     assert.ok(at(13.8).shore>0 && at(13.8).rise>0);
-    assert.equal(at(12.66).shore,0);
-    assert.equal(at(11.4).bloom,0);
     assert.ok(at(14.46).rise<.6,'Sun cleared the skyline before it rose');
   });
 
@@ -366,7 +458,7 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
     for(let i=poses.length-1;i>=0;i--){
       const pose=sample(i);
       assert.deepEqual(pose,poses[i]);
-      assert.ok(Object.values(pose).flat().every(Number.isFinite));
+      assert.ok(Object.values(pose).every(v=>typeof v==="number"?Number.isFinite(v):v.every(Number.isFinite)));
       assert.ok(pose.focal>0);
       const axes=[pose.forward,pose.right,pose.up];
       for(const a of axes)for(const b of axes)
@@ -374,11 +466,11 @@ for (const [view, touch, h] of [['desktop',false,900],['phone',true,844]]) {
       if(!i)continue;
       const prev=poses[i-1];
       // The horizontal angle closes continuously on the skyline, even
-      // while the camera climbs above the ripples and descends again.
+      // while the camera follows the bank and descends again.
       assert.ok(yaw(pose)>=0 && yaw(pose)<=yaw(prev),'Camera turned back at '+i);
       for(const key of ['eye','forward','right','up'])
         assert.ok(distance(pose[key],prev[key])<.05,'Camera jumped at '+i);
-      for(const k of ['open','curl','bloom','shore','river','rise'])
+      for(const k of ['bloom','shore','river','rise'])
         assert.ok(pose[k]>=prev[k] && pose[k]-prev[k]<.02,k+' discontinuity');
     }
   });
@@ -513,7 +605,7 @@ test('an empty landing releases normally and follows a mid-turn CSS colour chang
   assert.ok(!band.classList.contains('from-cover'));
 });
 
-test('the wave, grid, city and landing share one reusable WebGL target', () => {
+test('the sheet, city and landing share one reusable WebGL target', () => {
   const live = new Set(), noop = () => {};
   const allocate = () => { const handle = {}; live.add(handle); return handle; };
   const release = handle => assert.ok(live.delete(handle),'Releasing a stale WebGL handle');
@@ -574,9 +666,9 @@ test('the wave, grid, city and landing share one reusable WebGL target', () => {
   assert.deepEqual(draws[2].blend,[gl.ONE,gl.ONE_MINUS_SRC_ALPHA]);
   assert.deepEqual(seek(7.49),['dawn','fold','plot']);
   assert.equal(draws[2].count,4);
-  assert.equal(draws[2].instances,2);
+  assert.equal(draws[2].first,74);
   assert.ok(draws[2].depth);
-  assert.ok(distance(uniforms.attitude,ballRotation(7.49,uniforms.phone))<1e-10);
+  assert.ok(distance(uniforms.attitude,ballRotation(7.49))<1e-10);
   assert.ok(draws[1].depth);
   assert.equal(live.size,5,'One framebuffer, colour and depth attachments, and the warmed mesh');
   gl.drawingBufferHeight=720;
@@ -591,7 +683,7 @@ test('the wave, grid, city and landing share one reusable WebGL target', () => {
     assert.deepEqual(seek(seconds),bead?['dawn','fold','plot','charles']:['dawn','fold','charles']);
     assert.deepEqual(draws.map(d=>d.depth),bead?[false,true,true,false]:[false,true,false]);
     assert.equal(draws[1].blend,null);
-    assert.equal(draws[1].instances,rows);
+    assert.equal(draws[1].instances,sheetStrips(foldTime(seconds)));
     assert.equal(draws[1].count,columns*2);
     assert.equal(live.size,5,'The surface adds a vertex array and its buffer');
   }

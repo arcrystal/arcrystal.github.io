@@ -223,7 +223,9 @@ try {
        const cv=document.querySelector('.ink-passage:not([hidden]) canvas');
        if(!cv)return false;
        const gl=cv.getContext('webgl2');
-       return cv.clientWidth===innerWidth&&cv.clientHeight===innerHeight&&gl&&!gl.isContextLost();
+       // The fixed canvases share the page's content box. A stable
+       // scrollbar gutter can reserve part of the window on desktop.
+       return cv.clientWidth===document.querySelector('main').clientWidth&&cv.clientHeight===innerHeight&&gl&&!gl.isContextLost();
      },{timeout:30000});
      await active();
      if(o.mode==='ink-resize'){
@@ -231,7 +233,7 @@ try {
          await page.setViewport({width:w,height,mobile:width<600});
          await page.waitFor(()=> {
            const cv=document.querySelector('.ink-passage:not([hidden]) canvas');
-           return cv&&Math.abs(cv.width/cv.height-innerWidth/innerHeight)<.01;
+           return cv&&Math.abs(cv.width/cv.height-document.querySelector('main').clientWidth/innerHeight)<.01;
          });
          await active();
        }

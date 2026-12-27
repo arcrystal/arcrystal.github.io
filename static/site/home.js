@@ -182,16 +182,17 @@ export function mount(main, ctx) {
   };
   // Advance the camera once per tick. The header, caption, artwork and
   // live prints all read that same sample, even as a wheel step settles.
-  let photoHold, racingHold, scienceHold, playerCarry;
+  let photoHold, racingHold, scienceHold, inkHold, playerCarry;
   function holdState(hold, dt) {
     if (hold.sy !== frameY || dt !== undefined) {
       // During playback take the exact distance, including fractions of
       // a pixel, and keep the manual wheel filter on that same sample.
       const carry = hold.follow ? playerCarry?.() : null;
       const { y, p } = holdAt(frameY + (carry ?? 0), hold.top, hold.h, vh, hold.leadIn, hold.leadOut);
-      // A chapter jump can round either way by half a CSS pixel. Leave
-      // the first print clickable and release the game at the final pixel.
-      const edge = hold.passage ? .51 / Math.max(1, hold.h) : 0;
+      // WebKit can truncate a fractional chapter jump to the preceding
+      // CSS pixel. Leave the gallery clickable and start the live game
+      // even when the endpoint lies between two reachable coordinates.
+      const edge = hold.passage ? 1 / Math.max(1, hold.h) : 0;
       const raw = hold.follow ? hold.follow(p, carry == null ? dt : 0) : p <= edge ? 0 : p >= 1 - edge ? 1 : p;
       hold.y = y;
       if (hold.raw !== raw) hold.target = hold.ease(raw);
@@ -319,6 +320,7 @@ export function mount(main, ctx) {
     headerY = undefined;
     // Keep the Chess link's click mask aligned with the live board during the hold.
     const chessHeld = sections.find(s => s.stick && s.board && s.style === 'ink');
+    inkHold = chessHeld?.hold;
     getScene()?.setInkBoard?.(chessHeld
       ? [chessHeld.board[0], chessHeld.board[1] - chessHeld.stick.shift, chessHeld.board[2], chessHeld.board[3]]
       : null);
@@ -406,6 +408,16 @@ export function mount(main, ctx) {
     setTimeout(() => { tabbing = false; }, 0);
   });
   scope.on(main, 'focusin', e => {
+    // Native Tab can centre a summit control while the ridge is still
+    // translated, then leave it below the viewport as the ridge settles.
+    // Land once on entry. Let the browser follow focus within a tall band.
+    const ridge = tabbing && e.target.closest('.band--outdoors');
+    if (ridge && !ridge.contains(e.relatedTarget)) {
+      const i = bands.indexOf(ridge);
+      if (sections[i]?.hold && scrollY < chapterTimes[i].rest)
+        scrollTo({ top: Math.ceil(chapterTimes[i].rest), behavior: 'instant' });
+      return;
+    }
     const wrap = e.target.closest('.seam-wrap');
     if (!wrap || (!tabbing && !wrap.matches(':focus-visible'))) return;
     // Shift+Tab can land on a print from beyond the sticky region. The
@@ -659,8 +671,13 @@ export function mount(main, ctx) {
   function frame(dt) {
     // The hero host runs first. Read before any style writes and let all
     // subsequent hosts use this same sample, even while the page is moving.
-    const lastY = frameY;
-    frameY = scrollY;
+    const lastY = frameY, nextY = scrollY;
+    // On rotation WebKit can send a clamped scroll before resize. Keep
+    // the last valid ink sample for measure() instead of interpreting
+    // the shorter page's scroll offset against the old spacers.
+    if (nextY !== lastY && inkHold?.raw > 0 && inkHold.raw < 1 &&
+        (vh !== innerHeight || vw !== main.clientWidth)) return;
+    frameY = nextY;
     vel = approach(vel, (frameY - lastY) / Math.max(dt, 1 / 120) / Math.max(vh, 1), dt, 0.12);
     const before = photoHold?.raw, raceBefore = racingHold?.raw, skyBefore = scienceHold?.raw;
     if (scienceHold) holdState(scienceHold, dt);

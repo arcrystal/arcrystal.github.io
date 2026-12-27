@@ -11,7 +11,7 @@ import { launch, parseSize, REPO_ROOT } from './cdp.mjs';
 import { crossing, cuePhase } from '../../static/site/scene/opening-plan.js';
 
 const phase = cue => +cuePhase(cue).toFixed(8);
-const review = [2.66,5.35,7.49,8.33,8.64,8.82,9,9.07,9.27,9.9,10.8,11.4,12.06,12.67,13.54,
+const review = [2.66,3.85,4.46,5.35,6.85,7.49,7.82,7.95,8.12,8.33,8.64,8.82,9,9.07,9.27,9.9,10.8,11.4,12.06,12.67,13.54,
   13.86,14.35,15.3,15.66,16.38,17.6,18.72].map(phase);
 
 const { values: o } = parseArgs({ options: {
@@ -156,11 +156,11 @@ async function mount(baseTime) {
     }
     const t=cueTime(p), at=cue=>Math.abs(t-cue)<.00001;
     if(at(2.66) && peakWhite(.5*W,.5*H,.34)<200)
-      throw Error('The gold ring is missing at full bleed');
+      throw Error('Lost the highlight on the first bank at full bleed');
     if(at(7.49) && peakWhite(.5*W,.53*H,.18)<215)
-      throw Error('The wave crest did not catch the moving highlight');
+      throw Error('Lost the glint at the high bank');
     // A blank canvas can pass a two-way hash check. Verify the actual
-    // glint, blue shell, golden fan, folding bank and golden hour.
+    // glint, blue steel, launch ramp, waterfront and golden hour.
     if((at(2.66) || t>=2.66) && p<1){
       let dark=0, bright=0, gold=0, cyan=0;
       for(let i=0;i<pixels.length;i+=4){
@@ -173,10 +173,14 @@ async function mount(baseTime) {
       }
       const n=W*H;
       if(bright<.00018*n)throw Error('Lost the grid or its light at '+p);
+      // A valid projection can still leave the bead hidden behind a
+      // nearer ridge. Before sunrise only the bead and its trace are gold.
+      if(t>=2.66 && t<10.4 && gold<.00032*H*H)
+        throw Error('Lost the gold bead behind the sheet at '+p);
       if(t>8.1 && t<9.72 && (dark>.965*n || cyan<.012*n))
-        throw Error('Lost the surface between wave and shell at '+p);
+        throw Error('Lost the surface on the descent at '+p);
       if(t>=16.2 && gold<.003*n)throw Error('Sunset disappeared during docking at '+p);
-      if(at(11.4) && cyan<.012*n)throw Error('Lost the shell');
+      if(at(11.4) && cyan<.012*n)throw Error('Lost the blue steel');
       if((at(12.67) || at(15.66)) && gold<.001*n)throw Error('Lost the warm highlights at '+p);
       if(at(15.66) && dark<.025*n)throw Error('Lost the foreground at sunrise');
     }
@@ -256,7 +260,7 @@ try {
       if(p<=cuePhase(crossing) && hash!==forward.get(p))throw Error('Early rendering depends on the destination artwork at '+p);
     }
     await page.eval(()=>window.checkPaper());
-    console.log('Verified crest lighting, folded grid contrast, empty destination and CSS colour change');
+    console.log('Verified bank lighting, folded grid contrast, empty destination and CSS colour change');
   }
   await page.eval(()=>window.releaseOpening());
   const {exceptions,consoleErrors,httpErrors}=page.problems();
