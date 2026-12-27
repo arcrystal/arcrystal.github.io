@@ -5,6 +5,11 @@ import { BED } from './passage.js';
 // changing slope of the swell displaces the image further down in the
 // water. The same function lights the water column, ink and carvings.
 const skylight = `
+// The rising tray reveals water and submerged ink together. The
+// gallery still shows through until the first film touches the water.
+float immersion(){
+  return smoothstep(.08,1.22,t);
+}
 float channel(float time){
   return smoothstep(1.86,3.32,time)*(1.-smoothstep(10.92,13.62,time));
 }
@@ -187,9 +192,7 @@ void main(){
     vec3 surface=c*(.831-.095*l.y);
     c=mix(c,mix(surface,rayColor*1.24,clamp(.21*sheen+.79*glint,0.,1.)),ceiling);
   }
-  // The bottom of the gallery shows through the shallow, rising tray.
-  // The room is gone when the first film reaches the water.
-  float submerged=smoothstep(.08,1.22,t);
+  float submerged=immersion();
   vec3 tray=mix(vec3(.91,.612,.56),vec3(.12,.056,.079),uNight);
   c=mix(tray,c,smoothstep(.6,2.24,t));
   float d=t-strike;

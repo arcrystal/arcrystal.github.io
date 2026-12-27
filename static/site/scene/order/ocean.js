@@ -4,7 +4,7 @@ import { role } from './condensation.js';
 import { TYPES, TALL } from '../staunton.js';
 import { guides, KNOTS } from './anatomy.js';
 import { deposition, dims } from './deposition.js';
-import { inventory, reservoirs, bankPosition, featured } from './pigment.js';
+import { inventory, reservoirs, bankPosition, featured, surroundingCurrents, looseMass } from './pigment.js';
 import { volume } from './volume.js';
 import { foldV, foldF } from './smoke.js';
 import { sculpt } from './sculpt.js';
@@ -285,7 +285,8 @@ async function build(gl, image, cancelled, make, dispose) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   const all = cast(),
     flow = currents();
-  const { banks, receivers } = reservoirs(all, paths);
+  const { banks: sources, receivers } = reservoirs(all, paths);
+  const banks = sources.concat(surroundingCurrents(sources));
   const occupants = new Map(all.filter(o => !o.tile).map(o => [o.id, o]));
   const deposits = deposition();
   let chunk = performance.now();
@@ -504,7 +505,10 @@ async function build(gl, image, cancelled, make, dispose) {
       else {
         const focus = 0.14 + 0.86 * ease(-1.38, 0.07, edge);
         const depth = 0.37 + 0.63 * ease(13.5, 5, b.depth);
-        const density = b.take / (b.radius * b.radius);
+        // The grid thresholds are calibrated to one quarter of the
+        // loose supply, including currents with no outgoing folds.
+        const load = b.free * 0.25;
+        const density = load / (b.radius * b.radius);
         const strength = 0.54 + 0.46 * ease(0.022, 0.192, density);
         // Even a crest behind the lens can roll over the shoulder.
         // In reach of the camera, resolve the large tangent *edge*
@@ -520,7 +524,7 @@ async function build(gl, image, cancelled, make, dispose) {
         const bight = Math.min(552 * quality, 2.77 * reach) * contour * (0.47 + 0.53 * hot);
         b.travel = Math.max(
           bight,
-          Math.min(1.68 * reach * focus * depth * strength, 352 + 329 * ease(0.097, 0.275, b.take)),
+          Math.min(1.68 * reach * focus * depth * strength, 352 + 329 * ease(0.097, 0.275, load)),
           near * (0.705 + 0.295 * hot) * Math.min(1328, H * fy * 1.39 * quality),
         );
         // Grazing turns of a nearby, dense sheet often span the
@@ -532,12 +536,19 @@ async function build(gl, image, cancelled, make, dispose) {
         // way across the lens. Reserve the last subdivision for those
         // high-contrast banks, easing through the same paired grid.
         const limit = 1380 + 861 * ease(1.56, 1.17, range) * ease(0.041, 0.076, density);
-        b.footprint = Math.max(b.travel, Math.min(limit, detail));
+        // Spend the finest grid on the lips nearest the lens. Outside
+        // the frame or deeper in the water, step down by up to one
+        // level. A departing fold still starts on its bank's grid.
+        const lip = ease(2.32, 1.4, range) * ease(-1.11, -0.36, edge);
+        const scale = 0.5 + 0.5 * Math.max(lip, 0.28 * contour);
+        b.footprint = scale * Math.max(b.travel, Math.min(limit, detail));
       }
       if (!b.visible || (isolate && (!study.ambient || !subject.pools.includes(b)))) continue;
-      const free = stock ? stock.unclaimed : b.free;
-      loose(b, free * 0.68, b.seed - 1.19);
-      b.rest = free * 0.32;
+      const free = looseMass(b, stock);
+      // Only a feeding bank needs a second layer coincident with the
+      // folds waiting to depart. An ambient current has its own roll.
+      b.rest = b.ambient ? 0 : free * 0.32;
+      loose(b, free - b.rest, b.seed - 1.19);
     }
     for (const body of receivers) {
       const { o, start, stop } = body;

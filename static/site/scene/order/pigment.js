@@ -113,6 +113,94 @@ const beds = {
   ],
 };
 
+// A second supply of loose ink, matched to the uncaptured mass of
+// each colour. Some rides on the existing rolls. The rest drifts in
+// independent currents that never feed a carving or a square.
+const dispersed = 0.65;
+// Centre, radius, tilt, bearing, relative density and optional drift.
+const carbon = [
+  // The dive and the outside of the low bend under the pawn.
+  [-2.92, 2.4, 10.28, 2.35, 0.71, -0.34, 0.51],
+  [0.18, -1.12, 12.06, 2.41, -0.49, 0.21, 0.23, [2.3, 4.4, -1.15, -0.51, 0.42]],
+  [2.31, 4.05, 9.09, 2.86, 0.51, -0.23, 0.37, [3.41, 5.65, -2.4, 1.12, 0.28]],
+  [8.56, -1.49, 9.23, 3.78, 0.08, -0.95, 0.68],
+  [12.72, 2.35, 6.04, 4.79, -1.08, 0.57, 1.13],
+  // The climb past the knight and over the rook.
+  [6.91, 3.41, 10.06, 2.06, 0.61, 0.26, 0.32],
+  [3.58, 5.6, 6.47, 2.72, -0.43, -0.65, 0.26, [5.11, 7.26, -1.28, 1.41, 0.26]],
+  [8.7, -0.59, 4.41, 3.17, -0.53, 0.72, 0.69],
+  [7.78, 6.39, 1.68, 4.48, 0.29, -0.12, 0.89],
+  [2.62, 0.03, 6.32, 2.21, 0.43, 0.28, 0.28, [6.14, 8.26, 0.25, -2.32, 1.11]],
+  // Cross the channel below the queen, then turn up behind the bishop.
+  [2.18, 5.23, 2.53, 2.44, -0.73, -0.42, 0.47],
+  [-1.17, -2.43, 4.28, 3.36, 0.18, 0.56, 0.41],
+  [-7.36, -0.36, 4.38, 4.42, 0.77, 0.27, 0.89],
+  [0.27, 2.89, 0.39, 2.04, 0.69, 0.31, 0.29, [7.93, 10.2, 1.34, 2.85, -1.17]],
+  [-2.34, -1.33, 1.2, 1.91, -0.38, -0.27, 0.22, [9.34, 11.3, -1.91, -0.43, 0.09]],
+  // Deep water behind the two rising knights.
+  [-7.84, 1.78, -2.36, 3.33, 1.23, 0.68, 0.64],
+  [0.28, 2.91, -3.59, 3.24, -0.29, -0.54, 0.55, [9.21, 11.67, 1.41, -0.26, 0.38]],
+  [5.5, -0.82, -6.92, 5.45, 0.74, -0.53, 1.35],
+  [-5.4, 4.52, -9.66, 5.26, 0.08, -0.52, 1.53],
+  [10.29, 1.64, -3.75, 4.82, -0.14, -0.42, 1.14],
+];
+const ivory = [
+  [-0.69, 1.25, 9.77, 2.64, -0.82, 0.3, 0.32, [2.61, 4.35, -1.18, -1.35, 0.47]],
+  [2.65, -0.86, 12.36, 2.34, 0.54, 0.72, 0.27],
+  [0.72, 3.77, 10.98, 2.33, 0.1, -0.36, 0.2],
+  [3.54, -1.94, 6.84, 3.31, 0.18, -0.27, 0.43],
+  [7.88, 1.74, 4.57, 3.01, -0.31, 0.55, 0.58],
+  [6.01, 1.25, 10.38, 1.59, -0.86, -0.38, 0.23, [4.27, 6.2, 1.4, -0.59, 0.45]],
+  [2.03, 4.53, 6.69, 2.64, 0.45, -0.59, 0.32, [5.46, 7.51, -0.81, 1.05, -0.07]],
+  [8.63, 5.23, 5.16, 3.39, 0.73, 0.21, 0.48],
+  [11.33, 0.56, 0.82, 4.62, -0.36, 0.31, 0.94],
+  [3.97, 4.31, 3.22, 2.58, 0.67, 0.84, 0.27, [6.12, 8.27, 2.14, 0.62, -1.11]],
+  [-1.92, 0.56, 0.53, 2.69, 0.79, 0.14, 0.43, [7.22, 10.12, -2.28, 5.37, -3.41]],
+  [-4.19, -2.37, 3.41, 3.53, 0.24, 0.36, 0.69],
+  [0.21, -1.95, 5.9, 2.22, -0.43, 0.28, 0.31],
+  [-1.47, 3.59, 5.54, 2.21, 0.78, -0.29, 0.46],
+  [-1.67, 2.35, 2.68, 1.85, 0.34, 0.67, 0.2, [8.48, 10.83, -2.25, 1.39, -0.31]],
+  [1.48, -1.64, 0.11, 2.14, -0.63, 0.25, 0.27],
+  [-6.47, 1.55, -6.25, 4.21, 0.92, 0.32, 0.93],
+  [-3.29, -1.36, -6.01, 4.54, -0.43, -0.35, 1.07],
+  [1.47, 5.13, -5.9, 4.44, -0.54, 0.06, 0.81],
+  [6.62, 3.89, -0.68, 3.26, -1.13, 0.42, 0.78],
+];
+
+// Weight by area so a long roll stays concentrated.
+// Use a separate seed sequence to leave the capture paths unchanged.
+export function surroundingCurrents(banks) {
+  const rng = random(6752);
+  function distribute(rows, black) {
+    const supply = banks.reduce((sum, b) => sum + (b.black === black && b.cap < 0 ? b.free : 0), 0);
+    const weight = ([, , , radius, , , density]) => radius ** 2 * density;
+    const scale = (dispersed * supply) / rows.reduce((sum, row) => sum + weight(row), 0);
+    return rows.map(row => {
+      const [x, y, z, radius, tilt, bearing, , drift] = row;
+      return {
+        ambient: true,
+        black,
+        pos: [x, y, z],
+        radius,
+        tilt,
+        bearing,
+        drift,
+        seed: rng() * 2 * PI,
+        cap: -1,
+        free: scale * weight(row),
+      };
+    });
+  }
+  return [...distribute(carbon, true), ...distribute(ivory, false)];
+}
+
+// The four photographic inlets keep their entire extra share at
+// the tip, following the same arrival curve as the original ink.
+export function looseMass(bank, stock) {
+  if (bank.cap >= 0) return 2 * stock.unclaimed;
+  return bank.ambient ? bank.free : (2 - dispersed) * bank.free;
+}
+
 const finish = {
   e2: 6.55,
   g1: 8.06,

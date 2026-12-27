@@ -292,7 +292,7 @@ void main(){
   float clear=transmission(range)*(1.-smoothstep(12.,29.,attenuation*range));
   float returnLight=exp2(-.646*clamp(range*attenuation,.1,12.));
   float bed=1.-smoothstep(10.66,14.,t)*(1.-smoothstep(-1.42,-.98,pos.y));
-  depthInfo=vec4(clear,extra.y*(1.-bound),returnLight,bed*smoothstep(.26,1.23,range));
+  depthInfo=vec4(clear,extra.y*(1.-bound),returnLight,immersion()*bed*smoothstep(.26,1.23,range));
   foldInfo=vec4(smoothstep(0.,.6,travel),pack,
     mix(.083,.013,smoothstep(0.,.82,travel)),mix(62.,26.,smoothstep(.57,.99,travel)));
   dyeInfo=vec3(data.x,floor(fract(current.z*1.83)*${VARIANTS}.),anchor.w*anchor.w);

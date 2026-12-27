@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ORDER_SECONDS } from '../../../static/site/lerp.js';
-import { DURATION, leads, view } from '../../../static/site/scene/order/passage.js';
+import { DURATION, IMPACT, leads, view } from '../../../static/site/scene/order/passage.js';
 import { currents, inlets, transitTime } from '../../../static/site/scene/order/currents.js';
 import {
   account,
   bankPosition,
   inventory,
+  looseMass,
   reservoirs,
+  surroundingCurrents,
   transferred,
 } from '../../../static/site/scene/order/pigment.js';
 import { deposition, rest } from '../../../static/site/scene/order/deposition.js';
@@ -221,6 +223,39 @@ test('shared supplies conserve each colour through release, departure, circulati
     close(end.free, 0.8 * initial);
     close(end.jet + end.pending + end.travelling + end.liquid, 0);
   }
+});
+
+test('loose ink doubles by colour through the dive, independently of the capture budget', () => {
+  const ambient = surroundingCurrents(banks);
+  for (const black of [true, false]) {
+    const sources = banks.filter(b => b.black === black);
+    const rolls = ambient.filter(b => b.black === black);
+    const added = sum(rolls, b => looseMass(b));
+    const permanent = sources.filter(b => b.cap < 0);
+    const reserve = sum(permanent, b => b.free);
+    assert.ok(added > 0 && added < reserve);
+    assert.ok(permanent.every(b => looseMass(b) > b.free));
+    for (const t of [0, 1.72, 2.12, 2.42, 2.83, 3.6, 5.8, 8.2, 11.1, 13.4, DURATION]) {
+      const original = sum(sources, b => inventory(b, t).unclaimed);
+      const riding = sum(sources, b => looseMass(b, inventory(b, t)));
+      close(riding + added, 2 * original);
+    }
+  }
+});
+
+test('independent currents retrace their paths and settle below the board', () => {
+  const ambient = surroundingCurrents(banks);
+  assert.deepEqual(ambient, surroundingCurrents(banks));
+  const sample = t => ambient.map(b => bankPosition(b, t));
+  const turn = sample(8.2);
+  const rise = sample(11.4);
+  const settled = sample(IMPACT);
+  for (const [i, b] of ambient.entries()) {
+    assert.ok(b.free > 0 && b.ambient && b.cap < 0);
+    assert.notDeepEqual(turn[i], rise[i]);
+    assert.ok(settled[i][1] + b.radius < 0);
+  }
+  assert.deepEqual(sample(8.2), turn);
 });
 
 test('the cubic ledger agrees with the moving lip of each labelled surface', () => {
