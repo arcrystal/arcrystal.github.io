@@ -43,14 +43,17 @@ function inlet(i) {
     return mix(flow[j], flow[j+1], x-j) / flow[n];
   }
   const filled = age => age <= 0 ? 0 : through(age - transitTime(age));
-  // Reserve the leading fifth of the parcel train for capture.
-  let lo = 0, hi = 2 * end;
-  for (let j = 0; j < 20; j++) {
-    const mid = .5 * (lo + hi);
-    if (filled(mid) < .2) lo = mid;
-    else hi = mid;
+  // Each layer can leave the mouth once its whole share has arrived.
+  function ready(share) {
+    let lo = 0, hi = 2 * end;
+    for (let j = 0; j < 24; j++) {
+      const mid = .5 * (lo + hi);
+      if (filled(mid) < share) lo = mid;
+      else hi = mid;
+    }
+    return birth + hi;
   }
-  return { ready: birth + hi, released: t => through(t - birth), received: t => filled(t - birth) };
+  return { ready, released: t => through(t - birth), received: t => filled(t - birth) };
 }
 export const inlets = leads.map((_, i) => inlet(i));
 

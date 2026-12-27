@@ -7,9 +7,8 @@ import {
   account,
   bankPosition,
   inventory,
-  looseMass,
   reservoirs,
-  surroundingCurrents,
+  supplied,
   transferred,
 } from '../../../static/site/scene/order/pigment.js';
 import { deposition, rest } from '../../../static/site/scene/order/deposition.js';
@@ -20,6 +19,7 @@ import { bodies, banks, fields, paths, receivers, ledger } from '../order-world.
 
 const field = deposition();
 for (const r of receivers) field.fill(r);
+const independent = banks.filter(b => b.independent);
 const pieces = receivers.filter(r => !r.o.tile);
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, a + ' differs from ' + b);
 const sum = (arr, f) => arr.reduce((total, item) => total + f(item), 0);
@@ -111,11 +111,15 @@ test('photographic pigment cannot enter the cap before it has crossed the waterl
       }
       assert.ok(stock.share >= previous && stock.share <= 1);
       previous = stock.share;
+      close(
+        sum(bank.folds, f => f.mass * supplied(f, stock.share)),
+        stock.share * bank.take,
+      );
       close(stock.pending + stock.jet + stock.unclaimed + bank.take * stock.share, bank.initial);
     }
     close(previous, 1);
     for (const f of bank.folds) {
-      assert.ok(f.depart > inlet.ready);
+      assert.ok(f.depart > inlet.ready((f.offset + f.mass) / bank.initial));
       close(transferred(f, f.depart).free, f.mass);
     }
   }
@@ -149,12 +153,13 @@ test('shared supplies conserve each colour through release, departure, circulati
       destinations = receivers.filter(r => r.o.black === black);
     const initial = sum(sources, b => b.initial);
     assert.ok(initial > 0);
-    close(initial, 5 * sum(destinations, r => r.mass));
+    close(initial, (17 / 4) * sum(destinations, r => r.mass));
     for (const b of sources) {
-      close(b.free, 0.8 * b.initial);
+      assert.ok(b.free > 0 && b.take > 0);
+      close(b.free + b.take, b.initial);
       close(
         sum(b.folds, f => f.mass),
-        b.initial / 5,
+        b.take,
       );
     }
     const state = t => {
@@ -177,7 +182,7 @@ test('shared supplies conserve each colour through release, departure, circulati
         });
         const left = stock.unclaimed + sum(b.folds, f => transferred(f, t).free);
         close(b.initial - stock.pending - stock.jet - removed, left);
-        if (t >= Math.max(...b.folds.map(f => f.depart + f.sweep))) close(left, b.free);
+        if (t >= Math.max(...b.folds.map(f => f.depart + f.peel))) close(left, b.free);
       }
       for (const r of destinations) {
         const s = account(r, t, field.locked);
@@ -219,35 +224,119 @@ test('shared supplies conserve each colour through release, departure, circulati
       assert.deepEqual(state(times[i]), forward[i]);
     }
     const end = forward.at(-1);
-    close(end.solid, 0.2 * initial);
-    close(end.free, 0.8 * initial);
+    close(end.solid, (4 / 17) * initial);
+    close(end.free, (13 / 17) * initial);
     close(end.jet + end.pending + end.travelling + end.liquid, 0);
   }
 });
 
-test('loose ink quadruples by colour through the dive, independently of the capture budget', () => {
-  const ambient = surroundingCurrents(banks);
-  for (const black of [true, false]) {
+test('four times the original capture comes from the same inventory, independently for each pigment', () => {
+  // Measured from the original 32 pieces and 64 squares, before the
+  // fourfold enlargement of the four unclaimed shares.
+  for (const [black, original] of [
+    [true, 96.20123734778838],
+    [false, 58.63965483600951],
+  ]) {
     const sources = banks.filter(b => b.black === black);
-    const rolls = ambient.filter(b => b.black === black);
-    const added = sum(rolls, b => looseMass(b));
-    const permanent = sources.filter(b => b.cap < 0);
-    const reserve = sum(permanent, b => b.free);
+    close(
+      sum(sources, b => b.initial),
+      17 * original,
+    );
+    close(
+      sum(sources, b => b.take),
+      4 * original,
+    );
+    close(
+      sum(sources, b => b.free),
+      13 * original,
+    );
+    const rolls = independent.filter(b => b.black === black);
     assert.equal(rolls.length, 40);
-    assert.ok(added > 0 && added < 3 * reserve);
-    assert.ok(permanent.every(b => looseMass(b) > b.free));
-    for (const t of [0, 1.72, 2.12, 2.42, 2.83, 3.6, 5.8, 8.2, 11.1, 13.4, DURATION]) {
-      const original = sum(sources, b => inventory(b, t).unclaimed);
-      const riding = sum(sources, b => looseMass(b, inventory(b, t)));
-      close(riding + added, 4 * original);
+    assert.ok(sum(rolls, b => b.take) > 1.2 * original);
+  }
+  const outgoing = banks.flatMap(b => b.folds);
+  const assigned = new Set(outgoing);
+  assert.equal(assigned.size, outgoing.length);
+  for (const r of receivers) {
+    for (const f of r.folds) {
+      assert.equal(f.bank.black, r.o.black);
+      close(Math.hypot(...f.bend), 1);
+      assert.ok(f.depart < f.arrive && f.depart + f.peel < f.arrive + f.sweep);
+      assert.ok(assigned.delete(f));
+    }
+    if (!r.o.star && !r.o.guard) continue;
+    const crossing = r.folds.filter(f => f.bank.independent);
+    assert.ok(sum(crossing, f => f.mass) > 0.35 * r.mass, r.o.id);
+    assert.ok(crossing.some(f => f.peel - f.sweep > 0.3));
+  }
+  assert.equal(assigned.size, 0);
+});
+
+test('the visible sources drain before the lens passes each featured piece or square', () => {
+  // Scene seconds along the existing flight, including the two overlapping
+  // encounters at the queen and the final turn between the knights.
+  for (const [id, pull, clear, pass] of [
+    ['e5', 3.32, 4.45, 4.75],
+    ['e2', 3.92, 4.92, 5.26],
+    ['g1', 4.95, 5.85, 6.15],
+    ['h8', 5.88, 6.89, 7.23],
+    ['f1', 7.45, 8.08, 8.4],
+    ['d8', 7.89, 8.79, 9.1],
+    ['c7', 8.11, 8.88, 9.19],
+    ['c8', 9.31, 10.48, 10.84],
+    ['e1', 9.76, 10.94, 11.45],
+    ['b8', 10.82, 11.49, 11.7],
+    ['b1', 10.91, 11.54, 11.84],
+  ]) {
+    const r = receivers.find(({ o }) => (o.star || o.guard) && o.id === id);
+    assert.ok(portion(r, pull).moving > 0.3, id);
+    assert.ok(portion(r, clear).caught > 0.74, id);
+    assert.ok(portion(r, pass).caught > 0.87, id);
+    assert.ok(sum(r.folds, f => transferred(f, clear).free) < 0.01 * r.mass, id);
+
+    // Count whole sources including their unclaimed skins and any
+    // material reserved for later pieces. Inlet jets are still filling
+    // on the dive. Their release schedule is checked separately.
+    const pools = r.pools.filter(b => b.cap < 0);
+    const remaining = b => b.free + sum(b.folds, f => transferred(f, clear).free);
+    const residual = sources => sum(sources, remaining) / sum(sources, b => b.initial);
+    assert.ok(residual(pools) < 0.35, id);
+
+    // Require several distinct source centres in the frustum for at
+    // least three samples before or during the first part of their pull.
+    for (const [w, h] of [
+      [1440, 900],
+      [390, 844],
+    ]) {
+      const visible = new Set();
+      for (const f of r.folds) {
+        if (f.bank.cap >= 0 || visible.has(f.bank)) continue;
+        let samples = 0;
+        for (let j = 0; j <= 10; j++) {
+          const t = f.depart + 0.35 * f.peel - j / 10;
+          const camera = view(t, w, h, [575, 155, 568, 475]);
+          const delta = bankPosition(f.bank, t).map((v, i) => v - camera.eye[i]);
+          const dot = axis => axis.reduce((s, x, i) => s + x * delta[i], 0);
+          const depth = dot(camera.fwd);
+          if (depth < 0.6 || depth > 9) continue;
+          const [sx, sy, ox, oy] = camera.window;
+          if (Math.abs((dot(camera.right) * sx) / depth + ox) >= 1) continue;
+          if (Math.abs((dot(camera.up) * sy) / depth + oy) >= 1) continue;
+          if (++samples >= 3) {
+            visible.add(f.bank);
+            break;
+          }
+        }
+      }
+      assert.ok(visible.size >= 3, id + ' at width ' + w);
+      assert.ok(residual([...visible]) < 0.35, id + ' at width ' + w);
     }
   }
 });
 
 test('the dense centres of the 80 currents stay clear of the forming pieces', () => {
-  const ambient = surroundingCurrents(banks);
-  assert.equal(ambient.length, 80);
-  assert.equal(new Set(ambient.map(b => b.seed)).size, ambient.length);
+  assert.equal(independent.length, 80);
+  assert.equal(new Set(independent.map(b => b.seed)).size, independent.length);
   // Sample the segment from the lens to each carving during its close
   // pass. Outer membranes can frame the figure while the core of each
   // roll (the inner half of its radius) stays out of this corridor.
@@ -270,7 +359,7 @@ test('the dense centres of the 80 currents stay clear of the forming pieces', ()
       const centre = localPoint([0, 0.54 * height, 0], pose(o, t));
       const ray = centre.map((v, i) => v - eye[i]);
       const length = Math.hypot(...ray);
-      for (const b of ambient) {
+      for (const b of independent) {
         const delta = bankPosition(b, t).map((v, i) => v - eye[i]);
         const along = delta.reduce((dot, v, i) => dot + v * ray[i], 0) / (length * length);
         if (along < 0 || along > 1) continue;
@@ -282,14 +371,12 @@ test('the dense centres of the 80 currents stay clear of the forming pieces', ()
 });
 
 test('independent currents retrace their paths and settle below the board', () => {
-  const ambient = surroundingCurrents(banks);
-  assert.deepEqual(ambient, surroundingCurrents(banks));
-  const sample = t => ambient.map(b => bankPosition(b, t));
+  const sample = t => independent.map(b => bankPosition(b, t));
   const turn = sample(8.2);
   const rise = sample(11.4);
   const settled = sample(IMPACT);
-  for (const [i, b] of ambient.entries()) {
-    assert.ok(b.free > 0 && b.ambient && b.cap < 0);
+  for (const [i, b] of independent.entries()) {
+    assert.ok(b.free > 0 && b.take > 0 && b.folds.length && b.cap < 0);
     assert.notDeepEqual(turn[i], rise[i]);
     assert.ok(settled[i][1] + b.radius < 0);
   }
@@ -307,7 +394,11 @@ test('the cubic ledger agrees with the moving lip of each labelled surface', () 
           n = 256;
         for (let j = 0; j < n; j++) {
           const u = (j + 0.5) / n,
-            travel = (t - f.depart - u * f.sweep) / (f.arrive - f.depart);
+            order = f.flip ? 1 - u : u,
+            departure = f.depart + order * f.peel,
+            arrival = f.arrive + order * f.sweep,
+            travel = (t - departure) / (arrival - departure);
+          assert.ok(arrival > departure);
           accumulated[travel <= 0 ? 0 : travel >= 1 ? 2 : 1] += (6 * u * (1 - u)) / n;
         }
         const { free, travelling, caught } = transferred(f, t);
@@ -319,7 +410,7 @@ test('the cubic ledger agrees with the moving lip of each labelled surface', () 
 test('the isolated pull follows its own share of every bank, including the photographic inlets', () => {
   for (const id of ['b8', 'e2', 'c1']) {
     const { sample, mass, ids } = ledger(id);
-    if (id === 'b8') assert.equal(ids.length, 12);
+    if (id === 'b8') assert.equal(ids.length, 20);
     const previous = sample(0).sources;
     close(sum(previous, v => v) + sample(0).pending, mass);
     for (let j = 0; j <= 92; j++) {
@@ -480,6 +571,9 @@ test('the shader inputs and local deposition atlas survive a rebuild and reverse
         f.phase,
         f.turn,
         f.depart,
+        f.peel,
+        f.flip,
+        ...f.bend,
         f.arrive,
         f.sweep,
         f.mass,

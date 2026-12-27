@@ -34,7 +34,7 @@ Google Chrome already on the machine over the DevTools protocol.
 | `white_mountains.py` | Optional offline rebuild of the two local Outdoors textures from verified USGS 3DEP and NHD files. The script lists its separate Python dependencies and cache requirements. The normal build uses the checked-in files. |
 | `tests/order*.test.mjs` | Tests the Photography to Chess passage, including piece and square formation, camera movement and the fit to the live board. |
 | `order_check.mjs` | Exercises the homepage in Chrome at desktop and phone sizes. Checks direct seeks, reverse scrolling, resizing, accessibility, automatic playback and the handoff to live Chess. Reports frame intervals during the actual player run. |
-| `order_study.mjs` | Capture Photography → Chess locally in Chrome. Use `--view flight --film --size 1600x900@1.6 --native` for a device-resolution master, `--view pull --film --ledger` for the fixed camera and pigment CSV, or `--view close --yaw 35 --at 8.51,9.43,10.31,11.83` for PNGs in scene seconds. Defaults to b8 and `scene-shots/wisteria-passage`. Films need ffmpeg. |
+| `order_study.mjs` | Capture Photography → Chess locally in Chrome. Use `--view flight --film --size 1600x900@1.6 --native` for a device-resolution master or `--view close --yaw 35 --at 8.51,9.43,10.31,11.83` for PNGs in scene seconds. Defaults to b8 and `scene-shots/wisteria-passage`. Films need ffmpeg. See the stationary views below. |
 | `seam_shots.mjs` | Screenshots at selected points on the transition clock. Use `--seam ink --seconds 1.12,2.20,4.44,5.41,6.58,7.25,7.87,9.03,10.44,14.36` for elapsed seconds on the served version, or `--at=0,0.25,0.5,1.2` for the shared clock. |
 | `lighting_check.mjs` | Sample the header over all six homepage transitions on desktop and phone, switch themes in flight, and compare the restored image at a fixed scroll position. Use `--size` for one layout or `--base` for a running local site. |
 | `seam_perf.mjs` | Timed seam playback. Use `--seam all --theme light --passes 4 --json /tmp/day.json` for all six at player speed. Also accepts `--secs`, `--cpu`, `--size`, `--dpr` and `--strict`. |
@@ -59,6 +59,20 @@ The registry, `static/site/destinations.json`, gives the order, URLs and the sty
 Racing’s gravitational finale: `node tools/site/accretion_check.mjs /tmp/accretion-numerics.json` runs production-size timestep refinement and accounting checks. `node tools/site/accretion_movie.mjs --size 1440x900 --out /tmp/accretion-movies` records slow forward/reverse sequences and a contact sheet. See [the physical and artistic model](../../design/accretion.md).
 
 `node tools/site/accretion_click_check.mjs` checks that a header visit bypasses the glass effect and the next-page card from Science still plays it.
+
+## Inspecting ink collection
+
+Use a stationary lens to distinguish withdrawal from parallax. These shots use the same world coordinates and scene clock as the page. The three numbers in `--range` are the start and end in scene seconds and the playback length in seconds.
+
+```sh
+# Full scene, looking back toward the first knight and rook
+node tools/site/order_study.mjs --view fixed --square g1 --center 4.65,1.59,8.32 --distance 6.45 --width 10.3 --yaw 203 --pitch 6 --size 1920x1200 --film --range 2.85,7.65,9.6
+
+# Only the ink destined for the black knight, from its first sources to its final seal
+node tools/site/order_study.mjs --view pull --square b8 --center=-4,1.4,-3.35 --distance 34 --width 41 --yaw=-9 --pitch 12 --size 2160x1440 --film --range 6.56,13.6,14.08 --ledger
+```
+
+`--center`, `--distance` and field `--width` are in world units. Yaw and pitch are in degrees. Switch `pull` to `pools` to include the free residue of those same sources, or to `remaining` to see only the residue. The CSV follows the selected piece's share. The per-source columns partition the free ink. Sum pending, jet, free, travelling, liquid and solid once each to recover the piece's total at any frame.
 
 ## Editing the Chess repertoire
 

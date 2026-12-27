@@ -4,6 +4,7 @@
 //
 // node tools/site/order_study.mjs --view flight --film --native --size 1280x720@2
 // node tools/site/order_study.mjs --view pull --film --ledger --size 2560x1440
+// node tools/site/order_study.mjs --view fixed --square g1 --center 4.65,1.59,8.32 --distance 6.45 --width 10.3 --yaw 203 --pitch 6 --at 3,4,5,6,7
 // node tools/site/order_study.mjs --view close --at 8.51,9.43,10.31,11.83 --yaw 0
 // node tools/site/order_study.mjs --view remaining --at 6.6,9.73,11.98
 import assert from 'node:assert/strict';
@@ -24,6 +25,10 @@ const { values: options } = parseArgs({
     theme: { type: 'string', default: 'light' },
     square: { type: 'string', default: 'b8' },
     yaw: { type: 'string', default: '0' },
+    pitch: { type: 'string' },
+    center: { type: 'string' }, // fixed studies only, x,y,z in world units
+    distance: { type: 'string' },
+    width: { type: 'string' }, // field width at the centre, in world units
     at: { type: 'string' },
     range: { type: 'string' }, // start and end scene seconds, playback seconds
     fps: { type: 'string', default: '60' },
@@ -38,7 +43,7 @@ const { values: options } = parseArgs({
 const { view, square, theme, film, out } = options;
 const flight = view === 'flight',
   close = view === 'close';
-assert.ok(['flight', 'close', 'pull', 'pools', 'remaining'].includes(view));
+assert.ok(['flight', 'close', 'pull', 'pools', 'remaining', 'fixed'].includes(view));
 assert.ok(['light', 'dark'].includes(theme));
 assert.ok(!options.ledger || !flight, 'Use --ledger with a single piece');
 assert.ok(!options.at || !film, 'Use --at for stills or --film for a continuous shot');
@@ -47,6 +52,18 @@ const name = options.name || (flight ? 'flight' : view + '-' + square);
 const fps = Number(options.fps),
   yaw = Number(options.yaw),
   tail = Number(options.tail);
+const framing = {
+  pitch: options.pitch === undefined ? null : Number(options.pitch),
+  center: options.center ? options.center.split(',').map(Number) : null,
+  distance: options.distance ? Number(options.distance) : null,
+  width: options.width ? Number(options.width) : null,
+};
+if (Object.values(framing).some(v => v !== null)) {
+  assert.ok(!flight && !close, 'Set framing on a stationary camera');
+  assert.ok(framing.pitch === null || Number.isFinite(framing.pitch));
+  assert.ok(!framing.center || (framing.center.length === 3 && framing.center.every(Number.isFinite)));
+  for (const n of [framing.width, framing.distance]) assert.ok(n === null || (Number.isFinite(n) && n > 0));
+}
 const { duration } = ORDER_SCENE;
 const [from, to, seconds] = options.range
   ? options.range.split(',').map(Number)
@@ -88,6 +105,11 @@ async function prepareFlight(page, url) {
   await page.waitFor(() => document.querySelector('.gl.app-ready .seam-hold[data-to=ink]'), { timeout: 45000 });
   await page.eval(async theme => {
     if (document.documentElement.dataset.theme !== theme) document.querySelector('[data-theme-toggle]').click();
+    // Headless Chrome can reserve an empty desktop scrollbar track
+    // even with --hide-scrollbars. Fill the requested frame on both
+    // overlay and conventional scrollbar systems.
+    document.documentElement.style.scrollbarGutter = 'auto';
+    document.documentElement.style.scrollbarWidth = 'none';
     await document.fonts.ready;
   }, theme);
   await preparePassage(page);
@@ -141,7 +163,7 @@ async function prepareStudy(page, url) {
   }));
   await page.goto(url);
   return page.eval(
-    async (view, square, yaw, night) => {
+    async (view, square, yaw, night, framing) => {
       const [{ ocean, loadWash }, { cast, pose }, { localPoint }, { TALL }] = await Promise.all([
         import('/static/site/scene/order/ocean.js'),
         import('/static/site/scene/order/passage.js'),
@@ -161,18 +183,16 @@ async function prepareStudy(page, url) {
       const close = view === 'close';
       const height = TALL[o.kind],
         dist = close ? 2.94 : 10.5;
-      const span = close ? (1.168 * w) / h : 10;
-      const f = (2 * dist) / span;
+      const span = close ? (1.168 * w) / h : (framing.width ?? 10 * height * o.size);
       function camera(t) {
         const p = pose(o, t);
         const center = close
           ? localPoint([-0.009, 0.511 * height, 0], p)
-          : square === 'b8'
-            ? [-4, 1.62, -3.9]
-            : [o.x0, o.y0 + 0.5 * height * o.size, o.z0];
-        const distance = dist * height * (close ? p.size : o.size);
-        const a = (yaw * Math.PI) / 180 + (close ? 0 : 0.05),
-          b = close ? 0.015 : 0.09;
+          : (framing.center ?? (square === 'b8' ? [-4, 1.62, -3.9] : [o.x0, o.y0 + 0.5 * height * o.size, o.z0]));
+        const distance = framing.distance ?? dist * height * (close ? p.size : o.size);
+        const f = (2 * (close ? dist : distance)) / span;
+        const a = (yaw * Math.PI) / 180 + (close || framing.center ? 0 : 0.05),
+          b = close ? 0.015 : framing.pitch === null ? 0.09 : (framing.pitch * Math.PI) / 180;
         const ca = Math.cos(a),
           sa = Math.sin(a),
           cb = Math.cos(b),
@@ -189,9 +209,9 @@ async function prepareStudy(page, url) {
         };
       }
       const study = {
-        index: o.index,
+        index: view === 'fixed' ? undefined : o.index,
         camera: camera(0),
-        attenuation: close ? 0.24 : 0.095,
+        attenuation: view === 'fixed' ? 1 : close ? 0.24 : 0.095,
         ambient: view === 'pools' || view === 'remaining',
         reserveOnly: view === 'remaining',
       };
@@ -210,6 +230,7 @@ async function prepareStudy(page, url) {
     square,
     yaw,
     theme === 'dark',
+    framing,
   );
 }
 

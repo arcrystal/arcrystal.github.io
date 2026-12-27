@@ -4,7 +4,7 @@ import { role } from './condensation.js';
 import { TYPES, TALL } from '../staunton.js';
 import { guides, KNOTS } from './anatomy.js';
 import { deposition, dims } from './deposition.js';
-import { inventory, reservoirs, bankPosition, featured, surroundingCurrents, looseMass } from './pigment.js';
+import { inventory, supplied, reservoirs, bankPosition, featured } from './pigment.js';
 import { volume } from './volume.js';
 import { foldV, foldF } from './smoke.js';
 import { sculpt } from './sculpt.js';
@@ -285,8 +285,7 @@ async function build(gl, image, cancelled, make, dispose) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   const all = cast(),
     flow = currents();
-  const { banks: sources, receivers } = reservoirs(all, paths);
-  const banks = sources.concat(surroundingCurrents(sources));
+  const { banks, receivers } = reservoirs(all, paths);
   const occupants = new Map(all.filter(o => !o.tile).map(o => [o.id, o]));
   const deposits = deposition();
   let chunk = performance.now();
@@ -315,7 +314,7 @@ async function build(gl, image, cancelled, make, dispose) {
   const skins = geometry(grid(12, 12)),
     column = geometry(grid(192, 72));
   const grit = geometry({ vertices: flow.grains });
-  const sheet = i => geometry(grid(12 << i, 4 << i, i > 0), 32);
+  const sheet = i => geometry(grid(12 << i, 4 << i, i > 0), 36);
   const sheets = Array.from({ length: 6 }, (_, i) => (i < 5 ? sheet(i) : null));
   for (const b of banks) b.center = [...b.pos];
   gl.bindVertexArray(null);
@@ -480,6 +479,7 @@ async function build(gl, image, cancelled, make, dispose) {
         +b.black, 0, 1, b.seed, -1, mass, 1, phase,
         ...b.center, b.radius, b.bearing, b.tilt, b.seed, 1,
         0, 1, 1, subdivide(size, lod), 0, 0, 0, 1,
+        0, 0, 0, 0,
       );
     }
     for (const b of banks) {
@@ -487,7 +487,6 @@ async function build(gl, image, cancelled, make, dispose) {
       b.depth = project(camera.fwd, b.center);
       const edge = margin(b.center, b.depth) / b.radius;
       b.visible = edge > -2.21;
-      if (b.ambient && (!b.visible || isolate)) continue;
       const stock = b.cap < 0 ? null : inventory(b, t);
       b.entry = stock ? stock.share : 1;
       b.rest = 0;
@@ -506,9 +505,14 @@ async function build(gl, image, cancelled, make, dispose) {
       else {
         const focus = 0.14 + 0.86 * ease(-1.38, 0.07, edge);
         const depth = 0.37 + 0.63 * ease(13.5, 5, b.depth);
-        // The grid thresholds are calibrated to one quarter of the
-        // loose supply, including currents with no outgoing folds.
-        const load = b.free * 0.25;
+        // Match resolution across the common skin and its departing
+        // layers. Gradually release subdivisions as the source drains.
+        let load = b.free;
+        if (b.take > 0.1 * b.free) {
+          for (const f of b.folds)
+            if (t < f.depart + f.peel) load += f.mass * (1 - ease(f.depart, f.depart + f.peel, t));
+        }
+        load *= 0.15;
         const density = load / (b.radius * b.radius);
         const strength = 0.54 + 0.46 * ease(0.022, 0.192, density);
         // Even a crest behind the lens can roll over the shoulder.
@@ -537,18 +541,18 @@ async function build(gl, image, cancelled, make, dispose) {
         // way across the lens. Reserve the last subdivision for those
         // high-contrast banks, easing through the same paired grid.
         const limit = 1380 + 861 * ease(1.56, 1.17, range) * ease(0.041, 0.076, density);
-        // Keep full detail at the lens. Independent rolls have no
-        // departing folds, so their distant grid can be coarser.
+        // Resolve the surface as one before its layers separate.
         const lip = ease(2.32, 1.4, range) * ease(-1.11, -0.36, edge);
-        const scale = b.ambient ? 0.44 + 0.56 * lip : 0.5 + 0.5 * Math.max(lip, 0.28 * contour);
-        b.footprint = scale * Math.max(b.travel, Math.min(limit, detail));
+        const scale = 0.46 + 0.54 * Math.max(lip, 0.34 * contour);
+        const fine = 0.52 + 0.48 * ease(0.005, 0.032, density);
+        b.footprint = fine * scale * Math.max(b.travel, Math.min(limit, detail));
       }
       if (!b.visible || (isolate && (!study.ambient || !subject.pools.includes(b)))) continue;
-      const free = looseMass(b, stock);
-      // Only a feeding bank needs a second layer coincident with the
-      // folds waiting to depart. An ambient current has its own roll.
-      b.rest = b.ambient ? 0 : free * 0.32;
-      loose(b, free - b.rest, b.seed - 1.19);
+      const free = stock ? stock.unclaimed : b.free;
+      // Channel sources share one textured roll with the outgoing
+      // sheets. Keep the second skin in deep water and at the jets.
+      b.rest = b.independent || (b.channel && b.cap < 0) ? free : free * 0.32;
+      if (free > b.rest) loose(b, free - b.rest, b.seed - 1.19);
     }
     for (const body of receivers) {
       const { o, start, stop } = body;
@@ -590,7 +594,7 @@ async function build(gl, image, cancelled, make, dispose) {
       for (const fold of body.folds) {
         const { bank: b, guide, depart, arrive, sweep, phase, mass } = fold;
         if (t <= depart) {
-          b.rest += mass * b.entry;
+          b.rest += mass * supplied(fold, b.entry);
           continue;
         }
         if (!seen && t > arrive + sweep) continue;
@@ -600,21 +604,28 @@ async function build(gl, image, cancelled, make, dispose) {
         const pulled = 4 * moving * (1 - moving);
         // As the racing lip leaves the bank it has a much smaller
         // projected section than the freely curling layer.
-        const lip = isolate ? 1 : 1 - (feature ? 0.31 : 0.71) * ease(0, 0.29, moving);
+        const lip = isolate ? 1 : 1 - (feature ? 0.36 : 0.76) * ease(0, 0.29, moving);
         const release = ease(0, 0.056, moving);
         const channel = feature || isolate ? b.travel : Math.min(573, b.travel);
         const coasting = b.footprint + release * (channel - b.footprint);
-        const size =
+        const grid =
           (1 - moving) * coasting * lip +
           moving * target +
           pulled * Math.min(111, screen * (feature ? 0.21 : 0.047));
+        // The lip can turn in front of the lens even though its two
+        // ends project outside the frame. Keep the strain resolved.
+        const reach = Math.max(b.travel, screen * lodScale);
+        const size = feature && !isolate
+          ? grid + pulled * Math.min(271 * quality, 0.54 * reach) * ease(0.03, 0.19, mass)
+          : grid;
         const lod = level(size);
         bands[lod].data.push(
           ...p.pos, p.size, ...p.rot, g,
           +o.black, o.index, height, o.seed, guide.row, mass, fold.reverse ? -1 : 1, phase,
           ...b.center, b.radius, b.bearing, b.tilt, b.seed, fold.turn,
           (depart - start) / span, (arrive - start) / span, sweep / span, subdivide(size, lod),
-          role[kind], +guide.fringe, 0, 0,
+          role[kind], +guide.fringe, b.independent ? -1.19 : 0, 0,
+          ...fold.bend, (fold.flip ? -fold.peel : fold.peel) / span,
         );
       }
       if (!integrate)
@@ -626,7 +637,9 @@ async function build(gl, image, cancelled, make, dispose) {
     }
     // Before separation, coincident layers see identical strain. Sum
     // their optical depths and tessellate that common surface only once.
-    for (const b of sources) if (b.rest > 0) loose(b, b.rest, b.seed);
+    for (const b of banks) {
+      if (b.rest > 0) loose(b, b.rest, b.independent ? b.seed - 1.19 : b.seed);
+    }
     if (!integrate) for (const band of batches) for (const b of band) if (b.data.length) layers.push(b);
 
     gl.enable(gl.DEPTH_TEST);

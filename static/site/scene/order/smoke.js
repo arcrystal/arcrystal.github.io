@@ -1,10 +1,11 @@
 import { VARIANTS, DENSITY } from './filaments.js';
 import { vs, fs, transmission } from './light.js';
 import { KNOTS } from './anatomy.js';
+import { CAPTURE } from './pigment.js';
 import { dose } from './deposition.js';
 import { role, contour } from './condensation.js';
 
-// A Lagrangian surface. u is the order of departure, v crosses the
+// A Lagrangian surface. u runs along the bank, v crosses the
 // rolling lip. A finer grid only subdivides the same population. No
 // state from the previous frame, and no camera axes in the flow field.
 export const foldV =
@@ -15,7 +16,8 @@ export const foldV =
 layout(location=6) in vec4 anchor;    // world xyz, original radius
 layout(location=7) in vec4 current;   // yaw, tilt, bank phase, winding
 layout(location=8) in vec4 times;     // departure, arrival, sweep, subdivision
-layout(location=9) in vec4 material;  // role, free edge, unused, reserve
+layout(location=9) in vec4 material;  // role, free edge, bank layer, reserve
+layout(location=10) in vec4 stream;   // shared bend, signed peel duration
 uniform highp sampler2D guides;
 uniform highp sampler3D cage;
 uniform float strike,attenuation;
@@ -229,42 +231,65 @@ vec3 interior(float u,float v,float k,float landed,out float bound,out float com
   return center.xyz+center.w*turn(crest(p,material.x,g));
 }
 
-vec3 channelFlow(vec3 P,vec3 Q,float a,float v,float k) {
-  // A shear within the travelling fold advances one lip relative to
-  // the other. Its end times, and those of each material label, agree.
-  float wind=current.w, arm=current.z+.46*wind;
-  a+=a*(1.-a)*(.29*sin(v*3.2+arm+6.*a)+.08*v);
-  float s=a*a*(3.-2.*a);
-  float mid=sin(3.141593*s);
+float entrain(float a,float u,float v,float k) {
+  // One turning front per source. A little slip runs across it, so the
+  // crest winds ahead of its own skirts. Both end velocities match the
+  // moving surfaces on either side of the journey.
+  float wind=current.w, arm=current.z+.19*wind;
+  float slip=.16*sin(v*4.6+arm+4.7*a+.61*sin(7.*v+arm))+.093*v+.08*sin(k+3.*u);
+  a+=a*(1.-a)*slip;
+  return smoothstep(0.,1.,a*(.84+.16*a));
+}
+
+vec3 channelFlow(vec3 P,vec3 Q,float s,float u,float v,float k) {
+  float wind=current.w, arm=current.z+.19*wind;
+  float mid=sin(3.14159265*s);
   vec3 heart=center.xyz+center.w*turn(vec3(0.,.53*data.z,0.));
-  vec3 axis=anchor.xyz-heart;
-  float len=max(.001,length(axis));
-  axis/=len;
-  vec3 side=normalize(cross(axis,vec3(.16,.39,1.)));
-  vec3 roll=cross(side,axis);
-  float lean=.91*sin(arm+data.w)+.37*cos(1.17*arm);
-  vec3 tangent=cos(lean)*side+sin(lean)*roll;
-  vec3 binormal=cross(tangent,axis);
-  // Turn around the receiving volume. Adjacent mouths share a bend,
-  // but diverge on entry and return along the anatomical streamlines.
-  float theta=wind*1.72*(s+.062*sin(s*6.28))+mid*(.23*cos(arm-.55*t)+.045*v);
-  vec3 radial=cos(theta)*axis+sin(theta)*tangent;
-  vec3 normal=cos(theta)*tangent-sin(theta)*axis;
-  vec3 D=mix(axis,radial,min(1.,4.5*center.w/len));
-  float peel=smoothstep(.0,.49,s), fan=smoothstep(.376,.93,s);
-  vec3 pos=heart+len*(1.-s)*D+(P-anchor.xyz)*(1.-peel)+fan*(Q-heart);
-  float az=wind*11.3*s-.82*t+arm+3.56*v+.47*k;
-  float width=(.121+.079*cos(arm-13.*s+.52*t))*(.89+.49*sin(k+1.64*s));
-  pos+=center.w*mid*(normal*(width*(1.81*v*v*v+.76*sin(az))+.126*sin(8.*s+k))+
-       binormal*(width*cos(az)+.135*sin(6.*s+arm))+.047*axis*sin(k+az*.83));
+  vec3 tow=heart-anchor.xyz;
+  float len=max(.001,length(tow));
+  vec3 axis=tow/len, side=stream.xyz;
+  vec3 roll=cross(axis,side);
+  // Different tributaries take the inside and outside of a common
+  // bend. The far end turns against it and rolls back over the neck.
+  float reach=min(len,3.51*center.w);
+  float arc=.265+.134*sin(arm*2.37)+.026*sin(k+u*2.);
+  float angle=wind*(s*2.2-.31)+.19*cos(arm+t*.61)+.22*v;
+  vec3 normal=cos(angle)*side+sin(angle)*roll;
+  vec3 binormal=cos(angle)*roll-sin(angle)*side;
+  vec3 pos=mix(anchor.xyz,heart,s)+reach*mid*(
+    arc*normal+(.142*cos(5.51*s+arm)+.021*sin(8.12*s+k))*binormal);
+  // Preserve the folds already visible on the plume. Stretch along
+  // their original axis first, keeping some of the rolled edge all
+  // the way to the last turn. Then fan into the anatomical currents.
+  vec3 carried=P-anchor.xyz;
+  float draw=smoothstep(0.,.39,s);
+  float tail=(1.-.952*draw)*(1.-smoothstep(.45,.69,s));
+  pos+=tail*carried+axis*(.064*draw*(1.-smoothstep(.28,.69,s))*dot(carried,axis));
+  pos+=smoothstep(.49,.958,s)*(Q-heart);
+  // In the central channel neighbouring folds line up under tension,
+  // while the free margins keep turning over the converging core.
+  float az=wind*12.3*s-.72*t+arm+4.28*v+.29*k;
+  float width=(.073+.042*cos(arm-11.9*s+.46*t))*(.93+.28*sin(k+1.64*s));
+  pos+=center.w*mid*(normal*(width*(1.48*v*v*v+.84*sin(az))+.029*sin(8.*s+k))+
+       binormal*(width*cos(az)+.066*sin(6.*s+arm))+.037*axis*sin(k+az*.83));
+  // The outside lip comes round later, then rejoins the narrow stem.
+  float lobe=cos(3.6*v+.47*sin(11.*v-arm)+arm);
+  float whirl=2.52*v+8.6*s*wind+.41*sin(az)+arm;
+  pos+=mid*center.w*lobe*((.113*sin(whirl)+.052*cos(k+5.*s))*normal
+                          +.111*cos(whirl)*binormal);
+  // The pressure drop rolls the spine over a travelling depression.
+  float knot=.44+.19*sin(.87*t+arm);
+  vec2 eddy=vec2((s-knot)*len/center.w,.086*cos(arm*2.)+.034*v);
+  vec2 loop=spiral(eddy,vec2(0.),.313+.119*cos(arm),2.94*mid*sin(arm+.82));
+  pos+=center.w*((loop.x-eddy.x)*axis+(loop.y-eddy.y)*normal);
   vec3 q=(pos-heart)/center.w;
   q.xy=spiral(q.xy,vec2(-.76,.58),.54,2.1*sin(.48*t+data.w)*mid);
   q.xy=spiral(q.xy,vec2(.76,-.54),.57,-2.2*cos(.61*t+data.w)*mid);
   q.yz=spiral(q.yz,vec2(.53,.42),.32,1.74*cos(.7*t)*mid);
   q.xy=spiral(q.xy,vec2(-.45,-.35),.29,1.73*cos(.45*t)*mid);
-  q=shear(q,4.71,.099*mid,.46*t);
-  q=shear(q,10.2,.044*mid,-.56*t+arm);
-  q=shear(q,23.7,.016*mid,.68*t);
+  q=shear(q,4.71,.095*mid,.46*t);
+  q=shear(q,10.2,.039*mid,-.56*t+arm);
+  q=shear(q,23.7,.014*mid,.68*t);
   q=shear(q,52.2,.0061*mid,-.81*t);
   q=shear(q,118.,.0022*mid,.98*t);
   return heart+q*center.w;
@@ -272,19 +297,27 @@ vec3 channelFlow(vec3 P,vec3 Q,float a,float v,float k) {
 void main(){
   label=a.xy-n.xy*(1.-times.w);
   float u=label.x,v=label.y*2.-1., g=angles.w;
-  float arrive=times.y+u*times.z;
-  float travel=material.w>.5 ? 0. : sat((g-times.x-u*times.z)/(times.y-times.x));
+  // A reversed departure still samples the very same skin, including
+  // its material texture. Only the order of delivery is reversed.
+  float order=stream.w<0. ? 1.-u : u;
+  float depart=times.x+order*abs(stream.w);
+  float arrive=times.y+order*times.z;
+  float travel=material.w>.5 ? 0. : sat((g-depart)/(arrive-depart));
   float phase=extra.w, k=phase+t*.79;
   vec3 pos=vec3(0.);
   float bound=0.,pack=0.;
-  if(travel<1.) {
+  // Evaluate the two expensive surfaces only where the bridge has
+  // nonzero weight, including the short overlap as it enters the body.
+  float s=(travel>0. && travel<1.) ? entrain(travel,order,v,k) : travel;
+  if(s<.69) {
     // The part which stays in the reservoir turns in the same eddies
     // on neighbouring laminations. Withdrawing one reveals the others.
-    pos=suspension(2.*u-1.,v,material.w>.5 ? phase : current.z);
+    pos=suspension(2.*u-1.,v,material.w>.5 ? phase : current.z+material.z);
   }
   if(travel>0.) {
-    vec3 seat=interior(u,v,k,arrive,bound,pack);
-    pos=travel>=1. ? seat : channelFlow(pos,seat,travel,v,k);
+    vec3 seat=vec3(0.);
+    if(s>.49) seat=interior(order,v,k,arrive,bound,pack);
+    pos=travel>=1. ? seat : channelFlow(pos,seat,s,order,v,k);
   }
   gl_Position=project(pos);
   // Water varies over much larger distances than a pleat. Interpolate
@@ -292,8 +325,13 @@ void main(){
   float clear=transmission(range)*(1.-smoothstep(12.,29.,attenuation*range));
   float returnLight=exp2(-.646*clamp(range*attenuation,.1,12.));
   float bed=1.-smoothstep(10.66,14.,t)*(1.-smoothstep(-1.42,-.98,pos.y));
-  depthInfo=vec4(clear,extra.y*(1.-bound),returnLight,immersion()*bed*smoothstep(.26,1.23,range));
-  foldInfo=vec4(smoothstep(0.,.6,travel),pack,
+  // A stretched sheet carries its full mass. Four layers compress into
+  // the original optical section by the time they enter the carving.
+  // The giant knights start this turn farther out from the surface.
+  float size=smoothstep(1.77,3.06,center.w);
+  float packing=1.+${CAPTURE - 1}.*smoothstep(.777-.446*size,.986-.142*size,travel);
+  depthInfo=vec4(clear,extra.y*(1.-bound)/packing,returnLight,immersion()*bed*smoothstep(.26,1.23,range));
+  foldInfo=vec4(smoothstep(0.,.36,travel),pack*smoothstep(.49,.88,s),
     mix(.083,.013,smoothstep(0.,.82,travel)),mix(62.,26.,smoothstep(.57,.99,travel)));
   dyeInfo=vec3(data.x,floor(fract(current.z*1.83)*${VARIANTS}.),anchor.w*anchor.w);
 }`;

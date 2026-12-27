@@ -315,7 +315,7 @@ test('the featured pieces draw from multiple elevations and depths and leave mov
       assert.ok(drawn.length > 0 && drawn.every(f => f.arrive + f.sweep < stop));
       const at = bankPosition(bank, stop), after = bankPosition(bank, stop + .4);
       assert.ok(Math.hypot(...at.map((x, j) => x - after[j])) > .01, 'residual ink still turns');
-      close(inventory(bank, stop).unclaimed, .8 * bank.initial);
+      close(inventory(bank, stop).unclaimed, bank.free);
     }
   }
 });
@@ -336,7 +336,7 @@ test('each piece and square receives an exclusive, finite share of its own pigme
       travelling += transferred(f, t).travelling;
       let reserve = f.mass;
       for (let i = 0; i <= 40; ++i) {
-        const { free } = transferred(f, f.depart + i / 40 * f.sweep);
+        const { free } = transferred(f, f.depart + i / 40 * f.peel);
         assert.ok(free >= -1e-12 && free <= reserve + 1e-12, 'withdrawals never refill a bank');
         reserve = free;
       }
@@ -524,6 +524,11 @@ test('the descent picks out the bishop, queen, pawn and finally the king in turn
   }
 });
 
+// Unclaimed residue and undrawn allocations occupy the same bank.
+function suspendedMass(bank, t) {
+  return inventory(bank, t).unclaimed + bank.folds.reduce((sum, f) => sum + transferred(f, t).free, 0);
+}
+
 test('the bank and descent pass one world-space curl from different depths', () => {
   // A single source under the king is visible through the preceding
   // turn, before the lens is pointed at the king itself.
@@ -533,7 +538,7 @@ test('the bank and descent pass one world-space curl from different depths', () 
     const t = seconds * DURATION / ORDER_SECONDS, cam = view(t,w,h,r);
     const p = bankPosition(bank, t), [x,y] = ndc(cam,p);
     assert.ok(Math.abs(x)<.66 && Math.abs(y)<.62, 'curl stays in the crop');
-    assert.ok(inventory(bank, t).unclaimed > .2);
+    assert.ok(suspendedMass(bank, t) > .2);
     return {p, depth:cam.fwd.reduce((v,k,i)=>v+k*(p[i]-cam.eye[i]),0)};
   };
   for(const layout of layouts.slice(0,2)) {
@@ -554,7 +559,7 @@ test('both pigments remain at multiple depths behind the flight and landing', ()
       const depths = [[], []];
       for (const bank of banks) {
         const center = bankPosition(bank, t, flow.caps);
-        if (center[1] < -5 || inventory(bank, t).unclaimed < .04 * bank.radius ** 2) continue;
+        if (center[1] < -5 || suspendedMass(bank, t) < .04 * bank.radius ** 2) continue;
         if (ndc(cam, center).some(v => Math.abs(v) > 1)) continue;
         const depth = cam.fwd.reduce((d, v, j) => d + v * (center[j] - cam.eye[j]), 0);
         if (depth > .35 && depth < 16) depths[+bank.black].push(depth);

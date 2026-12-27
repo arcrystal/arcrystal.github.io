@@ -6,7 +6,7 @@ import { sculpt } from '../../static/site/scene/order/sculpt.js';
 import { volume } from '../../static/site/scene/order/volume.js';
 import { guides } from '../../static/site/scene/order/anatomy.js';
 import { deposition } from '../../static/site/scene/order/deposition.js';
-import { reservoirs, inventory, transferred, account } from '../../static/site/scene/order/pigment.js';
+import { reservoirs, inventory, supplied, transferred, account } from '../../static/site/scene/order/pigment.js';
 
 export const paths = {},
   fields = {};
@@ -39,9 +39,9 @@ export function ledger(square) {
         suspended += transferred(fold, t).free;
         if (bank.cap < 0) continue;
         const stock = inventory(bank, t);
-        const released = Math.min(1, (bank.initial - stock.pending) / bank.take);
+        const released = supplied(fold, (bank.initial - stock.pending) / bank.take);
         pending += (1 - released) * mass;
-        jet += (released - stock.share) * mass;
+        jet += (released - supplied(fold, stock.share)) * mass;
       }
       return suspended;
     });
