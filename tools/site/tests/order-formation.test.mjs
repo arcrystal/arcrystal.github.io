@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ORDER_SECONDS } from '../../../static/site/lerp.js';
-import { DURATION, IMPACT, leads, view } from '../../../static/site/scene/order/passage.js';
-import { currents, inlets, transitTime } from '../../../static/site/scene/order/currents.js';
+import { DURATION, IMPACT, leads, pose, view } from '../../../static/site/scene/order/passage.js';
+import { currents, inlets, localPoint, transitTime } from '../../../static/site/scene/order/currents.js';
 import {
   account,
   bankPosition,
@@ -225,7 +225,7 @@ test('shared supplies conserve each colour through release, departure, circulati
   }
 });
 
-test('loose ink doubles by colour through the dive, independently of the capture budget', () => {
+test('loose ink quadruples by colour through the dive, independently of the capture budget', () => {
   const ambient = surroundingCurrents(banks);
   for (const black of [true, false]) {
     const sources = banks.filter(b => b.black === black);
@@ -233,12 +233,50 @@ test('loose ink doubles by colour through the dive, independently of the capture
     const added = sum(rolls, b => looseMass(b));
     const permanent = sources.filter(b => b.cap < 0);
     const reserve = sum(permanent, b => b.free);
-    assert.ok(added > 0 && added < reserve);
+    assert.equal(rolls.length, 40);
+    assert.ok(added > 0 && added < 3 * reserve);
     assert.ok(permanent.every(b => looseMass(b) > b.free));
     for (const t of [0, 1.72, 2.12, 2.42, 2.83, 3.6, 5.8, 8.2, 11.1, 13.4, DURATION]) {
       const original = sum(sources, b => inventory(b, t).unclaimed);
       const riding = sum(sources, b => looseMass(b, inventory(b, t)));
-      close(riding + added, 2 * original);
+      close(riding + added, 4 * original);
+    }
+  }
+});
+
+test('the dense centres of the 80 currents stay clear of the forming pieces', () => {
+  const ambient = surroundingCurrents(banks);
+  assert.equal(ambient.length, 80);
+  assert.equal(new Set(ambient.map(b => b.seed)).size, ambient.length);
+  // Sample the segment from the lens to each carving during its close
+  // pass. Outer membranes can frame the figure while the core of each
+  // roll (the inner half of its radius) stays out of this corridor.
+  const passes = [
+    ['e2', 3.85, 5.25],
+    ['g1', 4.98, 6.14],
+    ['h8', 5.32, 7.17],
+    ['f1', 7.4, 8.69],
+    ['d8', 7.36, 8.94],
+    ['c7', 7.72, 8.98],
+    ['c8', 9.23, 10.58],
+    ['e1', 9.26, 11.92],
+    ['b1', 10.64, 11.56],
+    ['b8', 10.64, 11.56],
+  ];
+  for (const [id, from, to] of passes) {
+    const { o, height } = pieces.find(r => r.o.id === id);
+    for (let t = from; t <= to; t += 1 / 30) {
+      const { eye } = view(t, 1440, 900, [575, 155, 568, 475]);
+      const centre = localPoint([0, 0.54 * height, 0], pose(o, t));
+      const ray = centre.map((v, i) => v - eye[i]);
+      const length = Math.hypot(...ray);
+      for (const b of ambient) {
+        const delta = bankPosition(b, t).map((v, i) => v - eye[i]);
+        const along = delta.reduce((dot, v, i) => dot + v * ray[i], 0) / (length * length);
+        if (along < 0 || along > 1) continue;
+        const distance = Math.hypot(...delta.map((v, i) => v - along * ray[i]));
+        assert.ok(distance > b.radius * 0.5, id + ' at ' + t);
+      }
     }
   }
 });

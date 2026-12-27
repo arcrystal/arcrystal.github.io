@@ -113,10 +113,11 @@ const beds = {
   ],
 };
 
-// A second supply of loose ink, matched to the uncaptured mass of
-// each colour. Some rides on the existing rolls. The rest drifts in
-// independent currents that never feed a carving or a square.
-const dispersed = 0.65;
+// Keep capture fixed. Of the three additional shares of loose ink,
+// one quarter rides on the feeding banks and the rest splits evenly
+// between two crossing sets of independent currents.
+const looseFactor = 4;
+const dispersed = (looseFactor - 1) * 0.75;
 // Centre, radius, tilt, bearing, relative density and optional drift.
 const carbon = [
   // The dive and the outside of the low bend under the pawn.
@@ -167,6 +168,54 @@ const ivory = [
   [6.62, 3.89, -0.68, 3.26, -1.13, 0.42, 0.78],
 ];
 
+// A second set of rolls winds across the first. Narrow lips pass the
+// camera at the outside of each bend. The wider turns carry the bulk
+// of the ink beyond the silhouettes, within the same channel.
+const carbonCrossings = [
+  [-2.76, 0.59, 12.37, 1.87, -0.57, 0.65, 0.23, [1.78, 3.46, 0.73, -1.84, -0.45]],
+  [-1.28, 3.81, 7.46, 3.18, -0.27, 0.61, 0.33],
+  [2.06, -1.61, 9.51, 2.23, 0.29, -0.36, 0.17, [3.19, 5.21, 1.02, -1.64, -0.72]],
+  [6.41, 1.31, 11.28, 2.41, -0.84, 0.48, 0.32, [3.4, 5.73, 1.56, 0.45, 0.71]],
+  [6.41, 1.59, 3.72, 3.06, -1.18, -0.77, 0.51, [4.63, 6.44, 0.87, -3.66, -0.89]],
+  [4.08, 4.64, 8.15, 1.94, 0.14, 0.57, 0.19, [4.17, 6.59, -1.48, 1.47, -0.71]],
+  [11.32, 5.98, 9.71, 2.85, -0.51, 0.73, 0.48],
+  [8.12, 2.37, 5.27, 1.59, 1.14, 0.34, 0.17, [5.09, 7.08, 1.72, -0.16, 1.63]],
+  [3.43, 1.23, 4.13, 1.98, -0.48, -0.34, 0.19, [5.46, 7.63, -0.74, -3.64, -0.62]],
+  [4.21, 5.75, 4.63, 2.28, -0.16, -0.78, 0.22, [6.26, 8.25, -1.12, 0.97, -0.83]],
+  [-3.35, 2.31, 6.43, 3.62, -0.55, 0.68, 0.55],
+  [0.37, -2.64, 1.97, 2.73, -0.42, -0.57, 0.24, [7.25, 9.31, 0.87, -1.34, -0.37]],
+  [2.72, 2.28, 0.63, 2.05, 0.72, 1.11, 0.26, [7.55, 9.73, 1.62, 0.71, -1.83]],
+  [-2.68, 2.42, 3.48, 1.68, -1.04, -0.42, 0.23, [8.08, 10.02, -1.8, 1.61, 0.72]],
+  [-4.26, -1.62, -1.52, 2.01, 0.33, 0.42, 0.33],
+  [-0.51, -0.52, -2.91, 2.91, 0.48, 0.61, 0.39, [9.42, 11.63, 1.18, -1.43, -0.68]],
+  [1.92, 5.83, -2.49, 3.35, 0.28, -0.43, 0.27, [9.14, 11.61, 0.83, 0.92, -0.48]],
+  [-9.41, 0.43, -5.68, 4.97, -0.61, 0.51, 1.46],
+  [2.92, 2.09, -8.53, 4.67, 0.49, -0.86, 1.29],
+  [11.68, -1.05, -1.76, 5.35, 0.71, 0.32, 1.16],
+];
+const ivoryCrossings = [
+  [2.29, 2.36, 11.93, 1.69, -0.63, 0.84, 0.26, [2.21, 3.95, 1.65, 1.32, -0.32]],
+  [-2.99, -0.69, 10.52, 2.96, 0.46, -0.5, 0.44],
+  [2.06, 0.18, 6.38, 2.41, -0.27, 0.72, 0.29, [3.39, 6.21, -1.85, -2.31, 0.38]],
+  [0.36, 3.95, 8.24, 2.54, -0.92, 0.19, 0.39],
+  [8.28, -1.96, 11.43, 3.17, -0.37, 0.68, 0.59],
+  [3.1, -1.04, 8.22, 1.73, -0.44, 0.32, 0.27],
+  [6.83, 5.25, 6.09, 2.13, 0.22, -0.48, 0.23, [5.14, 7.4, 0.65, 1.24, 1.18]],
+  [10.13, 2.52, 6.21, 2.92, 1.18, 0.28, 0.57],
+  [5.23, 0.57, 2.28, 3.08, -0.22, 0.46, 0.49, [6.14, 8.06, 1.71, -1.26, -0.52]],
+  [2.92, 4.38, 5.58, 1.63, -0.44, 0.82, 0.2, [6.43, 8.19, 0.23, 1.58, 0.92]],
+  [-1.72, -0.44, 1.96, 2.43, -0.39, -0.43, 0.39, [7.48, 9.36, -2.45, -2.12, -0.87]],
+  [-4.95, 0.75, 5.78, 3.37, -1.08, 0.32, 0.53],
+  [0.39, 3.78, 2.68, 2.17, 0.57, -0.53, 0.22, [7.45, 10.92, 1.11, 1.49, -0.38]],
+  [2.89, -1.29, 5.19, 1.96, -0.49, 0.36, 0.21, [7.44, 9.94, 0.64, -0.79, 1.11]],
+  [-4.59, 1.67, -2.78, 2.51, -0.54, 0.11, 0.42, [8.37, 11.12, -1.67, 1.49, -1.69]],
+  [-3.75, -0.62, 0.37, 1.87, 0.14, -0.92, 0.24, [9.22, 11.67, -0.84, -1.65, -0.23]],
+  [2.51, 2.49, -2.17, 2.75, 0.82, -0.39, 0.41, [9.1, 11.43, 2.23, 0.33, -0.53]],
+  [-9.58, -1.86, -3.67, 4.18, 0.52, -0.22, 1.17],
+  [6.36, 4.12, -6.75, 4.87, 0.35, 0.89, 1.08],
+  [-1.56, 3.84, -7.89, 4.76, -0.69, -0.23, 0.98],
+];
+
 // Weight by area so a long roll stays concentrated.
 // Use a separate seed sequence to leave the capture paths unchanged.
 export function surroundingCurrents(banks) {
@@ -174,7 +223,7 @@ export function surroundingCurrents(banks) {
   function distribute(rows, black) {
     const supply = banks.reduce((sum, b) => sum + (b.black === black && b.cap < 0 ? b.free : 0), 0);
     const weight = ([, , , radius, , , density]) => radius ** 2 * density;
-    const scale = (dispersed * supply) / rows.reduce((sum, row) => sum + weight(row), 0);
+    const scale = (0.5 * dispersed * supply) / rows.reduce((sum, row) => sum + weight(row), 0);
     return rows.map(row => {
       const [x, y, z, radius, tilt, bearing, , drift] = row;
       return {
@@ -191,14 +240,19 @@ export function surroundingCurrents(banks) {
       };
     });
   }
-  return [...distribute(carbon, true), ...distribute(ivory, false)];
+  return [
+    ...distribute(carbon, true),
+    ...distribute(ivory, false),
+    ...distribute(carbonCrossings, true),
+    ...distribute(ivoryCrossings, false),
+  ];
 }
 
 // The four photographic inlets keep their entire extra share at
 // the tip, following the same arrival curve as the original ink.
 export function looseMass(bank, stock) {
-  if (bank.cap >= 0) return 2 * stock.unclaimed;
-  return bank.ambient ? bank.free : (2 - dispersed) * bank.free;
+  if (bank.cap >= 0) return looseFactor * stock.unclaimed;
+  return bank.ambient ? bank.free : (looseFactor - dispersed) * bank.free;
 }
 
 const finish = {

@@ -487,6 +487,7 @@ async function build(gl, image, cancelled, make, dispose) {
       b.depth = project(camera.fwd, b.center);
       const edge = margin(b.center, b.depth) / b.radius;
       b.visible = edge > -2.21;
+      if (b.ambient && (!b.visible || isolate)) continue;
       const stock = b.cap < 0 ? null : inventory(b, t);
       b.entry = stock ? stock.share : 1;
       b.rest = 0;
@@ -536,11 +537,10 @@ async function build(gl, image, cancelled, make, dispose) {
         // way across the lens. Reserve the last subdivision for those
         // high-contrast banks, easing through the same paired grid.
         const limit = 1380 + 861 * ease(1.56, 1.17, range) * ease(0.041, 0.076, density);
-        // Spend the finest grid on the lips nearest the lens. Outside
-        // the frame or deeper in the water, step down by up to one
-        // level. A departing fold still starts on its bank's grid.
+        // Keep full detail at the lens. Independent rolls have no
+        // departing folds, so their distant grid can be coarser.
         const lip = ease(2.32, 1.4, range) * ease(-1.11, -0.36, edge);
-        const scale = 0.5 + 0.5 * Math.max(lip, 0.28 * contour);
+        const scale = b.ambient ? 0.44 + 0.56 * lip : 0.5 + 0.5 * Math.max(lip, 0.28 * contour);
         b.footprint = scale * Math.max(b.travel, Math.min(limit, detail));
       }
       if (!b.visible || (isolate && (!study.ambient || !subject.pools.includes(b)))) continue;
@@ -626,7 +626,7 @@ async function build(gl, image, cancelled, make, dispose) {
     }
     // Before separation, coincident layers see identical strain. Sum
     // their optical depths and tessellate that common surface only once.
-    for (const b of banks) if (b.rest > 0) loose(b, b.rest, b.seed);
+    for (const b of sources) if (b.rest > 0) loose(b, b.rest, b.seed);
     if (!integrate) for (const band of batches) for (const b of band) if (b.data.length) layers.push(b);
 
     gl.enable(gl.DEPTH_TEST);
