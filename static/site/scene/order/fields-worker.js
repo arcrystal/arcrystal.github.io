@@ -12,8 +12,17 @@ self.onmessage = async ({ data: { version, cache } }) => {
     const { compilePassage, transferList } = await import(entry.href);
     const tasks = compilePassage();
     let result;
-    do result = tasks.next();
-    while (!result.done);
+    // A slow device may need several seconds for the fields. Signal
+    // actual completed stages, never a heartbeat from a separate timer.
+    let checkpoint = performance.now();
+    self.postMessage('progress');
+    do {
+      result = tasks.next();
+      if (!result.done && performance.now() - checkpoint > 640) {
+        self.postMessage('progress');
+        checkpoint = performance.now();
+      }
+    } while (!result.done);
     self.postMessage(result.value, transferList(result.value));
   } catch {
     // Network or worker failure. Build from the page's versioned modules.

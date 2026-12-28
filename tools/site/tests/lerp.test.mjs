@@ -18,7 +18,7 @@ test('the Photography to Chess scroll follows the same clock on desktop and touc
     const top = 5000, height = vh + Math.round(vh * pin * hold.pin);
     const start = top - vh, distance = vh * ORDER_SCREENS;
     assert.equal(ORDER_SCREENS, 9);
-    assert.equal(ORDER_SECONDS, 18);
+    assert.equal(ORDER_SECONDS, 20);
     assert.equal(hold.leadIn, 1);
     assert.equal(hold.leadOut, 0);
     assert.ok(Math.abs(height - distance) <= .5);
@@ -51,7 +51,11 @@ test('the dive is invertible and keeps moving through the plumes, profiles and l
     prev = p;
   }
   const opening = seconds(4.88) - seconds(2.12);
-  assert.ok(opening > 3.3 && opening < 3.6);
+  assert.ok(opening > 3.56 && opening < 3.68);
+  const travel = seconds(11.52) - seconds(3.85);
+  assert.ok(Math.abs(travel - 8.819) < .002, 'preserve the pace from the first pass to the parting knights');
+  const returnToBoard = seconds(ORDER_SCENE.impact) - seconds(12.41);
+  assert.ok(returnToBoard > 3.9 && returnToBoard < 4.1);
   const profiles = seconds(11.74) - seconds(10.6);
   assert.ok(profiles > 1.4 && profiles < 1.55);
   const climb = seconds(13.55) - seconds(12.41);

@@ -188,15 +188,16 @@ test('each plume has a finite local supply and drains independently of the ones 
 });
 
 test('the two knights and king finish circulating as the camera rises', () => {
-  for (const id of ['e2', 'g1', 'h8', 'f1', 'd8', 'c7']) close(shot(id, 12).solid, 1);
+  for (const id of ['e2', 'g1', 'h8', 'f1', 'd8', 'c7']) close(shot(id, 12.86).solid, 1);
+  const profiles = 13.86, release = 14.86, away = 15.78;
   for (const id of ['b8', 'b1', 'e1']) {
-    close(shot(id, 13).caught, 1);
-    assert.ok(shot(id, 13).solid < .01);
-    const setting = shot(id, 14).solid;
+    close(shot(id, profiles).caught, 1);
+    assert.ok(shot(id, profiles).solid < .01);
+    const setting = shot(id, release).solid;
     assert.ok(setting > .14 && setting < .6);
-    close(shot(id, 14.8).solid, 1);
+    close(shot(id, away).solid, 1);
   }
-  assert.ok(shot('c8', 13).solid > 0 && shot('c8', 14).solid < 1);
+  assert.ok(shot('c8', profiles).solid > 0 && shot('c8', release).solid < 1);
 });
 
 test('a substantial share of the collected pigment keeps travelling in the local 3D carving', () => {

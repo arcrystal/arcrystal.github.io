@@ -826,6 +826,18 @@ export function bankPosition(b, t, caps, out = [0, 0, 0]) {
     out[1] += y * drift * (b.leg === 5 ? ease(-1.75, .1, pos[1]) : 1);
     out[2] += z * drift;
   }
+  // At the surface the first two jets fall through open water. The
+  // downstream rolls are still coming round the bend to meet them.
+  if (t < 4.3 && cap < 0 && b.leg > 0 && b.leg <= 3) {
+    const near = b.leg === 1;
+    const swell = near ? ease(3.8, 2.07, t) : ease(4.3, 1.96, t);
+    // The two lower ivory rolls rise almost vertically under the
+    // falling sheet. Keep them visible on a narrow crop too.
+    const sideways = pos[0] < 0 ? -.86 : .84 + 1.87 * ease(1.1, 2.95, pos[1]);
+    out[0] += swell * (near ? sideways : 4.61);
+    out[1] += swell * (near ? (pos[1] < 2 ? -2.04 : 1.24) : .47);
+    out[2] -= swell * (near ? .83 : 1.66);
+  }
   // The three deepest clouds ride the same rising current.
   if (b.leg >= 7) out[2] += .62 * (t - 9.86);
   if (b.drift) {

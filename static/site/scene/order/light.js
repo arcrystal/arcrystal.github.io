@@ -1,5 +1,6 @@
 import { RIDGES, DUNES } from '../glsl/ink.js';
 import { BED, IMMERSED } from './passage.js';
+import { focusedLight } from './shallows.js';
 
 // Intersect a point with two travelling creases in the surface. The
 // changing slope of the swell displaces the image further down in the
@@ -147,10 +148,11 @@ void main(){
 export const skyF =
   fs +
   DUNES +
+  focusedLight +
   `
 in vec2 uv;
 uniform vec2 sheetSize;
-uniform float boardGap;
+uniform float boardGap, surfaceLevel;
 uniform float studio;
 float scatter(vec3 spot) {
   vec2 path=corridor(spot,t);
@@ -197,6 +199,12 @@ void main(){
     float sun=clamp(.131+.895*v+.078*sight.y+.122*(haze-.52),.058,1.);
     vec3 under=mix(depth,lavender,smoothstep(-.104,1.03,sun));
     under.b+=.105*sin(3.14159*sun);
+    // The side of the tank that catches carbon faces the window.
+    // Opposite it the light falls away behind the ivory.
+    float plunge=1.-smoothstep(2.12,3.67,t);
+    float wash=smoothstep(-.57,.51,-sight.x+.26*sight.y+.12*(haze-.5));
+    vec3 inlet=mix(depth,lavender,.12+.84*wash);
+    under=mix(under,inlet,.74*plunge);
     c=mix(c,under,opening);
   }
   if(tank>.5){
@@ -213,7 +221,8 @@ void main(){
   float beam=grainNoise(vec2(54.*slope+.54*rippleTime,.31*rippleTime+.25*p.y));
   float rays=(.36+beam*beam)*smoothstep(.26,.9,f+.13*beam);
   c+=rayColor*opening*((.062+.104*p.y)*(rays-.18)+.067*caustics+.058*(haze-.5));
-  float dTop=tank>.5 ? 1.-p.y : .156*(.77-sight.y)+.051*(6.4-eye.y)/6.;
+  float dTop=tank>.5 ? 1.-p.y : .156*(.77-sight.y)+.051*(6.4-eye.y)/6.
+    -.036*(1.-smoothstep(2.12,3.4,t));
   float ceiling=(1.-smoothstep(.003,.102,dTop))*(1.-smoothstep(10.85,12.52,t)*(1.-tank));
   if(tank>.5 || t<12.52){
     vec2 pane=eye.xz+ray.xz*((6.4-eye.y)/max(.13,ray.y));
@@ -252,11 +261,37 @@ void main(){
       c=mix(c,mix(surface,rayColor*1.21,clamp(silver,0.,1.)),ceiling);
     }
   }
+  // Seen nearly edge on, the underside of the tray compresses the
+  // reflected window into fine lines. They open up as the lens dives.
+  if(surfaceLevel>0. && tank<.5) {
+    float below=1.-p.y-surfaceLevel;
+    float distance=max(.0,below);
+    float width=sheetSize.x/sheetSize.y;
+    vec2 q=vec2((p.x-.5)*width, distance);
+    float near=1.-smoothstep(.009,.182,distance);
+    float coverage=smoothstep(.72,1.47,t)*(1.-smoothstep(1.81,2.12,t));
+    vec2 pane=vec2(2.13*q.x/(1.+3.1*q.y),4.5*q.y+.096*rippleTime);
+    vec2 slope=slopeOfWater(pane);
+    float incidence=slope.y-.19+.48*sin(.87*pane.x-.41);
+    float aa=fwidth(incidence);
+    float ridge=exp2(-incidence*incidence/(.025+aa*aa));
+    float facing=.54+.46*sin(slope.x*6.5+.43*slope.y);
+    vec3 sky=mix(vec3(1.,.865,.765),vec3(.846,.681,1.),uNight);
+    vec3 shade=mix(vec3(.321,.162,.496),vec3(.088,.048,.192),uNight);
+    float line=smoothstep(-.13,.71,slope.y);
+    float shine=(.18+.51*facing)*ridge+.19*line;
+    vec3 reflection=mix(mix(c,shade,.25+.32*(1.-line)),sky,shine);
+    c=mix(c,reflection,near*coverage*.69);
+    // The same rays spreading beneath each contact carry a little
+    // of the colour of the window down through the column.
+    float focus=sin((q.x+.164*q.y)*62.+5.*slope.x+2.*rippleTime);
+    c+=sky*.085*near*coverage*focus*focus*facing;
+  }
   float submerged=immersion();
   vec3 tray=mix(vec3(.91,.612,.56),vec3(.12,.056,.079),uNight);
-  c=mix(tray,c,smoothstep(.6,2.24,t));
+  c=mix(tray,c,smoothstep(.29,2.05,t));
   float d=t-strike;
-  float floorLight=(1.-tank)*smoothstep(-5.04,-.82,d);
+  float floorLight=(1.-tank)*smoothstep(-4.54,-2.23,d);
   float dry=0.;
   if(floorLight>0.){
     float harden=smoothstep(-1.56,0.,d);
@@ -286,19 +321,59 @@ void main(){
     // Only the ridges still see the window. Between them the sand already
     // reflects the same sky that will light the four dune faces.
     float rippled=1.-.63*smoothstep(6.,19.,dist);
-    float grazing=fb(v*.57)+.106*ripples*rippled;
-    float crest=smoothstep(.16,.84,grazing);
-    vec3 low=mix(vec3(.714,.69,.812),vec3(.116,.094,.221),uNight);
-    vec3 high=mix(vec3(.964,.916,.857),vec3(.353,.312,.493),uNight);
-    vec3 sand=mix(low,high,crest)+.089*grainY;
+    // The sunlit side of the pool stays behind the returning ebony.
+    // Let the caustics ride up the sand, then break on the pressure front.
+    float sway=sin(.26*v.x+.16*v.y-.84*rippleTime);
+    float line=dot(v,vec2(.085,.081))+.195*sway+.72*driver;
+    float sky=smoothstep(-.96,1.37,-line+.37);
+    float blur=1.32+1.24*smoothstep(5.,27.,dist);
+    float mainRay=sunlight(vec3(v.x,0.,v.y),blur);
+    vec2 wave=mat2(1.68,-.84,.84,1.68)*v+vec2(-3.,4.);
+    float light=.79*mainRay+.33*sunlight(vec3(wave.x,0.,wave.y),blur+.26);
+    float lamp=.82*sky+.053*ripples*rippled+.12*(haze-.5);
+    vec3 low=mix(vec3(.223,.136,.392),vec3(.059,.037,.143),uNight);
+    vec3 high=mix(vec3(.874,.759,.995),vec3(.595,.503,.878),uNight);
+    vec3 sand=mix(low,high,lamp)+.032*grainY;
+    sand+=rayColor*(light-.105)*(.49+.19*sky);
+    sand*=1.-.17*smoothstep(4.,13.,dist);
+    float shoal=smoothstep(-1.28,.09,d);
+    vec3 silt=mix(vec3(.965,.813,.822),vec3(.482,.385,.658),uNight);
+    sand=mix(sand,silt+.061*ripples+.064*grainY+.16*(light-.12),shoal*(.39+.2*sky));
     // A raking highlight moves over the crest. A cooler face rises
     // behind it, and the reflected light returns through thinning silt.
-    float lip=exp(-10.4*(u+.24)*(u+.24))*shock;
     float facing=dot(drift,vec2(-.69,-.72));
-    sand*=1.-wake*(.265+.125*uNight+.28*driver+.075*facing);
-    sand+=rayColor*(roll*(.04-.24*u+.3*driver)
-        +lip*(.21+.24*uNight+.095*facing+.28*grainY)+.14*undertow);
+    sand*=1.-wake*(.151+.086*uNight+.18*driver+.065*facing);
+    sand+=rayColor*(roll*(.04-.163*u+.18*driver)+.129*undertow);
     if(d>0.){
+      // A refracting lip like the one at the dive. The two crossings
+      // of a folded wave come apart on the return face. Phase is
+      // measured along the moving front, so the glints travel with it.
+      float tangent=dot(v,vec2(-drift.y,drift.x));
+      float flute=sin(3.16*tangent+4.*driver-9.*d);
+      float refraction=u+.2*flute+.31*driver+.22*(mainRay-.12);
+      float curl=refraction+.18*cos(7.28*tangent+.74*flute+4.*d);
+      float lip=exp(-18.*(refraction+.16)*(refraction+.16));
+      float echo=exp(-24.*(curl-.38)*(curl-.38));
+      float returnFace=exp(-4.*(curl-.94)*(curl-.94));
+      float lit=.74+.31*flute+.74*light+.28*facing;
+      vec3 window=mix(vec3(1.,.937,.825),vec3(.782,.732,1.),uNight);
+      vec3 trough=mix(vec3(.263,.184,.591),vec3(.131,.092,.338),uNight);
+      sand=mix(sand,trough,shock*(.31*returnFace+.17*wake));
+      vec3 radiance=window*max(0.,lit*(.74*lip+.175*roll+.061*fleck*lip))
+        +vec3(.671,.685,1.)*(.39*echo+.21*returnFace*light);
+      // Small capillary waves outrun the displacement of the bed.
+      // Compress their interval at the leading edge and filter the
+      // highlight by its projected footprint as it runs into the distance.
+      float advance=max(0.,-u-.27+.115*flute+.34*driver);
+      float phase=advance*(4.56+.67*advance)+1.14*mainRay+.54*cos(2.12*tangent+driver);
+      float slope=sin(phase+.39*sin(phase));
+      float blurLine=.18+.48*fwidth(slope);
+      float crest=blurLine*blurLine/(blurLine*blurLine+(slope-.8)*(slope-.8));
+      float lead=smoothstep(.0,.77,advance)*(1.-smoothstep(.4,3.6,advance));
+      lead*=smoothstep(0.,.093,d)*(.69+.31*flute);
+      sand=mix(sand,trough,.32*lead*shock*max(0.,-slope));
+      radiance+=window*lead*crest*(.264+.58*light);
+      sand+=(1.-sand)*(1.-exp(-1.84*shock*radiance));
       // The wet ridges ride up behind the crest. The nearer, heavier
       // banks keep rising after the far ones have settled into the print.
       float settle=age-.063*sheet.y;
@@ -308,7 +383,7 @@ void main(){
       sand=mix(sand,hills,dry);
     }
     float contact=1.-clamp(boardGap/${BED.lift},0.,1.);
-    sand*=1.-exp(-dist*dist*mix(.32,3.45,contact))*mix(.5,.62,contact)*(1.-.48*dry);
+    sand*=1.-exp(-dist*dist*mix(.27,3.45,contact))*mix(.44,.62,contact)*(1.-.48*dry);
     c=mix(c,sand,floorLight*mix(.53+.47*smoothstep(-.5,.97,-ray.y),1.,dry));
   }
   c*=1.-.34*dot(p-.5,p-.5)*(1.-dry);
@@ -409,6 +484,53 @@ void main(){
   outColor=vec4(rgb,opacity*transmission(range));
 }`;
 
+
+// Air entrained at impact first travels with the jet, then peels
+// off the falling head. Larger bubbles lift away sooner. The index
+// selects a fixed parcel so a backwards seek retraces the same arc.
+export const airV = vs + `
+uniform vec4 entry, tip;
+uniform vec2 res;
+out vec3 bead;
+void main(){
+  float id=float(gl_VertexID)+tip.w*147.;
+  vec4 rnd=fract(vec4(.75487767,.56984029,.43844718,.23606798)*(id+3.));
+  rnd=fract(rnd*(14.31+rnd.wxyz*17.2));
+  float a=entry.w-.085-.55*rnd.x*rnd.x;
+  float size=rnd.w*rnd.w;
+  float width=.003+.033*size*size;
+  float drift=smoothstep(.03,.78,a);
+  float turn=6.2832*rnd.y+drift*(1.28+.39*tip.w);
+  float sink=smoothstep(.0,.61,a);
+  float spread=(.182+drift*(.51+.82*rnd.z))*smoothstep(.0,.18,a);
+  vec3 p=mix(entry.xyz,tip.xyz,sink);
+  p.xz+=spread*vec2(cos(turn),sin(turn));
+  p.y+=sink*(.09+.27*cos(3.*turn)) + max(0.,a-.51)*(.35+1.42*size+1.3*rnd.z);
+  p.x+=drift*.091*cos(8.*a+id);
+  gl_Position=project(p);
+  float px=width*lens.y*res.y/max(.1,range);
+  float blur=1.-smoothstep(.58,2.64,range);
+  gl_PointSize=clamp(1.24*px+1.+9.*blur,2.,54.);
+  float alpha=smoothstep(.02,.19,a)*(1.-smoothstep(1.08,1.75,a));
+  bead=vec3(alpha*smoothstep(.4,1.9,px)*(1.-.87*blur),gl_PointSize,blur);
+}`;
+export const airF = fs + `
+in vec3 bead;
+void main(){
+  vec2 p=(gl_PointCoord-.5)*2.42;
+  float r=length(p);
+  float aa=1.1/bead.y+.32*bead.z;
+  float edge=(r-.82)/(.13+aa);
+  float rim=exp2(-edge*edge);
+  float reflection=exp2(-dot(p+.34,p+.34)/(.046+aa*aa));
+  float crescent=exp2(-dot(p-vec2(.23,.59),p-vec2(.23,.59))/(.071+aa*aa));
+  float cover=1.-smoothstep(1.-aa,1.+aa,r);
+  float light=reflection+(.8+.42*p.y)*crescent+rim*max(0.,p.y-.22);
+  vec3 tint=mix(vec3(.112,.059,.24),vec3(1.,.98,1.),clamp(.18+light,0.,1.));
+  float alpha=.12+.46*rim+.68*reflection+.43*crescent;
+  outColor=vec4(tint,bead.x*min(1.,alpha)*cover);
+}`;
+
 export const sprayV =
   vs +
   `
@@ -435,9 +557,9 @@ void main(){
   vec2 slope=(gl_Position.xy/max(range,.1)-lens.zw)/lens.xy;
   vec2 motion=vec2(dot(vel,right),dot(vel,up))-slope*dot(vel,fwd);
   stretch=.169*motion.yx;
-  gl_PointSize=clamp(height*(.032+.035*seed)*(1.+.53*length(stretch))/max(.1,range),1.3,9.);
+  gl_PointSize=clamp(height*(.03+.041*seed*seed)*(1.+.61*length(stretch))/max(.1,range),1.3,9.);
   float alpha=smoothstep(0.,.075,q)*(1.-smoothstep(.54,1.,q));
-  mote=vec2(alpha*(.36+.64*seed),step(.44,fract(73.21*seed)));
+  mote=vec2(alpha*(.29+.71*seed),step(.24,fract(73.21*seed)));
 }`;
 export const sprayF =
   fs +
@@ -447,5 +569,8 @@ in vec2 stretch;
 void main(){
   vec2 p=gl_PointCoord*2.-1.;
   float a=1.-smoothstep(.1,1.,length(vec3(p,dot(stretch,p))));
-  outColor=vec4(mix(vec3(.058,.04,.148),vec3(.99,.972,1.),mote.y),a*mote.x*.75);
+  // Shadowed flecks scatter some of the same light as the foam.
+  vec3 lee=mix(vec3(.348,.238,.54),vec3(.201,.132,.381),uNight);
+  vec3 sun=mix(vec3(1.,.982,.938),vec3(.886,.859,1.),uNight);
+  outColor=vec4(mix(lee,sun,mote.y),a*mote.x*(.38+.22*mote.y));
 }`;

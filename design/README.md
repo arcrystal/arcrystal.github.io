@@ -221,7 +221,7 @@ scene or a missing View Transition API skips the short animation.
 ## Seams
 
 The player moves at **0.6 viewport heights per second** until the Chess
-chapter, where it covers the measured distance in 18 seconds. These are nominal
+chapter, where it covers the measured distance in 20 seconds. These are nominal
 travel distances and times. They exclude loading, travel between chapters
 and the reading stops of two seconds at each landing and 3.3 seconds at
 the end. `home.js` measures the actual chapter boundaries, including any
@@ -235,7 +235,7 @@ widths below 700 CSS pixels use the touch timing.
 | Gravity | Racing | 12.45 | 20.75 s | 12.45 | 20.75 s |
 | The mountains rise | Outdoors | 9.6 | 16 s | 6.6 | 11 s |
 | Sidereal | Photography | 9.6 | 16 s | 6 | 10 s |
-| Ink finding order | Chess | 9 | 18 s | 9 | 18 s |
+| Ink finding order | Chess | 9 | 20 s | 9 | 20 s |
 
 `scene/opening-plan.js` sets the opening distance. The five seams below it
 use `holdFor`, `holdAt` and `easeFor` in `static/site/lerp.js`. A hold keeps
@@ -631,7 +631,7 @@ photograph throughout.
 ### Ink finding order
 
 The gallery, camera, pigment and 96 moving objects all use one scroll
-position. The player takes 18 seconds to traverse the same nine screen
+position. The player takes 20 seconds to traverse the same nine screen
 heights a visitor can scrub by hand. In `static/site/lerp.js`,
 `orderEase(raw) * ORDER_SCENE.duration` gives scene seconds, from 0 to 17.4.
 Use `orderElapsed(t)` for the elapsed player seconds at scene time `t`.
@@ -648,15 +648,16 @@ A late image cannot restart the discarded shot.
 
 | Player time | What to look for |
 | --- | --- |
-| 0–1.75 s | The twelve prints melt into their reflections. The first carbon and ivory streams enter the water. |
-| 1.75–4.28 s | Carbon feeds the e5 square below the first white pawn. The pawn starts drawing from the water at 2.07 s. |
-| 4.28–5.99 s | The h8 rook closes around the dark current as the g1 knight draws a bright stream over its shoulder. |
-| 5.99–7.49 s | Follow the black plume to the c7 pawn and look past it for the white stream curling into the bishop. |
-| 7.49–9.76 s | The f1 bishop opens a diagonal cleft. The d8 queen forms across the channel as the water clears around the bishop. |
-| 9.76–12.84 s | The white knight on b1 draws first, followed by the black knight on b8. The e1 king rises in the opening between them. |
-| 12.84–15.89 s | The camera climbs as folded sheets flatten into a grid. The first square lands at 14.48 s. |
-| 15.89–16.82 s | The ranks land in overlapping rows and the loaded frame hits the sand. |
-| 16.82–18 s | Silt breaks at the corners. The pressure wave gathers the low shoals into dunes behind the live game. |
+| 0–1.36 s | The twelve prints soften into streams. Colour from each upper print runs into the print below. |
+| 1.36–2.51 s | Carbon strikes the water first, then ivory at 1.61 s. The lens crosses the two expanding rings. |
+| 2.51–5.14 s | Carbon feeds the e5 square. The white e2 pawn starts drawing from the water at 2.90 s. |
+| 5.14–6.85 s | The h8 rook closes around the dark current as the g1 knight draws a bright stream over its shoulder. |
+| 6.85–8.35 s | Follow the black plume to the c7 pawn and look past it for the white stream curling into the bishop. |
+| 8.35–10.62 s | The f1 bishop opens a diagonal cleft. The d8 queen forms across the channel as the water clears around the bishop. |
+| 10.62–13.70 s | The white knight on b1 draws first, followed by the black knight on b8. The e1 king rises in the opening between them. |
+| 13.70–16.55 s | The lens climbs. The ranks sweep out into two arcs as the first square lands at 15.41 s. |
+| 16.55–18.65 s | The pawn files close from opposite ends while the last squares settle. The back ranks follow. The last king touches down at 18.41 s. |
+| 18.65–20 s | The board hits the sand. A wave carries the last folds of ink out into the dunes behind the live game. |
 
 The scene lives in `static/site/scene/order/`. Start at the visible change
 you want to make.
@@ -670,12 +671,16 @@ The photo layer has no depth attachment. It can use up to 5.2 million
 pixels on desktop and 3.1 million on a phone. The multisampled water
 has its own limit of 1.32 million or 1 million pixels respectively.
 
-`prints.js` and `optics.js` share the moving waterline. The two central currents follow
-the prints, with `entryRadius` on both sides of each join. Two later
-columns enter at the upper edge of the lens. `currents.js` integrates the
-discharge at each mouth, then samples 32 earlier sections. `matter.js`
-turns six layers back into each sinking cap. The last parcel can still
-be travelling after the mouth closes.
+`prints.js` and `optics.js` use the same displacement on both sides of
+the waterline. Each drop stretches from a print and lifts a curved sheet
+of water on contact. Near and far faces of the sheet surround the stream.
+The reflection breaks where the drop enters. The inlet width comes from
+`entryRadius` on both sides of the join. Two later columns enter at the
+upper edge of the lens. `currents.js` integrates the discharge at each
+mouth, then samples 32 earlier sections. The tip carries its entry speed
+below the surface as the rest of the column begins to sink. In `matter.js`
+six sheets turn back into each cap. In `smoke.js` the edges curl around
+a ring. The last parcel can still be travelling after the mouth closes.
 
 **The water.** In `pigment.js` a bank owns a fixed amount of one colour.
 There are 217 banks including 80 independent currents. For both colours
@@ -767,22 +772,33 @@ camera path. `sentries` brings both knights past the lens.
 way back. Each offset ends before the corresponding rank or diagonal
 lands. The last camera uses the actual board rectangle from `home.js`.
 
+**Assembly.** `seat` and `gather` in `passage.js` give each piece a
+landing time and a curved approach. Leave room above the black king for
+the header and on the right for the last rook in a narrow window.
+`wake.js` samples five positions of the same piece relative to the
+falling board. A direct seek reproduces the wake without a frame history.
+`shallows.js` projects rays through a rippled surface onto a repeating
+texture. Their density lights the sand, carved pieces and moving wakes.
+Each contact sends a short reflection across the surrounding lacquer.
+
 **Impact.** Measure the front from the nearest point on the frame. The
 corners send out quarter circles. Each low plume takes its cue from
 `waveArrival` at its original position, so its own drift cannot delay
 capture. The sand, contracting plumes and live artwork share the crest
-profiles in `../glsl/ink.js`. The board occludes the mist as it rolls
+profiles in `../glsl/ink.js`. In `light.js`, smaller ripples lead the front
+and fine grains follow the outward motion at the corners. The board occludes the mist as it rolls
 onto the page. The gallery and live game remain usable with motion off
 or after a rendering failure.
 
 **Preparation.** While Photography is on screen, `fields-worker.js` runs
-`compilePassage` from `prepare.js` alongside shader compilation. The worker
+`compilePassage` from `prepare.js` alongside shader compilation and photo uploads. The worker
 hands the page the meshes, sampled paths, volumes, deposition, light
 openings and filament textures in one message, then exits. The worker
 has its own module map. Keep `ORDER_DEPENDENCIES` in `../worker-cache.js`
 in sync with the imports of `prepare.js`. The worker cache test checks
-that list. If workers are unavailable or slow, `fields.js` steps through
-the same generator on the page. Only the page owns the GL resources.
+that list. A worker reports completed stages as it builds. If it fails
+or makes no progress for 4.2 seconds, `fields.js` steps through the same
+generator on the page. Only the page owns the GL resources.
 
 `tools/site/wash.cpp` regenerates the wash texture. After changing any
 module or texture, run `python3 tools/site/build_pages.py` to refresh
@@ -790,7 +806,7 @@ the import maps. Check the actual page with `node tools/site/order_check.mjs`.
 The [study and measurement tools](../tools/site/README.md#inspecting-ink-collection)
 can isolate an inlet, fix a lens, trace a branch or compare fluid and
 carving coverage. For a served page, try
-`node tools/site/seam_shots.mjs --seam ink --seconds 1.45,1.76,3.25,4.28,5.13,5.99,7.49,8.82,9.76,11.76,12.33,12.84,13.53,14.48,15.89,16.82,17.12,18 --size 1440x900@2`
+`node tools/site/seam_shots.mjs --seam ink --seconds 0.5,0.89,1.36,1.53,1.77,2.51,2.8,3.61,5.14,5.99,6.85,8.35,9.68,10.62,12.62,13.18,13.7,15.41,16.55,17.37,18.41,18.65,18.88,19.44,20 --size 1440x900@2`
 and repeat at `390x844@3`.
 
 On the first visit, `previews.js` waits for the board to land and plays

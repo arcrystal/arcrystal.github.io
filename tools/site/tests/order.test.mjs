@@ -53,12 +53,14 @@ const delivered = (o, t) => {
 };
 
 test('the player crosses the first currents without adding any manual scroll distance', () => {
-  close(ORDER_SECONDS, 18);
+  close(ORDER_SECONDS, 20);
   close(ORDER_SCREENS, 9);
   const chapter = { start: 3200, end: 3200 + 900 * ORDER_SCREENS, seconds: ORDER_SECONDS };
   close(playbackDistance(1000 / 60, 900, chapter) * 60 * ORDER_SECONDS, 8100);
-  close(elapsed(CROSSING), 1.755, 0.005);
-  close(ORDER_SECONDS - elapsed(IMPACT), 1.176, 0.005);
+  close(elapsed(leads[0][1]), 1.355, 0.005);
+  close(elapsed(leads[1][1]) - elapsed(leads[0][1]), .25, 0.005);
+  close(elapsed(CROSSING), 2.512, 0.005);
+  close(ORDER_SECONDS - elapsed(IMPACT), 1.354, 0.005);
   assert.ok(waterline(1.22) > waterline(1.42));
   close(waterline(CROSSING), 0);
   for (let t = 0; t <= CROSSING; t += 0.02) {
@@ -70,8 +72,8 @@ test('the player crosses the first currents without adding any manual scroll dis
   // Let the shoulders leave drawn-out wakes before travelling through
   // their original planes. These bounds are in real player seconds.
   for (const [, , , z] of leads.slice(0, 2)) {
-    assert.ok(track(scene(3.25))[2] > z + 1.8);
-    assert.ok(track(scene(4.8))[2] < z);
+    assert.ok(track(scene(4.11))[2] > z + 1.8);
+    assert.ok(track(scene(5.66))[2] < z);
   }
 });
 

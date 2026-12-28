@@ -142,7 +142,13 @@ const lookAt = curve(gaze, { stopAtStart: true, stopAtEnd: true });
 export function track(t) {
   const [yaw, pitch, bank, tan] = lookAt(t);
   const rad = Math.PI / 180;
-  return [...eyeAt(t), rad * yaw, rad * pitch, rad * bank, tan];
+  const eye = eyeAt(t);
+  eye[2] += .224 * glide(2.12, -.18, t) + .118 * glide(3.37, 1.54, t);
+  const crane = .147 * offset([11.52, IMPACT], t);
+  const [x, y, z] = eye;
+  eye[1] = y * Math.cos(crane) + z * Math.sin(crane);
+  eye[2] = z * Math.cos(crane) - y * Math.sin(crane);
+  return [...eye, rad * yaw, rad * pitch - crane, rad * bank, tan];
 }
 
 // Off-axis framing on phones. Let each feeding current lead the eye
@@ -171,7 +177,7 @@ export function view(t, w, h, rect) {
   const [bx, by, bw, bh] = rect;
   const cam = frameCamera(bw / bh);
   const [x, y, z, yaw, pitch, roll, tan] = track(t);
-  const dock = ease(IMPACT - 2.56, IMPACT, t);
+  const dock = glide(IMPACT - 1.76, IMPACT, t);
   // Widen gently during the paired encounters on narrow screens.
   const group = ease(2.38, 3.51, t) * (1 - glide(11.64, 14.63, t));
   const tighten = glide(5.36, 6.87, t) * glide(9.84, 8.42, t);
@@ -225,14 +231,32 @@ export function view(t, w, h, rect) {
     0.024 * glide(0.38, 0.68, crop) * pair -
     0.102 * opening * glide(0.99, 1.83, aspect) +
     (narrow ? pan(t)[0] * narrow : 0);
-  const f = mix(1 / (tan * portrait * width), bh / h / cam.tanY, dock);
+  const crane = glide(11.95, 13.37, t);
+  // Leave a window for both wheeling ranks. On a short landscape
+  // screen the header would otherwise cut through the returning crowns.
+  const short = ease(649, 354, h) * ease(.97, .59, aspect);
+  const reach = 1 + crane * (.012 - .316 * glide(.61, 2.18, aspect) - .127 * short
+    + .224 * glide(13.74, 14.91, t));
+  const room = .11 + .027 * glide(13.97, 14.87, t);
+  // Hold the crown below the navigation until its final descent.
+  // On two-column layouts the card can sit high above screen centre.
+  const overhead = Math.max(0, 66 - by + .197 * bh);
+  const crown = offset([13.93, IMPACT], t);
+  const centre = .079 * crane * (1 - dock) + room * short * crane * glide(IMPACT, 14.82, t)
+    + 2 * overhead / h * crown;
+  const wideRanks = 1 - limit(aspect, 2.1) / aspect * (1 - .047 * glide(1.11, 1.62, aspect));
+  const margin = glide(985, 590, h) * glide(410, 616, h) * glide(1.11, .69, aspect);
+  const f = mix(reach / (tan * portrait * width), bh / h / cam.tanY, dock)
+    * (1 - .088 * short * offset([13.6, IMPACT], t))
+    * (1 - wideRanks * offset([12.93, IMPACT], t))
+    * (1 - .081 * margin * offset([12.23, IMPACT], t));
   return {
     eye,
     right: blend(basis(r, u, 1), cam.right),
     up: blend(basis(u, r, -1), cam.up),
     fwd: blend(fwd, cam.fwd),
     window: [(f * h) / w, f, ((2 * bx) / w + bw / w - 1) * dock + shift,
-      (1 - (2 * by) / h - bh / h) * dock + recoil - .025 * pair / portrait],
+      (1 - (2 * by) / h - bh / h) * dock + recoil - .025 * pair / portrait - centre],
   };
 }
 
@@ -328,8 +352,13 @@ const firstSquare = 13.05;
 function seat(o) {
   const d = o.file + 8 - o.rank;
   if (o.kind === 'S') return firstSquare + .113 * (o.black ? 14 - d : d);
-  const line = o.black ? o.file : 7 - o.file;
-  return 14.64 + .052 * line + (o.kind === 'P' ? 0 : .32) + (o.black ? 0 : .075);
+  // An answering wave from opposite ends of the two pawn ranks.
+  const line = o.black ? 7 - o.file : o.file;
+  if (o.kind === 'P') return 14.031 + .115 * line + (o.black ? 0 : .052);
+  // The corners take the weight first. The crowns are the last
+  // silhouettes to sink through the converging arcs.
+  const finish = { R: 14.544, N: 14.741, B: 15.015, Q: 15.103, K: 15.264 };
+  return finish[o.kind] + .029 * line + (o.black ? .078 : 0);
 }
 
 // Stagger the paths crossing beneath the crane. Each offset peaks
@@ -429,14 +458,16 @@ export function cast() {
       // The tiles draw laterally from below the passage. Their final
       // folds flatten in staggered groups as the crane exposes the grid.
       const across = land - firstSquare;
-      const close = Math.min(land - 0.24, 11.98 + 0.93 * across + 0.72 * sway - 0.17 * launch);
+      const close = Math.min(land - 0.24, 11.957 + 0.93 * across + 0.72 * sway - 0.17 * launch);
       span = 3.65 + 1.17 * launch;
       begin = close - span;
     } else {
       begin = Math.min(far ? onset : start, land - 3.45 - 0.13 * sway);
       if (id === 'c1') begin = 5.56;
-      if (o.rank === 7) begin = Math.max(begin, 9.68 + .75 * sway);
-      span = far ? 3.62 : Math.min(duration, land - begin - .16);
+      if (o.rank === 7) begin = Math.min(land - 3.74, Math.max(begin, 9.68 + .75 * sway));
+      // Let the returning pawns finish compacting on the turn. Keep
+      // the last bishop liquid right down to the waiting back rank.
+      span = far ? 3.62 : Math.min(duration, land - begin - (o.rank === 7 ? .79 : .16));
       if (id === 'f8') span = land - begin - .15;
     }
     const seed = rand() * 6.283;
@@ -473,6 +504,27 @@ const returnLanes = {
   c7: [8.78, 11.04, -1.925, -1.33, -4.875],
   f1: [9.14, 11.38, .875, .89, 1.255],
 };
+
+// The two ranks follow opposite sides of a single turning current.
+function gather(o, pos, rot, t) {
+  const pawn = o.kind === 'P';
+  const turn = ease(11.99, 13.04, t);
+  const free = ease(o.land, o.land - 1.28, t);
+  const reach = turn * free;
+  const arc = 1.012 * turn * ease(Math.min(o.land, pawn ? 14.51 : 14.72), 12.82, t);
+  const hand = o.black ? 1 : -1;
+  const line = hand * o.x;
+  const crest = Math.sin(2.85 * t + .79 * line + (pawn ? 0 : 1.7));
+  const fan = !pawn && !o.black ? ease(13.04, 14.28, t) * ease(o.land, o.land - .91, t) : 0;
+  const x = pos[0] + (.069 * o.x - .225 * hand) * reach;
+  const z = pos[2] - (pawn ? .16 : .63) * hand * reach + 1.16 * fan;
+  pos[0] = x * Math.cos(arc) + z * Math.sin(arc);
+  pos[2] = z * Math.cos(arc) - x * Math.sin(arc);
+  pos[1] += (.33 + .53 * crest + (pawn ? 0 : .44)) * reach - .33 * fan;
+  rot[0] += (.17 * hand * reach - .22 * fan) * Math.cos(o.spin);
+  rot[1] += arc;
+  rot[2] -= (.14 + .065 * crest) * hand * reach;
+}
 
 export function pose(o, t) {
   const f = ease(o.leave, o.land, t),
@@ -569,14 +621,15 @@ export function pose(o, t) {
     pos[2] += 1.49 * drift;
     pos[1] -= 0.55 * drift;
   }
+  const rot = [
+    roll * step - (o.tile && o.star ? 1.32 * shift : 0) + (o.tile ? (o.black ? -1 : 1) * (lean + .36 * front) : 0),
+    mix(o.yaw + twirl * o.hand * (o.tile ? 2.25 : tower ? -2.03 : 1.4), o.spin, bank) + lift * o.hand * .66 * (1 - bank) + wind,
+    (o.slant + .13 * Math.cos(k) + twirl * o.hand * .83) * step + lift * o.bank * (1 - bank) + .172 * Math.cos(k + t) * eddy,
+  ];
+  const size = mix(o.size, o.tile ? 0.84 + 0.16 * lock * lock : 1, bank);
+  if (t > 11.99 && !o.tile && t < o.land) gather(o, pos, rot, t);
   return {
-    pos,
-    rot: [
-      roll * step - (o.tile && o.star ? 1.32 * shift : 0) + (o.tile ? (o.black ? -1 : 1) * (lean + .36 * front) : 0),
-      mix(o.yaw + twirl * o.hand * (o.tile ? 2.25 : tower ? -2.03 : 1.4), o.spin, bank) + lift * o.hand * .66 * (1 - bank) + wind,
-      (o.slant + .13 * Math.cos(k) + twirl * o.hand * .83) * step + lift * o.bank * (1 - bank) + .172 * Math.cos(k + t) * eddy,
-    ],
-    size: mix(o.size, o.tile ? 0.84 + 0.16 * lock * lock : 1, bank),
+    pos, rot, size,
     g,
     f,
   };

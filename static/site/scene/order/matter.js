@@ -1,6 +1,7 @@
 import { BOARD_LIGHT, BOARD_FINISH } from '../glsl/board3d.js';
 import { contour } from './condensation.js';
 import { vs, fs } from './light.js';
+import { focusedLight } from './shallows.js';
 import { INLET_SAMPLES, RUNOUT } from './currents.js';
 import { dose } from './deposition.js';
 
@@ -146,11 +147,30 @@ void main(){
 export const bodyF =
   fs +
   lighting +
+  focusedLight +
   `
 in vec3 coord,point,normal;
 in vec4 ink;
 in float age;
 flat in vec3 seat;
+uniform vec4 waves[32];
+uniform int landings;
+vec2 ripple(vec2 p) {
+  vec2 result=vec2(0.);
+  for(int i=0;i<landings;i++) {
+    vec4 wave=waves[i];
+    vec2 delta=p-wave.xy;
+    float r=length(delta);
+    float d=(r-wave.z)/(.089+.056*r);
+    // The front sees the surface window. The receding face behind it
+    // briefly shows the colour of the water instead.
+    float crest=exp2(-d*d);
+    float dip=exp2(-.51*(d+1.51)*(d+1.51));
+    float facing=.72+.28*dot(delta,vec2(-.83,-.56))/max(.05,r);
+    result+=vec2(crest*facing,dip)*wave.w;
+  }
+  return result;
+}
 void main(){
   bool isPiece=ink.y<.5;
   float settleAt=seat.x;
@@ -300,6 +320,33 @@ void main(){
       c+=white*(1.-exp(-radiance/white));
     }
   }
+  float pool=smoothstep(-4.54,-2.62,t-strike)*(1.-smoothstep(-.72,-.01,t-strike));
+  if(pool>0.) {
+    float l=sunlight(point,1.38);
+    vec3 flood=vec3(.827,.75,1.)*max(0.,l-.1);
+    float lip=pow(1.-clamp(dot(V,N),0.,1.),3.);
+    vec3 gleam=vec3(.8,.684,1.)*lip*(.093+.19*ink.x);
+    if(isPiece){
+      // Cool occlusion around the stem separates the carved ivory
+      // from pale squares. Let the rear window catch a sliver of ebony.
+      float face=smoothstep(-.45,.94,dot(light,N));
+      vec3 shadow=vec3(.38,.36,.53)*(1.-face);
+      c*=1.-pool*mix(shadow,vec3(.133,.17,.11),ink.x);
+      float rim=pow(max(0.,dot(R,normalize(vec3(.42,.36,-.97)))),14.);
+      c+=pool*(vec3(.72,.85,1.)*rim*(.22+.26*ink.x)+(.36+.7*ink.x)*flood*nl+gleam);
+    }else{
+      c*=1.-pool*vec3(.163,.186,.085);
+      c+=pool*(.297*flood*(.31+.69*nl)+gleam);
+    }
+  }
+  if(landings>0){
+    float thin=1.-smoothstep(.27,1.,coord.y);
+    vec2 wave=ripple(point.xz+.038*vec2(vein-.5));
+    float support=isPiece ? thin*thin : .27+.73*max(0.,N.y);
+    c*=1.-vec3(.28,.31,.18)*support*min(1.,wave.y);
+    vec3 glint=mix(vec3(.71,.826,1.),vec3(1.,.83,.584),.42+.39*windowLight);
+    c+=glint*support*min(1.,wave.x)*(.276+.25*ink.x);
+  }
   float reach=transmission(range);
   c+=(dither(gl_FragCoord.xy)-.5)*.011*(1.-dry);
   if(age<seal) discard;
@@ -322,7 +369,6 @@ out float supply;
 void main(){
   float u=a.x, across=2.*a.y-1.;
   float layer=extra.w, seed=data.w, skin=layer/5.;
-  float side=2.*mod(layer,2.)-1.;
   float age=angles.x, throat=angles.y, spread=angles.z;
   if(age-center.w>=data.y){
     gl_Position=vec4(2.,0.,0.,1.);
@@ -331,7 +377,7 @@ void main(){
   float travel=center.w*(.84+.16*u)*u;
   float born=age-travel;
   float phase=seed+6.2*born+.47*sin(3.3*born+seed);
-  float wet=smoothstep(0.,.29,travel);
+  float wet=smoothstep(0.,data.z<1.5 ? .218 : .29,travel);
   float tail=smoothstep(data.y-${RUNOUT}-.038,data.y,born);
   // Keep the first row exactly on the photographed mouth. Advect its
   // actual width down the neck before the first sheets come free.
@@ -346,60 +392,61 @@ void main(){
     width=mix(section[int(data.z)],width,.34*wet);
   }
 
-  // The core plunges past the lighter skirts. Each skirt turns at a
-  // different height, rolls under the lip and lifts into its own wake.
-  float swirl=.8*phase+2.4*layer+2.1*wet;
-  float roll=smoothstep(.69-.23*skin+.047*cos(seed+2.4*layer),1.,u);
-  float turn=roll*(3.89+.56*sin(swirl)+.59*sin(across*4.+phase));
-  float fan=spread*wet*(1.-.26*tail);
-  float billow=sin(12.*u+4.*across+swirl)+.48*sin(17.*across-7.*u+swirl);
-  float peelOff=smoothstep(.19,.94,u);
-  float bend=u*u*(1.76-.76*u);
-  vec3 p=mix(center.xyz,extra.xyz,vec3(bend,u-.057*skin*roll*wet,bend));
-  // A shallow bend travels down the neck with each incoming pleat.
-  // Anchor the contact ring. Peel the outer veils in different planes.
-  float ripple=smoothstep(.0,.23,travel)*(1.-smoothstep(.19,.57,travel));
-  p+=width*ripple*(acrossJet*(.254*sin(phase*1.2)+.163*cos(1.83*swirl))
-                   +intoJet*(.26*cos(phase+swirl)));
-  float sway=.097*sin(phase*.89+1.9*u)+.038*sin(1.69*phase-2.1*u);
-  float peel=skin*peelOff*(.16+.137*sin(swirl)+.186*(1.-cos(turn))+.064*billow);
-  p.x+=fan*(sway+side*peel);
-  p.xz+=tail*fan*(.059+.045*sin(swirl))*vec2(cos(swirl),sin(swirl));
-  p.y-=fan*tail*.075*(across+sin(3.5*across+swirl));
-  p.y-=fan*(.105+.178*(1.-skin))*smoothstep(.67,.94,u);
-  p.y+=fan*(.051*(1.-cos(turn))-.088*sin(turn)-.039*roll*(1.-skin)
-    +skin*(.096*sin(swirl)+.173*across+.047*billow));
-  p.z+=fan*skin*(.19*cos(swirl)+.13*sin(turn));
-
-  // Billow each veil in depth as well as in projection. Let it pleat
-  // across the flow so an edge can curl over the ink behind it.
-  float radius=1.84*width*(1.-.4*wet)
-    +fan*(.033+.12*roll+skin*(.17+.34*peelOff+.09*cos(1.37*swirl)+.054*billow));
-  radius*=1.-tail*(.71-.18*skin);
-  float roundTip=1.-smoothstep(.12,.43,age);
-  radius*=1.+.54*roundTip*smoothstep(.42,.82,u);
-  radius*=mix(1.,sqrt(max(0.,1.-smoothstep(.68,1.,u))),roundTip);
-  float fold=3.75*across+swirl+turn;
-  p+=acrossJet*radius*(across+wet*.14*sin(fold));
-  p+=intoJet*radius*wet*(.47*across*across-.19+.27*cos(fold));
-  p.y+=radius*wet*(across*(.25*sin(swirl)+.21*roll*across)+.16*sin(fold));
-
-  // Advect a sequence of smaller shears with each section of the
-  // column. The last folds continue to roll after the inlet shuts.
-  vec3 frame=mix(center.xyz,extra.xyz,u)+vec3(0.,3.*born,0.);
-  vec3 q=p-frame;
-  float wrinkle=fan*(.65+.32*skin);
-  float lace=phase+13.*q.y+6.*q.z;
-  q.xy+=wrinkle*vec2(.041*sin(lace),.038*cos(1.71*lace));
-  q.xz=rot(wrinkle*(.32+.83*cos(roll*4.+phase)))*q.xz;
-  q.x+=wrinkle*.078*sin(8.6*q.y+4.9*q.z+phase);
-  q.z+=wrinkle*.049*sin(8.1*q.x-6.7*q.y-2.*phase);
-  q.y+=wrinkle*.081*sin(10.9*q.x-5.4*q.z-.7*swirl);
-  q.x+=wrinkle*.022*sin(22.4*q.y+16.8*q.z+phase);
-  q.y+=wrinkle*.018*cos(21.3*q.x+19.4*q.z-1.4*phase);
-  q.x+=wrinkle*.0081*sin(38.4*q.y+21.8*q.z-swirl);
-  q.y+=wrinkle*.0076*cos(39.3*q.x+29.6*q.z+phase);
-  p=frame+q;
+  // Flatten the current against the water it displaces. Roll the
+  // veils out and up at different heights, while a thin, sinuous
+  // core still feeds the lowest billow.
+  float swirl=seed+1.61*layer+.64*phase;
+  float angle=3.72*across+.86*swirl+.53*wet;
+  float roll=smoothstep(.63-.32*skin+.046*cos(swirl),1.,u);
+  float turn=roll*(4.47+.58*sin(swirl)+.54*sin(angle));
+  float fan=spread*wet*(1.-.13*tail);
+  float bend=u*u*(2.-u);
+  vec3 p=mix(center.xyz,extra.xyz,vec3(bend,u,u));
+  float channel=sin(3.141593*u);
+  float twist=phase+u*4.19+skin*3.15;
+  float flank=sin(3.62*across+.37*sin(7.2*across+swirl)+twist);
+  float ripple=cos(2.56*across+.87*swirl);
+  // Keep the contact row on the meniscus. Torsion carries fibres
+  // from the face of the stream into its receding side.
+  float radius=width*(1.64-.39*wet)*(1.-tail*(.69-.38*skin));
+  float nose=smoothstep(.5,.92,u)*(1.-smoothstep(.06,.39,age));
+  radius*=1.-nose*nose;
+  float peel=smoothstep(.107,.83,u)*wet;
+  float widthAtLip=fan*skin*peel;
+  float a=swirl+1.53*across+.43*flank;
+  vec2 dir=vec2(cos(a),sin(a));
+  vec3 q=vec3(across,0.,wet*(.34*flank+.48*across*across-.18));
+  q.xz=rot(wet*(.65*flank+twist*.52))*q.xz;
+  q+=wet*vec3(.44*flank,.32*sin(angle),.31*ripple);
+  q*=radius;
+  q.xz+=width*channel*vec2(.83*sin(6.4*born+seed),.52*cos(4.3*born));
+  q.xz+=widthAtLip*dir*(.32+.19*flank+.35*sin(turn-.36)+.33*roll);
+  q.y+=widthAtLip*(.08+.105*roll-.315*sin(turn+.26)+.12*ripple);
+  q.y+=fan*(.13*skin-.08)*roll;
+  // Flatten and then reverse the flow through the roll. The
+  // sheet cannot end in a point at the centre of a billow.
+  float pulse=4.2*born+1.93*seed+4.61*u;
+  float blossom=smoothstep(.57,1.,u);
+  float bud=fan*blossom*(1.-.71*skin);
+  float rim=3.94*blossom+.69*flank+.43*cos(swirl);
+  vec2 spoke=vec2(cos(2.93*across+swirl),sin(2.93*across+swirl));
+  q.xz+=bud*(.31+.16*sin(rim))*spoke;
+  q.y+=bud*(.27-.21*cos(rim));
+  float tide=smoothstep(data.y-.36,data.y+.015,born)*sin(3.14159*u);
+  q.y+=fan*.24*tide*flank;
+  q.x+=fan*(.19*sin(pulse)+.074*sin(1.94*pulse))*channel;
+  q.z+=fan*.117*sin(1.35*pulse)*channel;
+  float distort=fan*(.61+.39*skin);
+  q.x+=distort*.124*sin(6.92*q.y+5.3*q.z+phase);
+  q.z+=distort*.098*sin(6.8*q.x-6.4*q.y-1.31*phase);
+  q.y+=distort*.116*sin(9.3*q.x-6.2*q.z-.86*swirl);
+  q.x+=distort*.043*sin(13.4*q.y+10.8*q.z+swirl);
+  q.y+=distort*.036*cos(15.3*q.x+12.4*q.z-1.1*phase);
+  q.x+=distort*.014*sin(26.4*q.y-24.8*q.z-swirl);
+  q.y+=distort*.016*cos(29.3*q.x+27.6*q.z+phase);
+  q.x+=distort*.0065*cos(56.1*q.y+44.4*q.z+phase);
+  q.y+=distort*.0055*cos(59.4*q.x+51.6*q.z-swirl);
+  p+=q.x*acrossJet+vec3(0.,q.y,0.)+q.z*intoJet;
   gl_Position=project(p);
   dye=vec4(across,born,seed+layer*1.57,skin);
   mist=vec4(data.x,u,wet,roll);
@@ -476,6 +523,10 @@ void main(){
   float tau=visible*supply*stainPath*mix(2.47*neck,depth,wet)*(1.+mist.x*(.32+1.13*core));
   float light=clamp(.232+.27*windowLight+.21*shaft+.29*a+.23*b+.071*flutes*(1.-wet)+
     wet*(.36*veins.g-.16*veins.r-.11*ridge),0.,1.);
+  // The descending column shadows itself. The rolling veils face
+  // back into the window, exposing the pleats of the folded stream.
+  float velvet=sin(5.3*warp+seed+4.1*born+.75*flutes);
+  light=clamp(light+.182*velvet+.133*flutes-mist.x*(.217-.154*skin)+.072*wet,0.,1.);
   if(integrate){
     float thickness=tau*transmission(range);
     float weight=thickness*exp2(-.646*clamp(range*attenuation,.1,12.));

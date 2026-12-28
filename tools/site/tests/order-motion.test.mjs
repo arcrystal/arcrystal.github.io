@@ -8,8 +8,7 @@ import { cast, DURATION, pose, view } from '../../../static/site/scene/order/pas
 // including both endpoints. Use WebGL float precision so native math library
 // rounding in the last few bits of a double does not change the fixture.
 function motion(sample, pace = orderEase) {
-  // Keep the same 1,200 intervals for the independent path fixtures
-  // independently of the duration of the player.
+  // Sample each path in 1,200 intervals regardless of playback duration.
   const last = pace === linear ? 1200 : 60 * ORDER_SECONDS;
   const hash = createHash('sha256');
   for (let frame = 0; frame <= last; frame++) {
@@ -46,15 +45,15 @@ const pieces = cast().filter(o => !o.tile);
 const squares = cast().filter(o => o.tile);
 
 test('desktop and portrait follow the reviewed dolly from immersion to docking at 60 Hz', () => {
-  assert.equal(camera(desktop), '4b7accdf2f246ab22b9c7799e6872932cf0f6881b3d4d32a44ca8f701086b9d5');
-  assert.equal(camera(phone), 'efc2e5eb69515edb3dcf93eab15cce0048fe00c08c2bf49d40f9e461523f6633');
-  assert.equal(camera(desktop, linear), '687caf28b6bd4a2818c07df3a487e64fae3cdce1b040560759fa655cccbea587');
-  assert.equal(camera(phone, linear), '15bc06735900f9c80cbb4791e5e69612e83012aabeca32a23a5814ab88fb6ae6');
+  assert.equal(camera(desktop), '03ef88d233139c625047fea50afdc111cccc1c9a9b10783a6890214117e622b3');
+  assert.equal(camera(phone), '5015e3aba25f0e355754aa9dda650bbb500cfa0796ed3fac37a950f58b736662');
+  assert.equal(camera(desktop, linear), '3f67022f5cf0439a85c09bfdeca3dd7827388918a7c8bd3b01d27ac98aa4317c');
+  assert.equal(camera(phone, linear), '4909e1c7b21a52836b569d14a41d186ddb3f44534f3bc5e5fd28a2a7c4d4752d');
 });
 
 test('all 32 pieces and 64 squares retrace their paths through assembly and landing', () => {
-  assert.equal(paths(pieces), '76f68f01d34f0d32be0a7f4a7fb4fa8c7cb242f383b68754980892ec8d6439b7');
-  assert.equal(paths(squares), 'e50e8afcabf25b4dba529114ce5ffa02fe10c71fd54bd516016ef494563a64c1');
-  assert.equal(paths(pieces, linear), '58e8fd13bc2210685f2109e0cc4b175b147477d9b379c7c5aa971a21c542392d');
-  assert.equal(paths(squares, linear), '64ae98511be3508c2e11754007bbb56535186df4da114783526dbdf9c7aa78dc');
+  assert.equal(paths(pieces), '29b43854939d6dde8e3b2850abf4269912b0abb6f444ad41dca60cdb9adca111');
+  assert.equal(paths(squares), 'c4d985d9650827abb830029685ae3a5056b90cc16f561af308322ec96cc5dfbc');
+  assert.equal(paths(pieces, linear), '7c75ddb0af13887c307725b54f6a0d11621d9b9f7d875185befca959726b2112');
+  assert.equal(paths(squares, linear), '59bfe5257dc0e8409ff90114974b89cfefb7c6ce29468e147497ad422a35eae3');
 });

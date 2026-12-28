@@ -179,7 +179,11 @@ export function currents() {
     for (const [i, [sx, arrival, bank, plane, dark]] of leads.entries()) {
       const age = t - arrival;
       if (age <= 0 || t > 6.8) continue;
-      const depth = max(.3, cam.eye[2] - plane);
+      // The two curtains drape towards the lens before turning away
+      // into the first pool. A wider tray has room for a deeper bow.
+      const span = ease(.47, 1.6, w / h);
+      const bow = i < 2 ? (dark ? 1.37 : 1.02) * (.23 + .77 * span) * glide(3.36, 1.86, t) : 0;
+      const depth = max(.3, cam.eye[2] - plane - bow);
       const scale = (2 * depth) / lens[1];
       const edge = i >= 2;
       let headX, headY, footX, footY;
@@ -197,16 +201,18 @@ export function currents() {
         // The two streams from the photographs stay on their reflections.
         headX = cam.eye[0] + ((sx - .5) * scale * w) / h;
         headY = cam.eye[1] + (.5 - neck) * scale;
-        // Sink from rest relative to the surface, then settle into the
-        // bank independently of the instant the lens goes underwater.
-        const sink = .69 * age * age / (.29 + age);
-        footX = mix(headX, bank, glide(.12, 1.64, age));
-        footY = mix(cam.eye[1] + (.5 - drift - sink) * scale, (dark ? 1.35 : 1.64) - (dark ? .38 : .28) * age, glide(1.71, 2.86, t));
+        // Carry the impact velocity through the meniscus. Drag arrests
+        // the leading drop as the column behind it acquires momentum.
+        const impulse = .53 * age * Math.exp(-3.17 * age) * glide(1.62, .83, age);
+        const sink = impulse + .49 * age * age / (.27 + age);
+        const push = (dark ? -.34 : .14) * (-.14 + 1.14 * span) * glide(.09, .91, age) * glide(2.03, .93, age);
+        footX = mix(headX, bank, glide(.12, 1.64, age)) + push;
+        footY = mix(cam.eye[1] + (.5 - drift - sink) * scale, (dark ? 1.81 : 2.07) - (dark ? .61 : .56) * age, glide(1.61, 3.01, t));
       }
       // Once attached to a bank, release the stems from the moving
       // frame. The late carbon fold dives below our right shoulder.
       const free = ease(2.95, 3.66, t);
-      let z = plane;
+      let z = plane + bow;
       headX = mix(headX, bank - .26, free);
       headY = mix(headY, 7.3, free);
       if (edge) {
@@ -216,7 +222,10 @@ export function currents() {
         footY += y * sweep;
         z += depth * sweep;
       }
-      const shortSide = min(1, w / h) * scale;
+      // Only the tip comes forward. Keep the entry cross-section
+      // and its history in the original plane of the waterline.
+      const ratio = (depth + bow) / depth;
+      const shortSide = min(1, w / h) * scale * ratio;
       const r = shortSide * sideRadius(dark, age) / (edge ? 1 : 1.18);
       const mouth = edge ? r : shortSide * entryRadius(dark, age);
       // Unfurl the shoulders before the spreading mist overtakes the
@@ -237,9 +246,10 @@ export function currents() {
         const when = age - flight * j / (INLET_SAMPLES - 1);
         history[2 * j + i] = shortSide * entryRadius(dark, when);
       }
-      const top = headY + (edge ? 0 : .005 * scale);
+      const top = cam.eye[1] + (headY - cam.eye[1] + (edge ? 0 : .005 * scale)) * ratio;
+      const stem = cam.eye[0] + (headX - cam.eye[0]) * ratio;
       for (let j = 0; j < 6; j++) {
-        jets.push(headX, top, z, flight, age, r, width, mouth, +dark, inletEnd(i), i, seed, footX, footY, z, j);
+        jets.push(stem, top, z - bow, flight, age, r, width, mouth, +dark, inletEnd(i), i, seed, footX, footY, z, j);
       }
     }
   }
@@ -297,9 +307,9 @@ export function currents() {
         const y = -BED.depth + strength*(.4 + .34*sin(a) + .13*sin(5*k)) + .78*impulse*corner;
         const size = (.36 + 2.08*lift + d) * (.92 + .24*sin(k));
         const patch = .63 + .37*cos(2.2*x - 1.5*z + k);
-        cloud(x+dx*r, y, z+dz*r, size, false, strength*.39*patch, a, .71+.41*corner*impulse, k, j, .2);
+        cloud(x+dx*r, y, z+dz*r, size, false, strength*.275*patch, a, .71+.41*corner*impulse, k, j, .2);
         const trail = r - lift * (.78 + .33*sin(k));
-        cloud(x+dx*trail, y-.52, z+dz*trail, size*.93, true, strength*.18*patch,
+        cloud(x+dx*trail, y-.52, z+dz*trail, size*.93, true, strength*.085*patch,
           a+.8, .72, k+1, (j+1)%4, .34);
       }
     }

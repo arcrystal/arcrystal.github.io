@@ -67,7 +67,7 @@ export const SCREENS_PER_SECOND = .6;
 // Both controls traverse the same nine screens and the same source time.
 export const ORDER_SCREENS = 9;
 const FLOW_SECONDS = 20;
-export const ORDER_SECONDS = 18;
+export const ORDER_SECONDS = 20;
 export const ORDER_SCENE = Object.freeze({ duration: 17.4, impact: 15.62 });
 
 // A seam's hold (home.js): PIN screens of scroll with the seam held full screen. Its transit is
@@ -212,14 +212,15 @@ export const inkTime = seconds => ORDER_SCENE.duration * inkFlow.ease(seconds / 
 
 // Scene second and relative time to spend there. Integrate smoothly
 // varying weights to keep velocity continuous for playback and seek.
-// Keep the dolly moving through each pickup. Spread the fastest turns
-// across the approach, and carry the climb straight into the landing.
+// Spend the extra two seconds at the meniscus and the return to the
+// board. Keep the speed through the nine encounters and the scroll span.
 const inkPace = paceTable([
-  [0, .92], [1.64, .92], [2.64, 1.27], [3.85, 1.58], [4.68, 1.56],
+  [0, 1.085], [.84, 1.33], [1.47, 1.427], [2.05, 1.492], [2.72, 1.305],
+  [3.85, 1.58], [4.68, 1.56],
   [5.65, 1.23], [6.62, 1.10], [7.53, 1.32], [8.38, 1.38],
   [9.45, 1.08], [10.19, 1.14], [10.84, 1.27], [11.52, 1.65],
-  [12.23, 1.36], [13.12, 1.04], [14.48, .972], [15.62, 1.13],
-  [16.61, .614], [17.4, .558],
+  [12.23, 1.36], [13.12, 1.23], [14.48, 1.5523], [15.62, 1.39],
+  [16.61, .695], [17.4, .558],
 ].map(([t, weight]) => [transitP(t / ORDER_SCENE.duration), weight]), 8192);
 export const orderEase = inkPace.ease;
 export const orderRaw = inkPace.inverse;

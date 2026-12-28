@@ -8,7 +8,8 @@ import { launch } from './cdp.mjs';
 import { decode, frameStats } from './lens-common.mjs';
 const {values:o}=parseArgs({options:{webgpu:{type:'boolean'},base:{type:'string',default:'http://localhost:8100'},size:{type:'string',default:'1440x900'},out:{type:'string',default:'/tmp/scene-opening'},mode:{type:'string',default:'normal'}}});
 const [width,height]=o.size.split('x').map(Number),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const passageModes=['direct-ink','blocked-ink-worker','stalled-ink-worker','slow-ink','late-ink','stalled-ink','ink-context','ink-resize','failed-ink','lost-ink-context'];
+const workerModes=['direct-ink','progress-ink-worker','blocked-ink-worker','stalled-ink-worker'];
+const passageModes=[...workerModes,'slow-ink','late-ink','stalled-ink','ink-context','ink-resize','failed-ink','lost-ink-context'];
 assert.ok(['normal','skip','low-refresh','no-gl','paused','reduced','failed-worker','failed-shell',...passageModes].includes(o.mode), 'Unknown loading check '+o.mode);
 fs.mkdirSync(o.out,{recursive:true});
 const browser=await launch({preset:o.mode==='no-gl'?'nowebgl':'gpu'});
@@ -45,7 +46,7 @@ try {
  if(o.mode==='failed-shell')await page.send('Network.setBlockedURLs',{urls:['*shell.js*']});
  // Verify that the real geometry job delivers, and that refusing a worker
  // or losing its reply still produces an interactive water layer.
- if(['direct-ink','blocked-ink-worker','stalled-ink-worker'].includes(o.mode)){
+ if(workerModes.includes(o.mode)){
    await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`
      const mode=${JSON.stringify(o.mode)};
      const jobs=window.__inkJobs={started:0,delivered:0,closed:0};
@@ -66,6 +67,16 @@ try {
            const stop=this.terminate.bind(this);
            this.terminate=()=>{jobs.closed++;stop();};
            if(mode==='stalled-ink-worker')this.postMessage=()=>{};
+           if(mode==='progress-ink-worker'){
+             // Simulate completed stages on a slow device. The real
+             // worker can deliver only after the original 4.2 s limit.
+             this.postMessage=payload=>{
+               const progress=()=>this.dispatchEvent(new MessageEvent('message',{data:'progress'}));
+               setTimeout(progress,1800);
+               setTimeout(progress,3600);
+               setTimeout(()=>super.postMessage(payload),4700);
+             };
+           }
          }
        }
      };
@@ -329,8 +340,8 @@ try {
        preparation=await page.eval(()=>({firstFrame:window.__firstInk}));
        assert.ok(preparation.firstFrame>=0 && preparation.firstFrame<.006,'the melt starts at its first frame');
      }
-     if(['direct-ink','blocked-ink-worker','stalled-ink-worker'].includes(o.mode)){
-       const live=o.mode==='direct-ink',blocked=o.mode==='blocked-ink-worker';
+     if(workerModes.includes(o.mode)){
+       const live=o.mode==='direct-ink'||o.mode==='progress-ink-worker',blocked=o.mode==='blocked-ink-worker';
        assert.deepEqual(preparation,{started:1,delivered:live?1:0,closed:blocked?0:1});
      }
      if(o.mode==='ink-resize'){

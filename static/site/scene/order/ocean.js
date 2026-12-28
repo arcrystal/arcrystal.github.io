@@ -1,5 +1,7 @@
 import { inkSeconds, orderElapsed } from '../../lerp.js';
 import { optics, resolveF } from './optics.js';
+import { refractionV, refractionF, lightPool } from './shallows.js';
+import { traceWake, WAKE_START, WAKE_STRIDE, wakeV, wakeF } from './wake.js';
 import { EXTENT, VARIANTS } from './filaments.js';
 import { role } from './condensation.js';
 import { LIGHT_GRID, skylight } from './illumination.js';
@@ -12,7 +14,7 @@ import { foldV, foldF } from './smoke.js';
 import { BED, IMPACT, pose, tide, view, ease, clamp, compactView } from './passage.js';
 import { waterline } from './prints.js';
 import { currents, localPoint } from './currents.js';
-import { skyV, skyF, washV, washF, sprayV, sprayF } from './light.js';
+import { skyV, skyF, airV, airF, washV, washF, sprayV, sprayF } from './light.js';
 import { shadowV, shadowF, bodyV, bodyF, jetV, jetF } from './matter.js';
 
 // Spend more vertices on the dense spine of the roll than on its
@@ -158,10 +160,13 @@ async function build(gl, image, cancelled, make, dispose) {
     solids = program(bodyV, bodyF);
   const folds = program(foldV, foldF),
     jets = program(jetV, jetF),
+    air = program(airV, airF),
     dust = program(sprayV, sprayF);
+  const wake = program(wakeV, wakeF);
+  const refract = program(refractionV, refractionF);
   const caster = program(shadowV, shadowF);
   const resolve = program(skyV, resolveF);
-  const programs = [sky, wash, solids, folds, jets, dust, resolve, caster];
+  const programs = [sky, wash, solids, folds, jets, air, dust, resolve, caster, refract, wake];
   // Compile geometry and density while the driver links the shaders.
   if (parallel) gl.flush();
   const plan = await prepareFields(stopped, nextFrame);
@@ -289,7 +294,11 @@ async function build(gl, image, cancelled, make, dispose) {
   await nextFrame();
   if (stopped()) return dispose();
   const skins = geometry(grid(12, 12)),
-    column = geometry(grid(192, 72));
+    column = geometry(grid(224, 160));
+  const curl = geometry(grid(56, 22), WAKE_STRIDE);
+  const paths = [];
+  const contacts = new Float32Array(32 * 4);
+  const focusLight = lightPool(gl, make, geometry(grid(248, 248), 0), refract);
   const grit = geometry({ vertices: flow.grains });
   // Preserve a full turn across the broad part of each roll, as well
   // as the fine divisions along it. The finest grid still fits in u16.
@@ -411,14 +420,16 @@ async function build(gl, image, cancelled, make, dispose) {
       if (u.surface) gl.uniform2f(u.surface, line, w / h);
       if (u.live) gl.uniform1i(u.live, study?.live ? 1 : 0);
       if (u.columns) gl.uniform1i(u.columns, 10);
+      if (u.caustics) gl.uniform1i(u.caustics, 11);
       if (u.shadows) gl.uniform1i(u.shadows, 9);
       if (u.casting) gl.uniform1i(u.casting, +casting);
       if (u.cage) gl.uniform1i(u.cage, 3);
     }
 
-    gl.viewport(0, 0, W, H);
     gl.disable(gl.SCISSOR_TEST);
     gl.clearColor(0, 0, 0, 0);
+    if (t > IMPACT - 4.54) focusLight(ripple);
+    gl.viewport(0, 0, W, H);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const integrate = !!film && film.begin(W, H);
@@ -453,6 +464,7 @@ async function build(gl, image, cancelled, make, dispose) {
     gl.uniform1f(sky.uniform.studio, isolate ? (subject.o.black ? 1 : 2) : 0);
     gl.uniform2f(sky.uniform.sheetSize, w, h);
     gl.uniform1f(sky.uniform.boardGap, tide(t));
+    gl.uniform1f(sky.uniform.surfaceLevel, line);
     layers.length = 0;
     for (const key in groups) groups[key].length = 0;
     if (integrate) {
@@ -613,7 +625,7 @@ async function build(gl, image, cancelled, make, dispose) {
         const rim = ease(-1.52, -0.16, edge) * ease(16.1, 8.9, b.depth);
         const budget = 565 * length / b.radius;
         const arc = rim * Math.min(budget, reach * (3.51 + 1.55 * entry + 0.182 * compact)) * (0.62 + 0.38 * fine);
-        const detailScale = 1 + entry * (b.cap >= 0 ? 0.98 : 0.207);
+        const detailScale = 1 + entry * (b.cap >= 0 ? 1.86 : 0.207);
         b.travel = Math.max(b.travel, 0.79 * arc) * detailScale;
         b.footprint = Math.max(arc, fine * scale * Math.max(b.travel, Math.min(limit, detail) * detailScale));
       }
@@ -775,6 +787,22 @@ async function build(gl, image, cancelled, make, dispose) {
       gl.enable(gl.SCISSOR_TEST);
     }
     use(solids);
+    // Give the wet lacquer the actual time and position of every
+    // touchdown. A wave can reach the neighbours of its own square.
+    let count = 0;
+    if (!isolate && t > 13.9 && t < IMPACT + .23) {
+      for (const o of occupants.values()) {
+        const dt = t - o.land;
+        if (dt < -.06 || dt > .42) continue;
+        const force = o.kind === 'P' ? .61 : o.kind === 'K' ? 1.36 : .89;
+        contacts[count++] = o.x;
+        contacts[count++] = o.z;
+        contacts[count++] = .28 + 4.38 * dt;
+        contacts[count++] = force * ease(-.06, .004, dt) * ease(.42, .012, dt);
+      }
+    }
+    gl.uniform1i(solids.uniform.landings, count / 4);
+    if (count) gl.uniform4fv(solids.uniform['waves[0]'], contacts, 0, count);
     for (const key in groups) batch(meshes[key], groups[key]);
     if (t > IMPACT - 2.48 && !isolate) {
       const r = ease(IMPACT - 2.48, IMPACT - 0.88, t);
@@ -795,6 +823,20 @@ async function build(gl, image, cancelled, make, dispose) {
     gl.enable(gl.DEPTH_TEST);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const { wash: plumes, depths, jets: cores, history, flux, falling } = flow.buffers();
+    if (!isolate && !study?.dry && t < 3.78 && cores.length) {
+      use(air);
+      for (let j = 0; j < Math.min(192, cores.length); j += 96) {
+        gl.uniform4f(air.uniform.entry, cores[j], cores[j + 1], cores[j + 2], cores[j + 4]);
+        gl.uniform4f(air.uniform.tip, cores[j + 12], cores[j + 13], cores[j + 14], cores[j + 10]);
+        gl.drawArrays(gl.POINTS, 0, 124);
+      }
+    }
+    if (t > WAKE_START && t < IMPACT && !isolate && !study?.dry && !study?.surface) {
+      paths.length = 0;
+      for (const r of receivers) traceWake(paths, r, states[r.o.index], t);
+      use(wake);
+      batch(curl, paths);
+    }
     let next = 0;
     function banksUntil(depth) {
       if (isolate || study?.dry || study?.surface) return;

@@ -82,10 +82,10 @@ export function passage(archive, frames, scope) {
     function canvas() {
       const el = document.createElement('canvas');
       Object.assign(el.style, { position: 'absolute', inset: 0, width: '100%', height: '100%' });
-      layer.append(el);
       return el;
     }
     sea = canvas();
+    layer.append(sea);
     sizeWater(main.clientWidth, innerHeight);
     const gl = sea.getContext('webgl2', { alpha: true, antialias: false });
     if (!gl) {
@@ -93,15 +93,24 @@ export function passage(archive, frames, scope) {
       throw Error('WebGL2 unavailable');
     }
     scope.on(sea, 'webglcontextlost', fallback);
-    shot = await ocean(gl, wash, () => scope.disposed || failed);
+    // Upload one photograph per frame while the worker builds the
+    // underwater geometry. Attach the plate only once its backdrop
+    // exists. Until then the original gallery remains interactive.
+    const water = ocean(gl, wash, () => scope.disposed || failed);
+    const plate = canvas();
+    scope.on(plate, 'webglcontextlost', fallback);
+    try {
+      prints = createPrints(plate, frames);
+      packPrints();
+    } catch (error) {
+      fallback(error);
+    }
+    shot = await water;
     if (!shot || scope.disposed || failed) {
       shot?.dispose();
       return;
     }
-    const plate = canvas();
-    scope.on(plate, 'webglcontextlost', fallback);
-    prints = createPrints(plate, frames);
-    packPrints();
+    layer.append(plate);
     ready = true;
   }
   function prepare(expired = false) {

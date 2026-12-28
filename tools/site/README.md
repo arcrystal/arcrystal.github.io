@@ -36,7 +36,7 @@ Google Chrome already on the machine over the DevTools protocol.
 | `order_check.mjs` | Exercises the homepage in Chrome at desktop and phone sizes. Checks the shadows under all twelve prints, direct seeks, reverse scrolling, resizing, accessibility and the title wash. Compares pixels across the live board handoff and hit-tests both links on short screens. Pass `--player-only --theme dark --out /tmp/timing` to time only the real player in dark mode. |
 | `order_study.mjs` | Capture Photography → Chess locally in Chrome. Use `--view flight --film --player --size 1600x900@1.6 --native` for a device-resolution master or `--view close --yaw 35 --states 10,35,60,85 --received` for PNGs by mass. Defaults to b8 and `scene-shots/wisteria-passage`. Films need ffmpeg. See the stationary views below. |
 | `order_optics.mjs` | Compare rendered colour and optical depth with selected pigment removed, measure carving coverage and check repeated frames on both layouts. |
-| `seam_shots.mjs` | Screenshots at selected points on the transition clock. Use `--seam ink --seconds 1.45,3.25,4.28,5.13,5.99,7.49,8.82,9.76,11.76,12.33,12.84,14.48,16.82` for elapsed seconds on the served version, or `--at=0,0.25,0.5,1.2` for the shared clock. |
+| `seam_shots.mjs` | Screenshots at selected points on the transition clock. Use `--seam ink --seconds 0.5,0.89,1.36,1.53,1.77,2.51,2.8,3.61,5.14,5.99,6.85,8.35,9.68,10.62,12.62,13.18,13.7,15.41,16.55,17.37,18.41,18.65,18.88,19.44,20` for elapsed seconds on the served version, or `--at=0,0.25,0.5,1.2` for the shared clock. |
 | `lighting_check.mjs` | Sample the header over all six homepage transitions on desktop and phone, switch themes in flight, and compare the restored image at a fixed scroll position. Use `--size` for one layout or `--base` for a running local site. |
 | `seam_perf.mjs` | Timed seam playback. Use `--seam all --theme light --passes 4 --json /tmp/day.json` for all six at player speed. Also accepts `--secs`, `--cpu`, `--size`, `--dpr` and `--strict`. |
 | `lens_check.mjs` | Measures brightness and black coverage with the clock frozen. Use `--dim` for the longest dim stretch, `--left` for luminance under the text, `--edge` for tears, `--probe` for the terrain texture on unit 7 and `--roundtrip` to visit Chess and return. For Photography, `--landing` keeps the real print images visible to compare the moving sheets with the clickable gallery before the ink arrives. Other seams use the canvas alone. |
@@ -63,7 +63,7 @@ Racing’s gravitational finale: `node tools/site/accretion_check.mjs /tmp/accre
 
 ## Inspecting ink collection
 
-A normal flight takes 18 seconds. The scene itself runs from 0 to 17.4
+A normal flight takes 20 seconds. The scene itself runs from 0 to 17.4
 on a variable clock. Use `--clip` for elapsed player seconds,
 `--at` for scene seconds, or `--states` for percentages of the selected
 object's mass that have reached it. The last intake can precede the final
@@ -83,14 +83,18 @@ mass ledger already account for each destination’s intake schedule.
 node tools/site/order_study.mjs --view flight --film --player --size 1440x900@1.5
 node tools/site/order_study.mjs --view flight --film --player --size 390x844@3 --theme dark --native
 
+# Review the spill and the assembly on the live page
+node tools/site/order_study.mjs --view flight --film --clip 0,3.4 --name spill
+node tools/site/order_study.mjs --view flight --film --clip 13.7,20 --name assembly
+
 # Hold a lens on the first intake, then isolate the white pawn's share
-node tools/site/order_study.mjs --view fixed --center 2.71,1.14,15.94 --distance 10.36 --width 9.51 --yaw 10 --pitch 7 --size 1440x900@1 --film --clip 1.05,6.65 --name opening
-node tools/site/order_study.mjs --view pull --square e2 --center 2.71,1.14,15.94 --distance 10.36 --width 9.51 --yaw 10 --pitch 7 --size 1440x900@1 --film --clip 1.05,6.65 --ledger --name pawn
-node tools/site/order_study.mjs --view ride --square e2 --film --clip 1.65,6.35 --ledger
+node tools/site/order_study.mjs --view fixed --center 2.71,1.14,15.94 --distance 10.36 --width 9.51 --yaw 10 --pitch 7 --size 1440x900@1 --film --clip 1.35,7.5 --name opening
+node tools/site/order_study.mjs --view pull --square e2 --center 2.71,1.14,15.94 --distance 10.36 --width 9.51 --yaw 10 --pitch 7 --size 1440x900@1 --film --clip 1.35,7.5 --ledger --name pawn
+node tools/site/order_study.mjs --view ride --square e2 --film --clip 2.51,7.21 --ledger
 
 # Examine the b8 knight, its forked currents and an orbit at 85% intake
 node tools/site/order_study.mjs --view close --received --states 10,35,60,85,95,100 --yaw=-9
-node tools/site/order_study.mjs --view close --received --pulse 42 --film --clip 11.27,14.4 --yaw=-19 --pitch 5 --width 1.265 --name circuit
+node tools/site/order_study.mjs --view close --received --pulse 42 --film --clip 12.13,15.34 --yaw=-19 --pitch 5 --width 1.265 --name circuit
 node tools/site/order_study.mjs --view close --received --pulse 21 --regions 372,478,58/1072,496,52 --range 9.79,12.35,3.1 --size 1248x1056@1 --yaw 15 --pitch 6.4 --center .023,.729,.01 --width .8 --distance 2.94 --name neck-and-muzzle
 node tools/site/order_study.mjs --view close --received --film --range 10.89135,10.89135,6 --orbit 360 --name orbit
 
@@ -100,7 +104,7 @@ node tools/site/order_study.mjs --view fixed --freeze 9.86 --size 1440x900@1 --a
 node tools/site/order_study.mjs --view fixed --freeze 9.86 --size 1440x900@1 --at 8.99,9.86,10.60549,11.57 --core --upstream --dry --leg 8 --name local
 
 # Hold the camera outside the queen's supply
-node tools/site/order_study.mjs --view fixed --leg 6 --center=-3.44,.87,3.52 --width 11.18 --distance 11.07 --yaw 22 --pitch 9 --attenuation .23 --film --clip 7.05,11.62 --name queen
+node tools/site/order_study.mjs --view fixed --leg 6 --center=-3.44,.87,3.52 --width 11.18 --distance 11.07 --yaw 22 --pitch 9 --attenuation .23 --film --clip 7.91,12.48 --name queen
 ```
 
 - The default capture uses the page's pixel budget. `--native` lifts that
@@ -140,7 +144,9 @@ clearance check. For image measurements use the GPU readback tool separately.
 
 To check preparation from a cold start, run the local server and use
 `node tools/site/loading_check.mjs --mode direct-ink`. The test checks for
-one geometry job, its complete reply and worker shutdown. Repeat with
+one geometry job, its complete reply and worker shutdown. Use
+`--mode progress-ink-worker` to check a job that reports progress
+and finishes after the original 4.2 second timeout. Repeat with
 `--mode blocked-ink-worker` and `--mode stalled-ink-worker` to check that
 the same underwater scene can start after a refusal or a lost reply.
 `--mode late-ink` holds the water atlas past the ordinary chapter timeout,

@@ -62,26 +62,40 @@ vec3 mushroom(float u,float v,float skin) {
   float pale=1.-data.x;
   float age=flow.w>2. ? t-2.18+.05*pale : t-1.22-.2*pale;
   float seed=current.z;
-  float spin=seed+age*(.98-.44*pale);
-  float a=1.43-3.11*u+.36*sin(spin+5.8*u)+.21*v;
-  a+=.27*sin(4.12*u+spin)-.31*(1.-pale);
-  float q=cos(3.*a+1.27*spin)+.44*sin(7.*a-.73*spin);
-  float curl=4.21*v+2.52+.54*q+.68*sin(1.91*a+spin);
-  float r=.534+.36*sin(curl)+.117*q+.066*cos(2.7*curl-2.*a);
-  r*=.85+.21*sin(spin-a)+.16*u;
-  float k=age+5.*a+2.16*curl;
-  vec3 p=vec3(r*cos(a),-.14-.346*cos(curl)+.128*sin(2.*a-spin)+.084*q,r*sin(a));
-  p.y+=.115+.19*v+.047*sin(k)+.044*(skin-seed);
-  p.xz=rot(.3*p.y+.06*sin(k)+.17*spin)*p.xz;
-  p=shear(p,5.12,.093,.72*spin);
-  p.xy=spiral(p.xy,vec2(.447,-.192),.282,2.32+.93*sin(spin));
-  p.yz=spiral(p.yz,vec2(-.051,.46),.34,-2.63-.71*cos(spin*1.62));
-  p.xy=spiral(p.xy,vec2(-.31,-.055),.285,-2.06-.88*sin(.72*spin));
-  p=shear(p,12.1,.037,spin*1.16);
-  p=shear(p,23.8,.018,-spin*.89);
-  p=shear(p,54.5,.0079,spin*1.66);
-  p=shear(p,111.,.0031,-spin*1.85);
-  return anchor.xyz+anchor.w*p*(.12+.77*smoothstep(.14,.99,age));
+  float growth=smoothstep(.05,1.25,age);
+  float spin=seed+age*(.72-.38*pale);
+  // A toroidal vortex around the stagnation point. In a vertical
+  // section the leading sheet spreads out into a spiral, lifting at
+  // the perimeter before turning back into the falling jet.
+  float a=1.78-3.49*u+.39*sin(spin+5.5*u)+.18*v;
+  float lobes=sin(3.*a+spin)+.43*cos(5.*a-1.31*spin)+.28*sin(9.*a+.87*spin);
+  float az=2.*a-.81*spin;
+  float curl=2.51+(4.36+1.53*growth)*v+1.05*age+.42*lobes+.31*cos(az);
+  float coil=mix(.48,.126,smoothstep(-.83,1.,v))*(1.+.16*cos(az)+.126*lobes);
+  float r=.59+.091*lobes+coil*sin(curl)+.047*sin(2.*curl-az);
+  float y=.118-coil*cos(curl)+.13*v+.084*cos(az)+.078*lobes+.04*(skin-seed);
+  // The inside feeds the perimeter. A second row of developing
+  // lobes trails the first as the ring starts to break up.
+  float neck=1.-smoothstep(-1.,-.41,v);
+  r=mix(r,.145+.044*lobes,neck);
+  y+=neck*.63;
+  vec3 p=vec3(r*cos(a),y,r*sin(a));
+  p.xz=rot(.43*p.y+.07*spin)*p.xz;
+  p.xy=rot(.108*cos(spin)-.14+.27*pale)*p.xy;
+  p=shear(p,4.67,.073,.61*spin);
+  p.xy=spiral(p.xy,vec2(.66,.16),.292,1.73+.81*sin(spin));
+  p.yz=spiral(p.yz,vec2(-.1,.51),.32,-2.13-.63*cos(spin*1.62));
+  p.xy=spiral(p.xy,vec2(-.596,.15),.311,-1.81-.78*sin(.72*spin));
+  p.xy=spiral(p.xy,vec2(.36,-.113),.21,2.93+.73*sin(spin));
+  p.xy=spiral(p.xy,vec2(-.41,-.091),.215,-2.31-.67*cos(spin));
+  p=shear(p,10.43,.049,spin*1.14);
+  p=shear(p,18.9,.021,-spin*.82);
+  p=shear(p,43.5,.0089,spin*1.46);
+  p=shear(p,92.,.0033,-spin*1.65);
+  float extent=flow.w>2. ? .12+.77*smoothstep(.14,.99,age) :
+    .079+1.16*smoothstep(.08,1.03,age)-.185*smoothstep(1.24,2.08,age)
+    +.171*smoothstep(.02,.24,age)*(1.-smoothstep(.24,.81,age));
+  return anchor.xyz+anchor.w*p*extent;
 }
 vec3 suspension(float u,float v,float skin) {
   if(flow.w>0.) return mushroom(u,v,skin);

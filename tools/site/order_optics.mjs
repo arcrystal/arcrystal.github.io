@@ -4,7 +4,7 @@
 // fixed. Readback stalls the GPU. Run order_check separately for timing.
 //
 // node tools/site/order_optics.mjs --suite entry --hz 12
-// node tools/site/order_optics.mjs --layout portrait --theme dark --out scene-shots/ink-flight/measurements
+// node tools/site/order_optics.mjs --layout portrait --theme dark --out scene-shots/ink-tide/measurements
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -26,7 +26,7 @@ const { values: options } = parseArgs({
     theme: { type: 'string', default: 'light' },
     footprints: { type: 'boolean', default: false },
     hz: { type: 'string', default: '12' },
-    out: { type: 'string', default: 'scene-shots/ink-flight/measurements' },
+    out: { type: 'string', default: 'scene-shots/ink-tide/measurements' },
   },
 });
 const { out, layout, suite, theme } = options;
@@ -66,7 +66,7 @@ async function open(page, url) {
   const source = readFileSync(path.join(REPO_ROOT, file), 'utf8');
   const body = source.replace(
     'if (s < 1) shot.render(',
-    'if(packed) window.__water = {shot, prints, sea, w, h, box, night}; if (s < 1) shot.render(',
+    'if(packed && p > .25) window.__water = {shot, prints, sea, w, h, box, night}; if (s < 1) shot.render(',
   );
   assert.notEqual(body, source);
   await page.intercept(url + file + '*', () => ({ body, contentType: 'text/javascript' }));
@@ -81,8 +81,12 @@ async function open(page, url) {
   }, theme);
   await preparePassage(page);
   await page.eval(() => {
-    const top = document.querySelector('.seam-hold[data-to=ink]').parentElement.getBoundingClientRect().top + scrollY;
-    scrollTo({ top: top - 0.37 * innerHeight, behavior: 'instant' });
+    // Measure the held Chess card after the band has reached its sticky
+    // position. In the first screen of the dive the band still moves,
+    // so its temporary top would misframe the landing in later samples.
+    const hold = document.querySelector('.seam-hold[data-to=ink]');
+    const top = hold.parentElement.getBoundingClientRect().top + scrollY;
+    scrollTo({ top: top + .5 * hold.offsetHeight, behavior: 'instant' });
   });
   await page.waitFor(() => !!window.__water, { timeout: 45000 });
   return page.eval(instrument, CROSSING);

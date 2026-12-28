@@ -7,8 +7,13 @@ async function inWorker(stopped, nextFrame) {
   let worker, plan;
   try {
     worker = new Worker(import.meta.resolve('./fields-worker.js'), { type: 'module' });
+    // Rebuild on the page only after a *stall*. Throwing away several
+    // seconds of healthy work here doubles the cost of a cold dive.
+    const limit = 4200;
+    let until = performance.now() + limit;
     worker.onmessage = event => {
-      plan = event.data ?? null;
+      if (event.data === 'progress') until = performance.now() + limit;
+      else plan = event.data ?? null;
     };
     worker.onmessageerror = () => {
       plan = null;
@@ -23,7 +28,6 @@ async function inWorker(stopped, nextFrame) {
       version: new URL(import.meta.resolve('./prepare.js')).search,
       cache: new URL(import.meta.resolve('../worker-cache.js')).search,
     });
-    const until = performance.now() + 4200;
     while (!stopped() && performance.now() < until) {
       if (plan !== undefined) break;
       await nextFrame();
