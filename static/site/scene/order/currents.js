@@ -27,6 +27,13 @@ export function transitTime(age) {
 const sideRadius = (dark, age) => (dark ? .014 : .011) * 1.18 * (1 + 1.3 * age);
 export const inletEnd = i => i < 2 ? CROSSING - leads[i][1] + RUNOUT : .7;
 
+// A flanking inlet continues on the same current after the last
+// drop enters its cap. Start, finish and displacement in board squares.
+export const flanks = [
+  [2.54, 4.33, 3.955, -.69, -2.69],
+  [2.59, 4.36, -.29, -2.36, -.35],
+];
+
 function inlet(i) {
   const [, birth,,, dark] = leads[i], end = inletEnd(i);
   const n = 128, flow = new Float64Array(n + 1);
@@ -42,6 +49,23 @@ function inlet(i) {
     const x = age * n / end, j = Math.floor(x);
     return mix(flow[j], flow[j+1], x-j) / flow[n];
   }
+  // Integrate the actual parcels passing each sample, including the
+  // half-width end samples. The trapezoidal integral of the resulting
+  // linearly interpolated flux is the exact inventory aloft. A study
+  // can take just the disjoint intervals claimed by one destination.
+  function writeFlux(t, out, select) {
+    const age = t - birth;
+    const last = INLET_SAMPLES - 1;
+    const step = age > 0 ? transitTime(age) / last : 0;
+    let a = through(age);
+    for (let j = 0; j <= last; j++) {
+      const b = through(age - step * min(j + .5, last));
+      const width = step * (j === 0 || j === last ? .5 : 1);
+      const mass = select ? select(b, a) : a - b;
+      out[4 * j + i] = width > 0 ? mass / width : 0;
+      a = b;
+    }
+  }
   const filled = age => age <= 0 ? 0 : through(age - transitTime(age));
   // Each layer can leave the mouth once its whole share has arrived.
   function ready(share) {
@@ -53,7 +77,7 @@ function inlet(i) {
     }
     return birth + hi;
   }
-  return { ready, released: t => through(t - birth), received: t => filled(t - birth) };
+  return { ready, drained: ready(1), writeFlux, released: t => through(t - birth), received: t => filled(t - birth) };
 }
 export const inlets = leads.map((_, i) => inlet(i));
 
@@ -100,12 +124,12 @@ export function currents() {
     }
   }
 
-  // The inlet wake is over before the low current reaches the board.
-  // Reuse the sorted draw list and its upload buffers through impact.
-  const capacity = Math.max(9 * leads.length, 2 * (shoals.length + silt.length));
+  // Reuse the sorted draw list for sediment on the bed through impact.
+  const capacity = 2 * (shoals.length + silt.length);
   const wash = new Float32Array(16 * capacity), depths = new Float32Array(capacity);
   const pool = [], clouds = [], caps = [], jets = [], v = [0, 0, 0];
   const history = new Float32Array(INLET_SAMPLES * 2);
+  const flux = new Float32Array(INLET_SAMPLES * 4);
   let lens, cam, falling;
   function cloud(x, y, z, span, black, opacity, angle, aspect, k, brush, soft = 0, draw = 0, bank = 0, age = 0) {
     if (opacity < 0.004 || span < 0.001) return;
@@ -150,6 +174,7 @@ export function currents() {
     const neck = smoothMax(level, -.12, .12);
     const drift = smoothMax(level, 0, .56);
     history.fill(0);
+    flux.fill(0);
     falling = false;
     for (const [i, [sx, arrival, bank, plane, dark]] of leads.entries()) {
       const age = t - arrival;
@@ -175,20 +200,22 @@ export function currents() {
         // Sink from rest relative to the surface, then settle into the
         // bank independently of the instant the lens goes underwater.
         const sink = .69 * age * age / (.29 + age);
-        footX = mix(headX, bank, ease(.09, 1.84, age));
-        footY = mix(cam.eye[1] + (.5 - drift - sink) * scale, 1.56 - .34 * age, glide(1.65, 3.12, t));
+        footX = mix(headX, bank, glide(.12, 1.64, age));
+        footY = mix(cam.eye[1] + (.5 - drift - sink) * scale, (dark ? 1.35 : 1.64) - (dark ? .38 : .28) * age, glide(1.71, 2.86, t));
       }
       // Once attached to a bank, release the stems from the moving
-      // frame. The late carbon fold passes over our right shoulder.
+      // frame. The late carbon fold dives below our right shoulder.
       const free = ease(2.95, 3.66, t);
-      const outgoing = ease(2.85, 4.68, t);
-      const z = plane + (i === 3 ? 3.4 : 1.86) * outgoing;
+      let z = plane;
       headX = mix(headX, bank - .26, free);
       headY = mix(headY, 7.3, free);
-      if (i === 3) {
-        footX += 1.56 * outgoing;
-        footY += 2.77 * outgoing;
-      } else if (i === 1) footX += .93 * free;
+      if (edge) {
+        const [from, to, x, y, depth] = flanks[i - 2];
+        const sweep = ease(from, to, t);
+        footX += x * sweep;
+        footY += y * sweep;
+        z += depth * sweep;
+      }
       const shortSide = min(1, w / h) * scale;
       const r = shortSide * sideRadius(dark, age) / (edge ? 1 : 1.18);
       const mouth = edge ? r : shortSide * entryRadius(dark, age);
@@ -198,49 +225,21 @@ export function currents() {
         (1 + .79 * smoothMax(0, age - 1.25, .12));
       const shoulder = 1.64 * mouth;
       const lip = edge ? 0.88 * shoulder * ease(.18, .34, age) : shoulder;
-      const width = smoothMax(lip, (edge ? 1.35 : 1.03) * spread, lip);
+      const width = smoothMax(lip, (edge ? 1.35 : 1.03) * spread, (edge ? 1 : .71) * lip);
       const seed = bank * 1.37;
       caps[i] = [footX, footY, z];
       // Transit time through the current grows as the cap falls away. A
       // parcel entering late catches the cap, even while the eye dives.
       const flight = transitTime(age);
-      // Keep the positions available until the entire column is behind
-      // the lens. The last parcel can clear the column sooner.
       if (age - flight < inletEnd(i)) falling = true;
-      if (!edge) {
-        for (let j = 0; j < INLET_SAMPLES; j++) {
-          const when = age - flight * j / (INLET_SAMPLES - 1);
-          history[2 * j + i] = shortSide * entryRadius(dark, when);
-        }
+      inlets[i].writeFlux(t, flux);
+      if (!edge) for (let j = 0; j < INLET_SAMPLES; j++) {
+        const when = age - flight * j / (INLET_SAMPLES - 1);
+        history[2 * j + i] = shortSide * entryRadius(dark, when);
       }
       const top = headY + (edge ? 0 : .005 * scale);
       for (let j = 0; j < 6; j++) {
         jets.push(headX, top, z, flight, age, r, width, mouth, +dark, inletEnd(i), i, seed, footX, footY, z, j);
-      }
-      // The sheets carry the wake. At the nose, heavy pigment folds
-      // underneath, then rolls outwards and upwards at different rates
-      // on either side. Leave the windows between the sheets clear.
-      const loaded = ease(.05, .49, age) * ease(inletEnd(i), inletEnd(i) - .29, age - flight);
-      // The first thin lip rolls back up the outside of the jet.
-      // Keep it in contact with the taper until the cap opens.
-      const wakeY = edge ? footY + .108 * (top - footY) * ease(.64, .32, age) : footY;
-      const tilt = .26 * sin(seed + age * 1.7);
-      cloud(footX, wakeY, z - .19 * width, 1.78 * width, dark, .78 * loaded,
-        tilt, .69, seed, i, .19);
-      for (const side of [-1, 1]) {
-        const spin = seed + 1.31 * side + 1.8 * (age - flight);
-        const reach = width * (.92 + .22 * sin(spin));
-        for (let j = 0; j < 4; j++) {
-          const roll = .87 * j + .34 * sin(spin + j * .46);
-          const dx = side * (.09 + .36 * sin(roll));
-          const x = footX + reach * dx;
-          const y = wakeY + reach * (.07 - .205 * cos(roll) + tilt * dx);
-          const size = reach * (1.23 - .14 * j + .17 * cos(spin + j * 1.9));
-          const k = seed + 2.43 * j + 1.7 * side;
-          cloud(x, y, z + reach * .23 * sin(roll + spin), size,
-            dark, loaded * (.95 - .17 * j), tilt + side * roll + .29 * sin(spin),
-            .71 + .16 * sin(k), k, (i + j + 1 + side) % 4, .05 + .04 * j);
-        }
       }
     }
   }
@@ -313,7 +312,7 @@ export function currents() {
       wash.set(clouds[i].buf, 16 * i);
       depths[i] = clouds[i].d;
     }
-    return { wash: wash.subarray(0, 16 * count), depths: depths.subarray(0, count), jets, history, falling };
+    return { wash: wash.subarray(0, 16 * count), depths: depths.subarray(0, count), jets, history, flux, falling };
   }
   return { prepare, buffers, grains, caps };
 }

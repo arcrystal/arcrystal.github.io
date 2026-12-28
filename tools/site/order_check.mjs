@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 // node tools/site/order_check.mjs — real home page, local assets and hardware WebGL2.
 import assert from 'node:assert/strict';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { intervalStats, withBrowser } from './cdp.mjs';
 import { decode } from './lens-common.mjs';
 import { createServer } from './serve.mjs';
-import { ORDER_SECONDS, SCREENS_PER_SECOND } from '../../static/site/lerp.js';
+import { HELD, ORDER_SECONDS, ORDER_SCREENS, orderRaw, transitP } from '../../static/site/lerp.js';
 import { frameCamera, framePoints, project } from '../../static/site/scene/staunton.js';
 import { CROSSING, DURATION, IMPACT } from '../../static/site/scene/order/passage.js';
+import { waterline } from '../../static/site/scene/order/prints.js';
 
 const desktop = { width: 1440, height: 900, deviceScaleFactor: 2 };
 const phone = { width: 390, height: 844, mobile: true, deviceScaleFactor: 3 };
@@ -25,13 +29,87 @@ function observeIntegration() {
   };
 }
 
-async function checkIntegration(page) {
+const { values: options } = parseArgs({ options: {
+  'player-only': { type: 'boolean' },
+  'fallback-only': { type: 'boolean' },
+  layout: { type: 'string', default: 'both' },
+  theme: { type: 'string', default: 'light' },
+  out: { type: 'string' },
+}});
+assert.ok(['both', 'desktop', 'portrait'].includes(options.layout));
+assert.ok(['light', 'dark'].includes(options.theme));
+const rawAt = t => orderRaw(transitP(t / DURATION));
+
+// Restrict just the underwater canvas in a separate tab. The real
+// compositor and live game still run on the device's normal WebGL path.
+function restrictSea(direct) {
+  const context = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, attrs) {
+    if (kind !== 'webgl2' || !this.matches('.ink-passage canvas:first-child')) return context.apply(this, arguments);
+    const gl = context.call(this, kind, { ...attrs, preserveDrawingBuffer: true });
+    if (gl && !this.limited) {
+      this.limited = true;
+      if (direct) {
+        const extension = gl.getExtension.bind(gl);
+        gl.getExtension = name => (/^EXT_color_buffer_(half_)?float$/.test(name) ? null : extension(name));
+      } else {
+        const formats = gl.getInternalformatParameter.bind(gl);
+        gl.getInternalformatParameter = (target, format, pname) =>
+          pname === gl.SAMPLES ? new Int32Array() : formats(target, format, pname);
+      }
+    }
+    return gl;
+  };
+}
+
+async function checkFallback(page, direct) {
+  const contact = 1.67;
+  await seek(page, rawAt(contact));
+  await active(page);
+  // Find the actual topmost covered sample in the sea. A straight
+  // scissor or a stale row on reverse travel would miss the swell.
+  const profile = () => page.eval(() => {
+    const canvas = document.querySelector('.ink-passage canvas');
+    const gl = canvas.getContext('webgl2');
+    const { width, height } = canvas;
+    const pixels = new Uint8Array(width * height * 4);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    const levels = [];
+    for (let x = 0; x < width; x += 5) {
+      let y = height - 1;
+      while (y >= 0 && pixels[(y * width + x) * 4 + 3] < 128) y--;
+      levels.push(1 - (y + 1) / height);
+    }
+    return { error: gl.getError(), integrated: !!canvas.lastIntegration, levels };
+  });
+  const first = await profile();
+  assert.equal(first.error, 0);
+  assert.equal(first.integrated, !direct);
+  assert.ok(
+    first.levels.every(y => Math.abs(y - waterline(contact)) < 0.027),
+    'registered meniscus',
+  );
+  assert.ok(Math.max(...first.levels) - Math.min(...first.levels) > 0.004, 'waves reach the sea');
+  await seek(page, rawAt(4.58));
+  const pawn = await sample(page);
+  await seek(page, rawAt(11.14));
+  assert.ok(difference(pawn, await sample(page)) > 8, 'the passage advances underwater');
+  await seek(page, rawAt(contact));
+  assert.deepEqual(await profile(), first, 'restoring the full waterline after a dive');
+  await exposedBoard(page, direct);
+  await seek(page, 1);
+  await live(page);
+  console.log(direct ? 'Direct alpha' : 'Single sample', 'waterline, reverse, flight and board passed.');
+}
+
+async function checkIntegration(page, direct = false) {
   const { size, integrated, error } = await page.eval(() => {
     const c = document.querySelector('.ink-passage canvas');
     return { size: [c.width, c.height], integrated: c.lastIntegration, error: c.getContext('webgl2').getError() };
   });
   assert.equal(error, 0, 'WebGL rendered without errors');
-  assert.deepEqual(integrated, size, 'liquid integrated at the current resolution');
+  if (direct) assert.equal(integrated, undefined, 'unsupported floating-point target stayed disabled');
+  else assert.deepEqual(integrated, size, 'liquid integrated at the current resolution');
 }
 
 // Use the layout a visitor sees. The extra travel on short displays lets the
@@ -141,6 +219,23 @@ function difference(a, b) {
   return total / left.length;
 }
 
+// Measure the soft penumbra below each paper edge. An opaque first
+// frame or a second set of shadows can pass a corner-only comparison.
+async function printShadows(page, boxes) {
+  const {w, h, rgb} = decode((await page.screenshot(null)).buffer);
+  const scale = w / boxes.width;
+  const pixels = [];
+  for (const {x, y, width} of boxes.frames) {
+    for (let j = Math.round(scale * (y+7)); j < Math.min(h, scale * (y+21)); j++) {
+      for (let i = Math.round(scale * (x+.25*width)); i < scale * (x+.75*width); i++) {
+        const k = 3 * (j*w+i);
+        pixels.push(rgb[k],rgb[k+1],rgb[k+2]);
+      }
+    }
+  }
+  return pixels;
+}
+
 async function relight(page) {
   const theme = () => page.eval(() => document.documentElement.dataset.theme);
   const original = await theme();
@@ -160,14 +255,28 @@ async function relight(page) {
   if (original !== 'light') await toggle();
   await seek(page, 0);
   const rest = await corner();
+  const boxes = await page.eval(() => ({
+    width: innerWidth,
+    frames: Array.from(document.querySelectorAll('.dr-print'), el => {
+      const {left:x,bottom:y,width} = el.getBoundingClientRect();
+      return {x,y,width};
+    }),
+  }));
+  assert.equal(boxes.frames.length, 12);
+  const dry = await printShadows(page, boxes);
   await seek(page, .01 / ORDER_SECONDS);
   await active(page);
   assert.ok(difference(rest, await corner()) < 8, 'the first moving tray continues the gallery');
+  const wet = await printShadows(page, boxes);
+  assert.equal(dry.length,wet.length);
+  const shadowChange = dry.reduce((sum,v,i) => sum + Math.abs(v-wet[i]), 0) / dry.length;
+  console.log('Print shadows at first motion, mean absolute channel change', shadowChange.toFixed(2));
+  assert.ok(shadowChange < 8, 'print shadows continue into the first moving frame');
 
   // Changing appearance while stationary relights both canvases without
   // needing another wheel event or advancing any of the formations.
   for (const t of [1.61, 5.15, 6.15, 7.78, 9.76, IMPACT-.18, IMPACT+.64]) {
-    await seek(page, t / DURATION);
+    await seek(page, rawAt(t));
     const y = await page.eval(() => scrollY);
     const day = await sample(page);
     await toggle();
@@ -235,10 +344,10 @@ function aligned(a, b) {
   assert.ok(peak <= 3 && total / count < .08, `registration at the rails (peak ${peak}, mean ${total / count})`);
 }
 
-async function exposedBoard(page) {
-  await seek(page, (IMPACT + .94) / DURATION);
+async function exposedBoard(page, direct = false) {
+  await seek(page, rawAt(IMPACT + 0.94));
   await active(page);
-  await checkIntegration(page);
+  await checkIntegration(page, direct);
   const ocean = visibility => page.eval(v => {
     document.querySelector('.ink-passage canvas').style.visibility = v;
   }, visibility);
@@ -247,19 +356,27 @@ async function exposedBoard(page) {
   const game = await boardFrame(page);
   await ocean('');
   aligned(settling, game);
-  await seek(page, (DURATION - .042) / DURATION);
+  await seek(page, rawAt(DURATION - 0.042));
   aligned(await boardFrame(page), game);
 }
 
 async function landing(page) {
   // Sample before the lettering arrives, while the sea is still opaque.
   // Re-enter from the live game to exercise a complete release and remount.
-  const front = (IMPACT + .42) / DURATION;
-  await seek(page, (IMPACT - .18) / DURATION);
+  const front = rawAt(IMPACT + 0.42);
+  await seek(page, rawAt(IMPACT - 0.18));
   const falling = await sample(page);
   await seek(page, front);
   const lifted = await sample(page);
   assert.ok(!falling.equals(lifted), 'impact displaces the bed');
+  // The first live label must not paint a full-strength wash on the
+  // moving crest as soon as the Chess section becomes visible.
+  await seek(page, orderRaw(HELD.ink[0] + .01 * HELD.ink[1]));
+  assert.ok(await page.eval(() => {
+    const band = document.querySelector('#band-chess');
+    const wash = getComputedStyle(band.querySelector('.band-head'), '::before');
+    return band.classList.contains('is-surfacing') && (wash.content === 'none' || +wash.opacity < .04);
+  }), 'the title wash starts clear');
   await exposedBoard(page);
   await seek(page, 1);
   await live(page);
@@ -279,9 +396,8 @@ async function scrub(page, end, distance) {
 
 async function edgeJets(page) {
   const { start, span, shift, height } = await range(page);
-  assert.equal(span - shift, Math.round(height * SCREENS_PER_SECOND * ORDER_SECONDS),
-    'the unshifted chapter has the intended playback length');
-  const melt = 1.14 / DURATION;
+  assert.equal(span - shift, Math.round(height * ORDER_SCREENS), 'manual travel is unchanged on desktop and touch');
+  const melt = rawAt(1.14);
   // The room behind the transparent plate has its own free-running grain.
   // Compare only the ink, prints and reflection that follow chapter time.
   const plate = () => page.eval(() => document.querySelector('.ink-passage canvas:last-child').toDataURL());
@@ -296,11 +412,11 @@ async function edgeJets(page) {
   const reflection = await plate();
   // Scrub through the waterline at several times the player speed. Compare
   // the same advancing tips after a direct jump and both scroll directions.
-  const target = (CROSSING + .4) / DURATION;
+  const target = rawAt(CROSSING + 0.4);
   await seek(page, target);
   const expected = await sample(page);
   for (const offset of [-.65, .65]) {
-    await scrub(page, start + span * target, span * offset / DURATION);
+    await scrub(page, start + span * target, span * (rawAt(CROSSING + .4 + offset) - target));
     assert.ok(expected.equals(await sample(page)), `edge jets after fast ${offset < 0 ? 'forward' : 'reverse'} travel`);
   }
   await seek(page, melt);
@@ -309,34 +425,35 @@ async function edgeJets(page) {
 
 async function formations(page) {
   const { start, span } = await range(page);
-  // Playback seconds. Revisit each direct seek from further down the chapter,
+  // Revisit each scene cue from further down the chapter,
   // in steps small enough to engage the wheel smoothing on both layouts.
   const cues = [
-    [2.68, 'plume'], [4.08, 'pawn'], [4.78, 'knight and rook'], [5.56, 'rook'],
-    [5.88, 'tile passage'], [6.85, 'bishop and queen'], [8.77, 'king approach'],
-    [9.43, 'king turn'], [9.95, 'opposing knights'], [10.7, 'suspended board'],
-    [11.5, 'assembly'], [12.3, 'crossing diagonals'], [12.9, 'ranks'], [13.65, 'pressure front'],
+    [2.68, 'inlets'], [3.18, 'outgoing lip'], [3.89, 'pawn'], [4.58, 'ivory knight'],
+    [5.22, 'rook'], [6.38, 'crest'], [7.33, 'bishop'], [7.86, 'carbon pawn'],
+    [8.56, 'queen'], [9.65, 'low turn'], [10.79, 'approaching knights'],
+    [11.29, 'opposing knights'], [11.80, 'king'], [12.56, 'suspended board'], [13.34, 'assembly'],
+    [14.22, 'crossing diagonals'], [15.02, 'ranks'], [IMPACT + .15, 'pressure front'],
   ];
   const direct = [];
   for (const [seconds, name] of cues) {
-    await seek(page, seconds / ORDER_SECONDS);
+    await seek(page, rawAt(seconds));
     const frame = await sample(page);
     if (direct.length) assert.ok(difference(direct.at(-1), frame) > 1, `view advances to ${name}`);
     direct.push(frame);
   }
   for (const [seconds, name] of cues.reverse()) {
-    await scrub(page, start + span * (seconds / ORDER_SECONDS), span * .65 / ORDER_SECONDS);
+    await scrub(page, start + span * rawAt(seconds), (span * 0.65) / ORDER_SECONDS);
     const delta = difference(direct.pop(), await sample(page));
     assert.ok(delta < 1, `reverse restores ${name} at ${seconds}s (mean channel difference ${delta})`);
   }
 }
 
 async function reverse(page) {
-  const crest = 7.25 / DURATION;
+  const crest = rawAt(7.25);
   await seek(page, crest);
   const first = await sample(page);
   await checkIntegration(page);
-  const descent = 8.43 / DURATION;
+  const descent = rawAt(8.43);
   await seek(page, descent);
   const middle = await sample(page);
   await seek(page, .73);
@@ -367,6 +484,23 @@ async function resize(page, viewport) {
   await checkIntegration(page);
 }
 
+async function shortLanding(page, width, height) {
+  await seek(page, .46);
+  await resize(page, { width, height, mobile: true, deviceScaleFactor: 2 });
+  await exposedBoard(page);
+  await seek(page, 1);
+  await live(page);
+  await target(page, '#band-chess .band-cta a');
+  const fits = await page.eval(() => {
+    const rect = s => document.querySelector('#band-chess ' + s).getBoundingClientRect();
+    const header = document.querySelector('.site-header').getBoundingClientRect();
+    const board = rect('.pv-board-wrap');
+    return rect('.band-n').top >= header.bottom && rect('.band-cta a').bottom <= innerHeight &&
+      board.top >= header.bottom && board.bottom <= innerHeight && board.width >= 160;
+  });
+  assert.ok(fits, `Chess links and board fit between the header and lower edge at ${width}×${height}`);
+}
+
 async function accessibility(page) {
   await seek(page, .48);
   await active(page);
@@ -385,8 +519,14 @@ async function accessibility(page) {
   await page.waitFor(() => document.querySelector('.seam-hold[data-to=ink]'));
 }
 
-async function playback(page) {
-  await page.eval(() => { scrollTo({ top: 0, behavior: 'instant' }); });
+async function playback(page, name) {
+  const viewport = await page.eval(theme => {
+    scrollTo({ top: 0, behavior: 'instant' });
+    if (document.documentElement.dataset.theme !== theme) document.querySelector('[data-theme-toggle]').click();
+    return { width: innerWidth, height: innerHeight, dpr: devicePixelRatio };
+  }, options.theme);
+  await page.waitFor(theme => document.documentElement.dataset.theme === theme, { args: [options.theme] });
+  console.log('Timing', name, options.theme, viewport);
   await click(page, '[data-autoscroll]');
   await click(page, '[data-chapter=chess]');
   await active(page);
@@ -400,7 +540,7 @@ async function playback(page) {
     const dt = window.inkIntervals = [];
     let previous;
     function sample(now) {
-      if (previous !== undefined) dt.push(now - previous);
+      if (previous !== undefined) dt.push([now - previous, (scrollY - start) / span]);
       previous = now;
       if (scrollY < start + span) requestAnimationFrame(sample);
     }
@@ -419,27 +559,49 @@ async function playback(page) {
   }
   const elapsed = (performance.now() - start) / 1000;
   const played = elapsed / (progress - initial.progress);
-  const expected = initial.span / (initial.height * SCREENS_PER_SECOND);
+  const expected = ORDER_SECONDS;
   assert.ok(Math.abs(played - expected) < .5, `player took ${played.toFixed(2)}s, expected ${expected.toFixed(2)}s`);
   await page.press('Escape');
   await live(page);
-  const intervals = await page.eval(() => window.inkIntervals);
+  assert.equal(await page.eval(() => document.documentElement.dataset.theme), options.theme);
+  // Keep the summary and the recording on the same microsecond grid.
+  // Subtracting two rAF stamps can leave 33.4 ms just above the cutoff.
+  const frames = (await page.eval(() => window.inkIntervals)).map(([dt, p]) => [+dt.toFixed(3), p]);
+  const intervals = frames.map(f => f[0]);
   const fps = 1000 * intervals.length / intervals.reduce((a, b) => a + b, 0);
   console.log('Player frame intervals (ms)', intervalStats(intervals), fps.toFixed(2), 'fps');
   console.log('Player traversed Photography to the live board in', played.toFixed(2), 's');
+  const perSecond = Array.from({ length: ORDER_SECONDS }, (_, i) => {
+    const sample = frames.filter(([, raw]) => Math.min(ORDER_SECONDS - 1, Math.floor(raw * ORDER_SECONDS)) === i);
+    return { t: i, ...intervalStats(sample.map(f => f[0])) };
+  });
+  if (options['player-only']) console.table(perSecond);
+  if (options.out) {
+    mkdirSync(options.out, {recursive:true});
+    const file = name + (options.theme === 'dark' ? '-dark' : '') + '-player.json';
+    writeFileSync(path.join(options.out, file), JSON.stringify({
+      theme: options.theme, viewport, played, fps, summary: intervalStats(intervals), perSecond,
+      // Time between frames in ms and the actual normalized scroll offset.
+      frames: frames.map(([dt,p]) => [dt, +p.toFixed(7)]),
+    }, null, 2) + '\n');
+  }
 }
 
 const server = await createServer();
 try {
   await withBrowser({ preset: 'gpu' }, async browser => {
-    const page = await browser.newPage({ ...desktop, init: [`(${observeIntegration})()`] });
-    async function home() {
+    async function home(page) {
       await page.goto(server.url);
       await page.waitFor(() => document.querySelector('.gl.app-ready [data-autoscroll]:enabled:not([hidden])') &&
         document.querySelector('.seam-hold[data-to=ink]'));
     }
-    try {
-      await home();
+    function check(page) {
+      const { exceptions, consoleErrors, logErrors, failedRequests, httpErrors } = page.problems();
+      assert.deepEqual([...exceptions, ...consoleErrors, ...logErrors, ...failedRequests, ...httpErrors], []);
+    }
+    if (!options['player-only'] && !options['fallback-only']) {
+      const page = await browser.newPage({ ...desktop, init: [`(${observeIntegration})()`] });
+      await home(page);
       // First scroll skips the lazy-loaded photographs altogether.
       await reverse(page);
       await edgeJets(page);
@@ -453,18 +615,30 @@ try {
       await seek(page, .46);
       await resize(page, { width: 844, height: 390, mobile: true, deviceScaleFactor: 2 });
       await exposedBoard(page);
+      await shortLanding(page, 320, 568);
+      await shortLanding(page, 568, 320);
+      await shortLanding(page, 768, 768);
       await seek(page, .46);
       await resize(page, phone);
       // Rotate through the closest pass. A shorter document can clamp
       // scrollY before the chapter has measured the new spacers.
-      await seek(page, 11.14 / DURATION);
+      await seek(page, rawAt(11.14));
+      const profiles = await sample(page);
+      const profileY = await page.eval(() => scrollY);
       await resize(page, { ...phone, width: 844, height: 390 });
+      assert.ok(await page.eval(() => {
+        const box = document.querySelector('.seam-hold[data-to=ink] .seam-cap').getBoundingClientRect();
+        return box.left >= 0 && box.right < innerWidth * .25 && box.bottom <= innerHeight;
+      }), 'landscape label clears the king');
       await resize(page, { ...phone, width: 402, height: 681 });
+      await resize(page, phone);
+      assert.equal(await page.eval(() => scrollY), profileY, 'rotation restored the original scroll position');
+      assert.ok(profiles.equals(await sample(page)), 'rotation restored the same view of the knights');
       // Some engines truncate a scrollTo at a fractional sticky offset.
       const { start, span } = await range(page);
       await page.eval(top => scrollTo({ top, behavior: 'instant' }), Math.floor(start + span));
       await live(page);
-      await seek(page, 11.14 / DURATION);
+      await seek(page, rawAt(11.14));
       await resize(page, phone);
       await edgeJets(page);
       await formations(page);
@@ -478,14 +652,29 @@ try {
       await live(page);
       await chessLink(page);
       console.log('Seeks, jet and formation reversals, resize, Chess navigation and return, lightbox and motion switches passed.');
-      for (const layout of [desktop, phone]) {
-        await page.setViewport(layout);
-        await home();
-        await playback(page);
-      }
-    } finally {
-      const { exceptions, consoleErrors, logErrors, failedRequests, httpErrors } = page.problems();
-      assert.deepEqual([...exceptions, ...consoleErrors, ...logErrors, ...failedRequests, ...httpErrors], []);
+      check(page);
+      await page.close();
+    }
+    if (!options['player-only']) for (const direct of [true, false]) {
+      const page = await browser.newPage({
+        width: 1000, height: 680, deviceScaleFactor: 1,
+        init: [`(${observeIntegration})()`, `(${restrictSea})(${direct})`],
+      });
+      await home(page);
+      await checkFallback(page, direct);
+      check(page);
+      await page.close();
+    }
+    if (options['fallback-only']) return;
+    // Measure in a fresh tab without the integration observer, capture
+    // hooks, CDP screenshots or readPixels. Leave the renderer untouched.
+    for (const [name, layout] of Object.entries({ desktop, portrait: phone })) {
+      if (options.layout !== 'both' && name !== options.layout) continue;
+      const page = await browser.newPage({ ...layout, colorScheme: options.theme });
+      await home(page);
+      await playback(page, name);
+      check(page);
+      await page.close();
     }
   });
 } finally {

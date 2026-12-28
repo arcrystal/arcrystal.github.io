@@ -1054,6 +1054,10 @@ export async function launch({
       // Reap anything left in the group (helpers outlive the browser process for a moment).
       try { process.kill(-child.pid, 'SIGKILL'); } catch {}
       conn.shut('browser closed');
+      // On macOS Chrome's crash reporter can keep an inherited copy of
+      // stderr after the browser exits. Release our end too so a finished
+      // recording or test does not wait on that helper.
+      child.stderr.destroy();
       if (!keepProfile) {
         for (let i = 0; i < 10; i++) {
           try { fs.rmSync(userDataDir, { recursive: true, force: true }); break; } catch { await sleep(200); }

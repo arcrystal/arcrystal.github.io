@@ -48,7 +48,7 @@ frames. The player, scroll distances, cameras and reading intervals are shared.
 | Racing | A blue-white shock darkens the daylight sky. The sun contracts to a pinpoint in a platinum mirror. | The first shell lights the dust from within. The eclipsed rings break into two gold streams. | Follow the last hot glint over the infield, into the first lane and across the white start line. |
 | Outdoors | A window reflects off wet paint and snow. Warm light slips through the saddle during the thaw. | A smaller lamp gives way to blue hour, with the last warm light on the exposed ridge. | The mapped water catches the sky between ridges. Keep the selected pane as the relief settles. |
 | Photography | Gold contour lines become sunlit snow over pale mist. Copper crosses the lens and the emulsion catches the coral light. | Bronze gives way to a rose horizon and cobalt snow. A cool reflection travels along the perforations of the camera leader. | The summit eclipses the sun. The first star catches the same rays before four stars pass through the pupil. Fuji and the deer land together. |
-| Chess | The prints melt into the water. Ivory mist gathers in the light above a violet seabed. | Silver catches the crests of the carbon ink as it hardens from the foot to the crown. | The gallery stays behind the moving waterline. The sand loses its last overhead reflection at the strike, then rises into four dunes. |
+| Chess | The prints melt into the water. A hook of ivory draws the first plume into the pawn. | Silver catches the tight bends in the carbon ink as patches of polished wood emerge. | The gallery stays behind the moving waterline. The sand loses its last overhead reflection at the strike, then rises into four dunes. |
 
 The opening carries one continuous strip of shade under the masthead as
 the plot grows past it. The lettering and its backing switch inks together
@@ -220,7 +220,8 @@ scene or a missing View Transition API skips the short animation.
 
 ## Seams
 
-The player moves at **0.6 viewport heights per second**. These are nominal
+The player moves at **0.6 viewport heights per second** until the Chess
+chapter, where it covers the measured distance in 20 seconds. These are nominal
 travel distances and times. They exclude loading, travel between chapters
 and the reading stops of two seconds at each landing and 3.3 seconds at
 the end. `home.js` measures the actual chapter boundaries, including any
@@ -234,7 +235,7 @@ widths below 700 CSS pixels use the touch timing.
 | Gravity | Racing | 12.45 | 20.75 s | 12.45 | 20.75 s |
 | The mountains rise | Outdoors | 9.6 | 16 s | 6.6 | 11 s |
 | Sidereal | Photography | 9.6 | 16 s | 6 | 10 s |
-| Ink finding order | Chess | 9 | 15 s | 9 | 15 s |
+| Ink finding order | Chess | 9 | 20 s | 9 | 20 s |
 
 `scene/opening-plan.js` sets the opening distance. The five seams below it
 use `holdFor`, `holdAt` and `easeFor` in `static/site/lerp.js`. A hold keeps
@@ -244,7 +245,7 @@ screens and Outdoors over the last .06.
 
 The four middle chapters use `cosmosEase`, `glassEase`, `folioEase` and
 `darkroomEase`. Their eased progress maps to `P` from −.2 to 1.2 through
-`transitP`. Chess uses the raw fraction of its chapter. Seeded paths let the
+`transitP`. Chess uses `orderEase` on its own 17.4-second scene clock. Seeded paths let the
 reader retrace a shot. Ambient light and the live experiments can have their
 own clocks.
 
@@ -629,137 +630,146 @@ photograph throughout.
 
 ### Ink finding order
 
-The Photography to Chess chapter starts on the visible gallery and ends on the
-live game. Its camera, sources of pigment and 96 moving objects all take the
-same scroll position as input. The player covers nine screen heights in 15
-seconds at 0.6 screen heights per second. `ORDER_SECONDS` in
-`static/site/lerp.js` sets that duration. `ORDER_SCENE` keeps the camera,
-the 96 objects, the lettering and the landing on a 17.4-second clock.
-Playback runs at 1.16×. The table and `seam_shots.mjs --seconds` use
-elapsed playback time.
+The gallery, camera, pigment and 96 moving objects all use one scroll
+position. The player takes 20 seconds to traverse the same nine screen
+heights a visitor can scrub by hand. In `static/site/lerp.js`,
+`orderEase(raw) * ORDER_SCENE.duration` gives scene seconds, from 0 to 17.4.
+For a cue at scene time `t`, the elapsed player time in seconds is
+`ORDER_SECONDS * orderRaw(transitP(t / ORDER_SCENE.duration))`. Keep scene
+coordinates out of elapsed-time tools such as `seam_shots.mjs --seconds`.
 
-The twelve prints melt down their columns in two rows on desktop and
-three on portrait screens. The original colours travel over the edges
-in continuous folds. The pigment meets its reflection on a moving
-waterline. `entryRadius` gives both halves of each central current the
-same width. Only the visible waterline stops at the top of the screen.
-The stems follow `surfaceLevel` out of view while the submerged caps
-gradually shed its motion. Underwater, six translucent layers sample 32 earlier widths.
-The middle sinks from rest. The flanks lift, curl back into the cap
-and spread into thinner sheets. The two caps feed the dark e5 square
-and the ivory e2 pawn. A plume already has weight before it suggests
-the shape of a piece.
+On a cold entry the player holds the last gallery frame until the ink
+and the prints are ready or the still board takes over. A direct jump
+and the approach from Photography share this wait. A scroll gesture,
+pause or another chapter choice always returns control to the visitor.
+If a request stalls for 30 seconds of visible playback at the gallery,
+the player releases the spacer and continues into the live Chess section.
+A late image cannot restart the discarded shot.
 
-Each of the 126 original clouds supplies a nearby piece or square of the
-same colour. The nine close views draw from two directions. Keep
-`pose().g` for the pull and the turn. In `condensation.js`, `formation`
-continues past that pull to set the last of the pigment. The eight
-foreground pieces have their own finish times, bounded by landing.
-
-Four dark foreground currents cross the nearer banks. Behind them, seven
-pieces begin several times life size. They belong to the starting ranks.
-The beams in `light.js` sample a moving field in world space so a band of
-light crosses both the pigment and the carving beneath it. The merlons of
-a rook rise independently, a turning knight draws out its mane and the
-bishop's spiral separates at the mitre.
-
-At close range three folds pass through the carving. Their motion
-contracts towards the axis of a turned piece or through the cheek of
-a knight to leave the water under the jaw clear. Longer sheets trail
-the foot and mane. A distant piece uses one two-sided fold. The
-squares use 2,400 droplets at close range and 280 farther away.
-
-Three currents deliver pigment to each point on the carving. Their
-sum increases with forward travel. Both the folds and the solid
-surface use the same local weights. Intersections set first and the
-last translucent pockets fill between them. `ocean.js` writes depth
-only for sealed patches, then interleaves the front and rear folds
-with the surrounding banks. All of this is evaluated at the requested
-scroll position. A jump or reversal needs no saved fluid state.
-
-`suspended` estimates the remaining pigment from the size and formation
-progress of all 96 bodies. This controls the size and density of the
-background clouds independently of the camera. The low shoals have their
-own clock, so the last wave has material to lift after the high banks have
-emptied. The flow is a deterministic visual approximation.
-
-| Chapter time | What to look for |
+| Player time | What to look for |
 | --- | --- |
-| 0–1.83 s | Colour slips down all twelve photographs. Carbon reaches the water at 1.05 s and ivory at 1.22 s. |
-| 1.83–2.68 s | The incoming streams spread into heavy, irregular plumes. Thin folds peel back from the tips. |
-| 2.68–4.08 s | Carbon settles into the corners of e5. Ivory gathers into the e2 pawn. |
-| 4.08–5.16 s | The head of the g1 knight emerges with a loose, streaming mane. The h8 rook is still a cloud. |
-| 5.16–6.05 s | The eye crests the h8 rook and slips between the edges of the e1 and f1 squares. |
-| 6.05–7.88 s | The descent picks out the f1 bishop, d8 queen and c7 pawn in turn. |
-| 7.88–9.44 s | The c8 bishop leads the turn. The cross of the e1 king emerges above its liquid collar. |
-| 9.44–11.25 s | The b8 and b1 knights close in from opposite sides. The camera rises between their heads, revealing the suspended grid. |
-| 11.25–12.61 s | The light diagonals race from a8. The dark diagonals answer from the two neighbours of h1, half a beat later. |
-| 12.62–13.47 s | Pawns and back ranks descend in overlapping rows. The frame drops with the armies aboard. |
-| 13.47–15 s | The rails hit the bed. Fans of silt erupt at the corners and the pressure wave gathers the remaining ink into four dunes behind the live game. |
+| 0–2.02 s | The twelve prints melt into their reflections. Carbon meets the water at 1.15 s and ivory at 1.34 s. |
+| 2.02–5.82 s | Ivory curls into the e2 pawn. Carbon gathers into the e5 square below it. Follow the g1 knight up to the h8 rook. |
+| 5.82–7.24 s | The camera climbs through the clearing. The second cloud comes into the left edge and holds its ink as we turn. |
+| 7.24–9.78 s | The f1 bishop, c7 pawn and d8 queen draw in the second cloud. Watch the space around the crown open up. |
+| 9.78–11.05 s | The camera sweeps past the queen. The third cloud enters on the right before it starts to feed the two knights. |
+| 11.05–14.15 s | The b8 and b1 knights face one another. Their last threads uncover the e1 king as the camera rises. |
+| 14.15–17.04 s | The folded sheets flatten into a grid. The first square lands at 15.47 s. |
+| 17.04–18.03 s | The ranks descend in overlapping rows and the loaded frame hits the sand. |
+| 18.03–20 s | Silt breaks at the corners. The pressure wave gathers the low shoals into dunes behind the live game. |
 
-In `passage.js`, `route` describes the path in board squares. The climb and
-descent each span nearly four squares vertically. At startup `dolly` measures
-each arc in 24 steps. A second cubic spline controls distance travelled over
-time. Move a row marked `guide` to reshape the bend without adding a speed
-cue. The independent `gaze` curve lets the viewer see into each turn a little
-early. Both position and aim have continuous velocity and acceleration
-through the bends. The portrait camera eases back along the viewing direction
-to hold both silhouettes in frame.
+The scene lives in `static/site/scene/order/`. Start at the visible change
+you want to make.
 
-Eight lifted squares in `shoal` and the featured e5 square share their
-destinations with the lower tiles. The paths in `sentries` bring both
-knights past the lens before the common pull towards the board. Use
-`clearance` for pieces and `underpass` for squares that need room on the
-way back. Each offset reaches zero before its diagonal or rank lands.
+**The inlet.** `mount.js` prepares two canvases and uploads one print per
+frame while the original gallery is still visible. `printEdges` in
+`mountain-print.js` registers the four edges before the paper tilts.
+The incoming film, the gallery links and the outgoing ink use those
+edges. Match the moving paper's penumbra to the gallery's box shadow.
+The photo layer has no depth attachment. It can use up to 5.2 million
+pixels on desktop and 3.1 million on a phone. The multisampled water
+has its own limit of 1.32 million or 1 million pixels respectively.
 
-Keep the formations in world space. Only the two late entrances start relative
-to the upper edge of the lens, at distinct depths. Each advances from rest.
-The folds follow the tip and the columns detach from the framing as the
-camera turns right. Keep them until both ends have passed behind the eye.
-Reversing the scroll retraces the entire path.
+`prints.js` and `optics.js` share the moving waterline. The two central currents follow
+the prints, with `entryRadius` on both sides of each join. Two later
+columns enter at the upper edge of the lens. `currents.js` integrates the
+discharge at each mouth, then samples 32 earlier sections. `matter.js`
+turns six layers back into each sinking cap. The last parcel can still
+be travelling after the mouth closes.
 
-Over the rook, `currents.js` carries the ivory fold (seed 3.32) and the
-higher carbon bank (3.1) along independent paths at different depths.
-The curl behind them (5.3) has its own tilted axis in world space.
-`light.js` bends its surface and turns the inner wash faster than the
-rim. The descent brings the eye around its lip. At 6.60 and 7.95 seconds
-`tools/site/tests/order.test.mjs` checks that the same curl stays in
-frame on both layouts and that its depth drops by more than 40%.
+**The water.** In `pigment.js` a bank owns a fixed amount of one colour.
+There are 212 banks including 80 independent currents. For both colours
+`SUPPLY` quadruples the mass of each of the seventeen shares. Pieces and
+tiles draw four shares (16 original units) and thirteen shares (52 units)
+remain in circulation. Moving a bank or changing a branch must preserve
+this accounting. Give each branch a disjoint fraction of its parent's
+mass. A shared source can feed more than one destination. Depletion follows
+departures in world space. `illumination.js` estimates the overhead light
+at three depths, so withdrawing a bank can illuminate what lies below.
 
-The scene lives in `static/site/scene/order/`. These are the places to change
-the shot.
+The bends share one continuous volume. The camera follows a spline
+through them, with no boundary planes. `pulls` in `passage.js` assigns
+each featured piece and the e5 tile to a bend. The 45, 32 and 51 sources
+in these three groups empty completely. Sharing stays within each
+group. The other 84 sources supply the outer ranks and tiles and carry
+the reserve down toward the bed. The reserve is measured across each
+colour, never added to the sources in the path.
 
-- `mount.js` prepares the scene as the gallery approaches, maintains the two
-  canvas layers and returns control to the band at either end. The still
-  gallery and live board remain usable when motion is off or rendering fails.
-- `prints.js` packs all twelve gallery crops into a texture, bends each
-  image along its flow and reflects the result at the shared waterline.
-  On first use it uploads one crop per frame. The live gallery stays in
-  place until all twelve are ready for the dive.
-- `passage.js` determines the camera path, when and where each piece and tile
-  forms, and how it travels to its final square. Its last view uses the live
-  board rectangle supplied by `home.js`.
-- `currents.js` supplies the plumes and threads. `light.js` shades the water,
-  ink and sand. `matter.js` shapes the incoming material on the surfaces of
-  the tiles and the pieces built by `sculpt.js`. `ocean.js` draws the scene
-  with instanced WebGL2 geometry.
-- At impact, measure the front from the nearest point on the frame. The
-  corners send out quarter circles. Each low plume takes its cue from
-  `waveArrival` at its original position, so its own outward drift cannot
-  delay its capture. The moving sand, contracting plumes and live artwork
-  share the crest profiles in `../glsl/ink.js`. The board still occludes
-  the mist as it rolls onto the page.
-- `wash.webp` stores the plume textures. The commands in `tools/site/wash.cpp`
-  regenerate it. Rebuild the pages after a change so the import maps include
-  the current versions of the atlas and shaders.
+A cloud can drift before its first departure. In scene seconds, the
+second and third bends come into view at the edge before 6.38 and 9.65.
+At these two approach marks all of their supply is still loose.
+The first currents leave a little later. At the three framed passes
+within each bend, the front piece has received roughly 40% of its own
+mass, the middle one about 77% and the last one all of it. These are
+the moments the camera shows each subject clearly. By closest physical
+approach it may have passed out of frame. Check both in `order_optics.mjs`.
+The last incoming thread can disappear while the interior is still moving.
 
-`node tools/site/order_check.mjs` runs the actual page in Chrome. With a
-local server running, use `node tools/site/seam_shots.mjs --seam ink
---seconds 0.62,1.05,1.83,2.35,2.68,3.5,4.08,4.78,5.56,6.32,6.85,7.42,8.77,9.43,9.95,10.35,11.5,12.3,12.9,13.47,13.8,14.4,15 --size 1440x900@2`
-to inspect the landmarks. Repeat at `390x844@3` for touch framing. The unit
-tests in `tools/site/tests/order*.test.mjs` also check the camera, the supply
-of ink to each object, the silhouettes, reverse travel and alignment with
-the live board.
+`filaments.js` concentrates the dye along overlapping turns and normalises
+each cross section. In `smoke.js` the optical footprint contracts with the
+plume as it leaves its bank, then widens at the inlet. The per-fragment
+limit scales with the supply to retain dense crests. Only the subdivision
+estimates in `prepare.js` and `ocean.js` use the original sheet sizes.
+
+**Inside a piece.** `forms.js` and `knight.js` describe the paths in local
+coordinates. In `circulation.js`, a pulse can share edges with another
+branch, split and make a return journey. Speed depends on path length,
+width and turning. `anatomy.js` samples moving frames on these paths.
+`smoke.js` carries the labels on folded sheets from the free roll through
+its accelerating tail and into the internal network. The transport clock
+can run backwards or jump directly to any frame. This is a prescribed
+three-dimensional flow with analytic deformation. It does not solve fluid
+pressure on a grid each frame.
+
+**Compression and the surface.** `volume.js` builds distance fields from
+the actual carvings in `sculpt.js`. `deposition.js` bins arrivals in 72
+time intervals and stores local milestones in a 12 × 18 × 12 field per
+body. A tile uses four vertical layers. The field governs compression
+and the earliest coherent surface. `ocean.js` draws the circulating folds
+and submits only the solid carving pass. In `matter.js`, wet patches
+start recessed inside the folds. Their reflections settle as their normals
+relax. The last arrival and the last patch can be seconds apart. A window
+of reflected light crosses each tile when it seats. The remaining folds
+bend the reflection. Its intensity depends on how much light the material
+already returns in each channel, so texture survives on the ivory squares.
+
+**The lens.** `passage.js` measures each arc of `route` in 24 steps.
+A second spline maps time to arc length. Move a row marked `guide` to
+reshape a bend without adding a speed cue. `gaze` controls heading, pitch,
+roll and field of view. Portrait uses a setback and an off-axis `pan`
+to frame the pawn, rook, crown and two profiles. The lens opens earlier
+on tablets. In a very tall window it preserves the horizontal angle
+during collection, giving the two manes space without changing the
+camera path. `sentries` brings both knights past the lens.
+`clearance` and `underpass` provide room on the
+way back. Each offset ends before the corresponding rank or diagonal
+lands. The last camera uses the actual board rectangle from `home.js`.
+
+**Impact.** Measure the front from the nearest point on the frame. The
+corners send out quarter circles. Each low plume takes its cue from
+`waveArrival` at its original position, so its own drift cannot delay
+capture. The sand, contracting plumes and live artwork share the crest
+profiles in `../glsl/ink.js`. The board occludes the mist as it rolls
+onto the page. The gallery and live game remain usable with motion off
+or after a rendering failure.
+
+**Preparation.** While Photography is on screen, `fields-worker.js` runs
+`compilePassage` from `prepare.js` alongside shader compilation. The worker
+hands the page the meshes, sampled paths, volumes, deposition, light
+openings and filament textures in one message, then exits. The worker
+has its own module map. Keep `ORDER_DEPENDENCIES` in `../worker-cache.js`
+in sync with the imports of `prepare.js`. The worker cache test checks
+that list. If workers are unavailable or slow, `fields.js` steps through
+the same generator on the page. Only the page owns the GL resources.
+
+`tools/site/wash.cpp` regenerates the wash texture. After changing any
+module or texture, run `python3 tools/site/build_pages.py` to refresh
+the import maps. Check the actual page with `node tools/site/order_check.mjs`.
+The [study and measurement tools](../tools/site/README.md#inspecting-ink-collection)
+can isolate an inlet, fix a lens, trace a branch or compare fluid and
+carving coverage. For a served page, try
+`node tools/site/seam_shots.mjs --seam ink --seconds 1.34,2.02,3.32,4.29,5.15,5.87,6.64,7.22,8.34,8.95,9.80,10.57,11.03,12.43,13.32,14.15,15.47,17.04,18.03,18.56,20 --size 1440x900@2`
+and repeat at `390x844@3`.
 
 On the first visit, `previews.js` waits for the board to land and plays
 through 3. d4 once. **Play the reply** continues with 3…exd4 4. Nxd4.
@@ -781,12 +791,22 @@ scroll position. Run `node tools/site/seam_perf.mjs --seam all --theme light
 served on port 8100. Repeat for dark and for 390×844 at DPR 3. Keep recording
 off during timing runs. Compare the first pass separately from the next three.
 
-For the six lighting changes, local hardware Chrome on an M1 Max recorded
+Before the new Chess flight, the six lighting changes in Chrome on an M1 Max recorded
 66,558 frame intervals across the four combinations of viewport and theme.
 The highest 90th percentile in any of the seven stretches per transition
-was 16.8 ms. The first approach to Chess still cost one 100 ms frame during
+was 16.8 ms. The first approach to Chess cost one 100 ms frame during
 Photography on each cold run. The longest interval on repeat passes was
 33.4 ms. Phone measurements used browser emulation.
+
+For Photography → Chess, `node tools/site/order_check.mjs --player-only`
+times the automatic player from the first visible movement through the
+live board handoff. Repeat with `--theme dark`. On an M1 Max in Chrome 159,
+three runs per layout and theme gave 60.00 fps on external power, with a
+maximum interval of 16.8 ms across 14,340 samples. On battery in Low Power
+Mode, desktop medians were 59.95 fps in light mode and 58.90 in dark mode.
+The heaviest frames came as the camera passed the two knights. The portrait
+layout ran at 60.00 fps in both themes on the same Mac. The viewports were
+1440 × 900 at DPR 2 and 390 × 844 at DPR 3.
 
 During the Outdoors flight, use the large-screen terrain budget of 1.85
 megapixels for extra sampling on high-density displays. At 1440×900 this

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   parseHex, toOklab, oklabCss, mixOklab, approach, seamAt, smoothstep, easeInOutCubic,
-  transitP, flightAt, HOLD, HELD, ORDER_SECONDS, ORDER_SCENE, SCREENS_PER_SECOND, holdAt, holdFor, holdEase, easeFor,
+  transitP, flightAt, HOLD, HELD, ORDER_SCREENS, ORDER_SECONDS, ORDER_SCENE, orderEase, orderRaw, SCREENS_PER_SECOND, holdAt, holdFor, holdEase, easeFor,
   layerArrival, filmArrival, filmU, filmNeg, carveMaze, VORTEX, vortexWindOn, vortexPace, coreEase, vortexTurn, vortexAt,
   vortexBand, vortexWide, vortexClearY, vortexSharp, vortexFunnel, vortexHug, vortexSweep, vortexSwarm, vortexSwerve, vortexRise, vortexOrbit,
   vortexPlan, vortexPlanTexels,
@@ -16,13 +16,15 @@ test('the Photography to Chess scroll follows the same clock on desktop and touc
   for (const [pin, vh] of [[HOLD.pin, 900], [HOLD.pinTouch, 844]]) {
     const hold = holdFor('ink', pin), ease = easeFor('ink', pin);
     const top = 5000, height = vh + Math.round(vh * pin * hold.pin);
-    const start = top - vh, distance = vh * SCREENS_PER_SECOND * ORDER_SECONDS;
+    const start = top - vh, distance = vh * ORDER_SCREENS;
+    assert.equal(ORDER_SCREENS, 9);
+    assert.ok(ORDER_SECONDS >= 18 && ORDER_SECONDS <= 20);
     assert.equal(hold.leadIn, 1);
     assert.equal(hold.leadOut, 0);
     assert.ok(Math.abs(height - distance) <= .5);
     for (const fraction of [0, .15, .5, .9, 1, .4, 0]) {
       const { p } = holdAt(start + distance * fraction, top, height, vh, hold.leadIn, hold.leadOut);
-      assert.ok(Math.abs(ease(p) - fraction) * distance <= .51, 'seek stays within rounding error');
+      assert.ok(Math.abs(orderRaw(transitP(ease(p))) - fraction) * distance <= .51, 'seek stays within rounding error');
     }
   }
   const [start, span] = HELD.ink;
@@ -30,6 +32,27 @@ test('the Photography to Chess scroll follows the same clock on desktop and touc
   assert.equal(start, transitP((ORDER_SCENE.impact + .46) / ORDER_SCENE.duration));
   assert.ok(start > transitP(0) && span > 0);
   assert.equal(start + span, transitP(1));
+});
+
+test('the dive is invertible and slows for the plume and the two muzzles', () => {
+  const duration = ORDER_SCENE.duration;
+  const seconds = t => orderRaw(transitP(t / duration)) * ORDER_SECONDS;
+  let prev = 0, rate;
+  for (let i = 0; i <= 4800; i++) {
+    const raw = i / 4800, p = orderEase(raw);
+    assert.ok(Math.abs(orderRaw(transitP(p)) - raw) < 1e-10);
+    if (i) {
+      const speed = (p - prev) * 4800 * duration / ORDER_SECONDS;
+      assert.ok(speed > .4 && speed < 1.45);
+      if (rate) assert.ok(Math.abs(speed - rate) < .03, 'no cut in playback rate');
+      rate = speed;
+    }
+    prev = p;
+  }
+  assert.ok(seconds(4.88) - seconds(2.12) >= 3);
+  const profiles = seconds(11.74) - seconds(10.6);
+  assert.ok(profiles > 1.63 && profiles < 2.23);
+  assert.ok(profiles > 1.36 * (seconds(13.55) - seconds(12.41)));
 });
 
 test('hex parsing, with and without alpha', () => {

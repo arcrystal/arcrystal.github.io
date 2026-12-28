@@ -58,7 +58,9 @@ try {
       y1 = window.__seekTop(1.2, style);
     }
     const span = y1 - y0;
-    secs ??= span / (innerHeight * L.SCREENS_PER_SECOND);
+    // The page player sets a duration for the dive independently of
+    // the scroll distance, including any extra lift on a short screen.
+    secs ??= style === 'ink' ? L.ORDER_SECONDS : span / (innerHeight * L.SCREENS_PER_SECOND);
     if (!journey && !opening) y1 += 60;
     scrollTo({ top: y0, behavior: 'instant' });
     await new Promise(r => setTimeout(r, 900));

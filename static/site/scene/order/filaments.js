@@ -20,8 +20,8 @@ export function* filaments() {
   // with the rolled section. Their mips then filter as one population.
   const core = Float32Array.from({ length: size }, (_, j) => {
     const v = (j + 0.5) / size;
-    const x = 18.4 * (v - 0.5);
-    return 0.163 * 6 * v * (1 - v) + 0.262 * 10.381 * Math.exp(-x * x);
+    const x = 24.8 * (v - 0.5);
+    return 0.047 * 6 * v * (1 - v) + 0.292 * 13.992 * Math.exp(-x * x);
   });
   for (let layer = 0; layer < VARIANTS; layer++) {
     const k = 6.28 * rng(),
@@ -43,7 +43,7 @@ export function* filaments() {
         z += 0.084 * wave(15 * x + 1.5 * b);
         x += h * (0.071 * wave(17 * z + 9 * x + 2.14 * a) + 0.063 * wave(21 * x - c));
         z += 0.05 * wave(1.5708 + 32 * x + 1.53 * b);
-        x += h * (0.03 * wave(37 * z - 1.63 * a) + 0.013 * wave(1.5708 + 73 * z + 17 * x + b));
+        x += h * (0.019 * wave(37 * z - 1.63 * a) + 0.0067 * wave(1.5708 + 73 * z + 17 * x + b));
         const edge = Math.max(0, Math.abs(x) - 0.34);
         x -= Math.sign(x) * (edge - edge / (1 + 6.25 * edge));
         const q = (0.5 + x) * size - 0.5;
@@ -52,17 +52,19 @@ export function* filaments() {
         line[y] += h * (1 - (q - y));
         line[y + 1] += h * (q - y);
       }
-      // Blend a fraction of the unrolled core through the fine curls.
-      // Integrate to exactly one unit per column before quantisation.
+      // Concentrate pigment where turns overlap, leaving a thinner
+      // skirt between them. Normalise AFTER focusing each column so
+      // a rolled crest still carries its assigned share of the bank.
       let sum = 0;
       for (let j = 0; j < size; j++) {
         const v = (j + 0.5) / size;
-        line[j] = Math.min(22, line[j] + 2.1 * v * (1 - v));
+        const h = line[j] + 0.49 * v * (1 - v);
+        line[j] = Math.min(43, h * (0.47 + 0.127 * h));
         sum += line[j];
       }
       let error = 0;
       for (let j = 0; j < size; j++) {
-        const n = error + (255 * (core[j] + (0.575 * size * line[j]) / sum)) / DENSITY;
+        const n = error + (255 * (core[j] + (0.661 * size * line[j]) / sum)) / DENSITY;
         const value = Math.min(255, Math.round(n));
         error = n - value;
         bytes[(layer * size + j) * size + i] = value;

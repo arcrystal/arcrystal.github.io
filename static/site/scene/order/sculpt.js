@@ -6,7 +6,8 @@ const TAU = 2 * Math.PI;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const polar = (r, y, theta) => [r * Math.cos(theta), y, r * Math.sin(theta)];
 
-export function sculpt(type) {
+export function sculpt(type, close = false) {
+  const pawn = type === 'P';
   const points = [], indices = [];
   const height = TALL[type];
   const vertex = (x, y, z) => points.push(x, y, z, 0, 0, 0) / 6 - 1;
@@ -45,7 +46,7 @@ export function sculpt(type) {
     }
   }
 
-  const [body, horse] = parsePath(PATHS[type], type === 'P' ? 6 : 8);
+  const [body, horse] = parsePath(PATHS[type], pawn ? (close ? 15 : 6) : 8);
   const meridian = body.slice(0, body.length / 2).map(([x, y]) => [toR(x), toY(y)]);
   const [gap, depth, outer] = DETAIL.crenel;
   const floor = height - depth;
@@ -67,7 +68,7 @@ export function sculpt(type) {
     extend(r, y);
   }
   extend(0, profile.at(-1)[1]);
-  patch(type === 'P' ? 32 : 48, profile.length - 1, (u, v, i) => polar(...profile[i], -TAU * u), true);
+  patch(pawn ? (close ? 60 : 32) : 48, profile.length - 1, (u, v, i) => polar(...profile[i], -TAU * u), true);
 
   if (type === 'K') {
     const [y, w, h, d, top, sx, sz, foot] = DETAIL.cross;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chapterAt, playbackDistance } from '../../../static/site/player.js';
+import { chapterAt, playbackDistance, timedEntryBetween } from '../../../static/site/player.js';
 
 test('playback preserves real-time pace but never skips a shot after a stall', () => {
   for (const hz of [24, 30, 60, 90, 120, 144]) {
@@ -11,11 +11,38 @@ test('playback preserves real-time pace but never skips a shot after a stall', (
   assert.equal(playbackDistance(6800, 900), playbackDistance(1000 / 24, 900));
 });
 
+test('a timed chapter traverses its measured span, including the board lift', () => {
+  for (const height of [390, 844, 900]) for (const shift of [0, 121]) {
+    const span = 9 * height + shift;
+    const track = { start: 572.5, end: 572.5 + span, seconds: 19.5 };
+    for (const hz of [24, 60, 120]) {
+      const distance = playbackDistance(1000 / hz, height, track);
+      assert.ok(Math.abs(distance * hz * track.seconds - span) < 1e-8);
+      assert.equal(playbackDistance(500, height, track), playbackDistance(1000 / 24, height, track));
+    }
+  }
+});
+
 const chapters = [
   { start: 50, end: 1000 },
   { start: 1300.4, end: 2500 },
   { start: 2500, end: 6100 },
 ];
+
+test('a timed shot can wait at the gallery before either a short or long step past its start', () => {
+  for (const fraction of [0, .16, .5, .84]) {
+    const start = 2500 + fraction;
+    const list = [...chapters.slice(0, 2), { ...chapters[2], start, seconds: 20 }];
+    const entry = Math.round(start);
+    assert.equal(timedEntryBetween(list, 1280, 1320), -1, 'plain chapter');
+    assert.equal(timedEntryBetween(list, 2440, entry), -1, 'allowed to reach the live photographs');
+    assert.equal(timedEntryBetween(list, entry, entry + 1), 2);
+    assert.equal(timedEntryBetween(list, Math.ceil(start), 2505), 2, 'release from a reading stop');
+    assert.equal(timedEntryBetween(list, 2494, 2511), 2, 'one frame crosses the join');
+    assert.equal(timedEntryBetween(list, 2506, 2514), -1, 'already in the water');
+    assert.equal(timedEntryBetween(list, 2506, 2494), -1, 'reverse');
+  }
+});
 
 test('chapter progress follows scroll until each landing, including reverse seeks', () => {
   assert.deepEqual(chapterAt(chapters, 0), { index: 0, progress: 0 });

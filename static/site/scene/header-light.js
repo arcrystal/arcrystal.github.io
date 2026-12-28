@@ -62,9 +62,10 @@ export function headerLight(style, p, night, touch) {
     }
     case 'ink': {
       const seconds = (p+.2)/1.4*ORDER_SCENE.duration;
-      const water = windowAt(seconds,1.07,ORDER_SCENE.duration-.23,.6);
-      return { shade: night ? 1 : shade(seconds,1.60,13.34,.42),
-        strength: water*(night ? .53+.16*(1-smoothstep((seconds-1.95)/.9)) : .66) };
+      const water = windowAt(seconds,.72,ORDER_SCENE.duration-.23,.5);
+      const pour = 1-smoothstep((seconds-2.1)/.8);
+      return { shade: night ? 1 : shade(seconds,1.60,13.34,.24),
+        strength: water*(night ? .18+.14*pour : .28+.11*pour) };
     }
     default: return null;
   }

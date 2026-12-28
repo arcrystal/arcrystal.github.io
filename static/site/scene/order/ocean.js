@@ -1,31 +1,43 @@
 import { optics, resolveF } from './optics.js';
-import { filaments, EXTENT, VARIANTS } from './filaments.js';
+import { EXTENT, VARIANTS } from './filaments.js';
 import { role } from './condensation.js';
-import { TYPES, TALL } from '../staunton.js';
-import { guides, KNOTS } from './anatomy.js';
-import { deposition, dims } from './deposition.js';
-import { inventory, supplied, reservoirs, bankPosition, featured } from './pigment.js';
-import { volume } from './volume.js';
+import { LIGHT_GRID, skylight } from './illumination.js';
+import { TYPES } from '../staunton.js';
+import { KNOTS } from './anatomy.js';
+import { dims } from './deposition.js';
+import { inventory, supplied, bankPosition, featured, inletStudy, SUPPLY } from './pigment.js';
+import { prepareFields } from './fields.js';
 import { foldV, foldF } from './smoke.js';
-import { sculpt } from './sculpt.js';
-import { BED, cast, IMPACT, pose, random, tide, view, ease, clamp } from './passage.js';
+import { BED, IMPACT, pose, tide, view, ease, clamp, compactView } from './passage.js';
 import { waterline } from './prints.js';
 import { currents, localPoint } from './currents.js';
 import { skyV, skyF, washV, washF, sprayV, sprayF } from './light.js';
 import { shadowV, shadowF, bodyV, bodyF, jetV, jetF } from './matter.js';
 
-function grid(cols, rows, subdivide = false) {
+// Spend more vertices on the dense spine of the roll than on its
+// transparent skirts. Identical labels must land at identical points
+// in adjacent grids, so map the fraction, never the absolute index.
+function samples(count, focus) {
+  return Float64Array.from({ length: count + 1 }, (_, i) => {
+    const x = i / count;
+    return x + focus * 4 * x * (1 - x) * (0.5 - x);
+  });
+}
+
+function grid(cols, rows, sheet = false) {
+  const along = samples(cols, sheet ? 0.188 : 0);
+  const across = samples(rows, sheet ? 0.295 : 0);
   const vertices = new Float32Array((cols + 1) * (rows + 1) * 6);
   const indices = new Uint16Array(cols * rows * 6);
   let at = 0,
     k = 0;
   for (let y = 0; y <= rows; y++)
     for (let x = 0; x <= cols; x++) {
-      vertices[at] = x / cols;
-      vertices[at + 1] = y / rows;
-      if (subdivide) {
-        vertices[at + 3] = (x % 2) / cols;
-        vertices[at + 4] = (y % 2) / rows;
+      vertices[at] = along[x];
+      vertices[at + 1] = across[y];
+      if (sheet) {
+        vertices[at + 3] = along[x] - along[x - (x % 2)];
+        vertices[at + 4] = across[y] - across[y - (y % 2)];
       }
       at += 6;
     }
@@ -67,7 +79,7 @@ function tile(flat = false) {
         vertices.push(...p, ...n);
       }
       // The grid winds towards its negative normal. Reverse the three
-      // positive faces so each translucent square has one front surface.
+      // positive faces so each square has an outward facing surface.
       if (side > 0) ix.reverse();
       for (const i of ix) indices.push(i + base);
     }
@@ -75,48 +87,21 @@ function tile(flat = false) {
 }
 
 export async function loadWash() {
+  const url = import.meta.resolve?.('./wash.webp') ?? new URL('./wash.webp', import.meta.url);
+  // Decode directly into an uploadable bitmap. An HTMLImageElement
+  // can decode a second time, synchronously, on its first GL upload.
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return await createImageBitmap(await response.blob());
+    } catch {
+      // Some browsers can display WebP but cannot make a bitmap from it.
+    }
+  }
   const img = new Image();
-  img.src = import.meta.resolve?.('./wash.webp') ?? new URL('./wash.webp', import.meta.url);
+  img.src = url;
   await img.decode();
   return img;
-}
-
-// Project a broad patch of transmitted light through the channel.
-// Average approaching subjects of the same pigment to avoid a jump
-// when two of them exchange places. The actual camera is untouched.
-function backlight(all, states, camera, t) {
-  const pools = [
-    [0, 0, 0],
-    [0, 0, 0],
-    [0, 0, 0],
-  ];
-  const [fx, fy, ox, oy] = camera.window;
-  for (const o of all) {
-    if (!featured(o) || o.tile) continue;
-    const { pos, size, g } = states[o.index];
-    const v = pos.map((x, i) => x - camera.eye[i]);
-    v[1] += size * TALL[o.kind] * 0.54;
-    const dot = a => a[0] * v[0] + a[1] * v[1] + a[2] * v[2];
-    const depth = dot(camera.fwd);
-    if (depth <= 0.1) continue;
-    const x = 0.5 + 0.5 * ((fx * dot(camera.right)) / depth + ox);
-    const y = 0.5 + 0.5 * ((fy * dot(camera.up)) / depth + oy);
-    const weight =
-      ease(0, 0.55, g) * ease(8.5, 3.8, depth) * ease(0.715, 0.301, Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)));
-    const pool = pools[o.guard && !o.black ? 2 : +o.black];
-    pool[0] += weight * x;
-    pool[1] += weight * y;
-    pool[2] += weight;
-  }
-  // At the plunge the two inlets are still tied to the prints.
-  for (let i = 0; i < 3; i++) {
-    const pool = pools[i],
-      w = i === 2 ? 0 : 1 - ease(2.96, 4.07, t);
-    pool[0] = (pool[0] + w * (i ? 0.31 : 0.78)) / (0.001 + pool[2] + w);
-    pool[1] = (pool[1] + w * 0.53) / (0.001 + pool[2] + w);
-    pool[2] = Math.min(1, pool[2] + w) * ease(12.72, 11.52, t);
-  }
-  return pools;
 }
 
 // Each instance record holds origin/size, rotation/progress, paint data
@@ -138,12 +123,19 @@ export async function ocean(gl, image, cancelled) {
   } catch (error) {
     dispose();
     throw error;
+  } finally {
+    image.close?.();
   }
 }
 
 async function build(gl, image, cancelled, make, dispose) {
   const stopped = () => cancelled() || gl.isContextLost();
   const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  // Query the driver before submitting any programs. Synchronous
+  // capability checks after a link or a mipmap can drain the GL queue.
+  const film = optics(gl, make);
+  const angle = gl.getExtension('EXT_texture_filter_anisotropic');
+  const anisotropy = angle ? Math.min(2, gl.getParameter(angle.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 1;
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
   function program(v, f) {
     const id = make('Program');
@@ -168,10 +160,12 @@ async function build(gl, image, cancelled, make, dispose) {
     dust = program(sprayV, sprayF);
   const caster = program(shadowV, shadowF);
   const resolve = program(skyV, resolveF);
-  const film = optics(gl, make);
   const programs = [sky, wash, solids, folds, jets, dust, resolve, caster];
+  // Compile geometry and density while the driver links the shaders.
+  if (parallel) gl.flush();
+  const plan = await prepareFields(stopped, nextFrame);
+  if (stopped() || !plan) return dispose();
   if (parallel) {
-    gl.flush();
     while (!stopped() && programs.some(p => !gl.getProgramParameter(p.id, parallel.COMPLETION_STATUS_KHR))) {
       await nextFrame();
     }
@@ -193,16 +187,28 @@ async function build(gl, image, cancelled, make, dispose) {
   const shadows = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-  const rng = random(613);
-  const pixels = Uint8Array.from({ length: 65536 }, () => rng() * 256);
+  // Give the driver the wash and the volume textures on separate
+  // frames. The preceding chapter is still moving during these uploads.
+  const { models, fields, atlas, rows, deposits, openings, noise, micro, all, banks, receivers } = plan;
   for (const i of [0, 1]) {
     gl.activeTexture(gl.TEXTURE0 + i);
     gl.bindTexture(gl.TEXTURE_2D, make('Texture'));
     if (i) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
-    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, pixels);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, noise);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.generateMipmap(gl.TEXTURE_2D);
   }
+
+  gl.flush();
+  await nextFrame();
+  if (stopped()) return dispose();
+
+  const light = skylight(openings);
+  gl.activeTexture(gl.TEXTURE10);
+  gl.bindTexture(gl.TEXTURE_2D, make('Texture'));
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, LIGHT_GRID, LIGHT_GRID, 0, gl.RGBA, gl.UNSIGNED_BYTE, light.data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, axis, gl.CLAMP_TO_EDGE);
 
   function field(unit, { data, width, height, depth }, format = gl.R8) {
     const id = make('Texture');
@@ -254,56 +260,22 @@ async function build(gl, image, cancelled, make, dispose) {
     return { vao, count: indices.length, stream, stride, element };
   }
   // Once a sheet has stopped rippling its six faces are exactly planar.
-  const meshes = { flat: geometry(tile(true)) },
-    cages = {},
-    paths = {};
-  let rows = 0;
-  for (const k of [...TYPES, 'S']) {
-    await nextFrame();
-    if (stopped()) return dispose();
-    const mesh = k === 'S' ? tile() : sculpt(k);
-    meshes[k] = geometry(mesh);
-    const distances = k === 'S' ? null : volume(mesh);
-    if (distances) cages[k] = field(3, distances);
-    paths[k] = guides(k, mesh, distances);
-    for (const guide of paths[k]) {
-      guide.row = rows;
-      rows += 4;
-    }
+  const meshes = { flat: geometry(tile(true)), pawn: geometry(models.pawn) }, cages = {};
+  for (const k of TYPES) {
+    meshes[k] = geometry(models[k]);
+    cages[k] = field(3, fields[k]);
   }
-  const atlas = new Float32Array(rows * KNOTS * 4);
-  for (const list of Object.values(paths))
-    for (const { points, landing, row } of list)
-      for (let i = 0; i < KNOTS; i++)
-        for (let j = 0; j < 12; j++)
-          atlas[4 * ((row + Math.floor(j / 3)) * KNOTS + i) + (j % 3)] =
-            j < 9 ? points[i * 9 + j] : landing[i * 3 + j - 9];
+  meshes.S = geometry(tile());
   gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(gl.TEXTURE_2D, make('Texture'));
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, KNOTS, rows, 0, gl.RGBA, gl.FLOAT, atlas);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  const all = cast(),
-    flow = currents();
-  const { banks, receivers } = reservoirs(all, paths);
+  const flow = currents();
+  const inventoryAtMouth = new Float32Array(4);
+  for (const b of banks) if (b.cap >= 0) inventoryAtMouth[b.cap] = b.initial;
   const occupants = new Map(all.filter(o => !o.tile).map(o => [o.id, o]));
-  const deposits = deposition();
-  let chunk = performance.now();
-  for (const body of receivers) {
-    deposits.fill(body);
-    if (performance.now() - chunk > 5) {
-      await nextFrame();
-      if (stopped()) return dispose();
-      chunk = performance.now();
-    }
-  }
-  field(4, { data: deposits.atlas, width: dims[0], height: dims[1], depth: dims[2] }, gl.RGBA8);
-  let micro;
-  for (const pixels of filaments()) {
-    micro = pixels;
-    await nextFrame();
-    if (stopped()) return dispose();
-  }
+  field(4, { data: deposits, width: dims[0], height: dims[1], depth: dims[2] }, gl.RGBA8);
   gl.activeTexture(gl.TEXTURE5);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, make('Texture'));
   gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, EXTENT, EXTENT, VARIANTS, 0, gl.RED, gl.UNSIGNED_BYTE, micro);
@@ -311,10 +283,16 @@ async function build(gl, image, cancelled, make, dispose) {
   for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, axis, gl.CLAMP_TO_EDGE);
   gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+  if (angle) gl.texParameterf(gl.TEXTURE_2D_ARRAY, angle.TEXTURE_MAX_ANISOTROPY_EXT, anisotropy);
+  gl.flush();
+  await nextFrame();
+  if (stopped()) return dispose();
   const skins = geometry(grid(12, 12)),
     column = geometry(grid(192, 72));
   const grit = geometry({ vertices: flow.grains });
-  const sheet = i => geometry(grid(12 << i, 4 << i, i > 0), 36);
+  // Preserve a full turn across the broad part of each roll, as well
+  // as the fine divisions along it. The finest grid still fits in u16.
+  const sheet = i => geometry(grid(15 << i, 4 << i, true), 40);
   const sheets = Array.from({ length: 6 }, (_, i) => (i < 5 ? sheet(i) : null));
   for (const b of banks) b.center = [...b.pos];
   gl.bindVertexArray(null);
@@ -363,7 +341,7 @@ async function build(gl, image, cancelled, make, dispose) {
   for (const kind of [...TYPES, 'S']) {
     combined[kind] = sheets.map((_, lod) => ({ lod, key: kind, data: [] }));
   }
-  const groups = { S: [], flat: [] };
+  const groups = { S: [], flat: [], pawn: [] };
   for (const k of TYPES) groups[k] = [];
   const states = new Array(all.length);
   const bound = new Set();
@@ -373,13 +351,17 @@ async function build(gl, image, cancelled, make, dispose) {
     const chosen = study?.index;
     const isolate = chosen !== undefined;
     const subject = isolate && receivers[chosen];
+    const accept = study?.accept;
+    // Test exposure with identical geometry, lighting, LOD and timing.
+    // This only scales the sample submitted to optical integration.
+    const concentration = study?.concentration ?? 1;
     const W = gl.drawingBufferWidth,
       H = gl.drawingBufferHeight;
     // A bank can interleave the same program dozens of times. The
     // projection and lighting only need to be sent once per frame.
     bound.clear();
+    const line = study?.camera ? 0 : waterline(t);
     const casting = shadows && !isolate && t > IMPACT - 3.72;
-    let porous = false;
     function use({ id, uniform: u }) {
       gl.useProgram(id);
       if (bound.has(id)) return;
@@ -393,6 +375,13 @@ async function build(gl, image, cancelled, make, dispose) {
       gl.uniform3fv(u.up, camera.up);
       gl.uniform3fv(u.fwd, camera.fwd);
       gl.uniform4fv(u.lens, camera.window);
+      if (u.lightDirection) {
+        const project = ([x, y, z]) => -0.445 * x + 0.781 * y + 0.439 * z;
+        const x = project(camera.right),
+          y = project(camera.up),
+          z = -project(camera.fwd);
+        gl.uniform4f(u.lightDirection, x, y, z, 1 / Math.hypot(x, y, z + 1));
+      }
       gl.uniform2f(u.res, W, H);
       gl.uniform1i(u.grain, 0);
       if (u.wash) gl.uniform1i(u.wash, 1);
@@ -401,10 +390,17 @@ async function build(gl, image, cancelled, make, dispose) {
       if (u.plate) gl.uniform1i(u.plate, integrate ? 6 : 0);
       if (u.depthMap) gl.uniform1i(u.depthMap, integrate ? 7 : 0);
       if (u.integrate) gl.uniform1i(u.integrate, +integrate);
-      if (u.porous) gl.uniform1i(u.porous, +porous);
-      if (u.wetScreen) gl.uniform1i(u.wetScreen, integrate ? 8 : 0);
       if (u.fibres) gl.uniform1i(u.fibres, 5);
+      if (u.sectionCut) {
+        const intake = study?.received ? 1 : study?.upstream ? -1 : 0;
+        const transit = study?.travelling ? 2 : study?.omitTravel ? -2 : 0;
+        gl.uniform1i(u.sectionCut, transit || intake);
+        gl.uniform1i(u.destination, study?.destination ?? -1);
+      }
+      if (u.liquidOnly) gl.uniform1i(u.liquidOnly, study?.liquid ? 1 : 0);
+      if (u.surface) gl.uniform2f(u.surface, line, w / h);
       if (u.live) gl.uniform1i(u.live, study?.live ? 1 : 0);
+      if (u.columns) gl.uniform1i(u.columns, 10);
       if (u.shadows) gl.uniform1i(u.shadows, 9);
       if (u.casting) gl.uniform1i(u.casting, +casting);
       if (u.cage) gl.uniform1i(u.cage, 3);
@@ -418,17 +414,30 @@ async function build(gl, image, cancelled, make, dispose) {
     const integrate = !!film && film.begin(W, H);
     if (integrate) gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(0, 0, W, Math.ceil((1 - waterline(t)) * H));
+    // Allow the reflected crest to lift above the mean water level.
+    gl.scissor(0, 0, W, Math.min(H, Math.ceil((1.024 - line) * H)));
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     use(sky);
     for (const o of all) states[o.index] = pose(o, t);
-    const [shade, light, arc] = backlight(all, states, camera, t);
-    gl.uniform1f(sky.uniform.tank, +isolate);
-    gl.uniform3fv(sky.uniform.carbonLight, isolate ? [0.5, 0.51, +subject.o.black] : light);
-    gl.uniform3fv(sky.uniform.ivoryShade, isolate ? [0.5, 0.51, +!subject.o.black] : shade);
-    gl.uniform3fv(sky.uniform.arcShade, isolate ? [0, 0, 0] : arc);
+    const plunge = study?.camera ? view(t, w, h, rect) : camera;
+    flow.prepare(t, plunge, w, h);
+    if (t < 13.62) {
+      gl.activeTexture(gl.TEXTURE10);
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        0,
+        LIGHT_GRID,
+        LIGHT_GRID,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        light.illuminate(t, banks, receivers, states, flow.caps),
+      );
+    }
+    gl.uniform1f(sky.uniform.studio, isolate ? (subject.o.black ? 1 : 2) : 0);
     gl.uniform2f(sky.uniform.sheetSize, w, h);
     gl.uniform1f(sky.uniform.boardGap, tide(t));
     layers.length = 0;
@@ -436,7 +445,6 @@ async function build(gl, image, cancelled, make, dispose) {
     if (integrate) {
       for (const key in combined) for (const band of combined[key]) band.data.length = 0;
     } else for (const band of batches) for (const b of band) b.data.length = 0;
-    flow.prepare(t, study?.camera ? view(t, w, h, rect) : camera, w, h);
     const [fx, fy, ox, oy] = camera.window;
     function project(axis, p) {
       return (p[0] - camera.eye[0]) * axis[0] + (p[1] - camera.eye[1]) * axis[1] + (p[2] - camera.eye[2]) * axis[2];
@@ -451,38 +459,72 @@ async function build(gl, image, cancelled, make, dispose) {
     function margin(p, d) {
       const x = project(camera.right, p) * fx + d * ox,
         y = project(camera.up, p) * fy + d * oy;
-      return Math.min(
-        (d + x) * left,
-        (d - x) * right,
-        (d + y) * down,
-        (d - y) * up,
-        d - 0.04,
-        (isolate ? 55 : 30) - d,
-      );
+      return Math.min((d + x) * left, (d - x) * right, (d + y) * down, (d - y) * up, d - 0.04, (isolate ? 55 : 30) - d);
     }
     // Start each finer grid with its new rows collapsed onto their
     // parents. Geometry and material coordinates subdivide together.
     const level = size => Math.min(5, Math.max(isolate ? 4 : 0, Math.ceil(Math.log2(size / 89))));
-    const subdivide = (size, i) => (i > (isolate ? 4 : 0) ? ease(1, 1.54, size / (89 << (i - 1))) : 1);
-    const quality = (w < 650 || h < 470) && !isolate ? 0.61 : 1;
+    const subdivide = (size, i) => (i > (isolate ? 4 : 0) ? ease(1, 1.415, size / (89 << (i - 1))) : 1);
+    // The small, fast curvature at a fresh inlet is best sampled
+    // before the rest of the board has started to occupy the view.
+    const entry = isolate ? 0 : ease(5.78, 3.79, t);
+    const compact = isolate ? 0 : compactView(w, h);
+    const quality = 1 - 0.31 * compact;
     function pixels(r, d) {
       return (0.5 * quality * H * fy * r) / Math.max(0.5, d);
     }
     function loose(b, mass, phase) {
       const d = b.depth;
-      if (!b.visible || mass <= 0) return;
+      if (!b.visible || mass <= 0 || study?.travelling) return;
       const size = b.footprint,
         lod = level(size);
       const group = integrate ? combined.P[lod] : batches[Math.max(0, Math.min(23, Math.floor(d)))][lod];
       group.data.push(
-        0, 0, 0, 1, 0, 0, 0, 0,
-        +b.black, 0, 1, b.seed, -1, mass, 1, phase,
-        ...b.center, b.radius, b.bearing, b.tilt, b.seed, 1,
-        0, 1, 1, subdivide(size, lod), 0, 0, 0, 1,
-        0, 0, 0, 0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        +b.black,
+        0,
+        1,
+        b.seed,
+        -1,
+        mass * concentration,
+        1,
+        phase,
+        ...b.center,
+        b.radius,
+        b.bearing,
+        b.tilt,
+        b.seed,
+        1,
+        0,
+        1,
+        1,
+        subdivide(size, lod),
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        b.cap + 1,
+        0,
+        0,
+        b.cap + 1,
       );
     }
     for (const b of banks) {
+      if (study?.surface || (accept && !accept(b))) {
+        b.rest = 0;
+        continue;
+      }
       bankPosition(b, t, flow.caps, b.center);
       b.depth = project(camera.fwd, b.center);
       const edge = margin(b.center, b.depth) / b.radius;
@@ -512,7 +554,8 @@ async function build(gl, image, cancelled, make, dispose) {
           for (const f of b.folds)
             if (t < f.depart + f.peel) load += f.mass * (1 - ease(f.depart, f.depart + f.peel, t));
         }
-        load *= 0.15;
+        // As in prepare(), keep the subdivision budget in sheet units.
+        load *= 0.15 / SUPPLY;
         const density = load / (b.radius * b.radius);
         const strength = 0.54 + 0.46 * ease(0.022, 0.192, density);
         // Even a crest behind the lens can roll over the shoulder.
@@ -545,13 +588,20 @@ async function build(gl, image, cancelled, make, dispose) {
         const lip = ease(2.32, 1.4, range) * ease(-1.11, -0.36, edge);
         const scale = 0.46 + 0.54 * Math.max(lip, 0.34 * contour);
         const fine = 0.52 + 0.48 * ease(0.005, 0.032, density);
-        b.footprint = fine * scale * Math.max(b.travel, Math.min(limit, detail));
+        // A foreshortened fold can span hundreds of pixels even when
+        // the bank itself is small. Its exterior needs enough samples
+        // to turn a full curl, particularly on tall displays.
+        const rim = ease(-1.52, -0.16, edge) * ease(16.1, 8.9, b.depth);
+        const arc = rim * Math.min(565, reach * (3.51 + 1.55 * entry + 0.182 * compact)) * (0.62 + 0.38 * fine);
+        const detailScale = 1 + entry * (b.cap >= 0 ? 0.98 : 0.207);
+        b.travel = Math.max(b.travel, 0.79 * arc) * detailScale;
+        b.footprint = Math.max(arc, fine * scale * Math.max(b.travel, Math.min(limit, detail) * detailScale));
       }
-      if (!b.visible || (isolate && (!study.ambient || !subject.pools.includes(b)))) continue;
+      if (!b.visible || study?.received || (isolate && (!study.ambient || !subject.pools.includes(b)))) continue;
       const free = stock ? stock.unclaimed : b.free;
-      // Channel sources share one textured roll with the outgoing
-      // sheets. Keep the second skin in deep water and at the jets.
-      b.rest = b.independent || (b.channel && b.cap < 0) ? free : free * 0.32;
+      // The spare skin belongs to the deep reservoirs alone. Within
+      // the passage all remaining pigment travels on assigned sheets.
+      b.rest = b.independent ? free : free * 0.32;
       if (free > b.rest) loose(b, free - b.rest, b.seed - 1.19);
     }
     for (const body of receivers) {
@@ -567,18 +617,27 @@ async function build(gl, image, cancelled, make, dispose) {
       const edge = margin(centre, d) / p.size;
       const seen = edge > -(o.tile ? 1.31 : 0.69 * height + 0.215);
       const focus = isolate ? 1 : ease(-0.48, 0.32, edge);
-      if (t >= body.firstSet && seen) {
-        const key = o.tile && g === 1 ? 'flat' : kind;
+      if (t >= body.firstSet && seen && !study?.liquid && !study?.core && study?.pulse === undefined) {
+        const key = o.tile && g === 1 ? 'flat' : o.star && kind === 'P' ? 'pawn' : kind;
         const occupant = o.tile ? occupants.get(o.id) : o;
         const down = occupant ? ease(occupant.land - 0.32, occupant.land, t) : 0;
         const record = [
-          ...p.pos, p.size, ...p.rot, g,
-          +o.black, +o.tile, height, o.seed, o.land, o.index, down, role[kind],
+          ...p.pos,
+          p.size,
+          ...p.rot,
+          g,
+          +o.black,
+          +o.tile,
+          height,
+          o.seed,
+          o.land,
+          o.index,
+          down,
+          role[kind],
         ];
         groups[key].push(...record);
-        if (g < 1) layers.push({ depth: d - 0.23 * p.size, body: record, key });
       }
-      if (t >= stop) continue;
+      if (t >= stop || study?.surface) continue;
       const bands = integrate ? combined[kind] : streams[o.index];
       if (!integrate) for (const band of bands) band.data.length = 0;
       const distance = Math.max(
@@ -591,8 +650,21 @@ async function build(gl, image, cancelled, make, dispose) {
       const lodScale = isolate ? 1 : (0.145 + 0.855 * focus) * (0.48 + 0.52 * ease(13, 5, d));
       const feature = featured(o);
       const subjectScale = feature ? 1 : o.tile ? 0.363 : 0.465;
+      // In a close pass only a fraction of the body projects on the
+      // window. Saturate smoothly as more slides past its edges.
+      // A smaller subject still needs to resolve a muzzle or a mitre.
+      // Spend the extra samples on the parts inside the near turns.
+      const projected = screen * subjectScale * lodScale;
+      const fine = feature && !o.tile && !isolate ? ease(10, 4, d) * focus * ease(517, 175, projected) : 0;
+      const detail = 0.076 + compact * (o.guard ? 1.204 : 0.444);
+      const image = projected * (1 + fine * (detail + 0.77 * entry));
+      const demand = isolate ? image : image / Math.sqrt(Math.hypot(1, (image / 703) ** 2));
       for (const fold of body.folds) {
         const { bank: b, guide, depart, arrive, sweep, phase, mass } = fold;
+        if (study?.pulse !== undefined && study.pulse !== fold.pulse) continue;
+        if (study?.received && t <= arrive) continue;
+        if ((study?.upstream || study?.travelling) && t >= arrive + sweep) continue;
+        if (accept && !accept(b)) continue;
         if (t <= depart) {
           b.rest += mass * supplied(fold, b.entry);
           continue;
@@ -600,32 +672,56 @@ async function build(gl, image, cancelled, make, dispose) {
         if (!seen && t > arrive + sweep) continue;
         if (!seen && !b.visible && d < -p.size && b.depth < 0) continue;
         const moving = ease(depart, arrive + sweep, t);
-        const target = screen * subjectScale * lodScale * Math.min(1.15, 0.36 + 0.48 * guide.length);
+        const signal = isolate ? 1 : fold.detail;
+        const target = signal * fold.extent * demand;
         const pulled = 4 * moving * (1 - moving);
         // As the racing lip leaves the bank it has a much smaller
         // projected section than the freely curling layer.
         const lip = isolate ? 1 : 1 - (feature ? 0.36 : 0.76) * ease(0, 0.29, moving);
         const release = ease(0, 0.056, moving);
-        const channel = feature || isolate ? b.travel : Math.min(573, b.travel);
+        const channel = isolate ? b.travel : feature ? b.travel * (0.71 + 0.29 * signal) : Math.min(505, b.travel);
         const coasting = b.footprint + release * (channel - b.footprint);
         const grid =
-          (1 - moving) * coasting * lip +
-          moving * target +
-          pulled * Math.min(111, screen * (feature ? 0.21 : 0.047));
+          (1 - moving) * coasting * lip + moving * target + pulled * Math.min(111, screen * (feature ? 0.21 : 0.047));
         // The lip can turn in front of the lens even though its two
         // ends project outside the frame. Keep the strain resolved.
         const reach = Math.max(b.travel, screen * lodScale);
-        const size = feature && !isolate
-          ? grid + pulled * Math.min(271 * quality, 0.54 * reach) * ease(0.03, 0.19, mass)
-          : grid;
+        const size =
+          feature && !isolate ? grid + pulled * Math.min(225 * quality, 0.51 * reach) * signal * fold.stretch : grid;
         const lod = level(size);
         bands[lod].data.push(
-          ...p.pos, p.size, ...p.rot, g,
-          +o.black, o.index, height, o.seed, guide.row, mass, fold.reverse ? -1 : 1, phase,
-          ...b.center, b.radius, b.bearing, b.tilt, b.seed, fold.turn,
-          (depart - start) / span, (arrive - start) / span, sweep / span, subdivide(size, lod),
-          role[kind], +guide.fringe, b.independent ? -1.19 : 0, 0,
-          ...fold.bend, (fold.flip ? -fold.peel : fold.peel) / span,
+          ...p.pos,
+          p.size,
+          ...p.rot,
+          g,
+          +o.black,
+          o.index,
+          height,
+          o.seed,
+          guide.row,
+          mass * concentration,
+          fold.orbit,
+          phase,
+          ...b.center,
+          b.radius,
+          b.bearing,
+          b.tilt,
+          b.seed,
+          fold.turn,
+          (depart - start) / span,
+          (arrive - start) / span,
+          sweep / span,
+          subdivide(size, lod),
+          role[kind],
+          fold.laps,
+          b.independent ? -1.19 : 0,
+          -span,
+          ...fold.bend,
+          (fold.flip ? -fold.peel : fold.peel) / span,
+          fold.inlet,
+          fold.run / span,
+          guide.time,
+          b.cap + 1,
         );
       }
       if (!integrate)
@@ -651,35 +747,19 @@ async function build(gl, image, cancelled, make, dispose) {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       use(caster);
       for (const k of TYPES) batch(meshes[k], groups[k]);
+      batch(meshes.pawn, groups.pawn);
       if (integrate) film.begin(W, H);
       else gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, W, H);
       gl.enable(gl.SCISSOR_TEST);
     }
     use(solids);
-    gl.uniform1i(solids.uniform.translucent, 0);
     for (const key in groups) batch(meshes[key], groups[key]);
     if (t > IMPACT - 2.48 && !isolate) {
       const r = ease(IMPACT - 2.48, IMPACT - 0.88, t);
-      batch(meshes.flat, [
-        0,
-        tide(t) - 0.119 - (1 - r) * 1.6,
-        0,
-        2 * BED.half * r,
-        0,
-        0,
-        0,
-        1,
-        1,
-        2,
-        1,
-        0,
-        0,
-        0,
-        0,
-        0,
-      ]);
+      batch(meshes.flat, [0, tide(t) - 0.119 - (1 - r) * 1.6, 0, 2 * BED.half * r, 0, 0, 0, 1, 1, 2, 1, 0, 0, 0, 0, 0]);
     }
+    if (integrate && study?.coverage) film.coverage(study.coverage);
     gl.disable(gl.CULL_FACE);
     gl.depthMask(false);
     // The nearest carving stores radiance and the fraction of it
@@ -693,10 +773,10 @@ async function build(gl, image, cancelled, make, dispose) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.DEPTH_TEST);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    const { wash: plumes, depths, jets: cores, history, falling } = flow.buffers();
+    const { wash: plumes, depths, jets: cores, history, flux, falling } = flow.buffers();
     let next = 0;
     function banksUntil(depth) {
-      if (isolate) return;
+      if (isolate || study?.dry || study?.surface) return;
       let end = next;
       while (end < depths.length && depths[end] >= depth) end++;
       if (end === next) return;
@@ -704,22 +784,33 @@ async function build(gl, image, cancelled, make, dispose) {
       batch(skins, plumes.subarray(16 * next, 16 * end));
       next = end;
     }
+    function inlet() {
+      if (!falling || study?.dry || study?.surface || study?.received || study?.travelling) return;
+      use(jets);
+      if (isolate)
+        for (const bank of subject.pools) {
+          if (bank.cap >= 0) inletStudy(bank, t, flux, study);
+        }
+      gl.uniform2fv(jets.uniform['feedRadius[0]'], history);
+      gl.uniform4fv(jets.uniform['entryRate[0]'], flux);
+      gl.uniform4fv(
+        jets.uniform.budget,
+        concentration === 1 ? inventoryAtMouth : inventoryAtMouth.map(x => x * concentration),
+      );
+      gl.uniform3fv(jets.uniform.acrossJet, plunge.right);
+      gl.uniform3fv(jets.uniform.intoJet, plunge.fwd);
+      if (!isolate && !accept) return batch(column, cores);
+      for (let i = 0; i < cores.length; i += 96) {
+        const bank = banks.find(b => b.cap === cores[i + 10]);
+        if (isolate && !subject.pools.includes(bank)) continue;
+        if (!accept || accept(bank)) batch(column, cores.slice(i, i + 96));
+      }
+    }
     layers.sort((a, b) => b.depth - a.depth);
     if (integrate) {
       banksUntil(-Infinity);
-      if (falling && !isolate) {
-        use(jets);
-        gl.uniform2fv(jets.uniform['feedRadius[0]'], history);
-        batch(column, cores);
-      }
-      porous = layers.length > 0;
-      if (porous) film.surface();
-      gl.enable(gl.CULL_FACE);
-      use(solids);
-      gl.uniform1i(solids.uniform.translucent, 1);
-      for (const layer of layers) batch(meshes[layer.key], layer.body);
-      gl.disable(gl.CULL_FACE);
-      film.integrate(porous);
+      film.integrate();
+      inlet();
       use(folds);
       gl.activeTexture(gl.TEXTURE3);
       for (const kind in combined) {
@@ -730,35 +821,23 @@ async function build(gl, image, cancelled, make, dispose) {
     } else {
       for (const layer of layers) {
         banksUntil(layer.depth);
-        if (layer.body) {
-          gl.enable(gl.CULL_FACE);
-          use(solids);
-          gl.uniform1i(solids.uniform.translucent, 1);
-          batch(meshes[layer.key], layer.body);
-          gl.disable(gl.CULL_FACE);
-        } else {
-          use(folds);
-          gl.activeTexture(gl.TEXTURE3);
-          gl.bindTexture(gl.TEXTURE_3D, cages[layer.key] || cages.P);
-          batch((sheets[layer.lod] ??= sheet(layer.lod)), layer.data);
-        }
+        use(folds);
+        gl.activeTexture(gl.TEXTURE3);
+        gl.bindTexture(gl.TEXTURE_3D, cages[layer.key] || cages.P);
+        batch((sheets[layer.lod] ??= sheet(layer.lod)), layer.data);
       }
     }
     banksUntil(-Infinity);
     if (integrate) {
-      film.finish();
+      film.finish(study?.thickness);
       gl.bindVertexArray(null);
       use(resolve);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
-    if (!integrate && falling && !isolate) {
-      use(jets);
-      gl.uniform2fv(jets.uniform['feedRadius[0]'], history);
-      batch(column, cores);
-    }
-    if (!integrate && study?.live && t > IMPACT + 0.5) {
+    if (!integrate) inlet();
+    if (!integrate && (line > 0 || (study?.live && t > IMPACT + 0.5))) {
       gl.bindVertexArray(null);
       gl.disable(gl.DEPTH_TEST);
       gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
@@ -775,6 +854,7 @@ async function build(gl, image, cancelled, make, dispose) {
     }
     gl.bindVertexArray(null);
   }
+  await nextFrame();
   // Warm up vertex layouts and blend modes behind the prints. Let the
   // browser return to the reel between compiles, with no sync readback.
   for (const cue of [2.65, 5.72, 13.4]) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {DEW_DEPENDENCIES,CACHE_LIMITS,refreshDewDependencies} from '../../../static/site/scene/worker-cache.js';
+import {DEW_DEPENDENCIES,CACHE_LIMITS,refreshDewDependencies,ORDER_DEPENDENCIES,refreshOrderDependencies} from '../../../static/site/scene/worker-cache.js';
 
 const origin='https://test.example',planner=origin+'/static/site/scene/dew-plan.js?v=new-plan';
 
@@ -88,4 +88,21 @@ test('Racing refreshes the full solver graph before saving an orbit across visit
     return new Response('ok');
   } });
   assert.deepEqual(seen.sort(), DEW_DEPENDENCIES.filter(p => p !== './dew-plan.js').map(p => new URL(p, url).href).sort());
+});
+
+test('the ink worker refreshes the exact set of relative dependencies within the existing byte limits', async () => {
+  const entry = new URL('order/prepare.js', scene);
+  const imports = staticImports(entry);
+  assert.deepEqual([...imports].sort(), ORDER_DEPENDENCIES.map(path => new URL(path, entry).href).sort());
+  const url = origin + '/static/site/scene/order/prepare.js?v=release';
+  const seen = [];
+  const options = { origin, fetch: async href => {
+    seen.push(href);
+    const local = new URL('../../..' + new URL(href).pathname, import.meta.url);
+    return new Response(fs.readFileSync(local));
+  } };
+  const result = await refreshOrderDependencies(url, options);
+  assert.ok(result.bytes > 0 && result.bytes < CACHE_LIMITS.totalBytes);
+  assert.deepEqual(seen.sort(), ORDER_DEPENDENCIES.filter(p => p !== './prepare.js').map(p => new URL(p, url).href).sort());
+  await assert.rejects(refreshOrderDependencies(planner, options), /Unexpected/);
 });

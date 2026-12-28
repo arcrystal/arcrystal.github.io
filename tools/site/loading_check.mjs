@@ -8,7 +8,7 @@ import { launch } from './cdp.mjs';
 import { decode, frameStats } from './lens-common.mjs';
 const {values:o}=parseArgs({options:{webgpu:{type:'boolean'},base:{type:'string',default:'http://localhost:8100'},size:{type:'string',default:'1440x900'},out:{type:'string',default:'/tmp/scene-opening'},mode:{type:'string',default:'normal'}}});
 const [width,height]=o.size.split('x').map(Number),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const passageModes=['direct-ink','slow-ink','ink-context','ink-resize','failed-ink','lost-ink-context'];
+const passageModes=['direct-ink','blocked-ink-worker','stalled-ink-worker','slow-ink','late-ink','stalled-ink','ink-context','ink-resize','failed-ink','lost-ink-context'];
 assert.ok(['normal','skip','low-refresh','no-gl','paused','reduced','failed-worker','failed-shell',...passageModes].includes(o.mode), 'Unknown loading check '+o.mode);
 fs.mkdirSync(o.out,{recursive:true});
 const browser=await launch({preset:o.mode==='no-gl'?'nowebgl':'gpu'});
@@ -43,11 +43,37 @@ try {
  if(o.mode==='paused')await page.send('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.setItem('ac-motion','paused')"});
  if(o.mode==='failed-worker')await page.send('Page.addScriptToEvaluateOnNewDocument',{source:"const W=Worker;window.Worker=class extends W{constructor(url,opts){if(String(url).includes('dew-worker'))throw new Error('Test blocked worker');super(url,opts)}}"});
  if(o.mode==='failed-shell')await page.send('Network.setBlockedURLs',{urls:['*shell.js*']});
+ // Verify that the real geometry job delivers, and that refusing a worker
+ // or losing its reply still produces an interactive water layer.
+ if(['direct-ink','blocked-ink-worker','stalled-ink-worker'].includes(o.mode)){
+   await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`
+     const mode=${JSON.stringify(o.mode)};
+     const jobs=window.__inkJobs={started:0,delivered:0,closed:0};
+     window.Worker=class extends Worker{
+       constructor(url,options){
+         const ink=String(url).includes('/order/fields-worker.js');
+         if(ink){
+           jobs.started++;
+           if(mode==='blocked-ink-worker')throw Error('Test worker denial');
+         }
+         super(url,options);
+         if(ink){
+           this.addEventListener('message',e=>{
+             if(e.data?.all?.length===96 && e.data?.banks?.length===212)jobs.delivered++;
+           });
+           const stop=this.terminate.bind(this);
+           this.terminate=()=>{jobs.closed++;stop();};
+           if(mode==='stalled-ink-worker')this.postMessage=()=>{};
+         }
+       }
+     };
+   `});
+ }
  let releaseWash,requested=false;
  if(o.mode==='failed-ink')await page.intercept('*/site/scene/order/wash.webp*',()=>({
    body:'invalid image',headers:{'Content-Type':'image/webp'}
  }));
- if(o.mode==='slow-ink'){
+ if(['slow-ink','late-ink','stalled-ink'].includes(o.mode)){
    const gate=new Promise(resolve=>{releaseWash=resolve;});
    await page.intercept('*/site/scene/order/wash.webp*',async()=>{requested=true;await gate;return 'continue';});
  }
@@ -204,21 +230,88 @@ try {
      return document.documentElement.classList.contains('gl') && getScene()?.loadingStatus().ready;
    },{timeout:125000});
  }
+ let preparation;
  if(passageModes.includes(o.mode)){
-   // Jump directly into the lazy chapter, without warming it by scrolling through Photography.
-   await page.eval(()=>{
+   // Keep the atlas pending past the ordinary chapter timeout. A visitor
+   // can still take over, and a fresh approach must see the first frame.
+   if(o.mode==='stalled-ink'){
+     // A connection can remain open without delivering a single byte.
+     // Time away from the tab must not exhaust the player's wait.
+     const start=Date.now();
+     try{
+       await page.eval(()=>{
+         document.querySelector('[data-autoscroll]').click();
+         document.querySelector('[data-chapter=chess]').click();
+       });
+       await page.waitFor(()=>document.querySelector('[data-player][data-waiting]'));
+       await sleep(550);
+       await page.hide();
+       assert.ok(await page.eval(()=>document.hidden));
+       await sleep(2700);
+       await page.show();
+       await page.waitFor(()=>document.documentElement.classList.contains('ink-static') &&
+         !document.querySelector('[data-waiting],.seam-hold[data-to=ink]'),{timeout:36000});
+       preparation={elapsed:Date.now()-start};
+       assert.ok(requested && preparation.elapsed>=32600,'hidden time excluded from wait');
+     }finally{releaseWash();}
+     // The still landing has no held spacer. A late response must not
+     // create an orphan canvas or resume the discarded shot on top.
+     await page.waitFor(()=>performance.getEntriesByType('resource').some(e=>e.name.includes('/order/wash.webp')));
+     await page.waitFor(()=>{
+       const box=document.querySelector('#band-chess .pv-board-wrap').getBoundingClientRect();
+       return box.top<innerHeight && box.bottom>0 && !document.querySelector('main').inert;
+     },{timeout:6500});
+     await sleep(850);
+     assert.ok(await page.eval(()=>!document.querySelector('.ink-passage,[data-waiting]')));
+     await page.eval(()=>{const b=document.querySelector('[data-autoscroll]');if(b.getAttribute('aria-pressed')==='true')b.click();});
+   }else if(o.mode==='late-ink'){
+     const held=()=>document.querySelector('[data-player][data-waiting]') &&
+       !!document.querySelector('[data-chapter=chess][aria-current=step]');
+     try{
+       const start=await page.eval(()=>{
+         document.querySelector('[data-autoscroll]').click();
+         document.querySelector('[data-chapter=chess]').click();
+         return document.querySelector('.seam-hold[data-to=ink]').parentElement.getBoundingClientRect().top+scrollY-innerHeight;
+       });
+       await page.waitFor(held);
+       await sleep(8250);
+       assert.ok(requested && await page.eval(held),'a slow atlas holds only playback at the gallery');
+       assert.ok(Math.abs(await page.eval(()=>scrollY)-start)<=1);
+       await page.wheel(-160,{x:width/2,y:height/2});
+       await page.waitFor(y=>scrollY<y-5 && !document.querySelector('[data-player][data-waiting]') &&
+         document.querySelector('[data-autoscroll]').getAttribute('aria-pressed')==='false',{args:[start],timeout:2500});
+       await page.eval(()=>document.querySelector('[data-chapter=photography]').click());
+       await page.waitFor(held,{timeout:33000});
+       await sleep(400);
+       assert.ok(await page.eval(held));
+       const offset=await page.eval(y=>{
+         const hold=document.querySelector('.seam-hold[data-to=ink]');
+         const measure=()=>{
+           if(document.querySelector('.ink-passage:not([hidden])'))window.__firstInk=(scrollY-y)/(hold.offsetHeight+innerHeight);
+           else requestAnimationFrame(measure);
+         };
+         measure();
+         return scrollY-y;
+       },start);
+       assert.ok(Math.abs(offset)<=1,'arrival from Photography holds the last gallery frame');
+     }finally{releaseWash();}
+   }else await page.eval(()=>{
+     // Jump directly into the lazy chapter without warming it through Photography.
      const hold=document.querySelector('.seam-hold[data-to="ink"]');
      const start=hold.parentElement.getBoundingClientRect().top+scrollY-innerHeight;
      scrollTo({top:start+(innerHeight+hold.offsetHeight)*.5,behavior:'instant'});
    });
-   if(releaseWash){
+   if(o.mode==='slow-ink'){
      try{
-       for(let i=0;!requested&&i<100;i++)await sleep(100);
+       for(let i=0;i<100;i++){
+         if(requested)break;
+         await sleep(100);
+       }
        assert.ok(requested,'the passage requested its atlas');
        assert.ok(await page.eval(()=>!document.querySelector('main').inert&&!document.querySelector('.ink-passage:not([hidden])')));
      }finally{releaseWash();}
    }
-   if(o.mode!=='failed-ink'){
+   if(o.mode!=='failed-ink'&&o.mode!=='stalled-ink'){
      const active=()=>page.waitFor(()=>{
        const cv=document.querySelector('.ink-passage:not([hidden]) canvas');
        if(!cv)return false;
@@ -228,6 +321,16 @@ try {
        return cv.clientWidth===document.querySelector('main').clientWidth&&cv.clientHeight===innerHeight&&gl&&!gl.isContextLost();
      },{timeout:30000});
      await active();
+     preparation=await page.eval(()=>window.__inkJobs);
+     if(o.mode==='late-ink'){
+       await page.waitFor(()=>window.__firstInk!=null && !document.querySelector('[data-player][data-waiting]'));
+       preparation=await page.eval(()=>({firstFrame:window.__firstInk}));
+       assert.ok(preparation.firstFrame>=0 && preparation.firstFrame<.006,'the melt starts at its first frame');
+     }
+     if(['direct-ink','blocked-ink-worker','stalled-ink-worker'].includes(o.mode)){
+       const live=o.mode==='direct-ink',blocked=o.mode==='blocked-ink-worker';
+       assert.deepEqual(preparation,{started:1,delivered:live?1:0,closed:blocked?0:1});
+     }
      if(o.mode==='ink-resize'){
        for(const w of [width+112,width]){
          await page.setViewport({width:w,height,mobile:width<600});
@@ -242,15 +345,23 @@ try {
      if(o.mode==='lost-ink-context')await page.eval(()=>
        document.querySelector('.ink-passage canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
    }
-   if(o.mode==='failed-ink'||o.mode==='lost-ink-context'){
+   if(['failed-ink','stalled-ink','lost-ink-context'].includes(o.mode)){
      await page.waitFor(()=>document.documentElement.classList.contains('ink-static')&&
        !document.querySelector('.seam-hold[data-to="ink"],.ink-passage:not([hidden])'));
      assert.ok(await page.eval(()=>document.querySelector('#band-chess .pv-board-wrap')?.getBoundingClientRect().width>0));
      await page.eval(()=>document.querySelector('#band-chess').scrollIntoView({behavior:'instant'}));
-     await page.waitFor(()=>{
+     // Losing the context rebuilds the holds. An early frame can still
+     // have the right colour from the preceding flight. Check again
+     // across the layout and paint following the static landing.
+     await page.waitFor(async()=>{
        const header=document.querySelector('#site-header'),band=document.querySelector('#band-chess');
-       return getComputedStyle(header).color===getComputedStyle(band).color ||
-         header.hasAttribute('data-wet-filter');
+       await document.fonts.ready;
+       for(let frame=0;frame<8;frame++){
+         await new Promise(requestAnimationFrame);
+         if(getComputedStyle(header).color!==getComputedStyle(band).color &&
+           !header.hasAttribute('data-wet-filter'))return false;
+       }
+       return true;
      });
    }
    await page.screenshot(path.join(o.out,'passage.png'));
@@ -271,7 +382,7 @@ try {
   card=await page.eval(()=>{const r=document.querySelector('.r-band-race').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,viewport:[innerWidth,innerHeight]};});
   assert.equal(card.viewport[0],width,'the enlarged track must not widen the mobile viewport');
  }
- const result={size:o.size,mode:o.mode,elapsedMs,initial,loaded,card,problems:page.problems()};
+ const result={size:o.size,mode:o.mode,elapsedMs,initial,loaded,card,preparation,problems:page.problems()};
  fs.writeFileSync(path.join(o.out,'report.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
  if(o.mode!=='failed-shell'){assert.equal(result.problems.consoleErrors.length,0);assert.equal(result.problems.exceptions.length,0);}
 }finally{await browser.close();}

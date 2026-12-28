@@ -3,6 +3,7 @@
 // enough neighbours to compress, then to hold a coherent surface.
 // Bake quantiles of the deposited mass, not a playback animation.
 import { clamp, mix, ease } from './passage.js';
+import { depositionTime } from './circulation.js';
 import { KNOTS } from './anatomy.js';
 
 export const NX = 12,
@@ -21,7 +22,7 @@ export function address(index) {
   return [(index % 4) * NX, (Math.floor(index / 4) % 6) * NY, Math.floor(index / 24) * NZ];
 }
 export function rest(f, u, out = [0, 0, 0]) {
-  const s = (f.reverse ? 1 - u : u) * (KNOTS - 1);
+  const s = (1 - u) * (KNOTS - 1);
   const i = Math.min(KNOTS - 2, Math.floor(s)),
     p = f.guide.landing;
   for (let j = 0; j < 3; j++) out[j] = mix(p[3 * i + j], p[3 * i + j + 3], s - i);
@@ -40,6 +41,8 @@ export function deposition() {
   const atlas = new Uint8Array(dims[0] * dims[1] * dims[2] * 4);
   const histogram = new Float32Array(CELLS * BINS);
   const total = new Float32Array(CELLS);
+  const dense = new Float32Array(CELLS);
+  const late = new Float32Array(CELLS);
   const kernel = Float32Array.from({ length: 512 }, (_, i) => Math.exp(-i / 64));
   const offset = (x, y, z) => 4 * (x + dims[0] * (y + dims[1] * z));
   const q = [0, 0, 0];
@@ -90,7 +93,7 @@ export function deposition() {
       for (let i = 0; i < N; i++) {
         const u = (i + 0.5) / N;
         const m = f.mass * (ease(0, 1, (i + 1) / N) - ease(0, 1, i / N));
-        const bin = Math.floor(((f.arrive + u * f.sweep - start) / span) * BINS);
+        const bin = Math.floor(((depositionTime(f, u) - start) / span) * BINS);
         const [x, y, z] = coords(h, rest(f, u, q));
         for (let k = Math.max(0, Math.ceil(z - 3)); k <= Math.min(NZ - 1, z + 3); k++) {
           const dz = (k - z) ** 2;
@@ -100,7 +103,7 @@ export function deposition() {
               const d = dy + (l - x) ** 2;
               if (d >= 8) continue;
               const id = cell(l, j, k),
-                w = m * kernel[Math.min(511, Math.floor(79 * d))];
+                w = m * kernel[Math.min(511, Math.floor(103 * d))];
               total[id] += w;
               histogram[id * BINS + bin] += w;
             }
@@ -110,7 +113,8 @@ export function deposition() {
     // Hold the dense fluid for longer on the two close horse passes.
     // A late curl cannot set earlier merely because an adjacent crease
     // is already packed. The final men close before they seat on the board.
-    const hold = o.guard ? 0.061 : tile ? 0.024 : o.star ? 0.037 : 0.016;
+    const hero = !tile && (o.guard || o.star);
+    const hold = o.guard ? 0.032 : tile ? 0.024 : o.star ? 0.03 : 0.016;
     let earliest = 1,
       last = 0;
     for (let k = 0; k < NZ; k++)
@@ -127,27 +131,58 @@ export function deposition() {
             while (bin < BINS - 1 && acc + histogram[base + bin] < level) acc += histogram[base + bin++];
             return (bin + clamp((level - acc) / Math.max(1e-14, histogram[base + bin]))) / BINS;
           }
-          const light = quantile(0.16),
-            full = quantile(0.73);
-          const dense = quantile(0.84),
-            late = quantile(0.989);
-          // A crossing of dense currents squeezes out water quickly.
-          // Airier, rarely visited hollows keep circulating for longer.
-          const thin = 1 - ease(0.002, 0.039, total[id] / body.mass);
-          const dwell = hold * (0.74 + 0.62 * thin);
-          const begin = dense + Math.min(dwell, 0.46 * (1 - dense));
-          const finish = Math.min(
-            1,
-            Math.max(begin + (tile ? 0.156 : 0.135), late + dwell + 0.044 + (0.263 + 0.352 * thin) * (1 - clock)),
-          );
+          const light = quantile(o.kind === 'N' ? 0.049 : 0.114);
+          // On a highly loaded branch the unfilled part is already
+          // smaller than the next parcel. The first contacts are
+          // supported well before a sparse neighbouring cell closes.
+          const load = ease(0.0012, hero ? 0.016 : 0.027, total[id] / body.mass);
+          const yieldPoint = tile ? 0.879 - 0.297 * load : hero ? 0.875 - 0.357 * load : 0.905 - 0.151 * load;
+          const full = quantile(tile ? 0.54 : Math.min(0.73, yieldPoint - 0.006));
+          dense[id] = quantile(yieldPoint);
+          late[id] = quantile(tile ? 0.963 - 0.182 * load : hero ? 0.97 - 0.267 * load : 0.989 - 0.093 * load);
           const p = offset(bx + i, by + j, bz + k);
           atlas[p] = Math.round(light * 255);
           atlas[p + 1] = Math.round(full * 255);
-          atlas[p + 2] = Math.min(254, Math.round(begin * 255));
-          atlas[p + 3] = Math.round(finish * 255);
-          earliest = Math.min(earliest, atlas[p + 2] / 255);
-          last = Math.max(last, atlas[p + 3] / 255);
         }
+    // A local maximum can seed a solid patch. A light filament by
+    // itself cannot. Test the six face-adjacent concentrations and the
+    // time their mass reaches them. Empty cells transmit no support.
+    const offsets = [-1, 1, -NX, NX, -NX * NY, NX * NY];
+    for (let i = 0; i < filled; i++) {
+      const id = visited[i],
+        x = id % NX,
+        y = Math.floor(id / NX) % NY,
+        z = Math.floor(id / (NX * NY));
+      let neighbours = 0,
+        front = 0;
+      for (let j = 0; j < 6; j++) {
+        if ((!j && !x) || (j === 1 && x === NX - 1) || (j === 2 && !y) || (j === 3 && y === ny - 1)) continue;
+        const n = id + offsets[j];
+        if (n < 0 || n >= CELLS || !total[n]) continue;
+        // Limit any one neighbour's influence. Two meeting creases
+        // pin a patch more strongly than one heavy passing wave.
+        const mass = Math.min(0.014, total[n] / body.mass);
+        neighbours += mass;
+        front += mass * dense[n];
+      }
+      const thin = 1 - ease(0.0015, 0.016, (total[id] / body.mass + neighbours / 5) * 0.5);
+      const supported = neighbours ? front / neighbours : late[id];
+      const ready = mix(dense[id], Math.max(supported, dense[id]), hero ? 0.654 : 0.73);
+      const dwell = hold * (0.56 + 0.94 * thin);
+      const begin = ready + Math.min(dwell, 0.46 * (1 - ready));
+      const finish = Math.min(
+        1,
+        Math.max(
+          begin + (tile ? 0.161 : (hero ? 0.8 : 1) * (0.123 + 0.069 * thin)),
+          late[id] + dwell + 0.023 + (0.147 + 0.57 * thin) * (1 - clock),
+        ),
+      );
+      const p = offset(bx + x, by + y, bz + z);
+      atlas[p + 2] = Math.min(254, Math.round(begin * 255));
+      atlas[p + 3] = Math.round(finish * 255);
+      earliest = Math.min(earliest, atlas[p + 2] / 255);
+      last = Math.max(last, atlas[p + 3] / 255);
+    }
     extend(filled, ny, offset(bx, by, bz));
     body.firstSet = mix(start, stop, earliest);
     body.lastSet = mix(start, stop, last);
@@ -171,8 +206,11 @@ export function deposition() {
   function locked(body, f, u, t) {
     const d = sample(body, rest(f, u));
     const span = body.stop - body.start;
-    const start = Math.max((f.arrive + u * f.sweep - body.start) / span, d[2]);
-    return ease(start, Math.min(1, Math.max(start + 0.04, d[3])), (t - body.start) / span);
+    const start = Math.max((depositionTime(f, u) - body.start) / span, d[2]);
+    // The first contacts support a facet while most of the liquid is
+    // still mobile. Three-dimensional consolidation follows the cube
+    // of the local linear advance. See interior() in smoke.js.
+    return ease(start, Math.min(1, Math.max(start + 0.06, d[3] + 0.054)), (t - body.start) / span) ** 3;
   }
   return { atlas, fill, sample, locked };
 }

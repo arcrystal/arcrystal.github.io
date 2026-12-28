@@ -4,227 +4,231 @@
 // visibility nor tessellation is an input to the transport.
 import { TALL } from '../staunton.js';
 import { ease, clamp, random, mix, leads, pose } from './passage.js';
-import { inlets } from './currents.js';
+import { inlets, flanks } from './currents.js';
 
 const { cos, sin, hypot, min, max, PI } = Math;
 
 // Centre, half length, inclination, optional drift (begin, end, dx, dy, dz).
-// Duplicate centres of the same colour are intentionally shared, e.g.
-// between the bishop and the oncoming knight. The caps are the actual
-// submerged tips of the columns from Photography.
+// Duplicate centres of the same colour within one bend share a roll.
+// The caps are the submerged tips of the columns from Photography.
 function cap(i, radius, tilt, drift) {
   const [, , x, z] = leads[i];
   return [x, 1.34, z, radius, tilt, drift, i];
 }
+// Each arm of the channel has a finite inventory. Adjacent pieces
+// can share a curl, but never reach around a bend to start a new one.
+const west = cap(2, 0.64, -0.25, flanks[0]);
+const east = cap(3, 0.73, 0.68, flanks[1]);
+const pawnBed = [1.75, -1.81, 9.64, 1.05, -0.71];
+const crest = [4.74, 3.22, 10.63, 1.72, 0.77];
+const pool = [-1.19, -1.63, 3.72, 1.74, 0.36];
+const eddy = [-0.95, 2.51, 3.62, 1.64, 0.52];
+const high = [0.643, 4.364, -3.186, 1.992, -0.86];
+const low = [2.789, 1.898, -4.962, 2.324, 0.27];
 const beds = {
-  e5: [
-    cap(0, 1.17, 0.24),
-    [-1.87, 1.22, 11.78, 2.71, 0.57],
-    [0.59, -0.71, 8.24, 2.13, -0.33],
-    [3.04, 1.92, 10.31, 1.75, -1.2],
-  ],
+  e5: [cap(0, 0.72, 0.24), [-3.72, -0.73, 10.78, 2.16, 0.95], [-2.44, -2.16, 8.44, 1.73, -0.33], east],
   e2: [
-    cap(1, 1.12, -0.63),
-    [1.36, 1.42, 11.18, 1.98, 0.06],
-    [2.65, -0.68, 8.69, 2.31, -0.71],
-    [5.84, 2.52, 9.14, 2.44, 0.34, [3.14, 5.57, 1.47, -2.58, 1.16]],
-    [2.5, 2.83, 7.1, 1.6, -0.12, [3.32, 5.25, -1.35, 1.14, -0.38]],
+    cap(1, 0.71, 0.19),
+    [0.56, 1.07, 11.23, 0.49, 0.06, null, -1, 2],
+    pawnBed,
+    crest,
+    [1.05, 3.06, 9.1, 1.64, -0.12],
   ],
   g1: [
-    [2.45, 3.97, 8.93, 2.28, 0.74, [3.51, 5.79, -0.28, 1.04, -0.33]],
-    [6.19, 0.41, 6.89, 1.66, -0.49, [3.83, 5.74, -0.14, -0.88, 0.26]],
-    [4.97, 5.72, 8.48, 2.24, 0.17],
-    [2.59, 0.82, 5.71, 1.93, 0.94],
-    [7.54, 2.43, 5.19, 2.59, 1.13],
-    [5.84, 2.52, 9.14, 2.44, 0.34, [3.14, 5.57, 1.47, -2.58, 1.16]],
+    [1.45, 3.12, 9.93, 1.88, 0.74],
+    [4.19, 0.41, 7.89, 1.66, -0.49],
+    [4.97, 3.72, 8.48, 2.24, 0.17],
+    [1.25, 0.82, 8.91, 1.63, 0.94],
+    [5.54, 2.43, 7.19, 1.79, 1.13],
+    crest,
   ],
   h8: [
-    [6.52, 5.92, 7.24, 2.44, -0.58],
-    [9.89, 2.14, 9.33, 3.97, -0.94],
-    [8.18, 0.36, 5.38, 2.11, -0.17],
-    [3.75, 4.48, 5.19, 2.35, 0.18, [4.88, 7.71, -1.1, 2.88, 0.84]],
-    [7.91, 3.62, 3.42, 2.86, 1.03],
-    [7.42, 0.68, 10.8, 1.64, 0.28],
+    [5.52, 4.92, 9.24, 1.94, -0.58],
+    [7.89, 2.14, 10.33, 2.37, -0.94],
+    [7.18, 0.36, 7.38, 1.71, -0.17],
+    [4.75, 4.48, 7.19, 2.05, 0.18],
+    [7.42, 4.7, 6.92, 2.06, 1.03],
+    [6.42, 0.68, 10.8, 1.64, 0.28],
   ],
   f1: [
-    [-0.58, 3.06, 6.11, 1.72, 0.78],
-    [2.86, 0.36, 3.53, 2.39, -0.45, [6.32, 9.41, 1.63, -2.18, 0.63]],
-    [-1.64, 1.62, 3.65, 2.42, -1.17, [7.82, 10.08, -0.17, 0.41, 0.43]],
-    [1.11, 5.32, 3.65, 2.59, 0.07, [5.29, 8.24, -0.23, 0.93, 0.11]],
-    [2.59, 0.82, 5.71, 1.93, 0.94],
+    [0.58, 3.06, 6.11, 1.72, 0.78],
+    [2.86, 0.36, 5.53, 1.69, -0.45],
+    [-1.73, 2.4, 6.06, 1.47, -1.17],
+    [-0.37, 4.66, 5.74, 1.67, 0.07],
+    [1.35, -0.42, 6.11, 1.46, 0.94],
   ],
   d8: [
-    [3.9, 0.36, 0.42, 2.63, -0.65],
-    [2.31, 3.55, 1.19, 3.55, 0.08],
-    [-1.19, -1.63, 2.72, 2.74, 0.36],
-    [-0.95, 2.51, 3.62, 1.84, 0.52, [6.72, 9.12, -0.63, 1.16, 1.61]],
-    [1.42, -1.94, 4.81, 1.94, -0.98],
-    [3.75, 4.48, 5.19, 2.35, 0.18, [4.88, 7.71, -1.1, 2.88, 0.84]],
+    [-3.9, 0.36, 2.42, 1.73, -0.65],
+    [1.87, 0.79, 3.45, 1.85, 0.08],
+    pool,
+    eddy,
+    [-1.42, -1.94, 4.81, 1.84, -0.98],
+    [-3.75, 1.64, 4.59, 1.70, 0.18],
   ],
   c7: [
-    [-1.19, -1.63, 2.72, 2.74, 0.36],
-    [-0.95, 2.51, 3.62, 1.84, 0.52, [6.72, 9.12, -0.63, 1.16, 1.61]],
-    [-3.24, 0.33, 5.22, 2.19, 0.85],
-    [0.94, -1.26, 5.76, 2.36, 0.41],
-    [-1.19, 1.16, 2.04, 1.58, -0.72, [7.35, 10.12, -0.28, -3.84, -0.58]],
+    pool,
+    eddy,
+    [-1.24, 0.33, 5.22, 1.49, 0.85],
+    [0.94, -1.26, 4.76, 1.36, 0.41],
+    [2.31, 1.36, 2.93, 1.67, -0.72],
   ],
   c8: [
-    [-4.76, 0.78, 1.12, 2.59, 0.32, [7.31, 9.89, -1.76, -2.7, 0.85]],
-    [-5.47, 4.21, -2.72, 3.25, 1.31, [6.4, 9.26, 0.27, 4.53, -1.23]],
-    [-2.56, -1.1, -2.81, 2.51, -0.52],
-    [-0.59, 3.32, -1.84, 2.38, 0.09, [7.69, 11.72, 1.31, 3.97, -2.31]],
-    [-1.19, 1.16, 2.04, 1.58, -0.72, [7.35, 10.12, -0.28, -3.84, -0.58]],
+    [-14.76, -4.78, -5.12, 2.59, 0.32],
+    [-15.47, 0.21, -7.72, 3.25, 1.31],
+    [-12.56, -6.1, -7.81, 2.51, -0.52],
+    [-13.59, -1.32, -6.84, 2.38, 0.09],
+    [-17.28, -3.57, -2.81, 1.57, -0.72],
   ],
   e1: [
-    // The lower curl turns out below the king's collar as the
-    // heavier returns to the two knights cross behind it.
-    [-0.04, -1.32, 1.17, 2.27, -0.11, [10.4, 11.35, 1.38, -0.53, -0.28]],
-    [-2.95, 2.94, -1.47, 1.81, 0.21, [8.42, 11.36, -2.68, 3.34, -0.96]],
-    [1.74, 2.98, 1.56, 2.83, -0.86, [6.67, 9.11, 1.67, 1.71, -0.23]],
-    [1.87, 0.58, -3.45, 3.74, 0.27, [7.78, 11.29, 3.34, -2.56, -1.97]],
-    [-1.83, -1.65, -2.51, 2.08, -0.11],
-    [-1.64, 1.62, 3.65, 2.42, -1.17, [7.82, 10.08, -0.17, 0.41, 0.43]],
+    [.065, -1.01, -.59, 1.56, .691, [6.54, 11.76, -2.1645, 0.296, 2.2052]],
+    [-.28, 2.37, -.68, 1.63, .72, [6.83, 12.21, -2.5826, -0.1554, 2.58001]],
+    high,
+    low,
+    [-1.122, -1.65, -4.727, 1.56, -0.11],
+    [-1.035, 2.4, -5.101, 1.478, -1.17],
   ],
   b8: [
-    [-12.1, -0.9, -4.4, 4.6, 0.67],
-    [-11.02, 7.84, -7.12, 4.36, 0.23],
-    [-4.76, 0.78, 1.12, 2.59, 0.32, [7.31, 9.89, -1.76, -2.7, 0.85]],
-    [-7.24, -3.14, -6.75, 3.32, 0.11],
-    [-3.25, 6.13, -2.54, 3.94, -0.45, [7.16, 11.4, -2.28, 1.32, -1.53]],
-    [-1.18, 2.86, -8.71, 3.43, 0.57],
-    [-13.48, 3.56, -2.74, 3.98, -1.23],
-    [-0.64, -2.58, -5.34, 4.5, -0.48],
-    [-5.47, 4.21, -2.72, 3.25, 1.31, [6.4, 9.26, 0.27, 4.53, -1.23]],
-    [-15.3, -3.66, -1.73, 3.93, 0.7],
-    [4.38, 4.32, -6.36, 4.55, -0.58],
-    [6.42, -3.34, -8.75, 4.86, -0.25],
+    [-3.661, -0.354, -6.024, 2.977, 0.67],
+    [-4.222, 7.162, -7.683, 3.606, 0.23],
+    [-.352, .54, -1.755, 2.08, 1.208, [6.97, 12.29, -3.33, 0.2405, 3.5446]],
+    [-1.916, -2.28, -7.457, 2.746, 0.11],
+    [-1.922, 5.692, -4.889, 3.258, -0.45],
+    [-4.143, 2.854, -8.196, 2.613, 0.57],
+    [-4.503, 3.482, -6.231, 3.291, -1.23],
+    [-1.666, -2.315, -6.03, 2.671, -0.48],
+    [-2.667, 4.041, -4.999, 2.688, 1.31],
+    [-5.003, -2.728, -6.835, 3.25, 0.7],
+    [-3.704, 4.703, -6.536, 2.737, -0.58],
+    [-2.472, -2.083, -7.372, 3.176, -0.25],
   ],
   b1: [
-    [10.26, -1.48, 1.83, 4.57, 0.23],
-    [8.22, 4.29, 0.67, 4.32, -0.86],
-    [2.86, 0.36, 3.53, 2.39, -0.45, [6.32, 9.41, 1.63, -2.18, 0.63]],
-    [4.4, -3.2, 1.06, 3.4, 0.37],
-    [2.48, 4.85, -2.37, 3.66, 0.31, [7.55, 11.63, 3.89, 2.33, -2.07]],
-    [1.87, 0.58, -3.45, 3.74, 0.27, [7.78, 11.29, 3.34, -2.56, -1.97]],
-    [6.24, -1.7, -5.31, 3.58, 1.22],
-    [1.74, 2.98, 1.56, 2.83, -0.86, [6.67, 9.11, 1.67, 1.71, -0.23]],
+    [3.721, -0.987, -3.534, 2.963, 0.23],
+    [2.068, 4.264, -2.676, 2.756, -0.86],
+    [2.587, 0.688, -4.052, 1.984, -0.45],
+    [1.404, -2.552, -2.964, 2.822, 0.37],
+    [0.659, 4.774, -3.934, 3.038, 0.31],
+    low,
+    [3.704, -1.187, -6.109, 2.971, 1.22],
+    high,
   ],
 };
 
 // Cross-currents in travel order. Each row gives the receiving square
 // (a # marks the tile itself), draw order and relative pull, then the
-// centre, radius, tilt, bearing, residual density, optional drift and
-// direction of the bend. These are world coordinates on both layouts.
+// centre, radius, tilt, bearing and optional curl and drift.
+// These coordinates are shared across layouts.
 const carbon = [
   // The dive and the outside of the low bend under the pawn.
-  ['#e5', 0.42, 1, -2.6, 2.13, 11.65, 2.28, 0.55, -0.39, 0.51, null, 5.55],
-  ['#e5', 0.26, 1, -0.03, 1.51, 11.34, 2.28, -0.17, 1.33, 0.23, null, 4.61],
-  ['h8', 0.15, 2.13, 2.46, 2.27, 6.81, 2.14, 0.08, -1.68, 0.37, null, 0.78],
-  ['h8', 0.15, 1, 6.84, -0.63, 10.68, 2.4, 0.08, -0.95, 0.68],
-  ['g8', 0.16, 1, 12.72, 2.35, 6.04, 4.79, -1.08, 0.57, 1.13],
+  ['#e5', 0.42, 1, -3.68, 1.96, 12.18, 1.91, 0.55, -0.39, 5.55],
+  ['#e5', 0.26, 1, -1.16, 0.47, 10.98, 1.01, -0.17, 1.33, 4.61],
+  ['h8', 0.15, 2.13, 4.41, 3.61, 7.97, 1.72, 0.08, -1.68, 0.78],
+  ['h8', 0.15, 1, 6.94, -0.93, 11.68, 1.7, 0.08, -0.95],
+  ['g8', 0.16, 1, 26.62, -0.79, -0.95, 4.14, -1.08, 0.57],
   // The climb past the knight and over the rook.
-  ['h8', 0.36, 3, 6.1, 3.19, 9.92, 1.56, 0.3, 0.12, 0.32, null, 2.41],
-  ['h8', 0.54, 1, 3.58, 5.6, 6.47, 2.72, -0.43, -0.65, 0.26, [5.11, 7.26, -1.28, 1.41, 0.26]],
-  ['d8', 0.12, 1, 8.7, -0.59, 4.41, 3.17, -0.53, 0.72, 0.69],
-  ['d8', 0.25, 1, 7.78, 6.39, 1.68, 4.48, 0.29, -0.12, 0.89],
-  ['h8', 0.59, 1, 2.62, 0.03, 6.32, 2.21, 0.43, 0.28, 0.28, [6.14, 8.26, 0.25, -2.32, 1.11]],
+  ['h8', 0.36, 3, 4.85, 3.13, 9.92, 1.35, 0.3, 0.12, 2.41],
+  ['h8', 0.54, 1, 3.58, 3.8, 7.47, 1.62, -0.43, -0.65],
+  ['d8', 0.12, 1, -2.7, -0.59, 4.41, 1.87, -0.53, 0.72],
+  ['d8', 0.25, 1, -1.78, 2.39, 3.68, 1.98, 0.29, -0.12],
+  ['h8', 0.59, 1, 4.32, 0.43, 7.32, 1.51, 0.43, 0.28],
   // Cross the channel below the queen, then turn up behind the bishop.
-  ['d8', 0.79, 3, 2.43, 2.76, 3.3, 1.4, -2.06, 0.4, 0.47, null, 0.86],
-  ['c7', 0.85, 1, -1.17, -2.43, 4.28, 3.36, 0.18, 0.56, 0.41],
-  ['c7', 0.47, 1, -7.36, -0.36, 4.38, 4.42, 0.77, 0.27, 0.89],
-  ['b8', 0.53, 0.41, -0.18, 3.91, -2.24, 2.81, -0.28, 0.52, 0.29, null, 2.04],
-  ['c8', 0.75, 3.8, 0.54, -1.69, 3.51, 1.63, -2.25, -0.06, 0.22, null, 1.01],
+  ['d8', 0.75, 7.71, -2.05, 2.52, 4.75, 1.79, -2.06, 0.4, 0.86],
+  ['c7', 0.85, 1, -1.17, -1.43, 3.28, 1.7, 0.18, 0.56],
+  ['c7', 0.47, 1, 0.36, 2.36, 2.38, 1.82, 0.77, 0.27],
+  ['b8', 0.53, 0.41, -1.691, 4.969, -5.548, 1.927, -0.28, 0.52, 2.04],
+  ['c8', 0.75, 3.8, -15.73, -0.66, -4.58, 2.59, -2.25, -0.06, 1.01],
   // Deep water behind the two rising knights.
-  ['c8', 0.86, 1, -7.84, 1.78, -2.36, 3.33, 1.23, 0.68, 0.64],
-  ['b8', 0.44, 1.7, -0.36, 2.34, -2.57, 2.49, -0.42, -0.9, 0.55, null, 1.7],
-  ['b8', 0.45, 1.3, -1.23, -2.52, -4.68, 3.48, -0.38, -1.8, 1.35, null, 2.13],
-  ['b8', 0.37, 1, -1.9, 6.41, -10.12, 4.86, 1.01, 0.93, 1.53],
-  ['g8', 0.52, 1, 10.29, 1.64, -3.75, 4.82, -0.14, -0.42, 1.14],
+  ['c8', 0.86, 1, -17.84, -5.78, -6.36, 3.33, 1.23, 0.68],
+  ['b8', 0.44, 1.7, -2.118, 3.645, -5.335, 2.076, -0.42, -0.9, 1.7],
+  ['b8', 0.45, 1.3, -1.898, -2.048, -5.566, 2.39, -0.38, -1.8, 2.13],
+  ['b8', 0.37, 1, -1.099, 5.933, -7.683, 4.019, 1.01, 0.93],
+  ['g8', 0.52, 1, 21.09, -3.16, -9.65, 4.82, -0.14, -0.42],
 ];
 const ivory = [
-  ['e2', 0.38, 3, -0.84, 1.52, 9.61, 2.22, -0.82, 0.3, 0.32, [2.61, 4.35, -1.18, -1.35, 0.47]],
-  ['e2', 0.72, 5, 0.06, 0.13, 10.4, 1.26, 0.27, 1.44, 0.27, null, 3.65],
-  ['g1', 0.22, 2.04, 0.72, 3.23, 10.33, 2.33, 0.1, -0.36, 0.2],
-  ['g1', 0.06, 1, 3.54, -1.94, 6.84, 3.31, 0.18, -0.27, 0.43],
-  ['f1', 0.27, 1, 7.88, 1.74, 4.57, 3.01, -0.31, 0.55, 0.58],
-  ['g1', 0.52, 2.7, 6.3, 0.95, 9.82, 1.75, -2.81, -0.86, 0.23, null, 2.66],
-  ['g1', 0.83, 4, 2.53, 2.14, 7.61, 1.56, 0.99, -1.53, 0.32, null, 1.14],
-  ['b1', 0.11, 0.38, 8.63, 5.23, 5.16, 3.39, 0.73, 0.21, 0.48],
-  ['b1', 0.07, 0.43, 11.33, 0.56, 0.82, 4.62, -0.36, 0.31, 0.94],
-  ['f1', 0.48, 1, 3.97, 4.31, 3.22, 2.58, 0.67, 0.84, 0.27, [6.12, 8.27, 2.14, 0.62, -1.11]],
-  ['e1', 0.77, 1, -3.71, 4.3, -1.52, 2.69, 0.79, 0.14, 0.43, null],
-  ['a1', 0.85, 1, -4.19, -2.37, 3.41, 3.53, 0.24, 0.36, 0.69],
-  ['e1', 0.18, 1, 0.21, -1.95, 5.9, 2.22, -0.43, 0.28, 0.31],
-  ['f1', 0.91, 6.2, 2.26, 3.79, 3.89, 1.46, 0.36, -2.34, 0.46, null, 2.85],
-  ['f1', 0.94, 1, -1.67, 2.35, 2.68, 1.85, 0.34, 0.67, 0.2, [8.48, 10.83, -2.25, 1.39, -0.31]],
-  ['e1', 0.81, 4, -0.41, -0.37, 0.38, 1.61, -0.53, -1.55, 0.27, null, 5.26],
-  ['b1', 0.71, 1, -6.47, 1.55, -6.25, 4.21, 0.92, 0.32, 0.93],
-  ['b1', 0.53, 1, -1.84, -1.5, -3.74, 3.3, 0.81, -1.3, 1.07, null, 0.98],
-  ['b1', 0.8, 1.34, -2.11, 2.22, -4.25, 2.63, -1.74, 3.2, 0.81, null, 2.1],
-  ['b1', 0.25, 0.42, 6.62, 3.89, -0.68, 3.26, -1.13, 0.42, 0.78],
+  ['e2', 0.38, 5.8, -0.92, -1.52, 7.61, 1.22, -0.82, 0.3, null, [2.61, 4.35, -0.4366, -0.4995, 0.1739]],
+  ['e2', 0.72, 8.1, 5.01, -0.87, 10.82, 1.27, -0.39, -0.73, 3.65],
+  ['g1', 0.22, 2.04, 0.68, 2.24, 9.19, 1.74, 0.27, -0.51],
+  ['g1', 0.06, 1, 1.13, -0.79, 9.21, 1.76, 0.18, -0.27],
+  ['f1', 0.557, 3.76, 2.16, 1.54, 5.84, 1.41, -0.288, 0.724, 0.73],
+  ['g1', 0.52, 2.7, 3.88, 3.73, 10.4, 1.54, -2.81, -0.86, 2.66],
+  ['g1', 0.83, 4, 3.96, 2.67, 7.92, 1.67, 0.33, -0.83, 1.14],
+  ['b1', 0.11, 0.38, 2.4, 4.209, -4.518, 2.814, 0.73, 0.21],
+  ['b1', 0.07, 0.43, 3.777, 0.87, -4.267, 3.005, -0.36, 0.31],
+  ['f1', 0.48, 1, 3.2, 3.13, 3.72, 1.88, 0.67, 0.84],
+  ['e1', 0.77, 1, -2.758, 4.3, -4.054, 2.018, 0.79, 0.14],
+  ['a1', 0.85, 1, -23.14, -6.24, -4.37, 3.53, 0.24, 0.36],
+  ['e1', 0.18, 1, 0.653, -1.95, -5.672, 1.665, -0.43, 0.28],
+  ['f1', 0.91, 6.2, 1.29, 2.70, 6.72, 1.57, 0.36, -2.34, 2.85],
+  ['f1', 0.94, 1, -1.67, 2.35, 6.68, 1.55, 0.34, 0.67],
+  ['e1', 0.81, 4, -1.131, -1.16, -3.299, 1.095, 0.66, -0.72, 5.26],
+  ['b1', 0.71, 1, 2.481, -1.842, -5.606, 2.664, 0.92, 0.32],
+  ['b1', 0.53, 1, 0.626, 4.746, -5.258, 2.432, 0.81, -1.3, 0.98],
+  ['b1', 0.8, 1.34, 1.428, 2.662, -4.215, 2.125, -0.81, 0.19, 2.1],
+  ['b1', 0.25, 0.42, 2.392, 3.9, -2.683, 2.706, -1.13, 0.42],
 ];
 
 // The second set of rolls winds across the first.
 const carbonCrossings = [
-  ['#e5', 0.64, 1, -2.13, 1.17, 11.27, 2.16, 0.57, 0.18, 0.23, null, 5.51],
-  ['d8', 0.07, 1, -1.28, 3.81, 7.46, 3.18, -0.27, 0.61, 0.33],
-  ['#e5', 0.83, 1, -0.51, 0.56, 10.21, 1.41, 0.47, 1.09, 0.17, null, 4.7],
-  ['h8', 0.41, 1, 6.41, 1.31, 11.28, 2.41, -0.84, 0.48, 0.32, [3.4, 5.73, 1.56, 0.45, 0.71]],
-  ['d8', 0.34, 1, 6.41, 1.59, 3.72, 3.06, -1.18, -0.77, 0.51, [4.63, 6.44, 0.87, -3.66, -0.89]],
-  ['h8', 0.88, 2.2, 5.41, 4.52, 7.88, 1.45, 0.87, -0.04, 0.19, null, 3.06],
-  ['g8', 0.35, 1, 11.32, 5.98, 9.71, 2.85, -0.51, 0.73, 0.48],
-  ['h8', 0.69, 4.2, 6.94, 2.47, 8.77, 1.47, 0.66, 0.14, 0.17, null, 4.58],
-  ['d8', 0.56, 3.4, 4.59, 0.69, 4.34, 1.35, 0.79, 0.72, 0.19, null, 5.65],
-  ['d8', 0.4, 2, 4.83, 4.34, 4.3, 1.76, -0.39, 1.24, 0.22, null, 1.6],
-  ['c7', 0.84, 3, -1.89, 3.21, 4.72, 1.69, 0.8, 1.26, 0.55, null, 0.29],
-  ['c7', 0.64, 3.5, 3.25, -0.34, 4.4, 1.48, -1.76, 0.85, 0.24, null, 5.41],
-  ['d8', 0.76, 4.5, 5.45, 3.45, 2.77, 1.7, -0.21, 2.92, 0.26, null, 3.93],
-  ['c8', 0.56, 3.8, -0.63, 2.37, 3.28, 1.54, -2.2, -0.22, 0.23, null, 5.48],
-  ['c8', 0.77, 1, -4.26, -1.62, -1.52, 2.01, 0.33, 0.42, 0.33],
-  ['b8', 0.62, 1.05, -4.56, -1.74, -1.15, 2.71, -2.19, 0.88, 0.39, null, 3.25],
-  ['b8', 0.67, 1.52, -4.25, 5.27, -0.47, 2.33, 0.04, 1.3, 0.27, null, 3.53],
-  ['b8', 0.27, 1, -10.78, 0.67, -7.27, 4.97, -0.61, 0.51, 1.46],
-  ['b8', 0.56, 1, 2.92, 2.09, -8.53, 4.67, 0.49, -0.86, 1.29],
-  ['g8', 0.81, 1, 11.68, -1.05, -1.76, 5.35, 0.71, 0.32, 1.16],
+  ['#e5', 0.64, 1, -3.42, 1.75, 10.21, 1.86, 0.57, 0.18, 5.51],
+  ['d8', 0.07, 1, -0.86, 3.7, 5.41, 2.21, -0.27, 0.61],
+  ['#e5', 0.83, 1, -1.76, -0.6, 9.04, 1.11, 0.47, 1.09, 4.7],
+  ['h8', 0.41, 1, 6.41, 2.91, 11.48, 1.67, -0.84, 0.48],
+  ['d8', 0.34, 1, .65, 1.65, 3.74, 1.68, -1.18, -0.77],
+  ['h8', 0.88, 2.2, 6.46, 3.34, 8.09, 1.63, 0.87, -0.04, 2.23],
+  ['g8', 0.35, 1, 22.12, 1.18, 3.81, 2.85, -0.51, 0.73],
+  ['h8', 0.69, 9.2, 5.87, 3.92, 9.68, 1.52, 0.66, 0.14, 4.58],
+  ['d8', 0.56, 3.4, -2.13, -0.52, 4.35, 1.67, 0.79, 0.72, 5.65],
+  ['d8', 0.4, 2, -2.69, 0.72, 2.69, 1.78, -0.39, 1.24, 1.6],
+  ['c7', 0.84, 3, 1.62, 2.44, 2.79, 1.61, 0.8, 1.26, 0.29],
+  ['c7', 0.64, 3.5, 1.25, 0.54, 3.4, 1.58, -1.76, 0.85, 5.41],
+  ['d8', 0.76, 4.5, -2.69, 1.22, 3.45, 1.57, -0.21, 2.92, 3.93],
+  ['c8', 0.56, 3.8, -13.38, -2.84, -4.69, 1.54, -2.2, -0.22, 5.48],
+  ['c8', 0.77, 1, -14.26, -1.62, -6.52, 2.01, 0.33, 0.42],
+  ['b8', 0.62, 1.05, -2.734, -2.409, -6.347, 2.58, -2.19, 0.88, 3.25],
+  ['b8', 0.67, 1.52, -2.532, 3.232, -4.237, 2.092, 0.04, 1.3, 3.53],
+  ['b8', 0.27, 1, -4.076, 0.996, -6.555, 3.283, -0.61, 0.51],
+  ['b8', 0.56, 1, -0.501, 2.217, -7.933, 3.862, 0.49, -0.86],
+  ['g8', 0.81, 1, 22.48, -5.85, -7.66, 5.35, 0.71, 0.32],
 ];
 const ivoryCrossings = [
-  ['e2', 0.3, 1, 2.29, 2.36, 11.93, 1.69, -0.63, 0.84, 0.26, [2.21, 3.95, 1.65, 1.32, -0.32]],
-  ['c1', 0.12, 1, -2.99, -0.69, 10.52, 2.96, 0.46, -0.5, 0.44],
-  ['g1', 0.45, 1, 2.06, 0.18, 6.38, 2.41, -0.27, 0.72, 0.29, [3.39, 6.21, -1.85, -2.31, 0.38]],
-  ['g1', 0.36, 1, 0.36, 3.95, 8.24, 2.54, -0.92, 0.19, 0.39],
-  ['e2', 0.9, 5, 2.34, 2.64, 8.43, 1.74, 0.47, -0.52, 0.59, null, 3.41],
-  ['g1', 0.67, 4, 3.23, -1.97, 7.42, 1.4, -3.04, 1.95, 0.27, null, 2.54],
-  ['g1', 0.86, 1, 6.39, 4.21, 7.5, 1.9, 0.22, -0.48, 0.23],
-  ['b1', 0.21, 1, 10.13, 2.52, 6.21, 2.92, 1.18, 0.28, 0.57],
-  ['b1', 0.18, 0.22, 5.23, 0.57, 2.28, 3.08, -0.22, 0.46, 0.49, [6.14, 8.06, 1.71, -1.26, -0.52]],
-  ['f1', 0.51, 3, 4.87, 3.02, 3.73, 1.61, -0.64, -1.68, 0.2, null, 2.14],
-  ['e1', 0.32, 1, -1.72, -0.44, 1.96, 2.43, -0.39, -0.43, 0.39, [7.48, 9.36, -2.45, -2.12, -0.87]],
-  ['a1', 0.92, 1, -4.95, 0.75, 5.78, 3.37, -1.08, 0.32, 0.53],
-  ['e1', 0.63, 5, -0.68, 2.74, -1.58, 1.73, 0.6, 1.41, 0.22, null, 3.29],
-  ['f1', 0.69, 4.6, 5.94, 1.28, 5.24, 1.53, 1.16, 2.01, 0.21, null, 3.92],
-  ['b1', 0.47, 1.41, -5.34, 2.81, -2.67, 2.85, -0.54, 0.11, 0.42, null],
-  ['e1', 0.47, 2.5, 1.19, -0.96, 3.43, 1.33, 2.29, -2.69, 0.24, null, 5.42],
-  ['e1', 0.9, 1, 2.51, 2.49, -2.17, 2.75, 0.82, -0.39, 0.41, [9.1, 11.43, 2.23, 0.33, -0.53]],
-  ['b1', 0.72, 1, -9.58, -1.86, -3.67, 4.18, 0.52, -0.22, 1.17],
-  ['b1', 0.39, 0.56, 6.36, 4.12, -6.75, 4.87, 0.35, 0.89, 1.08],
-  ['b1', 0.93, 1.33, 0.33, -1.06, -3.21, 2.76, -2.88, -1.19, 0.98, null, 4.77],
+  ['e2', 0.3, 1, 2.4, 4.22, 11.17, 1.29, -0.63, 0.84, null, [2.21, 3.95, 0.6105, 0.4884, -0.1184]],
+  ['c1', 0.12, 1, -22.06, -4.89, 3.26, 2.96, 0.46, -0.5],
+  ['g1', 0.45, 1, 1.72, 1.54, 7.93, 1.47, -0.27, 0.72],
+  ['g1', 0.36, 1, 1.56, 3.61, 10.97, 1.67, -0.92, 0.19],
+  ['e2', 0.9, 5, 5.75, -1.94, 10.18, 1.17, 0.47, -0.52, 3.41],
+  ['g1', 0.73, 6.35, 1.75, 2.88, 9.73, 1.87, -2.97, 2.39, 2.54],
+  ['g1', 0.86, 1, 5.39, 3.21, 8.5, 1.84, 0.22, -0.48],
+  ['b1', 0.21, 1, 3.615, 2.653, -3.815, 2.424, 1.18, 0.28],
+  ['b1', 0.18, 0.22, 2.076, 0.879, -3.867, 2.556, -0.22, 0.46],
+  ['f1', 0.51, 3, 0.78, 3.14, 5.51, 1.95, -0.64, -1.68, 2.14],
+  ['e1', 0.32, 1, -1.514, -1.47, -3.074, 1.23, -0.39, -0.43],
+  ['a1', 0.92, 1, -23.48, -2.74, -1.82, 3.37, -1.08, 0.32],
+  ['e1', 0.63, 5, -1.226, 1.71, -3.489, 1.013, 1.08, 0.2, 3.29],
+  ['f1', 0.69, 4.6, 2.04, 0.44, 7.1, 1.54, 1.16, 2.01, 3.92],
+  ['b1', 0.47, 1.41, 2.975, 2.125, -4.829, 2.88, -0.54, 0.11],
+  ['e1', 0.47, 2.5, -0.713, -0.41, -3.176, 0.945, -1.12, -1.38, 5.42],
+  ['e1', 0.9, 1, 2.654, 2.49, -4.496, 2.062, 0.82, -0.39],
+  ['b1', 0.72, 1, 2.303, -1.533, -2.446, 2.888, 0.52, -0.22],
+  ['b1', 0.39, 0.56, 2.992, 4.109, -7.175, 4.042, 0.35, 0.89],
+  ['b1', 0.93, 1.33, 0.926, 0.169, -3.49, 1.901, -2.88, -1.19, 4.77],
 ];
 
-// The original population had one share assigned to formation and four
-// left in suspension. We enlarged the latter fourfold. Draw four shares
-// from those same seventeen, separately for carbon and ivory.
+// The fourfold stock includes the material outside the flight. Four
+// of every seventeen shares are committed to the board in each colour.
+export const SUPPLY = 4;
 export const CAPTURE = 4;
 const RESERVE = (17 - CAPTURE) / CAPTURE;
 
-function crossings(banks) {
+function crossings(banks, receivers) {
+  const legs = new Map(receivers.map(({ o }) => [(o.tile ? '#' : '') + o.id, o.leg]));
   const byDestination = new Map();
   const rng = random(6752);
   for (const rows of [carbon, ivory, carbonCrossings, ivoryCrossings]) {
     const black = rows === carbon || rows === carbonCrossings;
-    for (const [id, order, pull, x, y, z, radius, tilt, bearing, density, drift, curl] of rows) {
+    for (const [id, order, pull, x, y, z, radius, tilt, bearing, curl, drift] of rows) {
       const b = {
         id: banks.length,
         independent: true,
+        leg: legs.get(id),
         black,
         cap: -1,
         pos: [x, y, z],
@@ -236,7 +240,6 @@ function crossings(banks) {
         take: 0,
         folds: [],
         curl,
-        weight: density * radius * radius,
       };
       banks.push(b);
       if (!byDestination.has(id)) byDestination.set(id, []);
@@ -246,65 +249,30 @@ function crossings(banks) {
   return byDestination;
 }
 
+// Commit every local parcel to a destination. The open water outside
+// the route holds the unclaimed stock. Load the deepest folds most
+// heavily and leave a thinner suspension out beyond the back ranks.
 function allocate(banks, black) {
-  // Only assign the uncommitted part after all withdrawals are known.
-  // Small channel rolls are almost entirely entrained. Broad banks in
-  // open water and the deep strata below the ranks hold the long tail.
-  let remaining = 0,
-    weight = 0;
   const sources = banks.filter(b => b.black === black);
+  const capacity = b => b.leg ? 0 : (b.radius * (1 + max(0, -b.pos[1]))) ** 2;
+  let reserve = 0, area = 0;
   for (const b of sources) {
-    const [x, y, z] = b.pos;
-    const outer = ease(9.1, 13.93, max(Math.abs(x), -z));
-    const low = ease(3.36, 4.94, -y);
-    const area = b.independent ? b.weight : b.take;
-    if (b.cap >= 0) {
-      b.reserve = 0;
-      b.free = (b.cap < 2 ? 0.77 : 0.54) * b.take;
-    } else if (b.channel) {
-      b.reserve = 0;
-      b.free = 0.048 * b.take + (0.039 + 0.056 * ease(8.75, 11.62, z)) * b.radius * b.radius;
-    } else {
-      const open = b.independent
-        ? 0.355 * ease(3.61, 5.43, b.radius) * (0.035 + 0.965 * outer)
-        : 0.022 + 0.978 * max(outer, low);
-      b.reserve = area * open;
-      b.free = 0.048 * b.take + (0.041 + 0.34 * ease(8.95, 11.37, z)) * area;
-    }
-    // Leave a thin living skin in the channel. The stock assigned
-    // below to the deep reservoirs is outside this local budget.
-    if (b.cap < 0) b.free = min(b.free, 0.49 * b.take);
-    remaining += RESERVE * b.take - b.free;
-    weight += b.reserve;
+    reserve += RESERVE * b.take;
+    area += capacity(b);
   }
   for (const b of sources) {
-    b.free += (remaining * b.reserve) / weight;
+    b.free = reserve * capacity(b) / area;
     b.initial = b.take + b.free;
   }
 }
 
-const finish = {
-  e2: 6.55,
-  g1: 8.06,
-  h8: 9.48,
-  f1: 10.87,
-  d8: 11.38,
-  c7: 11.76,
-  c8: 13.72,
-  e1: 14.4,
-  b8: 13.55,
-  b1: 13.69,
-};
 export const featured = o => !!(o.star || o.guard);
 export const collection = o => {
-  const start = o.guard ? (o.black ? 7.12 : 7.03) : o.start;
-  // A distant column spans several squares and has a much longer
-  // return current. Keep it suspended through the foreground pass.
-  const length = o.size > 4 ? 1.63 : 1;
-  const end = o.guard ? (o.black ? 11.94 : 11.71) : o.start + o.span * length;
-  // Include a short residence time for the last returning eddy even
-  // on a thin square. Complete the last seal before landing.
-  const stop = !o.tile && featured(o) ? finish[o.id] : min(o.land, end + (o.tile ? 0.075 : 0.16) * o.span);
+  // The tallest distant columns span several squares. Their return
+  // currents stay suspended through the foreground pass.
+  const start = o.start;
+  const end = start + o.span * (o.size > 4 ? 1.63 : 1);
+  const stop = o.seal ?? min(o.land, end + (o.tile ? 0.14 : 0.16) * o.span);
   return { start, end, stop };
 };
 
@@ -330,6 +298,24 @@ export function supplied(fold, share) {
   return clamp((share * fold.bank.take - fold.offset) / fold.mass);
 }
 
+// The film of one receiver starts at the photograph, before its first
+// parcel has reached the submerged bank. Slice the same falling sheets
+// by their birth labels, down to a single pulse of an intake.
+export function inletStudy(bank, t, flux, { index, pulse, reserveOnly, ambient }) {
+  const { initial, take, cap } = bank;
+  inlets[cap].writeFlux(t, flux, (lo, hi) => {
+    const a = lo * initial,
+      b = hi * initial;
+    let selected = ambient ? max(0, b - max(a, take)) : 0;
+    if (!reserveOnly)
+      for (const f of bank.folds) {
+        if (f.owner !== index || (pulse !== undefined && f.pulse !== pulse)) continue;
+        selected += max(0, min(b, f.offset + f.mass) - max(a, f.offset));
+      }
+    return selected / initial;
+  });
+}
+
 export function transferred(fold, t) {
   const { depart, peel, arrive, sweep, mass, bank } = fold;
   const share = bank.cap < 0 ? 1 : supplied(fold, inventory(bank, t).share);
@@ -339,34 +325,33 @@ export function transferred(fold, t) {
 }
 
 const supply = { N: 3.11, P: 0.484, B: 0.753, R: 0.966, Q: 0.984, K: 1.217, S: 0.68 };
-const colors = (o, j) => (o.black ? 1 : 0) + '/' + j.slice(0, 3).join('/');
+const colors = (o, j) => o.leg + '/' + Number(o.black) + '/' + j.slice(0, 3).join('/');
 
-// A common, low current supplies the smaller squares. The more distant
-// back ranks pass through a larger, less concentrated stratum.
-// A pair of intertwining streams on each side of the shot. Neighbouring
-// files draw from common bends. The high crests lie beyond the dolly.
+// Neighbouring files draw from common bends beyond the flight. Put
+// these in place before computing the direction of the pull.
 function outlying(o) {
   const side = Math.sign(o.x0);
   const next = Math.round(o.z0 / 4.8);
   const high = o.size > 3;
   const inlet = (j, i) => {
-    // Ivory from the westernmost print curls into c1. The right-hand
-    // mouth supplies two squares on the near edge of the board.
-    if (j === 2 && !high && !o.black && !o.tile && side < 0 && i === 1)
-      return cap(2, 1.53, -0.25, [2.86, 4.74, -1.37, 0.72, 1.42]);
-    if (j === 2 && o.black && o.tile && side > 0 && i === 1) return cap(3, 1.86, 0.68, [2.82, 4.88, 1.93, 2.07, 3.39]);
     const k = j * 2.14 + i * 3.87 + side + (o.black ? 4.6 : 0);
     const z = j * 4.8 + sin(k) * 1.14;
     if (o.tile)
       return [
         side * (3.8 + 2.2 * i + 1.61 * cos(k)),
-        -4.42 + 0.74 * cos(k - 3),
+        -18.72 + 1.05 * cos(k - 3) - 1.71 * ease(1, 4, z),
         z,
         2.45 + 0.77 * sin(k + 1),
         sin(k + 2) * 0.4,
       ];
-    const wall = (high ? 14.61 : 10) + 2.34 * cos(k + 3);
-    return [side * (wall + i * 1.2), 0.75 + 3.84 * cos(k + 0.5), z, 3.86 + cos(k), 0.91 * sin(k + 0.41)];
+    const wall = (high ? 14.61 : 12.7) + 2.34 * cos(k + 3);
+    const [dx, dy, dz] = o.outer;
+    if (!high && side < 0 && !o.black && j === 0 && i === 0)
+      return [-12.24 + dx, 4.17 + dy, -1.75 + dz, 3.08, -0.57];
+    return [
+      side * (wall + i * 1.2) + dx, 0.75 + 3.84 * cos(k + 0.5) + dy, z + dz,
+      3.86 + cos(k), 0.91 * sin(k + 0.41),
+    ];
   };
   const j = next + (o.z0 > next * 4.8 ? 1 : -1);
   return o.tile ? [inlet(next, 0), inlet(j, 1)] : [inlet(next, 0), inlet(next, 1), inlet(j, 0)];
@@ -376,6 +361,7 @@ function outlying(o) {
 // the pull. Fix both in world space before playback. The target can move
 // quickly (particularly the knights) without flipping the upstream curl.
 function bend(b, receiver) {
+  if (b.cap === 0 || b.cap === 1) return { side: [0, -1, 0], flip: true };
   const { o, height, start, end } = receiver;
   const t = mix(start, end, 0.57);
   const p = pose(o, t);
@@ -403,28 +389,25 @@ function bend(b, receiver) {
   return { side, flip: lip > 0 };
 }
 
-// The two central jets feed the first square and pawn. The side jets
-// keep their own outlets into the later ranks. Inside the turn the
-// ivory knight shares two sources with the bishop and king, so it
-// takes only a small late return from those banks.
+// The primary jets feed the first square and pawn. Allocate sustained
+// runs along those two lips and shorter runs on the cross-currents.
 function drawWeight(o, bank) {
-  if (bank.cap === 0) return 4;
-  if (bank.cap === 1) return 8;
-  if (o.guard && !o.black && bank.pos[2] > 0 && bank.pos[0] < 4.2) return 0.27;
-  return 1;
+  if (bank.cap === 0) return 13;
+  if (bank.cap === 1) return 26;
+  return o.id === 'e2' ? 0.34 : 1;
 }
 
 function distribute(receiver, rolls, phase) {
   const { pools, folds, o } = receiver;
   const crests = pools.map((bank, i) => ({
     bank,
-    order: bank.cap >= 0 ? 0.38 : (i + 0.5) / pools.length,
+    order: bank.cap > 1 ? 1 : bank.cap >= 0 ? 0.21 : (i + 0.5) / pools.length,
     pull: drawWeight(o, bank),
   }));
   crests.push(...rolls);
-  receiver.pools = crests.map(c => c.bank);
-  const sequence = folds.filter(f => f.bank.cap < 2);
-  const active = crests.filter(c => c.bank.cap < 2).sort((a, b) => a.order - b.order);
+  for (const { bank } of rolls) pools.push(bank);
+  const sequence = folds.slice();
+  const active = crests.sort((a, b) => a.order - b.order);
   const count = active.length;
   // Spread the exploratory circuits over many banks. Then group
   // consecutive arrivals from the same bank so a broad sheet peels
@@ -432,6 +415,17 @@ function distribute(receiver, rolls, phase) {
   sequence.sort((a, b) => a.arrive - b.arrive + (a.sweep - b.sweep) * 0.5);
   const tips = sequence.length >= 2 * count ? count : 0;
   for (let i = 0; i < tips; i++) sequence[i].bank = active[(phase + i) % count].bank;
+  // Thin plates have fewer folds than two full rounds. Reserve one
+  // per inlet and let the strongest lip take the unassigned middle.
+  if (!tips && sequence.length >= count) {
+    const peak = active.reduce((a, b) => (a.pull > b.pull ? a : b));
+    let i = 0;
+    for (const c of active) {
+      const n = c === peak ? 1 + sequence.length - count : 1;
+      for (let k = 0; k < n; k++) sequence[i++].bank = c.bank;
+    }
+    return;
+  }
   const weight = active.reduce((sum, c) => sum + c.pull, 0);
   const bulk = sequence.slice(tips).reduce((sum, f) => sum + f.mass, 0);
   let j = 0,
@@ -446,18 +440,108 @@ function distribute(receiver, rolls, phase) {
   }
 }
 
+// The last bend of an approach, in board coordinates in the local
+// frame of a piece. High, low and oblique inlets move with the receiver.
+// The fourth component is the phase of the roll common to all sheets
+// crossing there. The rest of the journey starts in the source frame.
+const openings = {
+  g1: [
+    [-0.77, 0.38, -0.13, 4.88],
+    [-0.58, 0.02, 0.27, 2.52],
+    [-0.51, 0.832, -0.356, 1.89],
+  ],
+  h8: [
+    [0.58, 0.36, 0.37, 0.64],
+    [-0.53, -0.035, -0.29, 5.43],
+    [0.687, 0.548, -0.29, 2.14],
+  ],
+  f1: [
+    [-0.49, 0.35, 0.06, 4.16],
+    [-0.6, 0.29, -0.04, 6.21],
+    [-0.16, 0.81, -0.36, 4.13],
+  ],
+  d8: [
+    [0.58, 0.41, 0.21, 1.72],
+    [-0.51, 0.13, -0.39, 4.34],
+    [0.73, 0.73, 0.27, 2.14],
+  ],
+  c7: [
+    [-0.39, 0.304, -0.53, 1.45],
+    [0.16, -0.31, -0.53, 1.51],
+    [-0.421, 0.451, -0.36, 2.14],
+  ],
+  c8: [
+    [-0.64, 0.59, 0.23, 2.92],
+    [-0.48, -0.25, -0.17, 4.72],
+    [-0.37, 1.1, -0.3, 5.24],
+  ],
+  e1: [
+    [0.59, 0.53, -0.4, 3.67],
+    [0.59, 0.296, -0.24, 4.16],
+    [0.53, 0.84, -0.46, 4.7],
+  ],
+  b8: [
+    [-0.74, 0.575, -0.21, 0.73],
+    [-0.703, 0.352, -0.33, 1.9],
+    [-0.34, 0.94, -0.48, 5.76],
+  ],
+  b1: [
+    [-0.71, 0.89, 0.54, 3.45],
+    [-0.438, 0.14, -0.213, 5.97],
+    [-0.46, 0.88, 0.59, 1.61],
+  ],
+};
+
+function approach(o, b) {
+  const entry = !o.tile && openings[o.id];
+  if (!entry) return;
+  const [x, y] = b.pos;
+  let i = y < -0.5 ? 1 : y > 4.1 ? 2 : 0;
+  if (o.id === 'g1') i = x > 5.5 ? 2 : y > 1.3 ? 0 : 1;
+  if (o.id === 'h8') i = y > 3.7 ? 2 : x < 5 || y < 1.1 ? 1 : 0;
+  if (o.id === 'f1') i = y > 2.3 ? 2 : y < 0.84 ? 1 : 0;
+  if (o.id === 'd8') i = y > 1.2 ? 2 : x < 1.1 ? 1 : 0;
+  return entry[i];
+}
+
+// The photographed columns have a measured supply of their own. Drain
+// the full fourfold stock through their assigned branches. Balance the
+// remaining feeds within the same receiver before splitting a wave.
+const inletStock = [1.3522564537510304, 1.6983878563019148, .3548577265102033, .5552950702476653];
+function prime({ folds, mass }) {
+  const loads = new Map();
+  for (const f of folds) {
+    const i = f.bank.cap;
+    // Favour the broad crossing rolls on either side of a narrow jet.
+    if (f.bank.independent) f.mass *= 1.12;
+    loads.set(i, (loads.get(i) || 0) + f.mass);
+  }
+  for (const i of loads.keys()) if (i >= 0) mass -= SUPPLY * inletStock[i];
+  for (const f of folds) {
+    const i = f.bank.cap;
+    f.mass *= (i < 0 ? mass : SUPPLY * inletStock[i]) / loads.get(i);
+  }
+}
+
 function launch(receiver, starts) {
   const { o, start, end, pools } = receiver;
   const span = end - start;
   const special = featured(o);
   const bends = new Map(pools.map(b => [b, bend(b, receiver)]));
+  const [x, y, z] = o.outer ? pose(o, start).pos : [o.x0, o.y0, o.z0];
+  receiver.folds = [];
   for (const { fold: f, pace, release, delay } of starts) {
     const b = f.bank;
     const { side, flip } = bends.get(b);
-    f.bend = side;
+    f.inlet = b.chute ?? b.cap + 1;
+    const inlet = special && approach(o, b);
+    if (inlet) f.inlet = -1;
+    if (special && b.cap > 1) f.inlet = b.black ? 1 : 0;
+    f.orbit = inlet ? inlet[3] : 0;
+    f.bend = inlet ? inlet.slice(0, 3) : side;
     f.flip = flip;
     f.turn = 0.78 * sin(2.39 * b.seed + o.seed) + 0.22 * f.turn;
-    const dist = hypot(b.pos[0] - o.x0, b.pos[1] - o.y0, b.pos[2] - o.z0) / o.size;
+    const dist = hypot(b.pos[0] - x, b.pos[1] - y, b.pos[2] - z) / o.size;
     const reach = o.guard ? 0.71 + 0.29 * ease(0.41, 0.64, f.guide.arrival) : 1;
     const flight = special
       ? span * reach * min(0.413, 0.232 + 0.026 * dist + 0.049 * sin(b.seed * 1.71) + 0.043 * pace)
@@ -468,8 +552,17 @@ function launch(receiver, starts) {
     const drag = special ? flight * (o.guard ? 0.42 : 0.77 + 0.19 * cos(b.seed + o.seed)) : 0;
     f.depart = max(ready, f.arrive - flight - 0.5 * drag - 0.29 * delay);
     f.peel = f.sweep + min(drag, 0.81 * (f.arrive - f.depart));
-    b.take += f.mass;
-    b.folds.push(f);
+    if (f.inlet === 2 && b.cap < 0) f.peel = min(f.peel, 1.17);
+    const pulse = f.guide.pulse;
+    // Divide only after allocating the entire train to a source. Shared
+    // edges have a single velocity, including the brake at the far end.
+    const { laps } = pulse;
+    for (const guide of f.routes) {
+      const part = { ...f, guide, mass: (f.mass * guide.weight) / f.weight, laps };
+      receiver.folds.push(part);
+      b.take += part.mass;
+      b.folds.push(part);
+    }
   }
 }
 
@@ -481,11 +574,13 @@ export function reservoirs(bodies, anatomy) {
   const bank = (o, row) => {
     const key = colors(o, row);
     if (named.has(key)) return named.get(key);
-    const [x, y, z, r, tilt, drift, cap = -1] = row;
+    const [x, y, z, r, tilt, drift, cap = -1, chute] = row;
     const b = {
       id: banks.length,
       black: o.black,
+      leg: o.leg,
       cap,
+      chute,
       pos: [x, y, z],
       radius: r,
       tilt,
@@ -503,11 +598,11 @@ export function reservoirs(bodies, anatomy) {
     const special = featured(o);
     const rows = special ? beds[o.id] : outlying(o);
     const pools = rows.map(row => bank(o, row));
-    if (special) for (const b of pools) b.channel = true;
     const { start, end, stop } = collection(o);
     // Equivalent cross section in square world units. The excess mass
     // of the distant giants is compressed as they come back to file.
     const mass =
+      SUPPLY *
       CAPTURE *
       supply[o.kind] *
       (o.tile && !special ? 0.54 : 1) *
@@ -516,7 +611,7 @@ export function reservoirs(bodies, anatomy) {
     const receiver = { o, start, end, stop, last: start, mass, folds: [], pools, height: TALL[o.kind] || 0.16 };
     receivers.push(receiver);
   }
-  const extra = crossings(banks);
+  const extra = crossings(banks, receivers);
   for (const receiver of receivers) {
     const { o, pools, start, end, stop, mass } = receiver;
     const starts = [];
@@ -528,46 +623,31 @@ export function reservoirs(bodies, anatomy) {
     const phase = Math.floor(rand() * pools.length);
     for (let j = 0; j < routes.length; j++) {
       const guide = routes[j],
-        b = pools[(j + phase) % pools.length];
+        siblings = [guide];
+      let weight = guide.weight;
+      while (routes[j + 1]?.pulse === guide.pulse) {
+        weight += routes[++j].weight;
+        siblings.push(routes[j]);
+      }
+      const b = pools[(starts.length + phase) % pools.length];
       let when = guide.arrival + 0.052 * (rand() - 0.5);
       if (o.kind === 'N') {
-        // Separate the first, light circuit from the two heavy returns.
-        when += 0.014 - 0.077 * ease(0.435, 0.296, when) - 0.099 * ease(0.826, 0.641, when) * ease(0.411, 0.548, when);
-      } else if (!o.tile) when -= 0.082 * ease(0.64, 0.35, when);
-      if (o.guard) when += 0.023 - 0.012 * when;
-      // Bring the deep fold over the shoulder while there is still a
-      // clean view through it to the next piece.
-      if (o.kind === 'N' && special) when -= (o.guard ? 0.011 : 0.077) * ease(0.65, 0.82, guide.arrival);
-      if (o.tile) when = when * 0.95;
-      // Narrow the first few lips in time. Give the faint scaffolding
-      // a beat in open water before the two large returns overtake it.
-      const first = o.kind === 'N' ? ease(0.524, 0.432, guide.arrival) : 0;
-      when -= first * (0.081 + 0.048 * ease(0.32, 0.425, guide.arrival));
-      const contour = o.kind === 'N' ? ease(0.475, 0.545, guide.arrival) * ease(0.733, 0.666, guide.arrival) : 0;
-      const surge = ease(0.59, 0.613, guide.arrival - (guide.fringe ? 0.039 : 0));
-      const upper = guide.fringe && guide.arrival > 0.58;
-      when += contour * mix(upper ? -0.116 : -0.046, 0.036, surge);
-      // The bishop enters on the second turn. Keep its high return
-      // visible a beat longer as the last stream clears the rook.
+        when += o.guard ? 0.03 : -0.042;
+      } else if (o.tile) when *= 0.95;
+      else when -= 0.082 * ease(0.64, 0.35, when);
+      // Hold the bishop's high return after the crest. Close the rook
+      // sooner to leave an interval of clear water before that turn.
       if (special && !o.tile && o.kind !== 'N') {
         const advance = o.id === 'f1' ? -0.031 : o.id === 'h8' ? 0.042 : 0.026;
         when -= advance * ease(0.31, 0.68, when);
       }
-      const sweep =
-        min((o.kind === 'N' ? 0.079 : 0.202) + 0.118 * rand(), 1.94 * (1 - when), 1.18 * when) *
-        span *
-        (1 - 0.55 * first - 0.41 * contour);
+      const sweep = min((o.kind === 'N' ? 0.102 : 0.202) + 0.118 * rand(), 1.94 * (1 - when), 1.18 * when) * span;
       // The far edge of a returning wave stays in circulation longer.
       // Its head can have settled before its last outward branch lands.
       // Give the mane and the last turn of the plinth the widest detour.
-      const last = guide.arrival;
-      const curl =
-        o.kind === 'N'
-          ? guide.fringe
-            ? ease(0.69, 0.875, last)
-            : 0.12 * ease(0.766, 0.895, last)
-          : 0.49 * ease(0.765, 0.946, last);
-      const delay = (o.guard ? 1 : 0.67) * (stop - end) * curl * (0.55 + 0.28 * sin(1.17 * j + o.seed));
+      const curl = 0.49 * ease(0.765, 0.946, guide.arrival);
+      const delay =
+        (o.guard ? (o.black ? 0.175 : 0.76) : 0.67) * (stop - end) * curl * (0.55 + 0.28 * sin(1.17 * j + o.seed));
       const arrive = start + span * when - 0.5 * sweep + delay;
       const pace = rand(),
         release = rand();
@@ -575,20 +655,32 @@ export function reservoirs(bodies, anatomy) {
         guide,
         bank: b,
         owner: o.index,
-        mass: (mass * guide.weight) / total,
+        mass: (mass * weight) / total,
+        routes: siblings,
+        weight,
+        pulse: starts.length,
         arrive,
         sweep,
         phase: rand() * 2 * PI,
-        reverse: rand() < 0.5 && !guide.forward,
+        pace: 0.964 + 0.072 * rand(),
         turn: (rand() > 0.46 ? 1 : -1) * (0.54 + 0.87 * rand()),
       };
       starts.push({ fold, pace, release, delay });
-      receiver.last = max(receiver.last, arrive + sweep);
       receiver.folds.push(fold);
     }
 
     const rolls = extra.get(o.tile ? '#' + o.id : o.id);
     if (rolls) distribute(receiver, rolls, phase);
+    if (special && o.id === 'e2') {
+      // Divert the last wave from the low bed to the western jet. Its
+      // later waterline crossing still leaves time to feed the pawn.
+      const bed = named.get(colors(o, pawnBed));
+      const last = receiver.folds.map(f => f.bank).lastIndexOf(bed);
+      const jet = bank(o, west);
+      receiver.folds[last].bank = jet;
+      pools.push(jet);
+    }
+    if (receiver.pools.some(b => b.cap >= 0)) prime(receiver);
     launch(receiver, starts);
   }
   allocate(banks, false);
@@ -597,15 +689,41 @@ export function reservoirs(bodies, anatomy) {
     if (b.cap < 0) continue;
     // Claim successive lengths of the *same* parcel train. Give the
     // nose time to arrive before pulling on the next part of the jet.
-    let assigned = 0;
+    let assigned = 0,
+      claim = 0;
     for (const f of b.folds.sort((a, c) => a.arrive - c.arrive)) {
       f.offset = assigned;
       assigned += f.mass;
-      const ready = inlets[b.cap].ready(assigned / b.initial);
+      // Wait for the complete parent before releasing a group of
+      // tributaries. All its labels traverse the common inlet together.
+      if (f.routes[0] === f.guide) claim = f.offset + (f.mass * f.weight) / f.guide.weight;
+      const ready = inlets[b.cap].ready(claim / b.initial);
       f.depart = max(f.depart, ready + 0.047);
+      // A late feed postpones the delivery itself. Otherwise the last
+      // carbon fold could be due before the cap has even received it.
+      const transit = b.cap === 0 ? 0.747 : b.cap === 1 ? 0.688 : 0.37;
+      f.arrive = max(f.arrive, f.depart + transit);
       f.peel = min(f.peel, f.sweep + 0.81 * (f.arrive - f.depart));
+      if (b.cap > 1) f.peel = min(f.peel, b.black ? 0.683 : 0.708);
+      if (b.cap === 0) f.peel = min(f.peel, 0.77 - (0.3 * claim) / b.take);
+      if (b.cap === 1) f.peel = min(f.peel, 1.19 - (0.45 * claim) / b.take);
     }
   }
+  // Allocate time for the internal walk only after the inlet clocks
+  // have settled. The leading lip and the trailing edge must both
+  // complete every return by the time their local material sets.
+  for (const r of receivers)
+    for (const f of r.folds) {
+      const { pulse, time } = f.guide;
+      const left = r.stop - f.arrive - 0.035;
+      const unit = min(
+        left / ((1 + f.laps) * pulse.longest),
+        f.laps ? (left - f.sweep) / (f.laps * pulse.longest) : Infinity,
+        (0.417 * (1 + 0.074 * sin(r.o.seed + f.phase)) * f.pace) / pulse.speed,
+      );
+      f.run = unit * time;
+      r.last = max(r.last, f.arrive + f.sweep);
+    }
   return { banks, receivers };
 }
 
@@ -619,24 +737,25 @@ export const suspended = t => 1 - ease(10.68, 14.62, t);
 export function bankPosition(b, t, caps, out = [0, 0, 0]) {
   const { pos, seed: k, radius: r, cap } = b;
   const time = 0.36 * t + k;
-  const settle = 1 - suspended(t);
+  const settle = b.leg ? ease(12.04, 14.62, t) : 1 - suspended(t);
   const inlet = cap >= 0 && caps?.[cap];
-  const tether = inlet ? 1 - ease(cap < 2 ? 2.39 : 2.81, 3.51, t) : 0;
+  const tether = inlet ? 1 - ease(inlets[cap].drained, inlets[cap].drained + .76, t) : 0;
   const coast = 1.65 * r * settle;
   const a = Math.atan2(pos[2], pos[0]);
   out[0] = pos[0] + r * 0.19 * sin(time) + cos(a) * coast;
   out[1] = pos[1] + r * 0.176 * cos(time * 1.31) + 0.16 * sin(k + t * 0.58);
   out[2] = pos[2] + r * 0.163 * sin(time * 0.87) + sin(a) * coast;
+  // The deep current runs south throughout the flight, well before
+  // the two knights withdraw their first sheets.
+  if (b.leg === 3) out[2] += .62 * (t - 9.86);
   if (b.drift) {
     const [from, to, x, y, z] = b.drift;
-    // The slow drift carries the entire roll, including its residue.
-    // Most of the motion now comes from the individual withdrawals.
-    const current = ease(from, to, t) * (b.cap >= 0 ? 1 : 0.37);
+    const current = ease(from, to, t);
     out[0] += current * x;
     out[1] += current * y;
     out[2] += current * z;
   }
-  out[1] = mix(out[1], -5.5 - r, settle);
+  out[1] = mix(out[1], min(pos[1], -5.5 - r), settle);
   if (tether) for (let j = 0; j < 3; j++) out[j] = mix(out[j], inlet[j], tether);
   return out;
 }

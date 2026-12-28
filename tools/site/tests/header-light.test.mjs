@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { easeFor, HOLD, ORDER_SECONDS, transitP } from '../../../static/site/lerp.js';
+import { easeFor, HOLD, orderEase, ORDER_SECONDS, transitP } from '../../../static/site/lerp.js';
 import { headerLight, trackLight } from '../../../static/site/scene/header-light.js';
 
 const scenes = ['cosmos', 'glass', 'folio', 'darkroom', 'ink'];
@@ -31,12 +31,14 @@ for (const touch of [false, true]) {
 }
 
 test('the gallery gives way to pale lettering over the ink, then dark lettering over the sand', () => {
-  const probe = seconds => headerLight('ink', transitP(seconds/ORDER_SECONDS), false, false);
+  const probe = seconds => headerLight('ink', transitP(orderEase(seconds/ORDER_SECONDS)), false, false);
   assert.equal(probe(.62).strength, 0);
-  assert.equal(probe(1.67).shade, 1);
+  assert.ok(probe(1.13).strength > .2 && probe(1.13).shade === 0);
+  assert.ok(probe(1.76).shade > .5, 'pale type before entering the water');
+  assert.equal(probe(2.12).shade, 1);
   assert.equal(probe(7.95).shade, 1);
-  assert.equal(probe(14.36).shade, 0);
-  assert.equal(probe(16).strength, 0);
+  assert.equal(probe(17.6).shade, 0);
+  assert.equal(probe(ORDER_SECONDS).strength, 0);
 });
 
 test('the lettering is held clear of the running track from its first touch until its lanes are timber', () => {

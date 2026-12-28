@@ -2,14 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { frameCamera, framePoints, project, startSlots, TALL, TYPES } from '../../../static/site/scene/staunton.js';
+import { DETAIL, frameCamera, framePoints, project, startSlots, TALL, TYPES } from '../../../static/site/scene/staunton.js';
 import { BED, CROSSING, DURATION, IMPACT, leads, pose, tide, track, view, waveArrival } from '../../../static/site/scene/order/passage.js';
-import { currents, INLET_SAMPLES, transitTime } from '../../../static/site/scene/order/currents.js';
+import { currents, INLET_SAMPLES, localPoint, transitTime } from '../../../static/site/scene/order/currents.js';
 import { entryRadius, waterline } from '../../../static/site/scene/order/prints.js';
 import { sculpt } from '../../../static/site/scene/order/sculpt.js';
-import { ORDER_SECONDS } from '../../../static/site/lerp.js';
+import { deposition } from '../../../static/site/scene/order/deposition.js';
+import { orderEase, orderRaw, ORDER_SECONDS, ORDER_SCREENS, transitP } from '../../../static/site/lerp.js';
 import { playbackDistance } from '../../../static/site/player.js';
-import { bodies, banks, receivers } from '../order-world.mjs';
+import { bodies, banks, collectionTime, flight, receiver, receivers } from '../order-world.mjs';
 import { bankPosition, inventory, suspended, transferred } from '../../../static/site/scene/order/pigment.js';
 
 const layouts = [
@@ -44,13 +45,20 @@ function ndc(cam, p) {
   return [x + (fx * dot(cam.right)) / dot(cam.fwd), y + (fy * dot(cam.up)) / dot(cam.fwd)];
 }
 
-test('a single dolly, level across the two impacts, travelling between the caps by 3s', () => {
-  close(ORDER_SECONDS, 15);
-  close(playbackDistance(1000 / 60, 900) * 60 * ORDER_SECONDS, 8100);
-  const rate = DURATION / ORDER_SECONDS;
-  close(rate, 1.16);
-  close(CROSSING / rate, 1.83, .005);
-  close(IMPACT / rate, 13.47, .005);
+const scene = seconds => DURATION * orderEase(seconds / ORDER_SECONDS);
+const elapsed = t => ORDER_SECONDS * orderRaw(transitP(t / DURATION));
+const delivered = (o, t) => {
+  const r = receivers[o.index];
+  return r.folds.reduce((n, f) => n + transferred(f, t).caught, 0) / r.mass;
+};
+
+test('the player holds alongside the first current without adding any manual scroll distance', () => {
+  close(ORDER_SECONDS, 20);
+  close(ORDER_SCREENS, 9);
+  const chapter = { start: 3200, end: 3200 + 900 * ORDER_SCREENS, seconds: ORDER_SECONDS };
+  close(playbackDistance(1000 / 60, 900, chapter) * 60 * ORDER_SECONDS, 8100);
+  close(elapsed(CROSSING), 2.02, 0.005);
+  close(elapsed(IMPACT), 18.03, 0.005);
   assert.ok(waterline(1.22) > waterline(1.42));
   close(waterline(CROSSING), 0);
   for (let t = 0; t <= CROSSING; t += 0.02) {
@@ -59,17 +67,11 @@ test('a single dolly, level across the two impacts, travelling between the caps 
     close(pitch, 0, 0.011);
     close(bank, 0, 0.01);
   }
-  assert.ok(track(3 * rate)[2] - leads[0][3] < 1);
-  // Measure the actual distance covered per playback frame. The source
-  // animation advances by slightly more than 1/60 s at this speed.
-  for (const layout of layouts) {
-    let prev = view(0, ...layout).eye;
-    for (let t = rate / 60; t < IMPACT; t += rate / 60) {
-      const eye = view(t, ...layout).eye;
-      const speed = Math.hypot(...eye.map((v, i) => v - prev[i])) * 60;
-      assert.ok(speed < 6.1 && (t > IMPACT - .4 || speed > .68), `camera speed ${speed} at ${t / rate}s`);
-      prev = eye;
-    }
+  // Let the shoulders leave drawn-out wakes before travelling through
+  // their original planes. These bounds are in real player seconds.
+  for (const [, , , z] of leads.slice(0, 2)) {
+    assert.ok(track(scene(4.1))[2] > z + 1.2);
+    assert.ok(track(scene(5.45))[2] < z);
   }
 });
 
@@ -78,27 +80,71 @@ test('the eye turns right, clears the rook, descends diagonally left and cranes 
   for (const layout of layouts) {
     const camera = t => view(t, ...layout);
     const at = t => camera(t).eye;
-    const right = at(5.4), crest = at(7.33), low = at(10.2);
-    assert.ok(right[0] - at(3.1)[0] > 2.5 && camera(4.92).fwd[0] > .7);
-    assert.ok(crest[1] - right[1] > 3 && camera(5.6).fwd[1] > .35);
-    const { pos, size } = pose(rook, 7.33);
+    const right = at(4.25), crest = at(6.33), low = at(9.67);
+    assert.ok(right[0] - at(3.1)[0] > 1.2 && camera(4.36).fwd[0] > .75);
+    assert.ok(crest[1] - right[1] > 2.9 && camera(4.92).fwd[1] > .27);
+    const { pos, size } = pose(rook, 6.33);
     assert.ok(crest[1] > pos[1] + TALL.R * size && Math.abs(crest[0] - pos[0]) < .7);
-    assert.ok(low[0] < crest[0] - 5 && low[1] < crest[1] - 3.4 && low[2] < crest[2] - 3);
-    const [x, y] = camera(8.43).fwd;
-    assert.ok(x < -.65 && y < -.4);
+    assert.ok(low[0] < crest[0] - 7 && low[1] < crest[1] - 3.4 && low[2] < crest[2] - 2.1);
+    const [x, y] = camera(6.90).fwd;
+    assert.ok(x < -.85 && y < -.4);
     assert.ok(at(11.9)[1] > low[1] + 4 && camera(11.6).fwd[0] > .5);
 
-    // Check acceleration as well as speed. A sharp corner can have
-    // constant speed yet still be uncomfortable during fast scrolling.
-    const dt = 1 / 60;
-    const delta = (a, b) => a.map((v, i) => (v - b[i]) / dt);
-    let prev = camera(2), velocity;
-    for (let t = 2 + dt; t < 12.8; t += dt) {
-      const next = camera(t), v = delta(next.eye, prev.eye);
-      if (velocity) assert.ok(Math.hypot(...delta(v, velocity)) < 8, `abrupt turn at ${t}`);
-      assert.ok(Math.hypot(...delta(next.fwd, prev.fwd)) < 1.25, `gaze jumped at ${t}`);
+    // Sample the actual eased passage. Check acceleration, gaze,
+    // change in angular velocity and relative zoom rate independently.
+    const hz = 120;
+    const delta = (a, b) => a.map((v, i) => hz * (v - b[i]));
+    let prev = camera(0),
+      velocity,
+      turn;
+    for (let i = 1; i < hz * ORDER_SECONDS; i++) {
+      const t = scene(i / hz);
+      if (t >= IMPACT) break;
+      const next = camera(t),
+        v = delta(next.eye, prev.eye),
+        gaze = delta(next.fwd, prev.fwd);
+      const speed = Math.hypot(...v);
+      assert.ok(speed < 5.85 && (t > IMPACT - 0.4 || speed > 0.9), 'camera speed at ' + t);
+      if (velocity) assert.ok(Math.hypot(...delta(v, velocity)) < 6.6, 'abrupt turn at ' + t);
+      assert.ok(Math.hypot(...gaze) < 1.2, 'gaze jumped at ' + t);
+      if (turn) assert.ok(Math.hypot(...delta(gaze, turn)) < 2.25, 'angular acceleration at ' + t);
+      assert.ok(hz * Math.abs(Math.log(next.window[1] / prev.window[1])) < 0.91, 'zoom at ' + t);
       prev = next;
       velocity = v;
+      turn = gaze;
+    }
+  }
+});
+
+test('the centre ray turns smoothly as the portrait lens widens and tightens', () => {
+  // The direction through the middle of a shifted crop can move quite
+  // differently from the dolly's forward axis. Include aspect ratios on
+  // both sides of the focal length limit, especially on very tall phones.
+  const hz = 120;
+  const delta = (a, b) => a.map((v, i) => (v - b[i]) * hz);
+  const sizes = [[960, 960], [768, 1024], [390, 680], [390, 844], [412, 960], [320, 900], [280, 880]];
+  for (const [w, h] of sizes) {
+    let previous, velocity;
+    for (let i = 0; i < hz * ORDER_SECONDS; i++) {
+      const t = scene(i / hz);
+      if (t >= IMPACT) break;
+      const { fwd, right, up, window: [fx, fy, x, y] } = view(t, w, h, layouts[1][2]);
+      const ray = fwd.map((v, k) => v - right[k] * x / fx - up[k] * y / fy);
+      const norm = Math.hypot(...ray);
+      const sample = [...ray.map(v => v / norm), Math.log(fy)];
+      if (previous) {
+        const rate = delta(sample, previous);
+        const at = ` at ${t}s in ${w}×${h}`;
+        assert.ok(Math.hypot(...rate.slice(0, 3)) < 1.56, 'pan' + at);
+        assert.ok(Math.abs(rate[3]) < 0.91, 'magnification' + at);
+        if (velocity) {
+          const acceleration = delta(rate, velocity);
+          assert.ok(Math.hypot(...acceleration.slice(0, 3)) < 2.85, 'pan acceleration' + at);
+          assert.ok(Math.abs(acceleration[3]) < 2.5, 'zoom acceleration' + at);
+        }
+        velocity = rate;
+      }
+      previous = sample;
     }
   }
 });
@@ -187,13 +233,14 @@ test('the diameter at the surface travels down each jet with a positive transit 
 test('each flanking current starts at rest outside the frame, grows a nose, then rolls out', () => {
   const flow = currents();
   for (const layout of layouts.slice(0, 2)) {
-    for (const [x, arrival, , z, dark] of leads.slice(2)) {
+    for (const [index, [x, arrival, , , dark]] of leads.entries()) {
+      if (index < 2) continue;
       function front(age) {
         const t = arrival + age, cam = view(t, ...layout);
         flow.prepare(t, cam, layout[0], layout[1]);
         const { jets } = flow.buffers();
         for (let j = 0; j < jets.length; j += 16) {
-          if (jets[j + 2] !== z || jets[j + 15] !== 0) continue;
+          if (jets[j + 10] !== index || jets[j + 15] !== 0) continue;
           const head = jets.slice(j + 12, j + 15);
           const [u, v] = ndc(cam, head);
           assert.equal(jets[j + 8], +dark);
@@ -217,27 +264,36 @@ test('each flanking current starts at rest outside the frame, grows a nose, then
   }
 });
 
-test('the diver leaves all four jets behind before they are removed', () => {
+test('the last inlet parcel arrives before jet geometry is retired, even in front of the lens', () => {
   const flow = currents();
-  for (const layout of layouts) {
-    let previous;
+  const feeds = banks.filter(b => b.cap >= 0);
+  for (const [w, h, box] of layouts) {
+    let hadFlow = false,
+      drained = false,
+      retired = false;
     for (let t = 2.65; t < 7; t += 1 / 60) {
-      const cam = view(t, ...layout);
-      flow.prepare(t, cam, layout[0], layout[1]);
-      const { jets } = flow.buffers();
-      if (!previous) assert.equal(jets.length, 4 * 6 * 16);
+      flow.prepare(t, view(t, w, h, box), w, h);
+      const { jets, flux, falling } = flow.buffers();
       assert.ok(jets.every(x => Math.abs(x) < 40), 'no unbounded ray near the bend');
-      if (!jets.length && previous?.length) {
-        for (let i = 0; i < previous.length; i += 16) {
-          for (const start of [i, i + 12]) {
-            const depth = cam.fwd.reduce((d, v, j) => d + v * (previous[start + j] - cam.eye[j]), 0);
-            assert.ok(depth < -1, 'current released in front of camera');
-          }
+      if (falling) {
+        assert.ok(!drained);
+        assert.equal(jets.length, 4 * 6 * 16);
+        assert.ok(flux.some(x => x > 0));
+        hadFlow = true;
+      } else {
+        for (const b of feeds) {
+          const { jet, pending } = inventory(b, t);
+          close(jet + pending, 0);
+        }
+        assert.ok(flux.every(x => x === 0));
+        if (jets.length && !retired) drained = true;
+        else {
+          assert.equal(jets.length, 0);
+          retired = true;
         }
       }
-      previous = jets.slice();
     }
-    assert.equal(previous.length, 0);
+    assert.ok(hadFlow && drained && retired);
   }
 });
 
@@ -251,8 +307,9 @@ test('all 96 bodies have distinct histories, a supply line and a destination', (
   assert.ok(bodies.some(o => o.start + o.span > IMPACT - .7));
   for (const o of bodies) {
     assert.ok(o.start + o.span < o.land && o.land < IMPACT);
-    assert.ok(o.span > 2.8);
-    const { folds, start, end, mass } = receivers[o.index];
+    const { folds, start, end, last, mass } = receivers[o.index];
+    assert.ok(o.span > (o.leg ? 1.28 : 2.8));
+    assert.ok(elapsed(last) - elapsed(start) > 1.4);
     const t = start + .62 * (end - start);
     assert.ok(folds.length >= (o.tile ? 10 : 30));
     const cargo = folds.map(f => transferred(f, t));
@@ -280,25 +337,29 @@ test('all 96 bodies have distinct histories, a supply line and a destination', (
   close(tide(IMPACT + 0.55), 0);
 });
 
-test('the featured square and all six types of pieces form in frame on both layouts', () => {
-  for (const o of bodies.filter(o => o.star))
+test('the featured square and all six types stay in frame through the middle of the intake', () => {
+  for (const r of receivers.filter(({ o }) => o.leg)) {
+    const { o } = r;
     for (const layout of layouts.slice(0, 2)) {
-      const t = o.start + o.span * (o.tile ? 0.84 : 0.79);
-      const {
-        pos: [x, y, z],
-        size,
-      } = pose(o, t);
-      const uv = ndc(view(t, ...layout), [x, y + size * (TALL[o.kind] || 0) * 0.68, z]);
-      assert.ok(
-        uv.every(v => Math.abs(v) < 0.93),
-        `${o.kind} outside the frame at ${t} (${uv})`
-      );
+      for (const part of [0.5, 0.6, 0.7]) {
+        const t = collectionTime(r, part);
+        const p = localPoint([0, o.tile ? 0 : 0.68 * TALL[o.kind], 0], pose(o, t));
+        const cam = view(t, ...layout);
+        const uv = ndc(cam, p);
+        assert.ok(cam.fwd.reduce((d, v, i) => d + v * (p[i] - cam.eye[i]), 0) > 0);
+        assert.ok(
+          uv.every(v => Math.abs(v) < 0.84),
+          o.id + ' outside the frame at ' + t,
+        );
+      }
     }
+  }
 });
 
-test('the featured pieces draw from multiple elevations and depths and leave moving banks behind', () => {
-  const featured = receivers.filter(({ o }) => o.star || o.guard);
-  assert.equal(featured.length, 11);
+test('the nine pieces and the first square gather every local source from several depths', () => {
+  const featured = receivers.filter(({ o }) => o.leg);
+  assert.equal(featured.length, 10);
+  assert.equal(new Set(featured.filter(r => !r.o.tile).map(r => r.o.kind)).size, 6);
   for (const { o, start, end, stop, mass, folds, pools } of featured) {
     assert.ok(pools.length >= 4);
     const centers = pools.map(b => bankPosition(b, start));
@@ -306,16 +367,17 @@ test('the featured pieces draw from multiple elevations and depths and leave mov
     const z = centers.map(p => p[2]);
     assert.ok(Math.max(...z) - Math.min(...z) > 2.2);
     const loose = t => folds.reduce((sum, f) => sum + transferred(f, t).free, 0);
-    const early = start + .41 * (end - start), late = start + .8 * (end - start);
-    assert.ok(loose(early) > .28 * mass && loose(late) < .18 * mass, o.id);
+    const early = start + 0.33 * (end - start),
+      late = start + 0.8 * (end - start);
+    assert.ok(loose(early) > 0.45 * mass && loose(late) < 0.04 * mass, o.id);
     const active = folds.filter(f => transferred(f, early).travelling > 0);
     assert.ok(new Set(active.map(f => f.bank)).size >= 3);
     for (const bank of pools) {
       const drawn = folds.filter(f => f.bank === bank);
       assert.ok(drawn.length > 0 && drawn.every(f => f.arrive + f.sweep < stop));
-      const at = bankPosition(bank, stop), after = bankPosition(bank, stop + .4);
-      assert.ok(Math.hypot(...at.map((x, j) => x - after[j])) > .01, 'residual ink still turns');
-      close(inventory(bank, stop).unclaimed, bank.free);
+      const at = bankPosition(bank, start), after = bankPosition(bank, start + .4);
+      assert.ok(Math.hypot(...at.map((x, j) => x - after[j])) > .01, 'the loose ink drifts');
+      close(suspendedMass(bank, stop), 0);
     }
   }
 });
@@ -349,15 +411,14 @@ test('each piece and square receives an exclusive, finite share of its own pigme
 });
 
 test('the main suspension lasts through the close views, drains before the strike and leaves only the low shoals', () => {
-  const ratio = DURATION/ORDER_SECONDS;
   let prev = 1;
   for (let i=0; i<=960; i++) {
     const amount = suspended(i*DURATION/960);
     assert.ok(amount>=0 && amount<=prev);
     prev = amount;
   }
-  assert.ok(suspended(8*ratio)>.5);
-  assert.ok(suspended(12*ratio)<.1);
+  assert.ok(suspended(scene(13)) > .95);
+  assert.ok(suspended(scene(16.5)) < .1);
   close(suspended(IMPACT-.03),0);
   for (const bank of banks) {
     const [, y] = bankPosition(bank, IMPACT);
@@ -395,31 +456,86 @@ function contour(cam, t, o, vertices) {
   return { left, right, top, bottom, height:(top-bottom)/2, g };
 }
 
-test('the dolly passes between two real tiles and cranes between the opposing knights', () => {
-  const tiles = ['e1', 'f1'].map(id => bodies.find(o => o.tile && o.id === id));
-  const knights = ['b8', 'b1'].map(id => bodies.find(o => o.kind === 'N' && o.id === id));
-  const shell = sculpt('N').vertices;
-  for (const layout of layouts) {
-    const cam = view(6.7, ...layout);
-    for (const [i, tile] of tiles.entries()) {
-      const { pos, g } = pose(tile, 6.7);
-      const side = ndc(cam, pos)[0] * (i ? 1 : -1);
-      assert.ok(g > .97 && side > .5 && side < 1.3, tile.id);
-      assert.ok(cam.eye[2] > pos[2] && view(8.9, ...layout).eye[2] < pose(tile, 8.9).pos[2]);
+test('one square hints at the board, then the other 63 close in staggered groups on the crane', () => {
+  const tiles = receivers.filter(r => r.o.tile);
+  const field = deposition();
+  for (const r of tiles) field.fill(r);
+  const begun = t => tiles.filter(r => r.firstSet < t);
+  const closed = t => tiles.filter(r => r.stop <= t);
+  assert.deepEqual(
+    begun(11.39).map(r => r.o.id),
+    ['e5'],
+  );
+  assert.equal(closed(5.1).length, 1);
+  assert.equal(closed(12.5).length, 1);
+  assert.ok(begun(12.25).length > 20 && begun(12.25).length < 48);
+  assert.ok(closed(13.4).length > 12 && closed(13.4).length < 32);
+  assert.equal(closed(IMPACT - 0.8).length, 64);
+  for (const r of tiles.filter(({ o }) => ['e1', 'f1'].includes(o.id))) {
+    for (const layout of layouts) {
+      const cam = view(6.14, ...layout);
+      const { pos, g } = pose(r.o, 6.14);
+      // The dolly still crosses their depth, now above two empty
+      // sites. An early rectangle here would obscure the tower.
+      close(g, 0);
+      assert.ok(pos[1] < cam.eye[1] - 5 && cam.eye[2] > pos[2]);
+      assert.ok(view(9.7, ...layout).eye[2] < pose(r.o, 9.7).pos[2]);
     }
-    // Both inner contours remain in view and leave a clear channel. The
-    // lens starts below the muzzles and rises above them as the gap narrows.
-    for (const t of [10.95, 11.35, 11.54, 11.7]) {
-      const camera = view(t, ...layout);
-      const [left, right] = knights.map(o => contour(camera, t, o, shell));
-      assert.ok(left.right < -.05 && left.right > -.7);
-      assert.ok(right.left > .05 && right.left < .7);
-      if (t === 11.7) assert.ok(left.height > 2 && right.height > .8);
-      if (t === 10.95 || t === 11.7) for (const o of knights) {
-        const { pos, size, g } = pose(o, t);
-        close(g, 1);
-        assert.equal(camera.eye[1] > pos[1] + size * .66, t === 11.7);
+  }
+});
+
+test('the king and both opposing knight profiles share the frame before the crane passes the muzzles', () => {
+  const knights = ['b8', 'b1'].map(id => bodies.find(o => o.kind === 'N' && o.id === id));
+  const king = bodies.find(o => o.id === 'e1' && o.kind === 'K');
+  const shell = sculpt('N').vertices,
+    cross = sculpt('K').vertices;
+  const start = 10.79,
+    end = 11.42;
+  assert.ok(elapsed(end) - elapsed(start) > 1.1);
+  for (const layout of layouts) {
+    const narrow = layout[0] < layout[1];
+    for (let i = 0; i <= 24; i++) {
+      const t = start + ((end - start) * i) / 24;
+      const cam = view(t, ...layout);
+      const [left, right] = knights.map(o => contour(cam, t, o, shell));
+      const middle = contour(cam, t, king, cross);
+      for (const box of [left, right, middle]) {
+        assert.ok(box.left > -1 && box.right < 1 && box.top < 1 && box.bottom > -1, 'profile clipped at ' + t);
       }
+      assert.ok(left.right < -0.08 && right.left > 0.08);
+      assert.ok(middle.left > left.right && middle.right < right.left, 'overlap at ' + t);
+      assert.ok(Math.min(left.height, right.height) > (narrow ? 0.14 : 0.48));
+    }
+    for (const o of knights) {
+      assert.ok(delivered(o, start) < 0.58 && delivered(o, end) > 0.78);
+      for (const t of [start, 11.7]) {
+        const { pos, size } = pose(o, t);
+        assert.equal(view(t, ...layout).eye[1] > pos[1] + size * 0.66, t === 11.7);
+      }
+    }
+    const [large, far] = knights.map(o => contour(view(11.7, ...layout), 11.7, o, shell));
+    assert.ok(large.height > (narrow ? 0.4 : 1.2) && far.height > (narrow ? 0.28 : 0.78));
+    assert.ok(large.right < 0 && far.left > 0.05);
+  }
+});
+
+test('both manes have room beside the king on tablets and narrow split screens', () => {
+  const shapes = ['b8', 'e1', 'b1'].map(id => {
+    const body = bodies.find(o => !o.tile && o.id === id);
+    return [body, sculpt(body.kind).vertices];
+  });
+  const sizes = [[960, 960], [768, 1024], [820, 1180], [360, 800], [320, 760], [320, 900], [280, 880]];
+  for (const [w, h] of sizes) {
+    for (let i = 0; i <= 24; i++) {
+      const t = 10.79 + 0.63 * i / 24;
+      const cam = view(t, w, h, layouts[1][2]);
+      const [left, king, right] = shapes.map(([o, vertices]) => contour(cam, t, o, vertices));
+      const at = ` at ${t}s in ${w}×${h}`;
+      assert.ok(left.left < 0 && left.left > -0.95 && right.right > 0 && right.right < 0.95, 'edges' + at);
+      assert.ok(king.left - left.right > 0.025 && right.left - king.right > 0.025, 'space' + at);
+      // Use the short side of the view. A very wide field could fit all
+      // three by reducing the horses to distant specks.
+      assert.ok(Math.min(left.height, right.height) * h > 0.35 * w, 'scale' + at);
     }
   }
 });
@@ -429,10 +545,19 @@ test('the returning queen clears the opposing knight until the camera rises past
   const { vertices } = sculpt('Q');
   for (const layout of layouts) {
     for (let t=11.13; t<=11.6; t+=DURATION/900) {
-      const box = contour(view(t,...layout), t, queen, vertices);
-      // On short, wide displays the lens can see further past the
-      // knight. The returning crown may enter at the extreme right.
-      assert.ok(box.left > (layout[0] > 2*layout[1] ? .76 : 1), 'queen at '+t);
+      // The crown crosses the eye plane under the black knight. Test
+      // the two frustum planes before dividing by a depth near zero.
+      const cam = view(t, ...layout), p = pose(queen, t);
+      const [fx, fy, cx, cy] = cam.window;
+      let outsideLeft = true, below = true;
+      for (let i = 0; i < vertices.length; i += 6) {
+        const point = localPoint(vertices.subarray(i, i + 3), p);
+        const dot = axis => axis.reduce((s, x, j) => s + x * (point[j] - cam.eye[j]), 0);
+        const d = dot(cam.fwd);
+        outsideLeft &&= fx * dot(cam.right) + (1 + cx) * d < 0;
+        below &&= fy * dot(cam.up) + (1 + cy) * d < 0;
+      }
+      assert.ok(below || outsideLeft, 'returning queen at ' + t);
     }
   }
 });
@@ -474,52 +599,92 @@ test('opposing diagonals alternate before two overlapping sets of ranks descend'
   }
 });
 
-test('the knight clears the frame before the rook seals, with water between their outlines', () => {
-  const knight = bodies.find(o => o.star && o.kind === 'N');
-  const rook = bodies.find(o => o.star && o.kind === 'R');
-  const shells = [knight, rook].map(o => sculpt(o.kind).vertices);
-  // Measure the entire target contour, including the muzzle and the back
-  // edge of the battlements. The projected centres alone can hide overlap.
-  for (const layout of layouts) {
-    const portrait = layout[0] < layout[1];
-    for (const t of [5.3,5.55,5.75]) {
-      const cam = view(t,...layout);
-      const horse = contour(cam,t,knight,shells[0]), tower = contour(cam,t,rook,shells[1]);
-      assert.ok(horse.g > .78 && tower.g < .64, 'the horse takes shape first');
-      assert.ok(horse.left > -.94 && tower.right < .94);
-      assert.ok(tower.left - horse.right > .14, 'leave an open channel between the two pieces');
-      assert.ok(horse.height < .46 && tower.height < .32, 'no oversized foreground pair');
-      assert.ok(horse.height > (portrait ? .1 : .24));
+test('the full silhouette of each of the nine pieces fits at its flyby', () => {
+  const sizes = [[1080, 940], [960, 960], [880, 1024], [768, 1024], [820, 1180], [412, 960], [320, 920]];
+  const screens = [...layouts, ...sizes.map(([w, h]) => [w, h, layouts[1][2]])];
+  for (const { pieces, pass } of flight) {
+    for (const [i, id] of pieces.entries()) {
+      const { o } = receiver(id);
+      const { vertices } = sculpt(o.kind);
+      for (const layout of screens) {
+        const [w, h] = layout;
+        for (const dt of [-0.12, -0.06, 0, 0.06]) {
+          const t = pass[i] + dt;
+          const box = contour(view(t, ...layout), t, o, vertices);
+          const at = id + ' at ' + t + ' in ' + w + '×' + h;
+          assert.ok(box.left > -1 && box.right < 1 && box.top < 1 && box.bottom > -1, at);
+          assert.ok(box.height * h > 0.26 * Math.min(w, h), 'scale of ' + at);
+        }
+      }
     }
-    const cam = view(6.45,...layout);
-    const tower = contour(cam,6.45,rook,shells[1]);
-    assert.ok(tower.g > .8 && tower.g < .9 && tower.left > -1 && tower.right < 1);
-    assert.ok(tower.height > (portrait ? .14 : .36) && tower.height < .49);
-    assert.ok(contour(cam,6.45,knight,shells[0]).right < -1);
   }
 });
 
-test('the descent picks out the bishop, queen, pawn and finally the king in turn', () => {
-  const pieces = Object.fromEntries(bodies.filter(o => !o.tile).map(o => [o.id, o]));
-  const pairs = [[7.88, 'f1', 'd8'], [8.63, 'c7', 'd8'], [9.82, 'c8', 'e1']];
-  for (const layout of layouts.slice(0, 2)) {
-    function sight(id, t) {
-      const o = pieces[id], { pos, size, g } = pose(o, t);
+test('water stays visible between the knight and rook as they finish their intake', () => {
+  const [knight, rook] = ['g1', 'h8'].map(id => receiver(id).o);
+  const shells = [knight, rook].map(o => sculpt(o.kind).vertices);
+  for (const layout of layouts) {
+    const portrait = layout[0] < layout[1];
+    for (let i = 0; i <= 16; i++) {
+      const t = 4.41 + i / 60;
       const cam = view(t, ...layout);
-      const [x, y, z] = pos;
-      const [u, top] = ndc(cam, [x, y + size * TALL[o.kind], z]);
-      const [, foot] = ndc(cam, pos);
-      assert.ok(o.star && g > .69 && Math.abs(u) < .85 && top < 1 && foot > -1, `${id} framed at ${t}`);
-      return { u, height: (top - foot) / 2, g };
+      const horse = contour(cam, t, knight, shells[0]), tower = contour(cam, t, rook, shells[1]);
+      assert.ok(delivered(knight, t) > delivered(rook, t) + .05);
+      assert.ok(horse.left > -.94 && tower.right < .94);
+      assert.ok(tower.left - horse.right > .18, 'open channel between the two silhouettes');
+      assert.ok(horse.height < .60 && tower.height < .34);
+      assert.ok(horse.height > (portrait ? .17 : .38));
     }
-    for (const [t, a, b] of pairs) {
-      const left = sight(a, t), right = sight(b, t);
-      assert.ok(right.u - left.u > .43 && Math.min(left.height, right.height) > (a === 'c7' ? .1 : .13));
-      assert.ok(Math.max(left.g,right.g) > .82 && Math.min(left.g,right.g) < .81,
-        'one piece is settling while the next is still gathering');
+    const t = flight[0].pass[2], cam = view(t, ...layout);
+    const tower = contour(cam, t, rook, shells[1]);
+    const horse = contour(cam, t, knight, shells[0]);
+    close(delivered(rook, t), 1);
+    assert.ok(tower.left > 0 && tower.right < .9 && tower.height > (portrait ? .2 : .5));
+    assert.ok(horse.left < -1 && horse.right < 0);
+  }
+});
+
+test('the bishop and pawn part either side of the queen on the descent', () => {
+  const trio = flight[1].pieces.map(id => receiver(id).o);
+  const shells = trio.map(o => sculpt(o.kind).vertices);
+  for (const layout of layouts) {
+    const sight = t => trio.map((o, i) => contour(view(t, ...layout), t, o, shells[i]));
+    for (let i = 0; i <= 12; i++) {
+      const first = 7.33 + i / 60;
+      const [bishop, pawn] = sight(first);
+      assert.ok(bishop.left > -1 && bishop.right < 0 && pawn.right < .92);
+      assert.ok(pawn.left - bishop.right > .15);
+      assert.ok(delivered(trio[0], first) > delivered(trio[1], first) + .24);
+      const second = 7.77 + i / 60;
+      const [, middle, queen] = sight(second);
+      assert.ok(middle.left > 0 && middle.right < .98 && queen.left > -.8);
+      assert.ok(middle.left - queen.right > .08);
+      assert.ok(delivered(trio[1], second) > delivered(trio[2], second) + .1);
     }
-    for (const [id, t] of [['e2', 4.83], ['f1', 7.86], ['e1', 10.3]]) {
-      assert.ok(sight(id, t).height > (layout[0] > layout[1] ? .4 : .17), id);
+    const [, pawn, queen] = sight(flight[1].pass[2]);
+    assert.ok(queen.right < 0 && queen.left > -.94 && pawn.left > .25 && pawn.right > 1);
+  }
+});
+
+test('the bishop presents its open diagonal as the second bank parts', () => {
+  const [x, y, endX, endY, radius] = DETAIL.slit;
+  const length = Math.hypot(endY - y, endX - x);
+  // A ray through the slit can drift at most the width of the cut
+  // while crossing the two cheeks (roughly .3 board units).
+  const normal = [(endY - y) / length, (x - endX) / length, 0];
+  const id = 'f1', start = 7.33;
+  const o = bodies.find(o => !o.tile && o.id === id);
+  for (const layout of layouts.slice(0, 2)) {
+    for (let i = 0; i <= 16; i++) {
+      const t = start + i / 60;
+      const camera = view(t, ...layout),
+        p = pose(o, t);
+      const axis = localPoint(normal, { rot: p.rot, size: 1, pos: [0, 0, 0] });
+      const centre = localPoint([(x + endX) / 2, (y + endY) / 2, 0], p);
+      const ray = centre.map((v, j) => v - camera.eye[j]);
+      const sine = Math.abs(ray.reduce((sum, v, j) => sum + v * axis[j], 0)) / Math.hypot(...ray);
+      assert.ok(.3 * sine / Math.sqrt(1 - sine * sine) < 2 * radius, id + ' at ' + t);
+      assert.ok(ndc(camera, centre).slice(0, 2).every(v => Math.abs(v) < .93));
     }
   }
 });
@@ -529,30 +694,28 @@ function suspendedMass(bank, t) {
   return inventory(bank, t).unclaimed + bank.folds.reduce((sum, f) => sum + transferred(f, t).free, 0);
 }
 
-test('the bank and descent pass one world-space curl from different depths', () => {
-  // A single source under the king is visible through the preceding
-  // turn, before the lens is pointed at the king itself.
-  const king = receivers.find(r => r.o.kind === 'K' && !r.o.black);
-  const bank = king.pools.find(b => b.pos[1] < 0 && b.pos[2] > 0);
-  const shot = ([w,h,r], seconds) => {
-    const t = seconds * DURATION / ORDER_SECONDS, cam = view(t,w,h,r);
-    const p = bankPosition(bank, t), [x,y] = ndc(cam,p);
-    assert.ok(Math.abs(x)<.66 && Math.abs(y)<.62, 'curl stays in the crop');
+test('a roll approaches the lens on the last turn and peels into the black knight', () => {
+  const bank = receiver('b8').pools.find(b => b.drift);
+  const shot = (layout, t) => {
+    const cam = view(t, ...layout);
+    const p = bankPosition(bank, t), [x, y] = ndc(cam, p);
+    assert.ok(Math.abs(x) < .4 && Math.abs(y) < .45, 'curl stays in the crop');
     assert.ok(suspendedMass(bank, t) > .2);
-    return {p, depth:cam.fwd.reduce((v,k,i)=>v+k*(p[i]-cam.eye[i]),0)};
+    return { p, depth: cam.fwd.reduce((v, k, i) => v + k * (p[i] - cam.eye[i]), 0) };
   };
-  for(const layout of layouts.slice(0,2)) {
-    const first = shot(layout,6.60), second = shot(layout,7.82);
-    assert.ok(second.depth > 0 && second.depth < first.depth*.6, 'the camera closes on the roll');
-    assert.deepEqual(first.p, shot(layouts[0],6.60).p, 'same world point across layouts and reverse seeks');
+  for (const layout of layouts) {
+    const first = shot(layout, 9.42), second = shot(layout, 10.32);
+    close(suspendedMass(bank, 9.42), bank.initial);
+    assert.ok(second.depth > 0 && second.depth < first.depth * .6, 'the camera closes on the roll');
+    assert.deepEqual(first.p, shot(layouts[0], 9.42).p, 'same world point across layouts and reverse seeks');
   }
 });
 
-test('both pigments remain at multiple depths behind the flight and landing', () => {
+test('both pigments occupy several depths at the approaches and the landing', () => {
   const flow = currents();
   for (const layout of layouts.slice(0, 2)) {
     // Sample only the atmosphere, before the pieces add their local ink.
-    for (const t of [2.6, 3.5, 6, 8.5, 9.5, 11.5, 13.6, 14.7, IMPACT - .025]) {
+    for (const t of [2.6, 3.5, 6, 6.38, 9.5, 9.9, 10.16, 13.6, 14.7, IMPACT - .025]) {
       const cam = view(t, ...layout);
       flow.prepare(t, cam, layout[0], layout[1]);
       const { wash } = flow.buffers();

@@ -156,7 +156,6 @@ html[data-theme="dark"]:not([data-scrolled]) body[data-style="darkroom"] .site-h
 }
 html:not([data-scrolled]) body[data-style="darkroom"] .site-header .site-nav a,
 .site-header[data-safelight] .site-nav a { opacity: 1; }
-html[data-theme="dark"] .site-header[data-studio] { color: #fff1dc; }
 .contact { position: relative; isolation: isolate; }
 .contact::after {
   content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;

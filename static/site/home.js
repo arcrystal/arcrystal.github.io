@@ -9,9 +9,9 @@
 // and the cover's state; everything else is measured on resize.
 import { mountTrain } from './train.js';
 import { createCover, sectionCaption } from './cover.js';
-import { galleryLayout, fitCaption } from './mountain-print.js';
+import { galleryLayout, fitCaption, printEdges } from './mountain-print.js';
 import { onTick, clamp } from './lib/util.js';
-import { approach, smoothstep, seamAt, HOLD, HELD, holdAt, holdFor, easeFor, cosmosScrollFollower, darkroomScrollFollower, racingScrollFollower, ORDER_SCENE, transitP } from './lerp.js';
+import { approach, smoothstep, seamAt, HOLD, HELD, holdAt, holdFor, easeFor, cosmosScrollFollower, darkroomScrollFollower, racingScrollFollower, ORDER_SECONDS, ORDER_SCENE, transitP } from './lerp.js';
 import { headerLight, trackLight } from './scene/header-light.js';
 import { NOVAE } from './scene/dew-config.js';
 import { scienceInk } from './scene/science-ink.js';
@@ -63,7 +63,8 @@ export function mount(main, ctx) {
     if (width === paperWidth && height === paperHeight && bottom === paperTop) return;
     paperWidth = width; paperHeight = height; paperTop = bottom;
     const sheetHeight = Math.max(height, bottom + (width < height ? 222 : 150));
-    const layout = fitCaption(galleryLayout(width, height, aspects), sheetHeight, bottom);
+    const layout = fitCaption(galleryLayout(width, height, aspects), sheetHeight, bottom)
+      .map(item => ({ ...item, rect: printEdges(item.rect) }));
     paperLayout = layout;
     journey.measure(layout);
     archive.style.setProperty('--print-height', sheetHeight + 'px');
@@ -182,12 +183,12 @@ export function mount(main, ctx) {
   };
   // Advance the camera once per tick. The header, caption, artwork and
   // live prints all read that same sample, even as a wheel step settles.
-  let photoHold, racingHold, scienceHold, inkHold, playerCarry;
+  let photoHold, racingHold, scienceHold, inkHold, playerCarry, inkResize;
   function holdState(hold, dt) {
     if (hold.sy !== frameY || dt !== undefined) {
       // During playback take the exact distance, including fractions of
       // a pixel, and keep the manual wheel filter on that same sample.
-      const carry = hold.follow ? playerCarry?.() : null;
+      const carry = hold.follow || hold.passage ? playerCarry?.() : null;
       const { y, p } = holdAt(frameY + (carry ?? 0), hold.top, hold.h, vh, hold.leadIn, hold.leadOut);
       // WebKit can truncate a fractional chapter jump to the preceding
       // CSS pixel. Leave the gallery clickable and start the live game
@@ -231,7 +232,7 @@ export function mount(main, ctx) {
     // sample before the browser can clamp scrollY to the new page height.
     const passageIndex = sections.findIndex(s => s.hold?.passage);
     const resized = vw !== main.clientWidth || vh !== innerHeight;
-    const resume = resized ? sections[passageIndex]?.hold?.raw : null;
+    const resume = resized ? inkResize?.progress ?? inkHold?.raw : null;
     const opening = resized && cover.enabled && chapterTimes?.[0];
     const progress = opening && (scrollY-opening.start)/(opening.end-opening.start);
     vw = main.clientWidth; vh = innerHeight; headH = header?.offsetHeight || 64;
@@ -321,6 +322,7 @@ export function mount(main, ctx) {
     // Keep the Chess link's click mask aligned with the live board during the hold.
     const chessHeld = sections.find(s => s.stick && s.board && s.style === 'ink');
     inkHold = chessHeld?.hold;
+    if (!inkHold) inkResize = undefined;
     getScene()?.setInkBoard?.(chessHeld
       ? [chessHeld.board[0], chessHeld.board[1] - chessHeld.stick.shift, chessHeld.board[2], chessHeld.board[3]]
       : null);
@@ -350,14 +352,19 @@ export function mount(main, ctx) {
       // The glass and the sky finish in the lower part of the viewport.
       // Read the live illustration when the heading reaches the masthead.
       return { start: hold.top - hold.leadIn * vh, end,
-        rest: Math.max(end, top - headH - 12), room: stick?.room || 0 };
+        rest: Math.max(end, top - headH - 12), room: stick?.room || 0, seconds: hold.passage ? ORDER_SECONDS : undefined };
     });
     if (resizeHolds && progress > 0 && progress < 1) {
       const {start, end} = chapterTimes[0];
       scrollTo({top:start+progress*(end-start), behavior:'instant'});
     } else if (resume > 0 && resume < 1 && sections[passageIndex]?.hold?.passage) {
       const { start, end } = chapterTimes[passageIndex];
-      scrollTo({ top: start + resume * (end - start), behavior: 'instant' });
+      // WebKit truncates scrollTo to a reachable pixel. Carry the original
+      // fraction through a series of resizes so a rotation back to the first
+      // layout restores the exact frame. Normal scroll still samples scrollY.
+      const top = Math.round(start + resume * (end - start));
+      inkResize = { top, progress: resume };
+      scrollTo({ top, behavior: 'instant' });
     }
   }
   measure();
@@ -510,11 +517,13 @@ export function mount(main, ctx) {
     let onCover = true, light;
     let style = 'house', filterOverhead = false, shade = null, dawn = 0, studio = 0;
     for (let i = 0; i < sections.length; i++) {
-      const s = sections[i];
-      if (y >= s.top && y < s.top + s.h) {
+      const s = sections[i], next = sections[i + 1];
+      // If the water context is lost, the prints still have their
+      // reading spacer. The still seam can cross the masthead there.
+      const room = next?.seam ? s.stick?.room || 0 : 0;
+      if (y >= s.top && y < s.top + s.h + room) {
         onCover = false;
         style = s.style;
-        const next = sections[i + 1];
         if (style === 'cosmos') {
           shade = 100;
           // Gravity already owns the full sky during the lead-in.
@@ -567,6 +576,12 @@ export function mount(main, ctx) {
         }
         break;
       }
+    }
+    // The prints lift through the gallery and its spacer before Chess
+    // reaches the header. Expose the letters on the camera's clock.
+    if (style !== 'ink' && inkHold?.raw > 0 && inkHold.raw < 1) {
+      const water = headerLight('ink', transitP(inkHold.target), root.dataset.theme === 'dark', coarse.matches || vw < 700);
+      if (water.strength >= .005) { onCover = false; light = water; style = 'ink'; }
     }
     // The running track, where its band is on screen: the oval in its measured box (trackFrame).
     const race = sections.find(s => s.style === 'glass' && s.card);
@@ -621,6 +636,7 @@ export function mount(main, ctx) {
     else header?.removeAttribute('data-exposure');
     header?.toggleAttribute('data-safelight', style === 'darkroom');
     header?.toggleAttribute('data-glacier', style === 'glass');
+    header?.toggleAttribute('data-passage', style === 'ink');
     if (ink) header?.style.setProperty('--l-ink', ink); else header?.style.removeProperty('--l-ink');
   }
   scope.add(() => {
@@ -631,6 +647,7 @@ export function mount(main, ctx) {
     header?.removeAttribute('data-wet-filter');
     header?.removeAttribute('data-safelight');
     header?.removeAttribute('data-glacier');
+    header?.removeAttribute('data-passage');
     header?.style.removeProperty('--local-light');
     header?.style.removeProperty('--local-tone');
     header?.removeAttribute('data-exposure');
@@ -678,13 +695,16 @@ export function mount(main, ctx) {
     if (nextY !== lastY && inkHold?.raw > 0 && inkHold.raw < 1 &&
         (vh !== innerHeight || vw !== main.clientWidth)) return;
     frameY = nextY;
+    if (inkResize && frameY !== inkResize.top) inkResize = undefined;
     vel = approach(vel, (frameY - lastY) / Math.max(dt, 1 / 120) / Math.max(vh, 1), dt, 0.12);
-    const before = photoHold?.raw, raceBefore = racingHold?.raw, skyBefore = scienceHold?.raw;
+    const before = photoHold?.raw, raceBefore = racingHold?.raw, skyBefore = scienceHold?.raw, inkBefore = inkHold?.raw;
     if (scienceHold) holdState(scienceHold, dt);
     if (photoHold) holdState(photoHold, dt);
     if (racingHold) holdState(racingHold, dt);
+    if (inkHold) holdState(inkHold, dt);
     frameGlass();
-    if (frameY !== headerY || photoHold?.raw !== before || racingHold?.raw !== raceBefore || scienceHold?.raw !== skyBefore) {
+    if (frameY !== headerY || photoHold?.raw !== before || racingHold?.raw !== raceBefore ||
+        scienceHold?.raw !== skyBefore || inkHold?.raw !== inkBefore) {
       headerInk(frameY);
       headerY = frameY;
     }
@@ -742,8 +762,8 @@ export function mount(main, ctx) {
           // the maximum lag of the small wheel-step filter in order/mount.
           const dive = sections[i + 1]?.hold;
           if (b === archive && y < 0 && dive?.passage &&
-              holdState(dive).raw * ORDER_SCENE.duration < CROSSING + .5) y = 0;
-          if (s.board && holdState(s.hold).raw > .89) y = bandTop(s);
+              holdState(dive).target * ORDER_SCENE.duration < CROSSING + .5) y = 0;
+          if (s.board && holdState(s.hold).target > .89) y = bandTop(s);
         }
         if (s.style === 'folio' || s.style === 'glass' || s.style === 'house' || s.style === 'ink') {
           // Fade the outgoing tile's lettering under the fixed navigation.
@@ -762,6 +782,13 @@ export function mount(main, ctx) {
         const at = arrived.get(b);
         const e = at && !motion.paused ? clamp((performance.now() - at) / ARRIVE_MS) : 0;
         const st = { region: [0, y, vw, h], mode: 0, a: STYLE_ID[s.style] ?? 0, vel: clamp(vel, -3, 3), e: e < 1 ? e : 0, keep: keepAt(s) };
+        if (b === archive && inkHold?.raw > 0 && inkHold.raw < 1) {
+          // The departing seam already draws the darkroom at the top.
+          // Leave the full region in place for the dust's coordinates.
+          const edge = photoHold?.raw === 1 && photoHold.y <= 0 ? Math.max(y, photoHold.y + vh) : y;
+          const bottom = Math.min(y + h, journey.backdropBottom(inkHold.target, vh));
+          st.clip = [0, edge, vw, Math.max(0, bottom - edge)];
+        }
         if (i===0) st.print=cover.pendingPrint();
         if (s.style === 'cosmos') st.sky = skyAt(s);
         if (s.style === 'folio') {
@@ -881,7 +908,7 @@ export function mount(main, ctx) {
                 return null;
               }
               const [x, top, width, height] = c.board;
-              journey.draw(raw, vw, vh, [x, top + bandTop(c), width, height],
+              journey.draw(p, vw, vh, [x, top + bandTop(c), width, height],
                 main.hasAttribute('data-playing-page') ? 0 : dt);
             }
             // A fast seek can skip the last active frame of a transition.
@@ -893,8 +920,8 @@ export function mount(main, ctx) {
             const cap = captions.get(i);
             if (cap && Math.abs(cap.p - raw) > 0.002) {
               cap.p = raw;
-              cap.el.style.setProperty('--p', raw.toFixed(3));
-              if (c.hold.passage) cap.el.style.setProperty('--caption-alpha', (1 - smoothstep((raw * ORDER_SCENE.duration - ORDER_SCENE.impact + 1.12) / .84)).toFixed(3));
+              cap.el.style.setProperty('--p', (c.hold.passage ? p : raw).toFixed(3));
+              if (c.hold.passage) cap.el.style.setProperty('--caption-alpha', (1 - smoothstep((p * ORDER_SCENE.duration - ORDER_SCENE.impact + 1.12) / .84)).toFixed(3));
               if (c.style === 'cosmos') {
                 // Leave the first reflections on the river unobstructed,
                 // then clear the caption before the Science heading rises.
@@ -1090,8 +1117,8 @@ export function mount(main, ctx) {
       scene.requestChapters();
       return false;
     },
-    chapterReady: i => !scene || !sections[i]?.hold ||
-      (sections[i].hold.passage ? journey.prepare() : scene.chapterReady(sections[i].style)),
+    chapterReady: (i, expired) => !scene || !sections[i]?.hold ||
+      (sections[i].hold.passage ? journey.prepare(expired) : scene.chapterReady(sections[i].style)),
   });
 
   return {

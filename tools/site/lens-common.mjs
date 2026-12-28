@@ -91,7 +91,7 @@ export async function preparePassage(page) {
 }
 
 export async function openHome(page, base, { ink = false } = {}) {
-  await page.goto(`${base}/`, { waitUntil: 'load', timeout: 30000 });
+  await page.goto(`${base.replace(/\/$/, '')}/`, { waitUntil: 'load', timeout: 30000 });
   await page.waitFor(() => /\bgl\b/.test(document.documentElement.className), { timeout: 20000 });
   await page.waitFor(() => document.documentElement.classList.contains('visuals-ready'), { timeout: 125000 });
   if (ink) await preparePassage(page);
@@ -250,7 +250,7 @@ export const HIDE_TEXT = `body * { visibility: hidden !important }
 export async function checkHeaderContrast(page, P, threshold = 4.5) {
   const { width, regions } = await page.eval(async () => {
     const regions = [];
-    const selectors = '#site-header .brand-name, #site-header .site-nav a, #site-header [data-motion-toggle]';
+    const selectors = '#site-header .brand-name, #site-header .site-nav a, #site-header [data-motion-toggle], #site-header [data-menu-toggle]';
     for (const el of document.querySelectorAll(selectors)) {
       const { x, y, width: w, height: h } = el.getBoundingClientRect(), style = getComputedStyle(el);
       if (w < 5 || h < 5 || style.visibility !== 'visible') continue;

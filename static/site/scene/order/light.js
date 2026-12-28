@@ -1,5 +1,5 @@
 import { RIDGES, DUNES } from '../glsl/ink.js';
-import { BED } from './passage.js';
+import { BED, IMMERSED } from './passage.js';
 
 // Intersect a point with two travelling creases in the surface. The
 // changing slope of the swell displaces the image further down in the
@@ -8,10 +8,29 @@ const skylight = `
 // The rising tray reveals water and submerged ink together. The
 // gallery still shows through until the first film touches the water.
 float immersion(){
-  return smoothstep(.08,1.22,t);
+  return smoothstep(.08,${IMMERSED},t);
 }
 float channel(float time){
   return smoothstep(1.86,3.32,time)*(1.-smoothstep(10.92,13.62,time));
+}
+uniform highp sampler2D columns;
+// Integrate along the incident ray in world space. Keep the opening
+// and the three shadow bands in one linearly filtered fetch.
+vec2 corridor(vec3 p,float time){
+  vec2 q=p.xz+vec2(.31,.02)*p.y;
+  vec2 r=vec2(sin(.71*q.y-.29*q.x+.61*time),cos(.58*q.x+.34*q.y-.47*time));
+  vec2 col=.5+(q+.31*r)/36.;
+  vec4 sky=textureLod(columns,col,0.);
+  // Slowly travelling swells refract the light. Their wave crests
+  // cross the still shadows at the bottom of the column.
+  float east=smoothstep(2.6,7.4,q.x);
+  float west=smoothstep(.2,5.7,-q.y);
+  vec2 drift=vec2(3.43,-2)*sin(0.67*time+2.4)*east;
+  drift+=vec2(-3.42,-3.65)*sin(0.57*time+0.36)*west;
+  sky.r=textureLod(columns,col+drift/36.,0.).r;
+  float a=mix(sky.g,sky.b,clamp((p.y+2.6)/3.4,0.,1.));
+  a=mix(a,sky.a,clamp((p.y-.8)/3.4,0.,1.));
+  return vec2(sky.r,mix(a,1.,clamp((p.y-4.2)/3.4,0.,1.)));
 }
 float caustic(vec3 p,float time){
   vec2 uv=p.xz+vec2(.65,-.54)*p.y;
@@ -27,10 +46,9 @@ float caustic(vec3 p,float time){
 export const transmission = `
 float transmission(float d){
   float clear=smoothstep(-4.27,-1.07,t-strike);
-  float layer=smoothstep(9.38,10.84,t)*(1.-smoothstep(11.44,12.94,t));
-  float depth=d*attenuation;
-  float x=(max(depth-2.69,0.)*.147+layer*max(depth-4.28,0.)*.284)*(1.-clear);
-  return exp(-x*(.34+.73*x));
+  // Direct absorption and the widening cone of scattered light.
+  float x=max(0.,d*attenuation)*(1.-clear);
+  return exp(-x*(.016+x*(.0033+.00068*x)));
 }
 `;
 
@@ -59,7 +77,13 @@ vec4 project(vec3 p){
   vec2 pane=p.xz+vec2(.65,-.54)*p.y;
   float wave=sin(1.18*pane.x+.51*pane.y+.42*t);
   windowLight=.5+.5*sin(.72*pane.x-1.16*pane.y+.68*wave-.74*t);
-  shaft=channel(t)*caustic(p,t);
+  float activeWater=channel(t);
+  if(activeWater>0.) {
+    vec2 through=corridor(p,t);
+    float amount=(.43+.57*through.x)*through.y;
+    windowLight=mix(windowLight,.64*windowLight+.71*amount-.16,activeWater);
+    shaft=activeWater*caustic(p,t)*(.47+.88*amount);
+  } else shaft=0.;
   return vec4(vec2(dot(right,delta),dot(up,delta))*lens.xy+lens.zw*range,
               1.001*range-.055,range);
 }
@@ -109,7 +133,9 @@ ${transmission}vec3 fog(vec3 c,float d){
 }
 `;
 
-export const skyV = vs+`
+export const skyV =
+  vs +
+  `
 out vec2 uv;
 void main(){
   range=0.;
@@ -118,15 +144,17 @@ void main(){
   uv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);
   gl_Position=vec4(uv*2.-1.,.9999,1.);
 }`;
-export const skyF = fs+DUNES+`
+export const skyF =
+  fs +
+  DUNES +
+  `
 in vec2 uv;
 uniform vec2 sheetSize;
 uniform float boardGap;
-uniform vec3 carbonLight,ivoryShade,arcShade;
-uniform float tank;
-float pool(vec2 uv,vec3 center){
-  vec2 q=(uv-center.xy)*vec2(clamp(res.x/res.y,.9,1.53),1.);
-  return center.z*exp(-5.43*dot(q,q));
+uniform float studio;
+float scatter(vec3 spot) {
+  vec2 path=corridor(spot,t);
+  return (.066+.86*path.x)*(.68+.32*path.y)+.14*(path.y-.69);
 }
 
 // Gravity waves underneath a travelling train of capillary waves. The
@@ -146,6 +174,7 @@ vec2 slopeOfWater(vec2 p){
 
 void main(){
   vec2 p=uv;
+  float tank=step(.5,studio);
   vec2 dir=(p*2.-1.-lens.zw)/lens.xy;
   vec3 ray=fwd+right*dir.x+up*dir.y;
   vec3 sight=normalize(ray);
@@ -153,23 +182,28 @@ void main(){
   float f=fb(vec2(14.*slope,.31*t+.34*p.y));
   float haze=fb(vec2(4.,7.)*p+vec2(.4*eye.x+.09*eye.z,t*.22));
   vec3 rayColor=mix(vec3(.98,.924,1.),vec3(.754,.643,1.),uNight);
-  float light=pool(p,carbonLight);
-  float shade=pool(p,ivoryShade);
-  float shade2=pool(p,arcShade);
-  shade=1.-(1.-shade)*(1.-shade2);
-  vec3 lavender=mix(vec3(.915,.808,1.09),vec3(.764,.655,1.),uNight);
-  vec3 depth=mix(vec3(.184,.121,.364),vec3(.077,.057,.145),uNight);
+  vec3 lavender=mix(vec3(.915,.808,1.075),vec3(.768,.648,.995),uNight);
+  vec3 depth=mix(vec3(.189,.104,.368),vec3(.071,.043,.144),uNight);
+  float opening=1.-smoothstep(10.75,13.62,t);
   vec3 c=water(p);
-  c=mix(c,depth,shade);
-  c=mix(c,lavender,.98*light*(1.-.5*shade));
-  float opening=1.-smoothstep(10.75,13.88,t);
+  if(tank<.5 && opening>0.) {
+    // Light scattered through three depths of the water column. The
+    // view changes by parallax, even when a current has come to rest.
+    float v=scatter(eye+sight*4.72)*.23
+          + scatter(eye+sight*7.21)*.47
+          + scatter(eye+sight*9.96)*.30;
+    float sun=clamp(.131+.895*v+.078*sight.y+.122*(haze-.52),.058,1.);
+    vec3 under=mix(depth,lavender,smoothstep(-.104,1.03,sun));
+    under.b+=.105*sin(3.14159*sun);
+    c=mix(c,under,opening);
+  }
   if(tank>.5){
     vec2 q=(p-vec2(.5,.5))*vec2(1.242,1.024);
     float glow=exp(-2.61*dot(q,q));
     c=mix(mix(vec3(.358,.184,.611),vec3(.105,.076,.172),uNight),
        mix(vec3(.82,.66,1.07),vec3(.36,.24,.54),uNight),1.-smoothstep(.06,.93,length(q)));
-    c=mix(c,lavender,glow*carbonLight.z);
-    c=mix(c,depth,glow*ivoryShade.z);
+    c=mix(c,lavender,glow*(2.-studio));
+    c=mix(c,depth,glow*(studio-1.));
     opening=.24;
   }
   vec3 waterSpot=eye+sight*(4.8+1.3*(haze-.5));
@@ -179,18 +213,42 @@ void main(){
   c+=rayColor*opening*((.062+.104*p.y)*(rays-.18)+.067*caustics+.058*(haze-.5));
   float dTop=tank>.5 ? 1.-p.y : .156*(.77-sight.y)+.051*(6.4-eye.y)/6.;
   float ceiling=(1.-smoothstep(.003,.102,dTop))*(1.-smoothstep(10.85,12.52,t)*(1.-tank));
-  if(ceiling>0.){
+  if(tank>.5 || t<12.52){
     vec2 pane=eye.xz+ray.xz*((6.4-eye.y)/max(.13,ray.y));
-    vec2 wave=vec2(.189*pane.x,.148*pane.y);
+    vec2 wave=vec2(.392*pane.x,.301*pane.y);
     if(tank>.5)wave=vec2(p.x*res.x/res.y*1.46,(5.8+10.4*dTop)*dTop);
-    vec2 l=slopeOfWater(wave);
+    // A returning capillary train crosses the prevailing swell.
+    // Attenuate it once its shortest ripple spans less than a pixel.
+    vec2 l=vec2(0.);
+    vec2 wind=mat2(1.59,1.41,-1.41,1.59)*wave;
+    float limit=1.-smoothstep(.006,.034,length(fwidth(wind)));
+    // Only the last tenth of the lens sees the surface in the
+    // close study. Sample one row beyond the visible boundary so
+    // both sides of every ripple have neighbouring rays. Derivatives
+    // must run on the whole quad, including the side in open water.
+    if(dTop<.102+1.5*fwidth(dTop)){
+      l=slopeOfWater(wave);
+      vec2 ripples=slopeOfWater(wind+vec2(.016*l.y,.011*l.x)+vec2(-.042,.03)*t);
+      l+=limit*vec2(.24*ripples.y,-.47*ripples.x);
+    }
     ceiling*=mix(.41+.43*(1.-smoothstep(1.8,4.5,t)),1.,tank);
-    float y=l.y-.11-2.3*dTop;
-    float x=l.x+(p.x-.57)*1.32;
-    float sheen=exp2(-4.*x*x-3.46*y*y);
-    float glint=exp2(-6.*x*x-y*y/(.009+.11*abs(dTop)+dot(fwidth(l),fwidth(l))));
-    vec3 surface=c*(.831-.095*l.y);
-    c=mix(c,mix(surface,rayColor*1.24,clamp(.21*sheen+.79*glint,0.,1.)),ceiling);
+    // Seen from below, the sky breaks into pools at the critical
+    // angle. Water outside the window mirrors the darker column.
+    float incidence=dot(sight,normalize(vec3(.27*l.x,1.,.23*l.y)));
+    float blur=max(.019,fwidth(incidence));
+    vec2 footprint=fwidth(l);
+    if(ceiling>0.){
+      float sky=smoothstep(.661-blur,.694+blur,incidence);
+      float y=l.y-.11-2.3*dTop;
+      float x=l.x+(p.x-.57)*1.32;
+      float sheen=exp2(-4.*x*x-3.46*y*y);
+      float glint=exp2(-6.*x*x-y*y/(.009+.11*abs(dTop)+dot(footprint,footprint)));
+      vec3 surface=c*(.826-.119*l.y);
+      float silver=.19*sheen+.455*glint;
+      silver=mix(silver+.237*sky,.18*sheen+.82*glint,tank);
+      surface*=1.+.125*(sky-.5)*(1.-tank);
+      c=mix(c,mix(surface,rayColor*1.21,clamp(silver,0.,1.)),ceiling);
+    }
   }
   float submerged=immersion();
   vec3 tray=mix(vec3(.91,.612,.56),vec3(.12,.056,.079),uNight);
@@ -252,12 +310,21 @@ void main(){
     c=mix(c,sand,floorLight*mix(.53+.47*smoothstep(-.5,.97,-ray.y),1.,dry));
   }
   c*=1.-.34*dot(p-.5,p-.5)*(1.-dry);
+  // The brightest violet shafts reach the blue limit first. Preserve
+  // their gradation without desaturating the rest of the water column.
+  if(tank<.5 && opening>0.){
+    float excess=max(0.,c.b-.953);
+    c.b-=opening*excess*excess/(.039+excess);
+  }
   outColor=vec4((c+(dither(gl_FragCoord.xy)-.5)*.009)*submerged,submerged);
 }`;
 
-// Only the entrained wake under each photographic inlet and the silt
-// disturbed by the board use the three-channel wash.cpp atlas.
-export const washV = vs+RIDGES+`
+// The silt disturbed by the board shares the three-channel wash.cpp
+// atlas with the inlet skins in matter.js.
+export const washV =
+  vs +
+  RIDGES +
+  `
 out vec3 tex;
 out vec4 info;
 void main(){
@@ -289,7 +356,9 @@ void main(){
   info=data;
 }`;
 
-export const washF = fs+`
+export const washF =
+  fs +
+  `
 in vec3 tex;
 in vec4 info;
 uniform sampler2D wash;
@@ -338,7 +407,9 @@ void main(){
   outColor=vec4(rgb,opacity*transmission(range));
 }`;
 
-export const sprayV = vs+`
+export const sprayV =
+  vs +
+  `
 uniform float height, strike;
 out vec2 mote;
 out vec2 stretch;
@@ -366,7 +437,9 @@ void main(){
   float alpha=smoothstep(0.,.075,q)*(1.-smoothstep(.54,1.,q));
   mote=vec2(alpha*(.36+.64*seed),step(.44,fract(73.21*seed)));
 }`;
-export const sprayF = fs+`
+export const sprayF =
+  fs +
+  `
 in vec2 mote;
 in vec2 stretch;
 void main(){

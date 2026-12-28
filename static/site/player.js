@@ -3,6 +3,7 @@
 import { SCREENS_PER_SECOND } from './lerp.js';
 export { SCREENS_PER_SECOND };
 const MAX_WAIT = 8000;
+const SHOT_WAIT = 30000;
 const READING_MS = 2000;
 
 // Exactly one stop on the first complete frame of a chapter. In particular
@@ -16,10 +17,18 @@ export function landingBetween(list, from, to) {
   return null;
 }
 
+// A timed shot starts at its first frame, even if the gallery's reading
+// stop ended a little way uphill. A single step can cross the shared edge.
+export function timedEntryBetween(list, from, to) {
+  if (to <= from) return -1;
+  return list.findIndex(c => c.seconds && from <= Math.ceil(c.start) && to > Math.round(c.start));
+}
+
 // Never charge a hidden tab, a cold GPU pipeline or a stalled compositor
 // against the choreography. Keep fractional movement on high-refresh screens.
-export function playbackDistance(elapsedMs, height) {
-  return Math.min(Math.max(elapsedMs, 0), 1000 / 24) * SCREENS_PER_SECOND * height / 1000;
+export function playbackDistance(elapsedMs, height, chapter) {
+  const speed = chapter?.seconds ? (chapter.end - chapter.start) / chapter.seconds : SCREENS_PER_SECOND * height;
+  return Math.min(Math.max(elapsedMs, 0), 1000 / 24) * speed / 1000;
 }
 
 export function chapterAt(chapters, y) {
@@ -81,7 +90,7 @@ export function mountPlayer(main, { scope, motion, chapters, ready, layoutReady,
   });
   main.prepend(player);
 
-  let raf = 0, last = 0, carry = 0, index = -1, waiting = 0, ended = false;
+  let raf = 0, last = 0, carry = 0, index = -1, waiting = null, ended = false;
   function setLabel() {
     const text = player.hidden ? 'Play the page' : raf ? 'Pause' : ended ? 'Replay page' : 'Resume';
     label.textContent = text;
@@ -93,7 +102,8 @@ export function mountPlayer(main, { scope, motion, chapters, ready, layoutReady,
   let reading = 0, pendingSeek = null;
   function pause() {
     cancelAnimationFrame(raf);
-    raf = last = waiting = reading = 0;
+    raf = last = reading = 0;
+    waiting = null;
     pendingSeek = null;
     player.removeAttribute('data-waiting');
     setLabel();
@@ -143,14 +153,17 @@ export function mountPlayer(main, { scope, motion, chapters, ready, layoutReady,
       else raf = requestAnimationFrame(step);
       return;
     }
-    // A direct chapter jump can beat the background preparation of a later
-    // effect. Hold only this playback, briefly, with every control still live.
+    // Both chapter jumps and automatic arrivals can beat preparation.
+    // Only the player waits. Scroll, pause and chapter controls stay live.
     if (waiting) {
-      if (t < waiting && !chapterReady(index)) {
+      // A timed chapter must release its hold before we continue without
+      // the shot. Otherwise a late reply could appear halfway through it.
+      const expired = waiting.hiddenAt == null && t >= waiting.until;
+      if ((!expired || waiting.timed) && !chapterReady(index, expired)) {
         raf = requestAnimationFrame(step);
         return;
       }
-      waiting = 0;
+      waiting = null;
       player.removeAttribute('data-waiting');
       sync();
     }
@@ -160,25 +173,45 @@ export function mountPlayer(main, { scope, motion, chapters, ready, layoutReady,
       raf = requestAnimationFrame(step);
       return;
     }
-    if (last) carry += playbackDistance(t - last, innerHeight);
+    const list = chapters();
+    if (last) {
+      // The reading stop at a shared boundary still names the previous
+      // chapter. Read the current track from its actual scroll position.
+      const track = list[chapterAt(list, scrollY).index];
+      carry += playbackDistance(t - last, innerHeight, scrollY < track.end ? track : null);
+    }
     last = t;
     const px = Math.floor(carry);
     carry -= px;
-    const stop = px ? landingBetween(chapters(), scrollY, scrollY + px) : null;
+    const stop = px ? landingBetween(list, scrollY, scrollY + px) : null;
     if (stop != null) {
       scrollTo({ top: stop, behavior: 'instant' });
       // Count the scrollable gallery area toward its reading time.
-      const chapter = chapters().find(c => Math.ceil(c.rest) === stop);
+      const chapter = list.find(c => Math.ceil(c.rest) === stop);
       const travel = (chapter?.room || 0) / (SCREENS_PER_SECOND * innerHeight);
-      reading = chapter === chapters().at(-1) ? 3300 : Math.max(0, READING_MS - 1000 * travel);
-    } else if (px) scrollBy({ top: px, behavior: 'instant' });
+      reading = chapter === list.at(-1) ? 3300 : Math.max(0, READING_MS - 1000 * travel);
+    } else if (px) {
+      const entry = timedEntryBetween(list, scrollY, scrollY + px);
+      if (entry >= 0 && chapterReady && !chapterReady(entry)) {
+        seek(entry);
+        return;
+      }
+      scrollBy({ top: px, behavior: 'instant' });
+    }
     if (scrollY + innerHeight >= root.scrollHeight - 2) { sync(); return; }
     raf = requestAnimationFrame(step);
   }
   function start(i) {
     cancelAnimationFrame(raf);
     last = carry = reading = 0;
-    waiting = pendingSeek != null || (chapterReady && !chapterReady(i)) ? performance.now() + MAX_WAIT : 0;
+    // For the dive, wait for either the printed frame or the static
+    // fallback. Expiring this wait mid-shot could skip both plumes.
+    waiting = null;
+    if (pendingSeek != null || (chapterReady && !chapterReady(i))) {
+      const timed = pendingSeek == null && !!chapters()[i]?.seconds;
+      const now = performance.now();
+      waiting = { timed, until: now + (timed ? SHOT_WAIT : MAX_WAIT), hiddenAt: timed && document.hidden ? now : null };
+    }
     player.toggleAttribute('data-waiting', !!waiting);
     raf = requestAnimationFrame(step);
     setLabel();
@@ -186,7 +219,11 @@ export function mountPlayer(main, { scope, motion, chapters, ready, layoutReady,
   }
   function seek(i) {
     pendingSeek = i > 0 && !layoutReady() ? i : null;
-    if (pendingSeek == null) scrollTo({ top: i === 0 ? 0 : chapters()[i].start, behavior: 'instant' });
+    if (pendingSeek == null) {
+      const c = chapters()[i];
+      const top = i === 0 ? 0 : c.seconds ? Math.round(c.start) : c.start;
+      scrollTo({ top, behavior: 'instant' });
+    }
     start(i);
   }
   function toggle() {
@@ -209,7 +246,18 @@ export function mountPlayer(main, { scope, motion, chapters, ready, layoutReady,
   scope.on(close, 'click', exit);
   scope.on(window, 'scroll', sync, { passive: true });
   scope.on(window, 'resize', sync);
-  scope.on(document, 'visibilitychange', () => { last = 0; });
+  scope.on(document, 'visibilitychange', () => {
+    last = 0;
+    if (!waiting?.timed) return;
+    // Preparation yields to animation frames. Time away from the tab
+    // cannot tell us whether the renderer has really stopped responding.
+    const now = performance.now();
+    if (document.hidden) waiting.hiddenAt = now;
+    else if (waiting.hiddenAt != null) {
+      waiting.until += now - waiting.hiddenAt;
+      waiting.hiddenAt = null;
+    }
+  });
   scope.on(track, 'keydown', e => {
     const i = frames.indexOf(e.target);
     const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: frames.length - 1 }[e.key];

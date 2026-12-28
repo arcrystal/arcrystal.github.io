@@ -4,7 +4,6 @@ import { vs, fs } from './light.js';
 import { INLET_SAMPLES, RUNOUT } from './currents.js';
 import { dose } from './deposition.js';
 
-
 // Orthographic view along the live board's key. Project onto the plane
 // of the ranks, so the shadow of an airborne piece can reach a different
 // moving square. One texel is about a hundredth of a board square.
@@ -15,7 +14,12 @@ vec3 keySpace(vec3 p) {
 }
 `;
 
-export const shadowV=vs+BOARD_LIGHT+keyProjection+dose+`
+export const shadowV =
+  vs +
+  BOARD_LIGHT +
+  keyProjection +
+  dose +
+  `
 out float opacity;
 void main(){
   opacity=1.;
@@ -25,14 +29,18 @@ void main(){
   }
   gl_Position=vec4(keySpace(center.xyz+center.w*turn(a)),1.);
 }`;
-export const shadowF=`#version 300 es
+export const shadowF = `#version 300 es
 precision highp float;
 in float opacity;
 void main(){
   if(opacity<.5) discard;
 }`;
 
-const lighting = BOARD_LIGHT+BOARD_FINISH+keyProjection+`
+const lighting =
+  BOARD_LIGHT +
+  BOARD_FINISH +
+  keyProjection +
+  `
 uniform highp sampler2DShadow shadows;
 uniform bool casting;
 float sunlit(vec3 point, vec3 normal, float width) {
@@ -76,10 +84,13 @@ vec3 finish(vec3 point, vec3 coord, vec3 N, vec3 V, vec4 ink, float index, float
 }
 `;
 
-export const bodyV = vs+dose+contour+`
+export const bodyV =
+  vs +
+  dose +
+  contour +
+  `
 out vec3 coord,point,normal;
 out vec4 ink;
-out float wetness;
 out float age;
 flat out vec3 seat;
 void main(){
@@ -97,17 +108,34 @@ void main(){
     vec3 curl=sin(a.yzx*12.7+a.zxy*7.11+vec3(k,-.82*k,.75*k));
     p+=moving*.008*curl;
     if(data.y>.5) {
-      p.y+=moving*.083*sin(7.*p.x+k+1.18*sin(9.*p.z-k));
-      p.xz+=moving*.031*curl.zx;
+      // A patch is born as a small rise inside the roll. Retreat
+      // from the four eventual edges until the local film levels.
+      float dome=moving*(.54+.46*moving);
+      float reach=pow(2.*max(abs(a.x),abs(a.z)),3.);
+      vec2 steer=vec2(sin(k+8.2*a.z),cos(1.4*k-7.1*a.x));
+      float wave=7.*a.x+k+1.18*sin(9.*a.z-k);
+      p.xz+=dome*(.034*steer+.039*curl.zx-(.09+.19*reach)*a.xz);
+      p.y+=dome*(.052*sin(wave)-.43*p.y);
+      norm.xz+=dome*(.46*steer+.20*curl.xz-.27*cos(wave));
+    }else{
+      // First contact is in the ink, behind the wet lip. The youngest
+      // facets are recessed and their normals still follow the roll.
+      float retreat=moving*(.418+.582*moving);
+      vec3 stepIn=norm*mix(.023,.065,smoothstep(.024,.167,length(p.xz)));
+      // Two sides of a narrow turned lip can pass through one
+      // another if each travels on its normal. Let the whole pleat
+      // under the column contract radially around the same axis.
+      vec3 radial=vec3(.236*a.x,.01*n.y,.236*a.z);
+      p-=retreat*mix(radial,stepIn,smoothstep(.183,.296,a.y));
+      norm+=.39*retreat*curl;
     }
   }
   p=crest(p,extra.w,g);
-  coord=p;
+  coord=data.y>1.5 ? p : a;
   normal=turn(norm);
   point=center.xyz+center.w*turn(p);
   ink=data;
   seat=extra.xyz;
-  wetness=1.-age;
   gl_Position=project(point);
   if(data.y>.5){
     shaft*=1.-smoothstep(.81,1.,g);
@@ -115,18 +143,37 @@ void main(){
   }
 }`;
 
-export const bodyF = fs+lighting+`
+export const bodyF =
+  fs +
+  lighting +
+  `
 in vec3 coord,point,normal;
 in vec4 ink;
-in float wetness;
 in float age;
 flat in vec3 seat;
-uniform bool translucent;
-layout(location=1) out vec4 wetScreen;
 void main(){
   bool isPiece=ink.y<.5;
   float settleAt=seat.x;
-  if(age<.001 || (age<.999)!=translucent) discard;
+  // There is no transparent carving. Only a packed, connected patch
+  // can write a solid depth sample. The irregular threshold is fixed
+  // in material space and approaches the cut from the inside.
+  float seal=.379;
+  if(age<.95){
+    vec3 a=coord*vec3(23.,22.,26.);
+    vec3 roll=sin(a.yzx+.67*a.zxy+ink.w);
+    float pore=sin(a.x+roll.z)*cos(a.y-1.12*roll.x)+.62*sin(a.z*1.52+roll.y);
+    vec3 pores=isPiece ? vec3(.083,.046,.037) : vec3(.124,.083,.049);
+    seal+=pores.x*pore+pores.y*sin(3.7*(a.y+.39*a.x)+pore);
+    seal+=pores.z*cos(2.87*a.z-1.43*a.y+roll.x+1.91*roll.z);
+    if(isPiece){
+      // Fingering along a wet contact. The smaller pores stay
+      // attached to the same grains while the facet levels out.
+      vec3 vein=a*.82+.612*roll;
+      float ridge=sin(4.6*vein.x-5.9*vein.y+3.34*vein.z);
+      float cut=sin(6.1*vein.y+2.8*ridge+3.*pore)*cos(11.*vein.z+.9*ridge);
+      seal+=.009+.031*ridge+.033*cut;
+    }
+  }
   vec3 V=normalize(eye-point);
   vec3 N=normalize(normal);
   if(dot(V,N)<0.) N=-N;
@@ -136,16 +183,20 @@ void main(){
   // from the scene can pick out a ridge, never the viewer's angle.
   float grazing=isPiece ? 0. : max(0.,1.-abs(dot(V,N)));
   float rim=grazing*grazing*grazing;
-  float wet=wetness;
+  float wet=1.-smoothstep(.29,.996,age);
   vec3 R=reflect(-V,N);
   vec2 p=vec2(coord.x+.48*coord.z,coord.y+.28*coord.x-.33*coord.z);
   vec2 q=p*6.+ink.w;
   float vein=.5;
-  if(wet>.001 || t<strike-3.72){
+  if(t<strike){
     vec2 drift=vec2(t*.24,-t*.53);
     float swirl=fb(q*.63+drift);
     vein=fb(q*vec2(1.3,4.)+vec2(4.,9.)*swirl-drift);
     vein+=.27*sin(vein*19.+4.*swirl);
+    // Derivatives for the vein texture need a complete 2x2 quad.
+    // Sample under a uniform condition, then let each facet dry.
+    float reading=max(smoothstep(0.,.128,wet),1.-smoothstep(-4.1,-3.48,t-strike));
+    vein=mix(.5,vein,reading);
   }
   vec3 bounce=mix(vec3(.32,.437,.526),vec3(.182,.223,.351),uNight);
   vec3 key=mix(vec3(1.08,1.023,.89),vec3(.995,.985,.962),uNight);
@@ -191,12 +242,26 @@ void main(){
   if(dry>0.){
     c=mix(c,finish(point,coord,N,V,ink,seat.y,seat.z),dry);
   }
-  float coverage=translucent ? age*(2.-age) : 1.;
-  if(translucent){
-    vec3 liquid=mix(vec3(.923,.9,.988),vec3(.036,.026,.074),ink.x);
-    c=mix(liquid,c,.19+.81*smoothstep(.13,.96,age));
+  if(wet>0. && isPiece) {
+    // The youngest facet still has the colour of the compressed dye.
+    // As the meniscus flattens, the same reflection becomes coherent.
+    vec3 damp=mix(vec3(.815,.769,.90),vec3(.137,.091,.195),ink.x);
+    float wave=vein-.5;
+    float turning=R.y+.17*R.x+.149*wave;
+    float stripe=1.-smoothstep(.001,.087,abs(turning-.446));
+    float catchLight=.65+.35*windowLight;
+    float thin=pow(max(0.,dot(R,normalize(vec3(.54,.761,.36)))),19.);
+    float cap=.437*band+.314*glint+.297*thin+.261*stripe*catchLight;
+    float wisp=.47*wave+.14*sin(23.*vein+q.y)+.049*cos(281.*coord.y+1.71*q.x);
+    float tip=.42+.58*max(0.,dot(N,light));
+    cap+=.3*tip*pow(max(0.,1.-abs(turning-.244-.14*wave)),24.);
+    vec3 film=damp+(.091+.014*ink.x)*(nl-.54)+lines*.327+.122*wisp;
+    vec3 reflected=vec3(.813,.864,1.)*(.238+.762*ink.x)*cap;
+    float polish=4.*wet*(1.-wet);
+    c=mix(c,film,wet*.97)+reflected*(.29*wet+.956*polish);
   }
   if(ink.y>.5 && ink.y<1.5){
+    float wetTile=1.-smoothstep(.176,.991,age);
     // A narrow bevel stays visible edge-on during the dive. Widen by at
     // most one pixel as the tile recedes, so the highlight cannot blink.
     float edge=max(.5-max(abs(coord.x),abs(coord.z)),.064-abs(coord.y));
@@ -213,31 +278,47 @@ void main(){
     float streak=.28*veins+.18*flute*flute+.12*eddy;
     c=mix(c,reflected,(1.-dry)*(.138+.61*ink.x)*streak);
     c+=vec3(.67,.57,.96)*bevel*wetEdge*(.17+.14*ink.x+.24*grazing);
+    // New material first returns the broken, lavender light of a
+    // liquid lamella. The reflected window narrows as the patch sets.
+    vec3 rolled=mix(vec3(.742,.673,.889),vec3(.178,.096,.254),ink.x);
+    rolled+=vec3(.75,.73,1.)*(.164*(vein-.5)+.149*(veins-.5)+.076*(flute-.5)+.118*(nl-.61));
+    float fold=1.-smoothstep(.057,.34,abs(R.z+.54+.18*(eddy-.5)));
+    c=mix(c,rolled,wetTile*.932)+vec3(.097,.116,.137)*wetTile*(.58*fold+.46*glint);
     // Only the flat batch supplies a landing time. Sweep the reflection
     // across each face in the direction its diagonal is travelling.
     if(settleAt>10.){
       float dt=t-settleAt;
       float lock=smoothstep(-.34,-.05,dt)*(1.-smoothstep(-.05,.19,dt));
       float along=(1.-2.*ink.x)*(coord.x+coord.z);
-      float flash=1.-smoothstep(.0,.071,abs(dt+.043-.072*along));
+      // The last folds disturb the reflected window. Let it approach
+      // white in the remaining headroom of each channel so the ivory
+      // still carries a texture at the crest of the sweep.
+      float flash=1.-smoothstep(.0,.036,abs(dt+.043-.082*along+.033*(mix(eddy,veins,.51)-.5)));
       vec3 silver=mix(vec3(.81,.93,1.),vec3(.48,.73,1.),ink.x);
-      c+=silver*lock*(.061+.56*bevel+.30*flash);
+      vec3 radiance=silver*lock*(.029+.49*bevel+.294*flash*(.81+.38*veins));
+      vec3 white=max(vec3(.001),1.-c);
+      c+=white*(1.-exp(-radiance/white));
     }
   }
   float reach=transmission(range);
   c+=(dither(gl_FragCoord.xy)-.5)*.011*(1.-dry);
-  wetScreen=vec4(1.,range/16.,0.,coverage);
-  outColor=translucent ? vec4(c,coverage*reach) : vec4(c*reach,reach);
+  if(age<seal) discard;
+  outColor=vec4(c*reach,reach);
 }`;
 
 // A falling parcel is indexed by when it passed the meniscus. Follow the
 // same parcel down all six skins, with more water entrained in the outer
 // layers. Their near edges turn back into the leading mushroom.
-export const jetV = vs+`
+export const jetV =
+  vs +
+  `
+uniform vec3 acrossJet, intoJet;
 uniform vec2 feedRadius[${INLET_SAMPLES}];
+uniform vec4 entryRate[${INLET_SAMPLES}];
+uniform vec4 budget;
 out vec4 dye;
 out vec4 mist;
-flat out float ends;
+out float supply;
 void main(){
   float u=a.x, across=2.*a.y-1.;
   float layer=extra.w, seed=data.w, skin=layer/5.;
@@ -251,13 +332,16 @@ void main(){
   float born=age-travel;
   float phase=seed+6.2*born+.47*sin(3.3*born+seed);
   float wet=smoothstep(0.,.29,travel);
+  float tail=smoothstep(data.y-${RUNOUT}-.038,data.y,born);
   // Keep the first row exactly on the photographed mouth. Advect its
   // actual width down the neck before the first sheets come free.
   float bulge=1.+.18*sin(phase)+.07*cos(phase*1.72);
   float width=mix(angles.w,throat*bulge,smoothstep(0.,.10,u));
+  float f=(.84+.16*u)*u*${INLET_SAMPLES - 1}.;
+  int j=min(int(f),${INLET_SAMPLES - 2});
+  vec4 rate=mix(entryRate[j],entryRate[j+1],f-float(j));
+  supply=budget[int(data.z)]*rate[int(data.z)];
   if(data.z<1.5){
-    float f=(.84+.16*u)*u*${INLET_SAMPLES - 1}.;
-    int j=min(int(f),${INLET_SAMPLES - 2});
     vec2 section=mix(feedRadius[j],feedRadius[j+1],f-float(j));
     width=mix(section[int(data.z)],width,.34*wet);
   }
@@ -266,37 +350,49 @@ void main(){
   // different height, rolls under the lip and lifts into its own wake.
   float swirl=.8*phase+2.4*layer+2.1*wet;
   float roll=smoothstep(.69-.23*skin+.047*cos(seed+2.4*layer),1.,u);
-  float turn=roll*(4.31+.43*sin(swirl)+.56*sin(across*4.+phase));
-  float fan=spread*wet;
+  float turn=roll*(3.89+.56*sin(swirl)+.59*sin(across*4.+phase));
+  float fan=spread*wet*(1.-.26*tail);
   float billow=sin(12.*u+4.*across+swirl)+.48*sin(17.*across-7.*u+swirl);
   float peelOff=smoothstep(.19,.94,u);
   float bend=u*u*(1.76-.76*u);
-  vec3 p=mix(center.xyz,extra.xyz,vec3(bend,u-.085*skin*roll*wet,bend));
+  vec3 p=mix(center.xyz,extra.xyz,vec3(bend,u-.057*skin*roll*wet,bend));
+  // A shallow bend travels down the neck with each incoming pleat.
+  // Anchor the contact ring. Peel the outer veils in different planes.
+  float ripple=smoothstep(.0,.23,travel)*(1.-smoothstep(.19,.57,travel));
+  p+=width*ripple*(acrossJet*(.254*sin(phase*1.2)+.163*cos(1.83*swirl))
+                   +intoJet*(.26*cos(phase+swirl)));
   float sway=.097*sin(phase*.89+1.9*u)+.038*sin(1.69*phase-2.1*u);
-  float peel=skin*peelOff*(.19+.143*sin(swirl)+.123*(1.-cos(turn))+.036*billow);
+  float peel=skin*peelOff*(.16+.137*sin(swirl)+.186*(1.-cos(turn))+.064*billow);
   p.x+=fan*(sway+side*peel);
-  p.y+=fan*(.026*(1.-cos(turn))-.043*sin(turn)-.071*roll*(1.-skin)
-    +skin*(.083*sin(swirl)+.135*across+.04*billow));
+  p.xz+=tail*fan*(.059+.045*sin(swirl))*vec2(cos(swirl),sin(swirl));
+  p.y-=fan*tail*.075*(across+sin(3.5*across+swirl));
+  p.y-=fan*(.105+.178*(1.-skin))*smoothstep(.67,.94,u);
+  p.y+=fan*(.051*(1.-cos(turn))-.088*sin(turn)-.039*roll*(1.-skin)
+    +skin*(.096*sin(swirl)+.173*across+.047*billow));
   p.z+=fan*skin*(.19*cos(swirl)+.13*sin(turn));
 
   // Billow each veil in depth as well as in projection. Let it pleat
   // across the flow so an edge can curl over the ink behind it.
-  float radius=1.84*width*(1.-.53*wet)
+  float radius=1.84*width*(1.-.4*wet)
     +fan*(.033+.12*roll+skin*(.17+.34*peelOff+.09*cos(1.37*swirl)+.054*billow));
+  radius*=1.-tail*(.71-.18*skin);
   float roundTip=1.-smoothstep(.12,.43,age);
   radius*=1.+.54*roundTip*smoothstep(.42,.82,u);
   radius*=mix(1.,sqrt(max(0.,1.-smoothstep(.68,1.,u))),roundTip);
   float fold=3.75*across+swirl+turn;
-  p+=right*radius*(across+wet*.14*sin(fold));
-  p+=fwd*radius*wet*(.47*across*across-.19+.27*cos(fold));
+  p+=acrossJet*radius*(across+wet*.14*sin(fold));
+  p+=intoJet*radius*wet*(.47*across*across-.19+.27*cos(fold));
   p.y+=radius*wet*(across*(.25*sin(swirl)+.21*roll*across)+.16*sin(fold));
 
   // Advect a sequence of smaller shears with each section of the
   // column. The last folds continue to roll after the inlet shuts.
   vec3 frame=mix(center.xyz,extra.xyz,u)+vec3(0.,3.*born,0.);
   vec3 q=p-frame;
-  float wrinkle=fan*(.55+.23*skin);
-  q.x+=wrinkle*.066*sin(9.6*q.y+3.7*q.z+phase);
+  float wrinkle=fan*(.65+.32*skin);
+  float lace=phase+13.*q.y+6.*q.z;
+  q.xy+=wrinkle*vec2(.041*sin(lace),.038*cos(1.71*lace));
+  q.xz=rot(wrinkle*(.32+.83*cos(roll*4.+phase)))*q.xz;
+  q.x+=wrinkle*.078*sin(8.6*q.y+4.9*q.z+phase);
   q.z+=wrinkle*.049*sin(8.1*q.x-6.7*q.y-2.*phase);
   q.y+=wrinkle*.081*sin(10.9*q.x-5.4*q.z-.7*swirl);
   q.x+=wrinkle*.022*sin(22.4*q.y+16.8*q.z+phase);
@@ -307,13 +403,16 @@ void main(){
   gl_Position=project(p);
   dye=vec4(across,born,seed+layer*1.57,skin);
   mist=vec4(data.x,u,wet,roll);
-  ends=data.y;
+
 }`;
 
-export const jetF = fs+`
+export const jetF =
+  fs +
+  `
 in vec4 dye;
 in vec4 mist;
-flat in float ends;
+in float supply;
+uniform bool integrate;
 uniform sampler2D wash;
 vec3 fallingWash(vec2 uv,float cell){
   vec2 atlas=vec2(mod(cell,2.),floor(cell/2.));
@@ -325,12 +424,11 @@ void main(){
   float u=mist.y,wet=mist.z,roll=mist.w;
   float core=1.-step(.1,skin);
   float veil=mix(wet*smoothstep(.04,.24,u),1.,core);
-  float taper=1.-smoothstep(.94-.1*wet,1.,u);
+  float taper=1.-smoothstep(.969-.024*wet,1.,u);
   float edge=1.-smoothstep(.53,1.,abs(x));
-  float visible=veil*edge*taper*smoothstep(.44,1.6,range);
+  float visible=veil*edge*taper;
   // A sheet viewed almost edge on should trail off into filaments.
-  // Shorten its optical path as the eye passes through the tip.
-  visible*=(1.-.52*skin)*(1.-smoothstep(ends-${RUNOUT},ends,born));
+  visible*=1.-.52*skin;
   visible*=1.-smoothstep(.24,.94,abs(x))*(.36+.44*skin);
   // Estimate compression in a section of birth times as the jet
   // fans out. A grazing fold still has a finite optical path.
@@ -338,9 +436,7 @@ void main(){
   float scale=.5*res.y*lens.y*gl_FragCoord.w;
   float area=abs(dx.x*dy.y-dx.y*dy.x)*scale*scale;
   vec2 slope=scale*vec2(dFdx(range),dFdy(range));
-  float stainPath=1.17*area*inversesqrt(1.+.39*area*area+.125*dot(slope,slope));
-  if(visible<.004)discard;
-
+  float stainPath=area*inversesqrt(1.+.012*area*area+.048*dot(slope,slope));
   // Stretch and shear the same translucent folds that collect in the
   // cap. Coordinates travel with the ink, including on reverse seeks.
   vec2 p=vec2(1.76*x,3.8*born)+seed;
@@ -355,21 +451,38 @@ void main(){
 
   // Compression darkens the fine creases. Keep the spaces between them
   // transparent and reserve the dense overlap for the turning nose.
-  float crease=abs(sin(5.38*warp+2.4*born+seed+1.3*veins.b));
+  float crease=abs(sin(7.38*warp+2.4*born+seed+1.3*veins.b));
   float ridge=1.-smoothstep(.035,.19+fwidth(crease),crease);
   float weave=1.-smoothstep(.36,.98,abs(warp));
-  float stain=.029+1.43*veins.r+.19*veins.b+.21*veins.g;
+  float stain=.021+1.01*veins.r+.17*veins.b+.16*veins.g;
+  float fibre=abs(sin(17.4*warp+4.1*born+seed+5.2*veins.b));
+  stain+=.61*(1.-smoothstep(.0,.28+fwidth(fibre),fibre))*weave;
+  // Keep the neighbours of a fading edge through the last derivative.
+  if(visible*supply<.0001)discard;
   float depth=weave*(stain+ridge*(.14+.42*veins.r))*(1.+.51*roll)
     *mix(.61-.31*skin,1.28,core);
-  float neck=1.-smoothstep(.42,.58,abs(x));
+  // A concentrated ribbon is already striated before its outer
+  // edges roll up. Keep the mean deposit across the mouth.
+  float coreX=x+.207*a+.061*b;
+  float flutes=sin(18.*coreX+3.2*born+seed+.96*sin(7.5*x+seed+9.1*born)+.43*sin(19.*born+warp));
+  float neck=(1.-smoothstep(.32,.67,abs(coreX)))
+    *(.89+.29*flutes+.27*sin(coreX*13.+seed+3.1*born)+.48*ridge);
   // The turn thins out before the flanks pass the lens. Small
   // variations in width remain visible through the core.
   depth*=mix(.89+.53*a,.38+1.9*veins.r,skin);
-  depth*=mix(1.,stainPath,.66);
-  float alpha=visible*mix(.91*neck,1.-exp(-depth),wet);
-  if(alpha<.004)discard;
-  float light=clamp(.28+.21*windowLight+.29*a+.23*b+
+  // Each time slice is a finite annulus of the inlet budget.
+  // The dense neck gives way to five lifted skirts at the nose.
+  // Use the same return path, absorption and scattering as the cap.
+  float tau=visible*supply*stainPath*mix(2.47*neck,depth,wet)*(1.+mist.x*(.32+1.13*core));
+  float light=clamp(.232+.27*windowLight+.21*shaft+.29*a+.23*b+.071*flutes*(1.-wet)+
     wet*(.36*veins.g-.16*veins.r-.11*ridge),0.,1.);
+  if(integrate){
+    float thickness=tau*transmission(range);
+    float weight=thickness*exp2(-.646*clamp(range*attenuation,.1,12.));
+    outColor=vec4(mist.x*weight,light*weight,weight,thickness);
+    return;
+  }
+  float alpha=1.-exp(-tau);
   vec3 milk=mix(vec3(.72,.777,.904),vec3(.59,.649,.791),uNight)
     +light*vec3(.33,.29,.21);
   vec3 coal=vec3(.012,.015,.041)+light*vec3(.102,.126,.19);

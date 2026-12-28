@@ -63,9 +63,10 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 // flight.
 
 export const SCREENS_PER_SECOND = .6;
-// ORDER_SECONDS sets the scroll distance and playback time. All the ink
-// cues share one source timeline, played at a constant rate on both layouts.
-export const ORDER_SECONDS = 15;
+// The player dwells on the formations without lengthening the scroll.
+// Both controls traverse the same nine screens and the same source time.
+export const ORDER_SCREENS = 9;
+export const ORDER_SECONDS = 20;
 export const ORDER_SCENE = Object.freeze({ duration: 17.4, impact: 15.62 });
 
 // A seam's hold (home.js): PIN screens of scroll with the seam held full screen. Its transit is
@@ -101,7 +102,7 @@ export const holdFor = (style, pin = HOLD.pin) => {
   if (style === 'glass' || style === 'darkroom') h.pin = (travelScreens(style,pin) - h.leadIn) / pin;
   if (style === 'cosmos' && pin !== HOLD.pin) h.pin = cosmosPacing(pin).pin;
   if (style === 'folio' && pin !== HOLD.pin) h.pin = folioPacing(pin).pin;
-  if (style === 'ink') h.pin = (SCREENS_PER_SECOND * ORDER_SECONDS - h.leadIn) / pin;
+  if (style === 'ink') h.pin = (ORDER_SCREENS - h.leadIn) / pin;
   if (HELD[style]) h.leadOut = 0;
   return h;
 };
@@ -196,6 +197,20 @@ function paceTable(PACE) {
 const LENS_PACE = lead => [[-0.2, lead], [-0.142, lead], [-0.124, 1.48], [0.054, 1.48], [0.066, 1.87], [0.314, 1.87], [0.326, 1.98],
   [0.55, 1.98], [0.562, 2.23], [0.734, 2.23], [0.746, 2.97], [0.994, 2.97], [1.006, 1.86], [1.074, 1.86], [1.086, 2.68], [1.2, 2.68]];
 const FOLIO_TABLE = paceTable(FOLIO_PACE);
+
+// Scene second and relative time to spend there. Integrating the
+// smoothly varying weights keeps velocity continuous at every cue.
+// Stay with the opening roll, lift over the tower, then hang between
+// the two horses. Pick up speed on the crane before the impact.
+const inkPace = paceTable([
+  [0, .92], [1.67, .92], [2.56, 1.19], [3.43, 1.36], [4.26, 1.21], [4.97, 1.066],
+  [5.43, 1.18], [6.13, 1.089], [6.53, 1.21], [7.05, 1.11], [7.65, 1.13],
+  [8.04, 1.05], [8.56, 1.42], [9.31, .92], [10.12, 1.07],
+  [10.76, 1.54], [11.24, 1.91], [11.72, 1.39], [12.42, .94],
+  [13.12, .91], [14.32, 1.02], [15.02, .90], [15.71, 1.15], [17.4, 1.01],
+].map(([t, weight]) => [transitP(t / ORDER_SCENE.duration), weight]));
+export const orderEase = inkPace.ease;
+export const orderRaw = inkPace.inverse;
 // Preserve the original lens clock for the camera and light paths. The
 // glass rests for 0.99 screens before the first current leaves a summit.
 const lensSpan = pin => 5.2 * pin + HOLD.leadIn;
@@ -400,7 +415,7 @@ export function darkroomScrollFollower(pin=HOLD.pin){
 }
 export function easeFor(style,pin=HOLD.pin) {
   if (style === 'cosmos') return pin === HOLD.pin ? cosmosEase : pin === HOLD.pinTouch ? cosmosTouchEase : raw => cosmosEase(raw, pin);
-  if (style === 'ink') return clamp01;
+  if (style === 'ink') return orderEase;
   if (style === 'folio') return pin === HOLD.pin ? folioEase : pin === HOLD.pinTouch ? folioTouchEase : raw => folioEase(raw, pin);
   return style==='glass'?raw=>glassEase(raw,pin):style==='darkroom'?(pin===HOLD.pin?darkroomEase:raw=>darkroomEase(raw,pin)):holdEase;
 }

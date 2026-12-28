@@ -80,10 +80,10 @@ vec3 crest(vec3 p,float role,float g) {
     float lift=1.-smoothstep(.688,.946,g);
     float face=smoothstep(.226,.41,p.y);
     vec2 throat=(p.xy-vec2(.093,.487))/vec2(.141,.127);
-    p.x+=lift*face*(.061+.092*smoothstep(.832,1.092,p.y)
-        -.103*smoothstep(.12,.4,p.x)-.043*exp(-dot(throat,throat)));
-    p.y+=lift*(.169*smoothstep(.234,.414,p.y)*(1.-smoothstep(.574,1.165,p.y))
-      -.026*smoothstep(-.055,.152,p.x)*exp(-112.*(p.y-.41)*(p.y-.41)));
+    p.x+=lift*face*( .038+.072*smoothstep(.849,1.121,p.y)
+        -.039*smoothstep(.12,.4,p.x)-.016*exp(-dot(throat,throat)));
+    p.y+=lift*(.141*smoothstep(.195,.441,p.y)*(1.-smoothstep(.574,1.165,p.y))
+      -.006*smoothstep(-.055,.152,p.x)*exp(-112.*(p.y-.41)*(p.y-.41)));
   }
   return p;
 }

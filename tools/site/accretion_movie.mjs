@@ -18,12 +18,12 @@ try{
  if(ink)await preparePassage(p);
  await p.eval(async seam=>{
    const {getScene}=await import('/static/site/scene/scene.js');
-   const {holdFor,HOLD,glassRaw}=await import('/static/site/lerp.js');
+   const {holdFor,HOLD,glassRaw,orderRaw}=await import('/static/site/lerp.js');
    if(seam==='glass'&&!getScene()?.iceReady())throw Error('Missing prepared '+seam);
    const el=document.querySelector('.seam-hold[data-to="'+seam+'"]');
    if(!el)throw Error('No animated hold for '+seam);
    const pin=matchMedia('(pointer:coarse)').matches||innerWidth<700?HOLD.pinTouch:HOLD.pin;
-   const L=holdFor(seam,pin),wrap=el.closest('.seam-wrap')||el,raw=seam==='ink'?(P=>(P+.2)/1.4):glassRaw;
+   const L=holdFor(seam,pin),wrap=el.closest('.seam-wrap')||el,raw=seam==='ink'?(orderRaw??(P=>(P+.2)/1.4)):glassRaw;
    const shift=Number.parseFloat(getComputedStyle(wrap.querySelector('.band')).getPropertyValue('--held-shift'))||0;
    const start=wrap.getBoundingClientRect().top+scrollY-L.leadIn*innerHeight;
    const travel=el.offsetHeight+shift+(L.leadIn+L.leadOut)*innerHeight;

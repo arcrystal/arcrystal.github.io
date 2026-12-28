@@ -11,6 +11,17 @@ export function refreshDewDependencies(url, options) {
   return refreshDependencies(url, 'dew-plan.js', DEW_DEPENDENCIES, options);
 }
 
+// Relative modules of the Photography to Chess geometry job. The
+// entry itself takes its version from the page's import map.
+export const ORDER_DEPENDENCIES = Object.freeze([
+  '../../lerp.js', '../../mountain-print.js', '../staunton.js', './anatomy.js', './circulation.js',
+  './condensation.js', './currents.js', './deposition.js', './filaments.js', './forms.js', './illumination.js',
+  './knight.js', './passage.js', './pigment.js', './prepare.js', './prints.js', './sculpt.js', './volume.js',
+]);
+export function refreshOrderDependencies(url, options) {
+  return refreshDependencies(url, 'prepare.js', ORDER_DEPENDENCIES, options);
+}
+
 async function refreshDependencies(plannerURL, entry, modules, {
   origin=globalThis.location?.origin,
   fetch:request=globalThis.fetch,

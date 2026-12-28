@@ -11,7 +11,6 @@ import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { launch, parseSize } from './cdp.mjs';
 import { openHome, sleep } from './lens-common.mjs';
-import { transitP } from '../../static/site/lerp.js';
 
 const defaultSteps = '-0.1,0,0.15,0.3,0.45,0.55,0.65,0.75,0.85,0.9,0.95,1.0,1.1,1.19';
 const { values: o } = parseArgs({ options: {
@@ -35,7 +34,10 @@ try {
   const duration = timed && await page.eval(async () => (await import('/static/site/lerp.js')).ORDER_SECONDS);
   if (timed && steps.some(s => +s < 0 || +s > duration)) throw Error(`Chapter seconds must be between 0 and ${duration}`);
   for (const s of steps) {
-    const P = timed ? transitP(Number(s) / duration) : Number(s);
+    const P = timed ? await page.eval(async raw => {
+      const { transitP, easeFor } = await import('/static/site/lerp.js');
+      return transitP(easeFor('ink')(raw));
+    }, Number(s) / duration) : Number(s);
     await page.eval((P, style) => window.__seek(P, style), P, o.seam);
     await sleep(Number(o.wait));
     const info = await page.eval((style, duration) => {

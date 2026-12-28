@@ -2,7 +2,7 @@
 import {HOLD} from '../lerp.js';
 import {VERTEX} from './glsl/index.js';
 import {SUMMIT_CELLS} from './glsl/folio.js';
-import {printSources,galleryLayout} from '../mountain-print.js';
+import {printSources,galleryLayout,printEdges} from '../mountain-print.js';
 import {GATE,ridgeFlight,siderealMotion} from './sidereal-motion.js';
 import {printOpacity,siderealTime} from './afterimage-plan.js';
 import {readStars} from './star-field.js';
@@ -131,12 +131,7 @@ export function createAfterimage(gl,programs,renderPane,coarse,terrain) {
     if(paper && paper.w===w && paper.h===h && paper.layout===layout)return paper;
     const targets=layout??galleryLayout(w,h,sheet.aspects);
     paper={w,h,layout,
-      // The browser paints the image into a pixel-aligned box before
-      // applying the paper's tilt. Use those same four edges here.
-      to:Float32Array.from(targets.flatMap(({rect:[x,y,w,h]})=>{
-        const left=Math.round(x), top=Math.round(y);
-        return [left,top,Math.round(x+w)-left,Math.round(y+h)-top];
-      })),
+      to:Float32Array.from(targets.flatMap(p=>printEdges(p.rect))),
       pose:Float32Array.from(targets.flatMap(p=>[p.tilt,p.lane,0]))};
     return paper;
   }

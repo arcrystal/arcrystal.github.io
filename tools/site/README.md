@@ -19,7 +19,7 @@ Google Chrome already on the machine over the DevTools protocol.
 | `preparation_check.mjs` | Compare the worker buffers on first load, reload and with storage disabled. Check that the stationary cover stops drawing and wakes up on scroll. |
 | `opening_study.mjs` | Render **Critical Angle** with `node tools/site/opening_study.mjs --out /tmp/critical-angle`. Add `--roundtrip` to compare the exact WebGL pixels in reverse after releasing GPU resources. |
 | `build_opening_wgsl.mjs` | After editing the opening GLSL, run `npm exec --package=naga-wasi-cli@0.1.0 -- node tools/site/build_opening_wgsl.mjs`, then rebuild the pages. The generated WebGPU shaders are only fetched on supported WebKit visits. |
-| `loading_check.mjs` | Check navigation and playback while the renderer and Racing worker are delayed. Add `--webgpu` on a GPU machine to exercise the separate opening canvas in the test browser. Measure startup time separately in native WebKit. Test the Chess passage on direct entry, resize, delayed and broken atlases, and WebGL context loss with `--mode direct-ink`, `ink-resize`, `slow-ink`, `failed-ink`, `ink-context` and `lost-ink-context`. |
+| `loading_check.mjs` | Check navigation and playback while the renderer and Racing worker are delayed. Add `--webgpu` on a GPU machine to exercise the separate opening canvas in the test browser. Measure startup time separately in native WebKit. Test the Chess passage on direct entry, resize, delayed and broken atlases, and WebGL context loss with `--mode direct-ink`, `ink-resize`, `slow-ink`, `late-ink`, `failed-ink`, `ink-context` and `lost-ink-context`. |
 | `opening_check.mjs` | Capture Critical Angle on the homepage and check the cover, reverse scrolling, the live About Me section and the handoff to Science. Run `node tools/site/opening_check.mjs --size 1440x900@2 --out /tmp/opening --perf --wheel --resize --film` or use `--size 390x844@2` for phone emulation. |
 | `opening_fallback_check.mjs` | Verify the static cover, reduced motion, shader failure, scrolling during startup, mobile toolbar changes, playback controls, all six chapter jumps and direct links to About Me. |
 | `scene_check.mjs` | the WebGL scene headless: screenshots of the hero, the six slide previews, each band, each seam with the meeting line at a quarter, half and three quarters of the screen, and each destination's hero: `node tools/site/scene_check.mjs --out DIR [--only NAME] [--preset nowebgl] [--reduced-motion] [--size 390x844]` |
@@ -33,8 +33,9 @@ Google Chrome already on the machine over the DevTools protocol.
 | `peaks_check.mjs` | Checks the Outdoors flight, resize, the glass handoff and the fallbacks. Use `--size 390x844@2 --out /tmp/easel` for forward and reverse screenshots from the track through the painted autumn terrain. Add `--at=-.2,-.12,-.075,0,.115,.4` for custom positions or `--base URL` for an existing server. |
 | `white_mountains.py` | Optional offline rebuild of the two local Outdoors textures from verified USGS 3DEP and NHD files. The script lists its separate Python dependencies and cache requirements. The normal build uses the checked-in files. |
 | `tests/order*.test.mjs` | Tests the Photography to Chess passage, including piece and square formation, camera movement and the fit to the live board. |
-| `order_check.mjs` | Exercises the homepage in Chrome at desktop and phone sizes. Checks direct seeks, reverse scrolling, resizing, accessibility, automatic playback and the handoff to live Chess. Reports frame intervals during the actual player run. |
-| `order_study.mjs` | Capture Photography → Chess locally in Chrome. Use `--view flight --film --size 1600x900@1.6 --native` for a device-resolution master or `--view close --yaw 35 --at 8.51,9.43,10.31,11.83` for PNGs in scene seconds. Defaults to b8 and `scene-shots/wisteria-passage`. Films need ffmpeg. See the stationary views below. |
+| `order_check.mjs` | Exercises the homepage in Chrome at desktop and phone sizes. Checks the shadows under all twelve prints, direct seeks, reverse scrolling, resizing, accessibility and the title wash. Compares pixels across the live board handoff and hit-tests both links on short screens. Pass `--player-only --theme dark --out /tmp/timing` to time only the real player in dark mode. |
+| `order_study.mjs` | Capture Photography → Chess locally in Chrome. Use `--view flight --film --player --size 1600x900@1.6 --native` for a device-resolution master or `--view close --yaw 35 --states 10,35,60,85 --received` for PNGs by mass. Defaults to b8 and `scene-shots/wisteria-passage`. Films need ffmpeg. See the stationary views below. |
+| `order_optics.mjs` | Compare rendered colour and optical depth with selected pigment removed, measure carving coverage and check repeated frames on both layouts. |
 | `seam_shots.mjs` | Screenshots at selected points on the transition clock. Use `--seam ink --seconds 1.12,2.20,4.44,5.41,6.58,7.25,7.87,9.03,10.44,14.36` for elapsed seconds on the served version, or `--at=0,0.25,0.5,1.2` for the shared clock. |
 | `lighting_check.mjs` | Sample the header over all six homepage transitions on desktop and phone, switch themes in flight, and compare the restored image at a fixed scroll position. Use `--size` for one layout or `--base` for a running local site. |
 | `seam_perf.mjs` | Timed seam playback. Use `--seam all --theme light --passes 4 --json /tmp/day.json` for all six at player speed. Also accepts `--secs`, `--cpu`, `--size`, `--dpr` and `--strict`. |
@@ -62,17 +63,127 @@ Racing’s gravitational finale: `node tools/site/accretion_check.mjs /tmp/accre
 
 ## Inspecting ink collection
 
-Use a stationary lens to distinguish withdrawal from parallax. These shots use the same world coordinates and scene clock as the page. The three numbers in `--range` are the start and end in scene seconds and the playback length in seconds.
+A normal flight takes 20 seconds. The scene itself runs from 0 to 17.4
+on a variable clock. Use `--clip` for elapsed player seconds,
+`--at` for scene seconds, or `--states` for percentages of the selected
+object's mass that have reached it. The last intake can precede the final
+seal. The three arguments to `--range` are start and end in scene seconds,
+then the output length in seconds. Hold the first two values equal and use
+`--orbit` to examine one instant from every side.
 
 ```sh
-# Full scene, looking back toward the first knight and rook
-node tools/site/order_study.mjs --view fixed --square g1 --center 4.65,1.59,8.32 --distance 6.45 --width 10.3 --yaw 203 --pitch 6 --size 1920x1200 --film --range 2.85,7.65,9.6
+# The automatic player, with a virtual 60 Hz refresh for recording
+node tools/site/order_study.mjs --view flight --film --player --size 1440x900@1.5
+node tools/site/order_study.mjs --view flight --film --player --size 390x844@3 --theme dark --native
 
-# Only the ink destined for the black knight, from its first sources to its final seal
-node tools/site/order_study.mjs --view pull --square b8 --center=-4,1.4,-3.35 --distance 34 --width 41 --yaw=-9 --pitch 12 --size 2160x1440 --film --range 6.56,13.6,14.08 --ledger
+# Same lens for the chamber and the e2 pawn's share of that water
+node tools/site/order_study.mjs --view fixed --square e2 --center 2.09,.95,10.34 --distance 8.33 --width 10.04 --yaw 12 --pitch 6 --size 1792x1120 --film --range 1.67,6.22,9
+node tools/site/order_study.mjs --view pull --square e2 --center 2.09,.95,10.34 --distance 8.33 --width 10.04 --yaw 12 --pitch 6 --size 1792x1120 --film --range 1.67,6.22,9 --ledger
+node tools/site/order_study.mjs --view ride --square e2 --film --clip 2.05,5.94 --ledger
+
+# Only material already inside the b8 knight, then one of its forked currents
+node tools/site/order_study.mjs --view close --received --states 10,35,60,85,95,100 --yaw 0
+node tools/site/order_study.mjs --view close --received --pulse 21 --film --range 10.405,12.47,7 --yaw 15 --name fork
+node tools/site/order_study.mjs --view close --received --pulse 21 --regions 372,478,58/1072,496,52 --range 10.405,12.47,7 --size 1248x1056@1 --yaw 15 --pitch 6.4 --center .023,.729,.01 --width .8 --distance 2.94 --name neck-and-muzzle
+node tools/site/order_study.mjs --view close --received --film --range 10.97426,10.97426,12 --orbit 360 --name orbit
+
+# Lock the b8 sightline. The second pass removes pigment inside pieces and all solid surfaces.
+node tools/site/order_study.mjs --view fixed --freeze 9.65 --size 1440x900@1 --at 9.65,10.79,11.29,11.8 --name chamber
+node tools/site/order_study.mjs --view fixed --freeze 9.65 --size 1440x900@1 --at 9.65,10.79,11.29,11.8 --core --upstream --dry --name water
+node tools/site/order_study.mjs --view fixed --freeze 9.65 --size 1440x900@1 --at 9.65,10.79,11.29,11.8 --core --upstream --dry --leg 3 --name local
+
+# Watch the queen's bend from the side with the camera held outside the banks
+node tools/site/order_study.mjs --view fixed --leg 2 --center=-1.92,.84,4.5 --width 8.5 --distance 9.34 --yaw=-25 --pitch 9 --attenuation .23 --film --range 5.97,8.87,7 --name queen
 ```
 
-`--center`, `--distance` and field `--width` are in world units. Yaw and pitch are in degrees. Switch `pull` to `pools` to include the free residue of those same sources, or to `remaining` to see only the residue. The CSV follows the selected piece's share. The per-source columns partition the free ink. Sum pending, jet, free, travelling, liquid and solid once each to recover the piece's total at any frame.
+- The default capture uses the page's pixel budget. `--native` lifts that
+  limit for a flight master. Use `--size` with an explicit DPR and
+  `--out` and `--name` to keep alternate takes. Use `--square '#e5'` for
+  the tile and `--square e2` for a piece.
+- For a stationary view `--center`, `--distance` and field `--width` use
+  world units. For `close`, give the centre in local carving coordinates
+  and the distance and width in piece heights. Yaw and pitch use degrees.
+- `pull` shows a single destination. Switch to `pools` to include the free
+  residue of its sources, or `remaining` for only the residue. In the CSV
+  the source columns partition the selected piece's free ink. Sum pending,
+  jet, free, travelling, liquid and solid once each. In a filtered view
+  the ledger still describes the whole piece.
+- Use `--core` to withhold the carving, `--liquid` to withhold the bound
+  layer too, and `--surface` to draw just the carving. Filter a source
+  list with `--banks 53,54,55`. `--travelling` keeps only the span
+  from release through arrival.
+- `--leg 1`, `--leg 2` and `--leg 3` select the banks feeding the rook,
+  queen and king groups respectively in a fixed view. They filter ink
+  sources. Add `--core` to remove all solid geometry. Use `--upstream`
+  to remove ink inside the pieces and `--dry` to omit the photographic
+  columns and low wash. `--attenuation` sets the haze in a fixed study.
+  Use its default value of 1 for direct comparisons with the flight.
+- In a close view, replace `--film` with `--regions x,y,r/x,y,r` to log
+  the mean optical depth in each disc at every frame of the range.
+  Use output pixels measured from the top left. JSON retains the camera
+  settings, sample times and readings before exposure. Repeat with and
+  without `--pulse` to measure the arrival of a specific current.
+
+For frame timing, close the recorder and run `node tools/site/order_check.mjs
+--player-only --layout both --out /tmp/order-player`. Run without
+`--player-only` to include page behaviour and fallback paths.
+`ORDER_DENSE=1 node --test tools/site/tests/order*.test.mjs` adds a denser
+clearance check. For image measurements use the GPU readback tool separately.
+
+To check preparation from a cold start, run the local server and use
+`node tools/site/loading_check.mjs --mode direct-ink`. The test checks for
+one geometry job, its complete reply and worker shutdown. Repeat with
+`--mode blocked-ink-worker` and `--mode stalled-ink-worker` to check that
+the same underwater scene can start after a refusal or a lost reply.
+`--mode late-ink` holds the water atlas past the ordinary chapter timeout,
+interrupts the wait with a wheel gesture and then plays from Photography.
+It checks the last gallery position and the first frame after release.
+`--mode stalled-ink` keeps the request open through a tab change and
+30 seconds of visible waiting. It checks that the player can reach the
+board and a late response cannot put the water layer back over it.
+`tests/order-fields.test.mjs` transfers the buffers and checks every
+sampled guide against the separate study, including shared branches.
+
+```sh
+node tools/site/order_optics.mjs --theme light --suite all --hz 12
+node tools/site/order_optics.mjs --theme dark --suite all --hz 12
+```
+
+The suites are `entry`, `transport`, `pass`, `density`, `depletion`, `channel`,
+`exposure` and `seek`. Use 12 Hz or more for all duration checks.
+
+`channel` first holds each approach camera fixed. It measures the loose
+and travelling ink from the selected bend and then from all depths.
+The last local reading should be zero. It also tracks the moving view
+through each clearing until the next bank enters at one side. The mean
+and central readings are fractions of light absorbed by ink before
+shading. The central window spans half the width and 60% of the height.
+Clear intervals count consecutive samples around the last pass below
+14% across the image and 10% in the centre.
+
+For `entry` and `transport`, a continuous
+run counts consecutive samples where omitting that ink changes at least
+one channel by 12/255 and its isolated optical depth reaches 0.10 over
+at least 0.25% of the viewport. Depletion fixes the lens on the initial
+source footprint. Compare `supply` for those banks and `water` for all
+upstream ink with every carving removed. Both use the same initial footprint.
+`reduction` keeps the carving in the depth test on the supplying banks.
+`scene` includes the carving in the depth test and all the interior folds.
+A forming piece can replace the departing cloud in projection. Read
+the denominator and `support` alongside each ratio. Add `--footprints`
+to write transparent annotations under `<out>/footprints`. Each PNG marks
+the exact rays counted by `support` at the original WebGL resolution.
+Use the same annotation on both stills of a fixed pair.
+
+`exposure` reads the shaded water from full immersion through impact.
+It counts pixels with alpha at least 254 in the 8-bit colour buffer.
+`white` requires all three channels at 254 or above, `black` all three at
+1 or below. Each must stay below 0.05% of the frame. For a denser check,
+run `--suite exposure --hz 60` and use a separate `--out` directory.
+`high` and `low` use 246 and 12. `top` and `bottom` count any
+channel reaching 255 or 0. The luma array gives the 0.1, 1, 50, 99 and
+99.9 percentiles on the same 8-bit scale. These are display values after
+the lighting calculation. For the material itself, use `density`.
 
 ## Editing the Chess repertoire
 

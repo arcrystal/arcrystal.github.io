@@ -82,6 +82,13 @@ export function galleryLayout(width, height, aspects) {
   });
 }
 
+// The incoming film, gallery and outgoing emulsion must share the same
+// four painted edges. Snap once before the browser applies the tilt.
+export function printEdges([x,y,w,h]) {
+  const left = Math.round(x), top = Math.round(y);
+  return [left, top, Math.round(x+w) - left, Math.round(y+h) - top];
+}
+
 // Enlarged type can take some of the space above the prints. Keep each
 // print centred on its own column, preserving proportions and row order.
 export function fitCaption(layout, height, captionBottom) {

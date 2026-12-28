@@ -7,9 +7,9 @@ import { parseArgs } from 'node:util';
 import { parseSize, withBrowser } from './cdp.mjs';
 import { CLOCK, checkHeaderContrast, decode, frameDiff, openHome, preparePassage, sleep } from './lens-common.mjs';
 import { createServer } from './serve.mjs';
-import { transitP, ORDER_SECONDS } from '../../static/site/lerp.js';
+import { transitP, ORDER_SCENE } from '../../static/site/lerp.js';
 
-const { values } = parseArgs({ options: { base: {type:'string'}, size: {type:'string'} } });
+const { values } = parseArgs({ options: { base: {type:'string'}, size: {type:'string'}, scene: {type:'string'} } });
 const layouts = values.size ? [values.size] : ['1200x750@1', '390x844@1'];
 const points = {
   opening: [.073,.176,.32,.582,.718,.817],
@@ -17,9 +17,14 @@ const points = {
   glass: [.107,.164,.25,.405,.49,.594,.806,.894,.985,1.074,1.178],
   folio: [.04,.37,.46,.55,.586,.73,.88,1.023,1.135],
   darkroom: [-.05,-.028,-.018,.018,.05,.068,.086,.12,.139,.195,.234,.272,.315,.375,.399,.519,.644,.86,1.01,1.065,1.17],
-  ink: [1.67,2.51,4.44,6.6,7.95,9.03,12,14.18,14.94,15.64].map(t => transitP(t/ORDER_SECONDS)),
+  // Include the gallery's spacer, both sides of the waterline and both
+  // changes of polarity. Read the same clock used for the actual letters.
+  ink: [.94,1.37,1.57,1.61,1.67,1.93,2.1,2.16,2.51,4.44,5.51,6.03,6.6,7.65,8.56,9.97,11.16,11.64,12,
+        13.3,13.36,14.18,14.94,15.64,16.68].map(t => transitP(t/ORDER_SCENE.duration)),
 };
-const changes = { cosmos:[.465,.57,.825], glass:[.25,.49,.806], folio:[.55], darkroom:[.05,.139,.272,.399,.519] };
+const changes = { cosmos:[.465,.57,.825], glass:[.25,.49,.806], folio:[.55], darkroom:[.05,.139,.272,.399,.519],
+  ink:[1.67,2.51,7.65,11.16,14.18].map(t => transitP(t/ORDER_SCENE.duration)) };
+if (values.scene) assert.ok(Object.hasOwn(points, values.scene), 'Unknown scene');
 const server = values.base ? null : await createServer({port:0});
 const errors = [];
 try {
@@ -36,6 +41,7 @@ try {
         };
         const shot = async () => decode((await page.screenshot()).buffer);
         for (const [scene,samples] of Object.entries(points)) {
+          if (values.scene && values.scene !== scene) continue;
           if (scene === 'ink') await preparePassage(page);
           const scores = [], deltas = [];
           for (const P of samples) {

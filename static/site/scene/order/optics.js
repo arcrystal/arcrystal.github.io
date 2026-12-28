@@ -4,12 +4,15 @@
 // a battlement cuts the right hole even on an antialiased edge.
 import { BED } from './passage.js';
 import { fs } from './light.js';
+import { interfaceWave } from './prints.js';
 
 export const resolveF =
   fs +
+  interfaceWave +
   `
 uniform highp sampler2D plate, depthMap;
 uniform bool live, integrate;
+uniform vec2 surface;
 in vec2 uv;
 float releaseBoard() {
   // Recoil has finished. Clear the water above the four rails first,
@@ -27,6 +30,13 @@ float releaseBoard() {
 }
 void main() {
   float exposed=releaseBoard();
+  if(surface.x>0.){
+    float gap=1.-uv.y-surface.x;
+    if(gap<.024) {
+      float h=displacement(uv.x,surface.y,t);
+      exposed=1.-smoothstep(-.71,.71,(gap-h)*res.y);
+    }
+  }
   // Without a floating-point render target, use the same projected
   // footprint to remove the settled board from the drawing buffer.
   if(!integrate) {
@@ -35,24 +45,48 @@ void main() {
   }
   // Integrate thickness over a pixel footprint before exponentiating.
   // The support is in pixels and does not change with scroll velocity.
-  vec2 r=vec2(.472,.472)/res;
-  vec4 amount=texture(depthMap,uv+r)+texture(depthMap,uv-r);
-  amount+=texture(depthMap,uv+vec2(-r.x,r.y))+texture(depthMap,uv+vec2(r.x,-r.y));
-  amount*=.25;
+  vec2 r=vec2(.329,.329)/res;
+  vec4 ne=texture(depthMap,uv+r),sw=texture(depthMap,uv-r);
+  vec4 nw=texture(depthMap,uv+vec2(-r.x,r.y)),se=texture(depthMap,uv+vec2(r.x,-r.y));
+  vec4 amount=(ne+sw+nw+se)*.25;
   vec2 dye=clamp(amount.xy/max(.000001,amount.z),0.,1.);
-  float trans=exp(-amount.w);
+  // A pleat does not occupy the whole footprint. Average Beer-Lambert
+  // over a gamma distribution of subpixel path lengths. Unlike a cap
+  // on per-layer opacity this keeps responding to added pigment, even
+  // in a dense fold. The relative gaps close as more turns overlap.
+  float layers=.81+.048*amount.w;
+  float optical=layers*log(1.+amount.w/layers);
+  float trans=exp(-optical);
   // Recover an effective optical distance from the colour weight.
   // Unlit ivory still scatters. A strongly lit tangent on the ebony
   // side catches a cooler, much narrower window of light.
   float distance=-log2(clamp(amount.z/max(.000001,amount.w),.003,1.))/.646;
   float light=dye.y;
-  vec3 carbon=mix(vec3(.033,.017,.053),vec3(.232,.153,.306),smoothstep(.168,.699,light));
+  float crowd=smoothstep(.58,3.18,optical);
+  float slope=clamp(1.837*(light-.382)+.517,0.,1.);
+  float bounce=.512+(light-.536)*1.748;
+  light=mix(light,mix(bounce,slope,dye.x),crowd*.8);
+  vec3 carbon=mix(vec3(.057,.032,.082),vec3(.27,.192,.37),smoothstep(.037,.833,light));
   // Roll the ivory highlights into warm white. A tightly wound cheek
   // still has separation between the facing and backlit turns.
-  vec3 milk=mix(vec3(.552,.512,.698),vec3(1.,.991,.969),.327+.673*smoothstep(.015,.713,light));
+  vec3 milk=mix(vec3(.445,.385,.592),vec3(1.,.989,.961),.437+.563*smoothstep(-.131,.803,light));
+  // The far turns see less of the overhead window than a tangent
+  // crease on the near side. Preserve colour in the white return.
+  // Thick creases cast a lavender shadow into the milky middle.
+  // Use log thickness here. Even two nearly opaque turns still differ.
+  float shadow=smoothstep(.88,4.6,log(1.+amount.w));
+  milk-=shadow*vec3(.209,.241,.137)*clamp(1.19-1.3*light,.179,1.);
+  carbon+=crowd*vec3(.028,.015,.045)*smoothstep(.14,.57,light);
   vec3 col=mix(water(uv),mix(milk,carbon,dye.x),sqrt(transmission(distance/max(.01,attenuation))));
-  vec4 base=texture(plate,uv);
-  vec3 spectral=exp(-amount.w*mix(vec3(1.),vec3(.997,1.052,.907),dye.x));
+  // Weak refraction by a nearby fold. Opposed samples measure the
+  // gradient of column concentration. Limit the displacement to
+  // less than one pixel. The integrated depth itself is unchanged.
+  vec2 grad=vec2(ne.w-sw.w,se.w-nw.w);
+  grad=vec2(grad.x+grad.y,grad.x-grad.y)/(.78+amount.w);
+  float bend=.72*smoothstep(0.,3.,amount.w)*(1.-smoothstep(2.,7.,distance));
+  vec2 offset=bend*grad*inversesqrt(1.+dot(grad,grad));
+  vec4 base=texture(plate,uv+offset/res);
+  vec3 spectral=exp(-optical*mix(vec3(1.),vec3(.997,1.052,.907),dye.x));
   outColor=vec4(mix(col,base.rgb,spectral),mix(1.,base.a,trans));
   outColor*=1.-exposed;
 }`;
@@ -61,14 +95,16 @@ void main() {
 // resolve side. Keep both across seeks and only resize with the panel.
 export function optics(gl, make) {
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return null;
-  // The depth samples are shared. Pick the highest supported count
-  // common to *every* colour and depth attachment, up to four.
-  const counts = [gl.RGBA16F, gl.RGBA8, gl.RG8, gl.DEPTH_COMPONENT24].map(
+  // The two passes share depth samples. Prefer two to resolve fine
+  // moving folds economically. Some implementations only offer four.
+  // Colour and depth must all support the same sample count.
+  const counts = [gl.RGBA16F, gl.RGBA8, gl.DEPTH_COMPONENT24].map(
     format => gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) || [],
   );
-  const samples = [4, 2].find(n => counts.every(c => c.includes(n))) || 0;
+  const samples = [2, 4].find(n => counts.every(c => c.includes(n))) || 0;
   const depth = make('Renderbuffer');
-  function target(format, unit, draw = make('Framebuffer')) {
+  function target(format, unit) {
+    const draw = make('Framebuffer');
     return {
       format,
       unit,
@@ -80,13 +116,9 @@ export function optics(gl, make) {
   }
   const scene = target(gl.RGBA8, 6),
     liquid = target(gl.RGBA16F, 7);
-  const wet = target(gl.RG8, 8, scene.draw);
   const FB = gl.FRAMEBUFFER,
     RB = gl.RENDERBUFFER,
     ATT = gl.COLOR_ATTACHMENT0;
-  const both = [ATT, gl.COLOR_ATTACHMENT1],
-    front = [ATT],
-    zero = new Float32Array(4);
   let width = 0,
     height = 0,
     complete = false;
@@ -97,15 +129,14 @@ export function optics(gl, make) {
     complete = false;
     gl.bindRenderbuffer(RB, depth);
     gl.renderbufferStorageMultisample(RB, samples, gl.DEPTH_COMPONENT24, w, h);
-    for (const pair of [scene, wet, liquid]) {
+    for (const pair of [scene, liquid]) {
       const { format, unit, texture, color, draw, read } = pair;
-      const attachment = pair === wet ? gl.COLOR_ATTACHMENT1 : ATT;
       gl.bindFramebuffer(FB, draw);
       gl.framebufferRenderbuffer(FB, gl.DEPTH_ATTACHMENT, RB, depth);
       if (samples) {
         gl.bindRenderbuffer(RB, color);
         gl.renderbufferStorageMultisample(RB, samples, format, w, h);
-        gl.framebufferRenderbuffer(FB, attachment, RB, color);
+        gl.framebufferRenderbuffer(FB, ATT, RB, color);
       }
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -116,7 +147,7 @@ export function optics(gl, make) {
         w,
         h,
         0,
-        pair === wet ? gl.RG : gl.RGBA,
+        gl.RGBA,
         pair === liquid ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE,
         null,
       );
@@ -124,11 +155,9 @@ export function optics(gl, make) {
       for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
         gl.texParameteri(gl.TEXTURE_2D, axis, gl.CLAMP_TO_EDGE);
       gl.bindFramebuffer(FB, read);
-      gl.framebufferTexture2D(FB, samples ? ATT : attachment, gl.TEXTURE_2D, texture, 0);
+      gl.framebufferTexture2D(FB, ATT, gl.TEXTURE_2D, texture, 0);
     }
-    // The surface shares both the scene's depth and its draw target.
-    // Validate only AFTER all attached images have their new size.
-    for (const framebuffer of new Set([scene.draw, liquid.draw, scene.read, wet.read, liquid.read])) {
+    for (const framebuffer of new Set([scene.draw, liquid.draw, scene.read, liquid.read])) {
       gl.bindFramebuffer(FB, framebuffer);
       if (gl.checkFramebufferStatus(FB) !== gl.FRAMEBUFFER_COMPLETE) return false;
     }
@@ -146,29 +175,37 @@ export function optics(gl, make) {
       gl.bindFramebuffer(FB, ok ? scene.draw : null);
       return ok;
     },
-    // A second colour attachment receives coverage and its first depth
-    // moment for the porous parts of the surface. It can attenuate more
-    // distant folds before there is a fully opaque sample to write Z.
-    surface() {
-      gl.drawBuffers(both);
-      gl.clearBufferfv(gl.COLOR, 1, zero);
+    // Optional study readback before the background is exposed.
+    // With zero water attenuation, alpha counts covered samples.
+    coverage(pixels) {
+      gl.disable(gl.SCISSOR_TEST);
+      resolve(scene);
+      gl.bindFramebuffer(FB, scene.read);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      gl.bindFramebuffer(FB, scene.draw);
+      gl.enable(gl.SCISSOR_TEST);
     },
-    integrate(hasSurface) {
-      if (hasSurface) {
-        gl.drawBuffers(front);
-        if (samples) {
-          gl.readBuffer(gl.COLOR_ATTACHMENT1);
-          resolve(wet);
-          gl.readBuffer(ATT);
-        }
-      }
+    integrate() {
+      // The resolve filter straddles the photographed waterline. On
+      // reverse seeks its upper tap must see an empty sample, never a
+      // row left over from a deeper dive. Scissor only the draws.
+      gl.disable(gl.SCISSOR_TEST);
       resolve(scene);
       gl.bindFramebuffer(FB, liquid.draw);
       gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.SCISSOR_TEST);
       gl.blendFunc(gl.ONE, gl.ONE);
     },
-    finish() {
+    finish(thickness) {
+      gl.disable(gl.SCISSOR_TEST);
       resolve(liquid);
+      gl.enable(gl.SCISSOR_TEST);
+      // Diagnostic readback only. Alpha here is optical depth, *before*
+      // the exponential, with the same occlusion samples as the film.
+      if (thickness) {
+        gl.bindFramebuffer(FB, liquid.read);
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.FLOAT, thickness);
+      }
       gl.bindFramebuffer(FB, null);
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);

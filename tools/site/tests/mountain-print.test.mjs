@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import { fitCaption, galleryLayout, printLayout, MOUNTAIN, FUJI, DEER, PRINT_FEED } from '../../../static/site/mountain-print.js';
+import { fitCaption, galleryLayout, printLayout, printEdges, MOUNTAIN, FUJI, DEER, PRINT_FEED } from '../../../static/site/mountain-print.js';
 const aspects = [4/3,2000/1333,.75,2000/1248,4/3,4/3,.667,2000/1248,4/3,2000/1256,2000/1333,.75];
 const sizes = [[1440,900],[1280,800],[3440,1440],[390,844],[320,568],[844,390],[568,320],
   [768,1024],[1024,1024],[999,1000],[1001,1000]];
@@ -101,6 +101,23 @@ test('all twelve pictures stay legible on the separate drying lines', () => {
       assert.ok(width > 0 && height > 0);
     });
     assert.equal(layout[MOUNTAIN].tilt,0);
+  }
+});
+
+test('the same four painted edges survive both handoffs, including a large caption', () => {
+  const edges = ([x,y,w,h]) => [x,y,x+w,y+h];
+  for (const [width,height] of sizes) {
+    for (const bottom of [0, height * .62]) {
+      const fitted = fitCaption(galleryLayout(width,height,aspects), height, bottom);
+      const painted = fitted.map(item => ({...item, rect: printEdges(item.rect)}));
+      painted.forEach(({rect},i) => {
+        assert.deepEqual(edges(rect),edges(fitted[i].rect).map(Math.round));
+        assert.deepEqual(printEdges(rect),rect);
+        assert.ok(rect[1] >= Math.round(bottom));
+      });
+      // The heading reserves at least 14px for tilted corners.
+      checkBounds(painted,width,Math.max(0,bottom-14),height);
+    }
   }
 });
 
