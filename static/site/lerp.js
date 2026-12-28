@@ -203,10 +203,9 @@ const FOLIO_TABLE = paceTable(FOLIO_PACE);
 // Stay with the opening roll, lift over the tower, then hang between
 // the two horses. Pick up speed on the crane before the impact.
 const inkPace = paceTable([
-  [0, .92], [1.67, .92], [2.56, 1.19], [3.43, 1.36], [4.26, 1.21], [4.97, 1.066],
-  [5.43, 1.18], [6.13, 1.089], [6.53, 1.21], [7.05, 1.11], [7.65, 1.13],
-  [8.04, 1.05], [8.56, 1.42], [9.31, .92], [10.12, 1.07],
-  [10.76, 1.54], [11.24, 1.91], [11.72, 1.39], [12.42, .94],
+  [0, .92], [1.67, .92], [2.56, 1.19], [3.43, 1.36],
+  [4.51, 1.071], [5.81, 1.194], [7.21, 1.075], [8.42, 1.14],
+  [9.94, 1.104], [10.76, 1.54], [11.24, 1.91], [11.72, 1.39], [12.42, .94],
   [13.12, .91], [14.32, 1.02], [15.02, .90], [15.71, 1.15], [17.4, 1.01],
 ].map(([t, weight]) => [transitP(t / ORDER_SCENE.duration), weight]));
 export const orderEase = inkPace.ease;

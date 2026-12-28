@@ -107,6 +107,11 @@ test('a turn separates the last arrival from the first withdrawal in the next be
     const last = Math.max(...folds.map(f => f.arrive + f.sweep));
     const remaining = t => sum(folds, f => transferred(f, t).free);
     if (leg > 1) {
+      // The loose lips around the previous corner carry both colours.
+      // They obey the same withdrawal clock as the rest of this group.
+      const lips = group.filter(b => b.reach);
+      assert.deepEqual(new Set(lips.map(b => b.black)), new Set([true, false]));
+      assert.ok(lips.every(b => b.independent && b.reach > b.radius && b.take > 0));
       assert.ok(first > approach && elapsed(first) - elapsed(previous) > 1.2);
       for (const t of [0, previous, approach, first]) close(remaining(t), initial);
     }

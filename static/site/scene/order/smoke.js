@@ -18,7 +18,7 @@ layout(location=7) in vec4 current;   // yaw, tilt, bank phase, winding
 layout(location=8) in vec4 times;     // departure, arrival, sweep, subdivision
 layout(location=9) in vec4 material;  // role, extra circuits, bank layer, reserve flag or -span
 layout(location=10) in vec4 stream;   // shared bend, signed peel duration
-layout(location=11) in vec4 flow;     // bend, transit, path time, inlet
+layout(location=11) in vec4 flow;     // bend, transit, path time, inlet or negative reach
 uniform highp sampler2D guides;
 uniform highp sampler3D cage;
 uniform int sectionCut,destination;
@@ -110,12 +110,27 @@ vec3 suspension(float u,float v,float skin) {
   p.xy=spiral(p.xy,vec2(.6,.19),.173,-2.34*sin(age*1.08));
   p.xy=spiral(p.xy,vec2(.06*sin(age),-.061),.174,2.68*sin(age*1.17));
   p.yz=spiral(p.yz,vec2(.13,.05),.181,-2.23*cos(.641*age));
+  // Along a bend, draw out the roll before adding its fine creases.
+  // Advect both the folded lip (p.x) and its original label (u) so
+  // the return curls open out along the length of the current.
+  bool longFold=flow.w<0.;
+  if(longFold) {
+    float swell=3.62*u+.68*age;
+    float stretch=-flow.w/anchor.w-1.;
+    p.x+=stretch*mix(u,p.x,.53);
+    p.yz=rot(.94*cos(swell-.37*age))*p.yz;
+    p.y+=.238*sin(swell)+.12*cos(6.3*u-.53*age);
+    p.z+=.46*cos(swell-.35*age);
+    p=shear(p,3.61,.136,age*1.12);
+    p=shear(p,9.09,.046,-age*.92);
+  }
   p=shear(p,17.6,.0244,age*1.31);
   p=shear(p,39.9,.0081,-age*1.64+.45);
   p=shear(p,83.,.0031,age*1.81);
   p.y*=1.18+.34*sin(1.31*seed+.8*u);
-  p.xy=rot(current.y+.31*sin(age*.63))*p.xy;
-  p.xz=rot(current.x+.24*sin(age*.43))*p.xz;
+  // Limit the swing of the longer ends as the water rolls.
+  p.xy=rot(current.y+(longFold ? .133 : .31)*sin(age*.63))*p.xy;
+  p.xz=rot(current.x+(longFold ? .09 : .24)*sin(age*.43))*p.xz;
   return anchor.xyz+anchor.w*p;
 }
 

@@ -44,15 +44,15 @@ const pieces = cast().filter(o => !o.tile);
 const squares = cast().filter(o => o.tile);
 
 test('desktop and portrait follow the reviewed dolly from immersion to docking at 60 Hz', () => {
-  assert.equal(camera(desktop), 'd5eeef758f138f092db4cf07825f1817bce5b7fa98ea8a61e04c0927ac12b04c');
-  assert.equal(camera(phone), 'e254c62b1a6deb3c52001b2a41d25e14238780b25c0116fa4b9ca76ffefb7dca');
-  assert.equal(camera(desktop, linear), '0beb03c47da212bf8b50ee05f7db70a742908c3a86bca6bb66dfabf6a0486459');
-  assert.equal(camera(phone, linear), 'b986f268391f19a4a9511219f4c0ed9ad43d8c3f5d725118113d143f3ca7ea7f');
+  assert.equal(camera(desktop), '73bcac24167dbee6452449bfa8e7065a1684e4db3d65d239e5f3dfb1cdc8f806');
+  assert.equal(camera(phone), 'ab045a731e0b00b52856f339eb4b51eb4fa1063dd8168f15de2d34ae7519b4d3');
+  assert.equal(camera(desktop, linear), 'e774f485799998f961756b4054accc3623255608bb8ec1cae4c7f6cf09d43098');
+  assert.equal(camera(phone, linear), 'ffba466d215110bf17565abce688b4c236579a804f1bec5dcd68cfa39eddd086');
 });
 
 test('all 32 pieces and 64 squares retrace their paths through assembly and landing', () => {
-  assert.equal(paths(pieces), 'b4d452823ea1b213ed95314982b78073042080bbd00cb5d54d6c2954a090d8e0');
-  assert.equal(paths(squares), '91f066a9467629d5dffcb4360991f870503f1f7fd36914f4761a55631f866a2c');
+  assert.equal(paths(pieces), '8b8d583c14bb1d2e43feef31b89f1a600735daa43363a08a6dd5bc6b560d9800');
+  assert.equal(paths(squares), '95315d8f36cdbf74d2e3dd7fbb4d577db3e668f45fb14d72ab03c521525356c3');
   assert.equal(paths(pieces, linear), '1946f4075b51454a8d11fa92b8bf0f6cd30071797d4c9ee950e72a9580189eec');
   assert.equal(paths(squares, linear), '03ad8b1056b3500c7d88c6a6ce1239e31fc061ffd81a078ff994eebfa93ba52b');
 });

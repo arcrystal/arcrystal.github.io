@@ -294,7 +294,12 @@ async function build(gl, image, cancelled, make, dispose) {
   // as the fine divisions along it. The finest grid still fits in u16.
   const sheet = i => geometry(grid(15 << i, 4 << i, true), 40);
   const sheets = Array.from({ length: 6 }, (_, i) => (i < 5 ? sheet(i) : null));
-  for (const b of banks) b.center = [...b.pos];
+  for (const b of banks) {
+    b.center = [...b.pos];
+    // Both the loose layer and every sheet peeling off it must use
+    // exactly the same surface. Positive codes select inlet caps.
+    b.profile = b.reach ? -b.reach : b.cap + 1;
+  }
   gl.bindVertexArray(null);
 
   for (const p of programs) {
@@ -517,7 +522,7 @@ async function build(gl, image, cancelled, make, dispose) {
         b.cap + 1,
         0,
         0,
-        b.cap + 1,
+        b.profile,
       );
     }
     for (const b of banks) {
@@ -527,14 +532,18 @@ async function build(gl, image, cancelled, make, dispose) {
       }
       bankPosition(b, t, flow.caps, b.center);
       b.depth = project(camera.fwd, b.center);
-      const edge = margin(b.center, b.depth) / b.radius;
+      // A long fold can lead the turn while its centre is still well
+      // outside the frustum. Include the extra reach of its curled ends
+      // in both the visibility test and the smooth detail falloff.
+      const length = b.reach || b.radius;
+      const edge = (margin(b.center, b.depth) + 1.5 * (length - b.radius)) / b.radius;
       b.visible = edge > -2.21;
       const stock = b.cap < 0 ? null : inventory(b, t);
       b.entry = stock ? stock.share : 1;
       b.rest = 0;
       const reach =
         pixels(
-          b.radius,
+          length,
           Math.max(
             b.depth,
             b.radius * 0.65,
@@ -592,7 +601,8 @@ async function build(gl, image, cancelled, make, dispose) {
         // the bank itself is small. Its exterior needs enough samples
         // to turn a full curl, particularly on tall displays.
         const rim = ease(-1.52, -0.16, edge) * ease(16.1, 8.9, b.depth);
-        const arc = rim * Math.min(565, reach * (3.51 + 1.55 * entry + 0.182 * compact)) * (0.62 + 0.38 * fine);
+        const budget = 565 * length / b.radius;
+        const arc = rim * Math.min(budget, reach * (3.51 + 1.55 * entry + 0.182 * compact)) * (0.62 + 0.38 * fine);
         const detailScale = 1 + entry * (b.cap >= 0 ? 0.98 : 0.207);
         b.travel = Math.max(b.travel, 0.79 * arc) * detailScale;
         b.footprint = Math.max(arc, fine * scale * Math.max(b.travel, Math.min(limit, detail) * detailScale));
@@ -721,7 +731,7 @@ async function build(gl, image, cancelled, make, dispose) {
           fold.inlet,
           fold.run / span,
           guide.time,
-          b.cap + 1,
+          b.profile,
         );
       }
       if (!integrate)

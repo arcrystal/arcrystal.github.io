@@ -105,7 +105,19 @@ export function skylight(data = apertureMap()) {
           travelling * absorb,
         );
       }
-      spread(x, y, z, 0.42 + 1.24 * b.radius, held * absorb);
+      const radius = 0.42 + 1.24 * b.radius;
+      if (b.reach && held > 0) {
+        // Spread the shadow along the roll, including the part around
+        // the corner. Two quarter shares at ±sqrt(2/5) give the same
+        // axial variance as the 6u(1-u) distribution on the sheet.
+        const step = Math.sqrt(2 / 5) * b.reach;
+        const along = step * cos(b.tilt);
+        const dx = along * cos(b.bearing), dy = step * sin(b.tilt), dz = along * sin(b.bearing);
+        spread(x - dx, y - dy, z - dz, radius, held * absorb * 0.25);
+        spread(x + dx, y + dy, z + dz, radius, held * absorb * 0.25);
+        held *= 0.5;
+      }
+      spread(x, y, z, radius, held * absorb);
     }
     for (const r of receivers) {
       if (t <= r.start) continue;

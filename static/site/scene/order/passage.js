@@ -43,8 +43,8 @@ const route = [
   [3.10, .035, 1.73, 14.16],
   [3.86, .68, .67, 12.72, guide],
   [4.43, 2.10, .63, 11.48],
-  [5.17, 4.19, 2.0, 9.66, guide],
-  [6.14, 5.22, 3.34, 7.25],
+  [5.17, 4.19, 2.09, 9.86, guide],
+  [6.14, 5.21, 3.36, 7.28],
   [6.97, 4.08, 3.31, 5.62, guide],
   [7.68, 2.20, 2.13, 5.08, guide],
   [8.51, -.24, .57, 4.78],
@@ -63,17 +63,17 @@ const route = [
 const gaze = [
   [2.15, 0, 0, 0, .53],
   [3.10, 14, -16, -3, .553],
-  [3.91, 46, -6, -6, .568],
-  [4.38, 51, 7, -5, .571],
-  [4.95, 36, 16, -1, .577],
-  [5.57, -1, 1, 5, .605],
-  [6.22, -43, -23, 8, .599],
-  [6.90, -75, -26, 6, .561],
-  [7.58, -81, -23, 3, .537],
-  [8.14, -74, -16, -1, .528],
-  [8.81, -46.5, -1, -6, .544],
-  [9.56, -1.6, 11, -8, .556],
-  [10.32, 17.5, 8, -6, .628],
+  [3.91, 45.6, -5.7, -6, .568],
+  [4.38, 50.7, 8, -5, .571],
+  [4.95, 35, 15.9, -1, .581],
+  [5.57, -.8, 1.4, 4.5, .605],
+  [6.22, -41.3, -18.4, 7.5, .597],
+  [6.90, -73.1, -26, 6, .563],
+  [7.54, -81, -23, 3, .539],
+  [8.14, -74, -16, -1, .536],
+  [8.81, -46.25, -1, -6, .551],
+  [9.56, -4.35, 10, -8, .572],
+  [10.32, 16.5, 8, -6, .629],
   [10.78, 24, 2, -5, .666],
   [11.32, 39, -18, -4, .682],
   [11.95, 42, -44, -5, .65],
@@ -148,9 +148,9 @@ export function track(t) {
 // Off-axis framing on phones. Let each feeding current lead the eye
 // across the turn before looking down into the slower return.
 const pan = curve([
-  [3.1, 0], [3.86, -.173], [4.67, .064], [5.32, -.064],
-  [6.14, .104], [6.85, .068], [7.22, .076],
-  [7.94, -.116], [8.76, .30], [9.37, .101], [10.86, 0],
+  [3.1, 0], [3.86, -.173], [4.67, .044], [5.32, -.059],
+  [6.45, .058], [7.22, .05], [7.94, -.105],
+  [8.74, .32], [9.72, 0], [10.86, 0],
 ], { stopAtStart: true, stopAtEnd: true });
 
 // Round the aspect cap so a moving lens can cross it smoothly.
@@ -211,7 +211,7 @@ export function view(t, w, h, rect) {
   const crop = h / (w * portrait);
   // Move in with the last jets while both lips remain in frame. Let
   // parallax take over as the two white bodies separate on the turn.
-  const intake = (0.152 + 0.124 * narrow) * glide(3.16, 3.89, t) * glide(4.97, 3.77, t);
+  const intake = (0.152 + 0.124 * narrow) * glide(3.02, 3.93, t) * glide(5.12, 3.74, t);
   const crest = narrow * glide(6.32, 7.1, t) * glide(8.15, 7.13, t);
   // Tablets have less setback. Open the lens over the rook and queen,
   // then close it again on the way into the last bank.

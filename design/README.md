@@ -649,13 +649,13 @@ A late image cannot restart the discarded shot.
 | Player time | What to look for |
 | --- | --- |
 | 0–2.02 s | The twelve prints melt into their reflections. Carbon meets the water at 1.15 s and ivory at 1.34 s. |
-| 2.02–5.82 s | Ivory curls into the e2 pawn. Carbon gathers into the e5 square below it. Follow the g1 knight up to the h8 rook. |
-| 5.82–7.24 s | The camera climbs through the clearing. The second cloud comes into the left edge and holds its ink as we turn. |
-| 7.24–9.78 s | The f1 bishop, c7 pawn and d8 queen draw in the second cloud. Watch the space around the crown open up. |
-| 9.78–11.05 s | The camera sweeps past the queen. The third cloud enters on the right before it starts to feed the two knights. |
-| 11.05–14.15 s | The b8 and b1 knights face one another. Their last threads uncover the e1 king as the camera rises. |
-| 14.15–17.04 s | The folded sheets flatten into a grid. The first square lands at 15.47 s. |
-| 17.04–18.03 s | The ranks descend in overlapping rows and the loaded frame hits the sand. |
+| 2.02–5.81 s | Ivory curls into the e2 pawn. Carbon gathers into the e5 square below it. Follow the g1 knight up to the h8 rook. |
+| 5.81–7.23 s | Follow the pale thread past the tower and over two dark folds into the cloud on the left. |
+| 7.23–9.68 s | The f1 bishop, c7 pawn and d8 queen draw in the second cloud. Watch the space around the crown open up. |
+| 9.68–10.97 s | A dark curl hangs beyond the crown. The camera turns along it to reveal the cloud on the right. |
+| 10.97–14.15 s | The b8 and b1 knights face one another. Their last threads uncover the e1 king as the camera rises. |
+| 14.15–17.05 s | The folded sheets flatten into a grid. The first square lands at 15.47 s. |
+| 17.05–18.03 s | The ranks descend in overlapping rows and the loaded frame hits the sand. |
 | 18.03–20 s | Silt breaks at the corners. The pressure wave gathers the low shoals into dunes behind the live game. |
 
 The scene lives in `static/site/scene/order/`. Start at the visible change
@@ -694,6 +694,15 @@ in these three groups empty completely. Sharing stays within each
 group. The other 84 sources supply the outer ranks and tiles and carry
 the reserve down toward the bed. The reserve is measured across each
 colour, never added to the sources in the path.
+
+Seven of the independent currents reach back around the turns. In
+`pigment.js` their size is a pair in board squares. The radius sets
+the width of the roll and the reach sets the distance along its axis
+from the centre to either end. Three belong to the bishop and pawn.
+Four feed the two knights and king. In `smoke.js`, both the loose
+surface and its departing sheets use the same stretch and twist.
+`illumination.js` distributes the shadow along that axis. Keep the
+extended ends in view when adjusting culling or detail in `ocean.js`.
 
 A cloud can drift before its first departure. In scene seconds, the
 second and third bends come into view at the edge before 6.38 and 9.65.
@@ -736,7 +745,9 @@ already returns in each channel, so texture survives on the ivory squares.
 **The lens.** `passage.js` measures each arc of `route` in 24 steps.
 A second spline maps time to arc length. Move a row marked `guide` to
 reshape a bend without adding a speed cue. `gaze` controls heading, pitch,
-roll and field of view. Portrait uses a setback and an off-axis `pan`
+roll and field of view. `inkPace` in `lerp.js` eases through each turn
+in one sweep. Check the centre ray on the player clock, including the
+shift of the lens on phones. Portrait uses a setback and an off-axis `pan`
 to frame the pawn, rook, crown and two profiles. The lens opens earlier
 on tablets. In a very tall window it preserves the horizontal angle
 during collection, giving the two manes space without changing the
@@ -768,7 +779,7 @@ the import maps. Check the actual page with `node tools/site/order_check.mjs`.
 The [study and measurement tools](../tools/site/README.md#inspecting-ink-collection)
 can isolate an inlet, fix a lens, trace a branch or compare fluid and
 carving coverage. For a served page, try
-`node tools/site/seam_shots.mjs --seam ink --seconds 1.34,2.02,3.32,4.29,5.15,5.87,6.64,7.22,8.34,8.95,9.80,10.57,11.03,12.43,13.32,14.15,15.47,17.04,18.03,18.56,20 --size 1440x900@2`
+`node tools/site/seam_shots.mjs --seam ink --seconds 1.34,2.02,3.32,4.29,5.09,5.81,6.47,7.21,8.28,8.87,9.68,10.47,10.94,12.42,13.32,14.15,15.47,17.05,18.03,18.56,20 --size 1440x900@2`
 and repeat at `390x844@3`.
 
 On the first visit, `previews.js` waits for the board to land and plays

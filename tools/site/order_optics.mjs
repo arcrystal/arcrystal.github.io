@@ -682,6 +682,26 @@ async function channel(page, info) {
     if (preview) {
       const edge = leg === 1 ? 'left' : 'right';
       assert.ok(preview[edge] > preview.center + 0.025, 'next supply should enter from the ' + edge);
+
+      // Follow the very same loose folds from the last framed piece
+      // through the turn. Compare the final colour with and without
+      // them, keeping all other ink, depth and lighting in place.
+      const lips = banks.filter(b => b.leg === next.leg && b.reach).map(b => b.id);
+      assert.ok(lips.length, 'no connecting ink before bend ' + next.leg);
+      const start = seconds(end), span = seconds(next.approach) - start;
+      const steps = Math.ceil(span * hz);
+      const samples = [];
+      for (let i = 0; i <= steps; i++) {
+        const elapsed = start + span * i / steps;
+        const t = DURATION * orderEase(elapsed / ORDER_SECONDS);
+        const [image] = await page.eval((t, ids) => window.measureScreen(t, [ids], true), t, lips);
+        samples.push({ elapsed, t, ...image });
+      }
+      shot.turn = { ids: lips, samples };
+      const least = Math.min(...samples.map(s => s.supported));
+      console.log('Turn', leg, 'minimum visible support', round(least));
+      assert.ok(least > 0.01, 'lost the connecting ink after bend ' + leg);
+      assert.ok(samples.every(s => s.travellingTau === 0), 'early withdrawal in bend ' + next.leg);
     }
   }
   // Bound the clear intervals in player time. Sample the continuous

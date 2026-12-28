@@ -116,13 +116,13 @@ test('the eye turns right, clears the rook, descends diagonally left and cranes 
   }
 });
 
-test('the centre ray turns smoothly as the portrait lens widens and tightens', () => {
+test('the centre ray turns smoothly as the lens widens and tightens', () => {
   // The direction through the middle of a shifted crop can move quite
   // differently from the dolly's forward axis. Include aspect ratios on
   // both sides of the focal length limit, especially on very tall phones.
   const hz = 120;
   const delta = (a, b) => a.map((v, i) => (v - b[i]) * hz);
-  const sizes = [[960, 960], [768, 1024], [390, 680], [390, 844], [412, 960], [320, 900], [280, 880]];
+  const sizes = [[1440, 900], [960, 960], [768, 1024], [390, 680], [390, 844], [412, 960], [320, 900], [280, 880]];
   for (const [w, h] of sizes) {
     let previous, velocity;
     for (let i = 0; i < hz * ORDER_SECONDS; i++) {
@@ -135,11 +135,15 @@ test('the centre ray turns smoothly as the portrait lens widens and tightens', (
       if (previous) {
         const rate = delta(sample, previous);
         const at = ` at ${t}s in ${w}×${h}`;
-        assert.ok(Math.hypot(...rate.slice(0, 3)) < 1.56, 'pan' + at);
+        // From the first knight through the approach to the pair,
+        // bound the actual player's turn rate and acceleration. A
+        // smooth world path can still lurch if the clock surges.
+        const turning = t >= flight[0].pass[1] && t <= flight[2].approach;
+        assert.ok(Math.hypot(...rate.slice(0, 3)) < (turning ? 1.15 : 1.56), 'pan' + at);
         assert.ok(Math.abs(rate[3]) < 0.91, 'magnification' + at);
         if (velocity) {
           const acceleration = delta(rate, velocity);
-          assert.ok(Math.hypot(...acceleration.slice(0, 3)) < 2.85, 'pan acceleration' + at);
+          assert.ok(Math.hypot(...acceleration.slice(0, 3)) < (turning ? 1.6 : 2.85), 'pan acceleration' + at);
           assert.ok(Math.abs(acceleration[3]) < 2.5, 'zoom acceleration' + at);
         }
         velocity = rate;

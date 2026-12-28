@@ -116,7 +116,9 @@ const beds = {
 // Cross-currents in travel order. Each row gives the receiving square
 // (a # marks the tile itself), draw order and relative pull, then the
 // centre, radius, tilt, bearing and optional curl and drift.
-// These coordinates are shared across layouts.
+// A [radius, reach] pair draws a longer lip back around the preceding
+// bend. It drifts with the rest of the receiving bank and only begins
+// withdrawing when that bank does. Both dimensions are in board squares.
 const carbon = [
   // The dive and the outside of the low bend under the pawn.
   ['#e5', 0.42, 1, -3.68, 1.96, 12.18, 1.91, 0.55, -0.39, 5.55],
@@ -133,8 +135,8 @@ const carbon = [
   // Cross the channel below the queen, then turn up behind the bishop.
   ['d8', 0.75, 7.71, -2.05, 2.52, 4.75, 1.79, -2.06, 0.4, 0.86],
   ['c7', 0.85, 1, -1.17, -1.43, 3.28, 1.7, 0.18, 0.56],
-  ['c7', 0.47, 1, 0.36, 2.36, 2.38, 1.82, 0.77, 0.27],
-  ['b8', 0.53, 0.41, -1.691, 4.969, -5.548, 1.927, -0.28, 0.52, 2.04],
+  ['c7', 0.47, 1, 4.12, 2.73, 4.27, [2.04, 4.45], 0.092, 0.199],
+  ['b8', 0.53, 0.41, -5.1, 3.38, -3.58, [2.74, 6.58], 0.519, -0.508, 2.04],
   ['c8', 0.75, 3.8, -15.73, -0.66, -4.58, 2.59, -2.25, -0.06, 1.01],
   // Deep water behind the two rising knights.
   ['c8', 0.86, 1, -17.84, -5.78, -6.36, 3.33, 1.23, 0.68],
@@ -153,8 +155,8 @@ const ivory = [
   ['g1', 0.83, 4, 3.96, 2.67, 7.92, 1.67, 0.33, -0.83, 1.14],
   ['b1', 0.11, 0.38, 2.4, 4.209, -4.518, 2.814, 0.73, 0.21],
   ['b1', 0.07, 0.43, 3.777, 0.87, -4.267, 3.005, -0.36, 0.31],
-  ['f1', 0.48, 1, 3.2, 3.13, 3.72, 1.88, 0.67, 0.84],
-  ['e1', 0.77, 1, -2.758, 4.3, -4.054, 2.018, 0.79, 0.14],
+  ['f1', 0.48, 1, 4.67, 3.91, 3.74, [1.42, 4.88], 0.22, 0.192],
+  ['e1', 0.77, 1, -5.56, 1.62, -0.43, [1.94, 5.8], 0.212, -0.624],
   ['a1', 0.85, 1, -23.14, -6.24, -4.37, 3.53, 0.24, 0.36],
   ['e1', 0.18, 1, 0.653, -1.95, -5.672, 1.665, -0.43, 0.28],
   ['f1', 0.91, 6.2, 1.29, 2.70, 6.72, 1.57, 0.36, -2.34, 2.85],
@@ -178,7 +180,7 @@ const carbonCrossings = [
   ['h8', 0.69, 9.2, 5.87, 3.92, 9.68, 1.52, 0.66, 0.14, 4.58],
   ['d8', 0.56, 3.4, -2.13, -0.52, 4.35, 1.67, 0.79, 0.72, 5.65],
   ['d8', 0.4, 2, -2.69, 0.72, 2.69, 1.78, -0.39, 1.24, 1.6],
-  ['c7', 0.84, 3, 1.62, 2.44, 2.79, 1.61, 0.8, 1.26, 0.29],
+  ['c7', 0.84, 3, 3.93, 1.89, 2.48, [1.94, 5.13], 0.175, 0.397, 0.29],
   ['c7', 0.64, 3.5, 1.25, 0.54, 3.4, 1.58, -1.76, 0.85, 5.41],
   ['d8', 0.76, 4.5, -2.69, 1.22, 3.45, 1.57, -0.21, 2.92, 3.93],
   ['c8', 0.56, 3.8, -13.38, -2.84, -4.69, 1.54, -2.2, -0.22, 5.48],
@@ -198,9 +200,9 @@ const ivoryCrossings = [
   ['g1', 0.73, 6.35, 1.75, 2.88, 9.73, 1.87, -2.97, 2.39, 2.54],
   ['g1', 0.86, 1, 5.39, 3.21, 8.5, 1.84, 0.22, -0.48],
   ['b1', 0.21, 1, 3.615, 2.653, -3.815, 2.424, 1.18, 0.28],
-  ['b1', 0.18, 0.22, 2.076, 0.879, -3.867, 2.556, -0.22, 0.46],
+  ['b1', 0.18, 0.22, -4.46, -0.36, -1.96, [2.51, 5.99], 0.19, -0.58],
   ['f1', 0.51, 3, 0.78, 3.14, 5.51, 1.95, -0.64, -1.68, 2.14],
-  ['e1', 0.32, 1, -1.514, -1.47, -3.074, 1.23, -0.39, -0.43],
+  ['e1', 0.32, 1, -5.19, -1.37, 0.67, [1.77, 5.3], 0.29, -0.344],
   ['a1', 0.92, 1, -23.48, -2.74, -1.82, 3.37, -1.08, 0.32],
   ['e1', 0.63, 5, -1.226, 1.71, -3.489, 1.013, 1.08, 0.2, 3.29],
   ['f1', 0.69, 4.6, 2.04, 0.44, 7.1, 1.54, 1.16, 2.01, 3.92],
@@ -224,7 +226,8 @@ function crossings(banks, receivers) {
   const rng = random(6752);
   for (const rows of [carbon, ivory, carbonCrossings, ivoryCrossings]) {
     const black = rows === carbon || rows === carbonCrossings;
-    for (const [id, order, pull, x, y, z, radius, tilt, bearing, curl, drift] of rows) {
+    for (const [id, order, pull, x, y, z, size, tilt, bearing, curl, drift] of rows) {
+      const [radius, reach] = Array.isArray(size) ? size : [size, 0];
       const b = {
         id: banks.length,
         independent: true,
@@ -236,6 +239,7 @@ function crossings(banks, receivers) {
         tilt,
         bearing,
         drift,
+        reach,
         seed: rng() * 2 * PI,
         take: 0,
         folds: [],

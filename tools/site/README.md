@@ -161,6 +161,13 @@ shading. The central window spans half the width and 60% of the height.
 Clear intervals count consecutive samples around the last pass below
 14% across the image and 10% in the centre.
 
+Each `turn` follows the same long folds from the last framed piece
+to the next approach. At every sample, removing these folds must change
+at least one colour channel by 12/255 on more than 1% of the image, on
+rays with at least 0.10 optical depth from the folds themselves. Their
+travelling depth must remain zero throughout the turn. This lets the
+camera see the next current before it starts drawing into a piece.
+
 For `entry` and `transport`, a continuous
 run counts consecutive samples where omitting that ink changes at least
 one channel by 12/255 and its isolated optical depth reaches 0.10 over
