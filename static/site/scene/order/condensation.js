@@ -139,9 +139,19 @@ export function seats(kind, mesh, field) {
         z = Math.max(-0.493, Math.min(0.493, z));
         y = Math.max(-0.06, Math.min(0.06, y));
       } else {
-        for (let pass = 0; pass < 5; pass++) {
+        // At a crown tip the whole tooth can be narrower than two
+        // projection steps. Keep the deepest point we reach instead
+        // of oscillating out through the other side of the tooth.
+        let depth = -Infinity, px, py, pz;
+        for (let pass = 0; pass <= 5; pass++) {
           const d = dist(x, y, z);
-          if (d > 0.006) break;
+          if (d > depth) {
+            depth = d;
+            px = x;
+            py = y;
+            pz = z;
+          }
+          if (d > 0.006 || pass === 5) break;
           const a = dist(x + step, y, z) - dist(x - step, y, z);
           const b = dist(x, y + step, z) - dist(x, y - step, z);
           const c = dist(x, y, z + step) - dist(x, y, z - step);
@@ -170,6 +180,9 @@ export function seats(kind, mesh, field) {
             z = f * z + (1 - f) * (0.84 * shell[hit + 2] + 0.16 * shell[hit + 5]);
           }
         }
+        x = px;
+        y = py;
+        z = pz;
       }
       dst[i / 3] = x;
       dst[i / 3 + 1] = y;

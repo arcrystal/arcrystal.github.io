@@ -18,7 +18,7 @@ test('the Photography to Chess scroll follows the same clock on desktop and touc
     const top = 5000, height = vh + Math.round(vh * pin * hold.pin);
     const start = top - vh, distance = vh * ORDER_SCREENS;
     assert.equal(ORDER_SCREENS, 9);
-    assert.ok(ORDER_SECONDS >= 32 && ORDER_SECONDS <= 36);
+    assert.equal(ORDER_SECONDS, 18);
     assert.equal(hold.leadIn, 1);
     assert.equal(hold.leadOut, 0);
     assert.ok(Math.abs(height - distance) <= .5);
@@ -34,7 +34,7 @@ test('the Photography to Chess scroll follows the same clock on desktop and touc
   assert.equal(start + span, transitP(1));
 });
 
-test('the dive is invertible and slows for the plume and the two muzzles', () => {
+test('the dive is invertible and keeps moving through the plumes, profiles and landing', () => {
   const duration = ORDER_SCENE.duration;
   const seconds = t => orderRaw(transitP(t / duration)) * ORDER_SECONDS;
   let prev = 0, rate;
@@ -43,16 +43,19 @@ test('the dive is invertible and slows for the plume and the two muzzles', () =>
     assert.ok(Math.abs(orderRaw(transitP(p)) - raw) < 1e-10);
     if (i) {
       const speed = (p - prev) * 4800 * duration / ORDER_SECONDS;
-      assert.ok(speed > .1 && speed < 1.12);
+      assert.ok(speed > .67 && speed < 2.05);
+      if (p * duration < ORDER_SCENE.impact) assert.ok(speed < 1.32);
       if (rate) assert.ok(Math.abs(speed - rate) < .01, 'no cut in playback rate');
       rate = speed;
     }
     prev = p;
   }
-  assert.ok(seconds(4.88) - seconds(2.12) >= 6);
+  const opening = seconds(4.88) - seconds(2.12);
+  assert.ok(opening > 3.3 && opening < 3.6);
   const profiles = seconds(11.74) - seconds(10.6);
-  assert.ok(profiles > 6 && profiles < 7.6);
-  assert.ok(profiles > 4 * (seconds(13.55) - seconds(12.41)));
+  assert.ok(profiles > 1.4 && profiles < 1.55);
+  const climb = seconds(13.55) - seconds(12.41);
+  assert.ok(profiles > climb && profiles < 1.4 * climb);
 });
 
 test('hex parsing, with and without alpha', () => {

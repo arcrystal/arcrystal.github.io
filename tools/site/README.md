@@ -36,7 +36,7 @@ Google Chrome already on the machine over the DevTools protocol.
 | `order_check.mjs` | Exercises the homepage in Chrome at desktop and phone sizes. Checks the shadows under all twelve prints, direct seeks, reverse scrolling, resizing, accessibility and the title wash. Compares pixels across the live board handoff and hit-tests both links on short screens. Pass `--player-only --theme dark --out /tmp/timing` to time only the real player in dark mode. |
 | `order_study.mjs` | Capture Photography → Chess locally in Chrome. Use `--view flight --film --player --size 1600x900@1.6 --native` for a device-resolution master or `--view close --yaw 35 --states 10,35,60,85 --received` for PNGs by mass. Defaults to b8 and `scene-shots/wisteria-passage`. Films need ffmpeg. See the stationary views below. |
 | `order_optics.mjs` | Compare rendered colour and optical depth with selected pigment removed, measure carving coverage and check repeated frames on both layouts. |
-| `seam_shots.mjs` | Screenshots at selected points on the transition clock. Use `--seam ink --seconds 1.12,2.20,5.24,9.81,10.73,12.59,18.51,19.18,21.79,26.65,30.43,33.03` for elapsed seconds on the served version, or `--at=0,0.25,0.5,1.2` for the shared clock. |
+| `seam_shots.mjs` | Screenshots at selected points on the transition clock. Use `--seam ink --seconds 1.45,3.25,4.28,5.13,5.99,7.49,8.82,9.76,11.76,12.33,12.84,14.48,16.82` for elapsed seconds on the served version, or `--at=0,0.25,0.5,1.2` for the shared clock. |
 | `lighting_check.mjs` | Sample the header over all six homepage transitions on desktop and phone, switch themes in flight, and compare the restored image at a fixed scroll position. Use `--size` for one layout or `--base` for a running local site. |
 | `seam_perf.mjs` | Timed seam playback. Use `--seam all --theme light --passes 4 --json /tmp/day.json` for all six at player speed. Also accepts `--secs`, `--cpu`, `--size`, `--dpr` and `--strict`. |
 | `lens_check.mjs` | Measures brightness and black coverage with the clock frozen. Use `--dim` for the longest dim stretch, `--left` for luminance under the text, `--edge` for tears, `--probe` for the terrain texture on unit 7 and `--roundtrip` to visit Chess and return. For Photography, `--landing` keeps the real print images visible to compare the moving sheets with the clickable gallery before the ink arrives. Other seams use the canvas alone. |
@@ -63,7 +63,7 @@ Racing’s gravitational finale: `node tools/site/accretion_check.mjs /tmp/accre
 
 ## Inspecting ink collection
 
-A normal flight takes 35 seconds. The scene itself runs from 0 to 17.4
+A normal flight takes 18 seconds. The scene itself runs from 0 to 17.4
 on a variable clock. Use `--clip` for elapsed player seconds,
 `--at` for scene seconds, or `--states` for percentages of the selected
 object's mass that have reached it. The last intake can precede the final
@@ -76,31 +76,31 @@ to scene time. `orderElapsed(t)` reverses that mapping. The two helpers
 live in `static/site/lerp.js`. Each piece and square also has a local
 ink clock. Convert its release and arrival times with `sceneAt(receiver, local)`
 in `pigment.js` before sending them to `--at`. The study's `--states` and
-mass ledger already account for the 0.7× collection rate.
+mass ledger already account for each destination’s intake schedule.
 
 ```sh
 # The automatic player, with a virtual 60 Hz refresh for recording
 node tools/site/order_study.mjs --view flight --film --player --size 1440x900@1.5
 node tools/site/order_study.mjs --view flight --film --player --size 390x844@3 --theme dark --native
 
-# Same lens for the chamber and the e2 pawn's share of that water
-node tools/site/order_study.mjs --view fixed --square e2 --center 2.09,.95,10.34 --distance 8.33 --width 10.04 --yaw 12 --pitch 6 --size 1792x1120 --film --range 1.67,6.22,9
-node tools/site/order_study.mjs --view pull --square e2 --center 2.09,.95,10.34 --distance 8.33 --width 10.04 --yaw 12 --pitch 6 --size 1792x1120 --film --range 1.67,6.22,9 --ledger
-node tools/site/order_study.mjs --view ride --square e2 --film --clip 2.05,7.45 --ledger
+# Hold a lens on the first intake, then isolate the white pawn's share
+node tools/site/order_study.mjs --view fixed --center 2.71,1.14,15.94 --distance 10.36 --width 9.51 --yaw 10 --pitch 7 --size 1440x900@1 --film --clip 1.05,6.65 --name opening
+node tools/site/order_study.mjs --view pull --square e2 --center 2.71,1.14,15.94 --distance 10.36 --width 9.51 --yaw 10 --pitch 7 --size 1440x900@1 --film --clip 1.05,6.65 --ledger --name pawn
+node tools/site/order_study.mjs --view ride --square e2 --film --clip 1.65,6.35 --ledger
 
-# Only material already inside the b8 knight, then one of its forked currents
-node tools/site/order_study.mjs --view close --received --states 10,35,60,85,95,100 --yaw 0
-node tools/site/order_study.mjs --view close --received --pulse 21 --film --range 10.405,12.47,7 --yaw 15 --name fork
-node tools/site/order_study.mjs --view close --received --pulse 21 --regions 372,478,58/1072,496,52 --range 10.405,12.47,7 --size 1248x1056@1 --yaw 15 --pitch 6.4 --center .023,.729,.01 --width .8 --distance 2.94 --name neck-and-muzzle
-node tools/site/order_study.mjs --view close --received --film --range 10.97426,10.97426,12 --orbit 360 --name orbit
+# Examine the b8 knight, its forked currents and an orbit at 85% intake
+node tools/site/order_study.mjs --view close --received --states 10,35,60,85,95,100 --yaw=-9
+node tools/site/order_study.mjs --view close --received --pulse 42 --film --clip 11.27,14.4 --yaw=-19 --pitch 5 --width 1.265 --name circuit
+node tools/site/order_study.mjs --view close --received --pulse 21 --regions 372,478,58/1072,496,52 --range 9.79,12.35,3.1 --size 1248x1056@1 --yaw 15 --pitch 6.4 --center .023,.729,.01 --width .8 --distance 2.94 --name neck-and-muzzle
+node tools/site/order_study.mjs --view close --received --film --range 10.89135,10.89135,6 --orbit 360 --name orbit
 
-# Lock the b8 sightline. The second pass removes pigment inside pieces and all solid surfaces.
-node tools/site/order_study.mjs --view fixed --freeze 9.44 --size 1440x900@1 --at 9.44,10.79,11.225,11.82 --name chamber
-node tools/site/order_study.mjs --view fixed --freeze 9.44 --size 1440x900@1 --at 9.44,10.79,11.225,11.82 --core --upstream --dry --name water
-node tools/site/order_study.mjs --view fixed --freeze 9.44 --size 1440x900@1 --at 9.44,10.79,11.225,11.82 --core --upstream --dry --leg 3 --name local
+# Fix the approach to b8. Compare the whole scene, all loose and travelling ink, and b8's supply alone.
+node tools/site/order_study.mjs --view fixed --freeze 9.86 --size 1440x900@1 --at 8.99,9.86,10.60549,11.57 --name chamber
+node tools/site/order_study.mjs --view fixed --freeze 9.86 --size 1440x900@1 --at 8.99,9.86,10.60549,11.57 --core --upstream --dry --name water
+node tools/site/order_study.mjs --view fixed --freeze 9.86 --size 1440x900@1 --at 8.99,9.86,10.60549,11.57 --core --upstream --dry --leg 8 --name local
 
-# Watch the queen's bend from the side with the camera held outside the banks
-node tools/site/order_study.mjs --view fixed --leg 2 --center=-1.92,.84,4.5 --width 8.5 --distance 9.34 --yaw=-25 --pitch 9 --attenuation .23 --film --range 5.97,8.87,7 --name queen
+# Hold the camera outside the queen's supply
+node tools/site/order_study.mjs --view fixed --leg 6 --center=-3.44,.87,3.52 --width 11.18 --distance 11.07 --yaw 22 --pitch 9 --attenuation .23 --film --clip 7.05,11.62 --name queen
 ```
 
 - The default capture uses the page's pixel budget. `--native` lifts that
@@ -117,11 +117,12 @@ node tools/site/order_study.mjs --view fixed --leg 2 --center=-1.92,.84,4.5 --wi
   the ledger still describes the whole piece.
 - Use `--core` to withhold the carving, `--liquid` to withhold the bound
   layer too, and `--surface` to draw just the carving. Filter a source
-  list with `--banks 53,54,55`. `--travelling` keeps only the span
+  list with `--banks 55,56,57`. `--travelling` keeps only the span
   from release through arrival.
-- `--leg 1`, `--leg 2` and `--leg 3` select the banks feeding the rook,
-  queen and king groups respectively in a fixed view. They filter ink
-  sources. Add `--core` to remove all solid geometry. Use `--upstream`
+- In a fixed view `--leg 1` through `--leg 9` select the sources feeding
+  e2, h8, g1, c7, f1, d8, b1, b8 and e1 in that order. The first pass also
+  includes the e5 square. The filter acts on ink. Add `--core` to remove
+  all solid geometry. Use `--upstream`
   to remove ink inside the pieces and `--dry` to omit the photographic
   columns and low wash. `--attenuation` sets the haze in a fixed study.
   Use its default value of 1 for direct comparisons with the flight.
@@ -159,21 +160,19 @@ node tools/site/order_optics.mjs --theme dark --suite all --hz 12
 The suites are `entry`, `transport`, `pass`, `density`, `depletion`, `channel`,
 `exposure` and `seek`. Use 12 Hz or more for all duration checks.
 
-`channel` first holds each approach camera fixed. It measures the loose
-and travelling ink from the selected bend and then from all depths.
-The last local reading should be zero. It also tracks the moving view
-through each clearing until the next bank enters at one side. The mean
-and central readings are fractions of light absorbed by ink before
-shading. The central window spans half the width and 60% of the height.
-Clear intervals count consecutive samples around the last pass below
-14% across the image and 10% in the centre.
+`channel` holds each approach camera fixed. It measures the loose and
+travelling supply for the current pass and then for all depths. The
+last local reading should be zero. A different plume can remain visible
+through the same water. The mean and central readings give the fractions
+of light absorbed by ink before shading. The central window spans half
+the width and 60% of the height.
 
-Each `turn` follows the same long folds from the last framed piece
-to the next approach. At every sample, removing these folds must change
-at least one colour channel by 12/255 on more than 1% of the image, on
-rays with at least 0.10 optical depth from the folds themselves. Their
-travelling depth must remain zero throughout the turn. This lets the
-camera see the next current before it starts drawing into a piece.
+The `preview` samples follow the moving camera from 65% intake through
+the last arrival. During each of the first eight passes, removing the
+next supply must change at least one colour channel by 12/255 on more
+than 1% of the image, on rays carrying at least 0.10 optical depth from
+its upstream material. Adjacent pieces draw at overlapping times.
+`transport` checks the overlap of their longest visible runs.
 
 For `entry` and `transport`, a continuous
 run counts consecutive samples where omitting that ink changes at least

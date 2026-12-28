@@ -172,7 +172,10 @@ export function deposition() {
       const supported = neighbours ? front / neighbours : late[id];
       const ready = mix(dense[id], Math.max(supported, dense[id]), hero ? 0.654 : 0.73);
       const dwell = hold * (0.56 + 0.94 * thin) + crownDelay;
-      const begin = ready + Math.min(dwell, 0.46 * (1 - ready));
+      const packed = ready + Math.min(dwell, .46 * (1 - ready));
+      // Leave room for the returning wave after the last visible
+      // feed. The delay is local to each patch of the carving.
+      const begin = o.leg && !tile ? packed + .32 * (1 - packed) : packed;
       const finish = Math.min(
         1,
         Math.max(

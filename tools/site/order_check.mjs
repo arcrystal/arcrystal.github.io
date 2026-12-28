@@ -433,10 +433,10 @@ async function formations(page) {
   // Revisit each scene cue from further down the chapter,
   // in steps small enough to engage the wheel smoothing on both layouts.
   const cues = [
-    [2.68, 'inlets'], [3.18, 'outgoing lip'], [3.89, 'pawn'], [4.58, 'ivory knight'],
-    [5.22, 'rook'], [6.38, 'crest'], [7.33, 'bishop'], [7.86, 'carbon pawn'],
-    [8.56, 'queen'], [9.65, 'low turn'], [10.79, 'approaching knights'],
-    [11.29, 'opposing knights'], [11.80, 'king'], [12.56, 'suspended board'], [13.34, 'assembly'],
+    [2.68, 'inlets'], [3.18, 'outgoing lip'], [4.17, 'pawn'], [4.78, 'rook'],
+    [5.47, 'ivory knight'], [6.38, 'crest'], [6.92, 'carbon pawn'], [8.08, 'bishop'],
+    [8.87, 'queen'], [9.65, 'low turn'], [10.83, 'approaching knights'],
+    [11.29, 'opposing knights'], [11.65, 'king'], [12.56, 'suspended board'], [13.34, 'assembly'],
     [14.22, 'crossing diagonals'], [15.02, 'ranks'], [IMPACT + .15, 'pressure front'],
   ];
   const direct = [];

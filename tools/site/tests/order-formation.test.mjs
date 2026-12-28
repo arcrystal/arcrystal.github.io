@@ -26,6 +26,7 @@ import {
   paths,
   receivers,
   ledger,
+  pathCenter,
   closestApproach,
   collectionTime,
   receiver,
@@ -68,45 +69,33 @@ test('all 96 receivers gather continuously and seat the last delivery before lan
   assert.ok(landing > 2 && landing < 32);
 });
 
-test('each label peels and reaches its inlet at 0.7 of its native rate in player time', () => {
+test('the intake clock carries every part of a fork through the flyby at a common rate', () => {
   for (const r of receivers) {
     const first = Math.min(...r.folds.map(f => f.depart));
-    const origin = elapsed(sceneAt(r, first));
+    const origin = elapsed(sceneAt(r, first)), end = elapsed(sceneAt(r, r.last));
+    const rate = (inkSeconds(r.last) - inkSeconds(first)) / (end - origin);
+    if (!r.o.leg) close(rate, 1);
     const check = local => {
-      const seconds = origin + (inkSeconds(local) - inkSeconds(first)) / .7;
+      const seconds = origin + (inkSeconds(local) - inkSeconds(first)) / rate;
       close(flowAt(r, orderTime(seconds)), local);
       close(elapsed(sceneAt(r, local)), seconds);
     };
     for (const f of r.folds) {
       assert.equal(f.clock, r.clock);
       for (const u of [0, .25, .5, .75, 1]) {
-        const start = f.depart + u * f.peel, end = f.arrive + u * f.sweep;
+        const start = f.depart + u * f.peel, arrival = f.arrive + u * f.sweep;
+        assert.ok(start < arrival, 'positive transit for every label');
         check(start);
-        check((start + end) / 2);
-        check(end);
+        check((start + arrival) / 2);
+        check(arrival);
       }
     }
-  }
-});
-
-test('featured intakes take 1/0.7 of their previous playback durations', () => {
-  // Measured from first withdrawal to last arrival on the 20 s player.
-  // Independent of the current pace table and the intake clock helpers.
-  const original = {
-    e2: 3.35355, g1: 2.72159, h8: 1.83529,
-    f1: 2.03483, c7: 2.07466, d8: 1.87890,
-    b8: 2.65269, b1: 2.97725, e1: 2.49675,
-  };
-  for (const [id, seconds] of Object.entries(original)) {
-    const r = receiver(id);
-    const first = Math.min(...r.folds.map(f => f.depart));
-    const span = elapsed(sceneAt(r, r.last)) - elapsed(sceneAt(r, first));
-    assert.ok(Math.abs(.7 * span - seconds) < .00001, id);
+    check(r.stop);
   }
 });
 
 test('nine withdrawals follow one cadence including the turns', () => {
-  const route = flight.flatMap(leg => leg.pieces.map(receiver));
+  const route = flight.map(({ id }) => receiver(id));
   // Test both the leading label and a measurable draw. Advancing a
   // stray filament must not hide a cluster in the rest of the supply.
   const onset = (r, share) => {
@@ -125,91 +114,114 @@ test('nine withdrawals follow one cadence including the turns', () => {
   for (const share of [0, .01, .1]) {
     const starts = route.map(r => onset(r, share));
     const gaps = starts.slice(1).map((s, i) => s - starts[i]);
-    const between = gaps.filter((_, i) => i % 3 === 2);
-    const within = gaps.filter((_, i) => i % 3 !== 2);
-    assert.ok(Math.min(...within) > 2.1 && Math.max(...within) < 2.7);
-    assert.ok(Math.max(...within) < Math.min(...between));
-    assert.ok(Math.max(...between) < 3.85 && Math.abs(between[1] - between[0]) < .25);
-    assert.ok(Math.max(...within) - Math.min(...within) < .52);
+    assert.ok(Math.min(...gaps) > .76 && Math.max(...gaps) < 1.42, 'stagger at ' + share);
+    assert.ok(Math.max(...gaps) - Math.min(...gaps) < .57);
+  }
+  // Check the whole passage between the first and last readable pulls.
+  // At least one actual supply must be moving at every player frame.
+  const start = elapsed(collectionTime(route[0], .1));
+  const stop = elapsed(collectionTime(route.at(-1), .95));
+  for (let i = Math.ceil(start * 60); i <= stop * 60; i++) {
+    const t = orderTime(i / 60);
+    assert.ok(route.some(r => sum(r.folds, f => transferred(f, t).travelling) > .045 * r.mass),
+      'no moving supply at ' + i / 60);
   }
 });
 
-test('each bend has three staggered arrivals and the last intake closes in view', () => {
-  for (const { pieces: trio, pass, exit } of flight) {
-    const [front, middle, back] = trio.map(receiver);
-    const [a, b, c] = pass;
-    const early = portion(front, a);
-    assert.ok(early.caught > 0.35 && early.caught < 0.45 && early.moving > 0.45 && early.solid === 0);
-    assert.ok(portion(middle, a).caught < 0.3 && portion(back, a).caught < 0.16);
-    const later = portion(middle, b);
-    assert.ok(later.caught > 0.70 && later.caught < 0.85 && later.moving > 0.15 && later.solid === 0);
-    assert.ok(portion(front, b).caught > 0.85 && portion(back, b).caught < later.caught);
-    const half = r => elapsed(collectionTime(r, 0.5));
-    assert.ok(half(middle) - half(front) > 0.18 && half(back) - half(middle) > 0.12);
-    assert.ok(elapsed(b) - elapsed(a) > 0.55 && elapsed(c) - elapsed(b) > 0.65);
-    // At full framing the rear silhouette already holds nearly all its
-    // mass. Its last strands have to arrive before the turn clears it.
-    assert.ok(portion(back, c).caught > .93);
-    for (const r of [front, middle, back]) {
-      close(portion(r, exit).caught, 1);
-      close(portion(r, exit).moving, 0);
+test('alternating pieces draw from a distance and fill just before the eye passes', () => {
+  assert.equal(flight.length, 9);
+  for (const [i, { id, leg, approach, pass, exit }] of flight.entries()) {
+    const r = receiver(id);
+    assert.equal(r.o.leg, leg);
+    assert.equal(r.o.black, i % 2 === 1);
+    const first = sceneAt(r, Math.min(...r.folds.map(f => f.depart)));
+    const last = sceneAt(r, r.last);
+    const duration = elapsed(last) - elapsed(first);
+    assert.ok(duration > 1.87 && duration < 3.2, id);
+    const early = portion(r, approach);
+    assert.ok(first < approach && early.moving > .43 && early.caught < .46 && early.solid === 0, id);
+    assert.ok(approach < collectionTime(r, .5) && portion(r, pass - .26).caught < .98, id);
+    close(last, pass, .015);
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      const nearest = closestApproach(r, { w, h, box: [20, 345, 350, 294] });
+      const lead = elapsed(nearest.t) - elapsed(last);
+      assert.ok(lead > .08 && lead < (r.o.guard ? 2 : 1.5), id + ' pass at ' + w);
     }
-    // The rear piece is full but can still be circulating internally.
-    assert.ok(portion(back, exit).solid < 0.05);
+    assert.ok(portion(r, exit).solid < .015);
+    if (i + 1 < flight.length) {
+      const next = portion(receiver(flight[i + 1].id), pass);
+      assert.ok(next.moving > .15 && next.caught > .12 && next.caught < .85, 'handoff from ' + id);
+    }
   }
 });
 
-test('a turn separates the last arrival from the first withdrawal in the next bend', () => {
+test('each plume has a finite local supply and drains independently of the ones ahead', () => {
   const local = banks.filter(b => b.leg);
-  assert.deepEqual(flight.map(({ leg }) => local.filter(b => b.leg === leg).length), [45, 32, 51]);
-  let previous = 0;
-  for (const { leg, pieces: trio, approach, pass, exit } of flight) {
-    const group = banks.filter(b => b.leg === leg);
-    const owners = [...trio, ...(leg === 1 ? ['#e5'] : [])].map(receiver);
+  assert.deepEqual(flight.map(({ leg }) => local.filter(b => b.leg === leg).length),
+    [18, 14, 14, 11, 9, 14, 20, 20, 13]);
+  for (const { id, leg, approach, pass, exit } of flight) {
+    const group = local.filter(b => b.leg === leg);
+    const owners = leg === 1 ? [receiver(id), receiver('#e5')] : [receiver(id)];
     const folds = group.flatMap(b => b.folds);
     const initial = sum(group, b => b.initial);
     close(initial, sum(owners, r => r.mass));
     for (const b of group) {
       assert.equal(b.free, 0);
+      assert.equal(new Set(b.folds.map(f => f.owner)).size, 1);
       assert.ok(b.folds.every(f => bodies[f.owner].leg === leg));
+      if (b.reach) assert.ok(b.independent && b.reach > b.radius && b.take > 0);
     }
-    for (const r of owners) assert.ok(r.pools.every(b => b.leg === leg));
+    for (const r of owners) assert.ok(r.pools.length >= 8 && r.pools.every(b => b.leg === leg));
     const first = Math.min(...folds.map(f => sceneAt(f, f.depart)));
     const last = Math.max(...folds.map(f => sceneAt(f, f.arrive + f.sweep)));
     const remaining = t => sum(folds, f => transferred(f, t).free);
-    if (leg > 1) {
-      // The loose lips around the previous corner carry both colours.
-      // They obey the same withdrawal clock as the rest of this group.
-      const lips = group.filter(b => b.reach);
-      assert.deepEqual(new Set(lips.map(b => b.black)), new Set([true, false]));
-      assert.ok(lips.every(b => b.independent && b.reach > b.radius && b.take > 0));
-      const gap = elapsed(first) - elapsed(previous);
-      assert.ok(first > approach && gap > .5 && gap < 1);
-      for (const t of [0, previous, approach, first]) close(remaining(t), initial);
-    }
-    const [a, b] = pass;
-    assert.ok(last > b && last <= exit);
-    assert.ok(remaining(b) < remaining(a));
+    assert.ok(first < approach && last <= exit);
+    assert.ok(remaining(pass) < remaining(approach));
     for (const t of [exit, IMPACT, DURATION]) {
       close(remaining(t), 0);
       close(sum(folds, f => transferred(f, t).caught), initial);
       close(sum(folds, f => transferred(f, t).travelling), 0);
     }
-    // A backward seek after the crane restores undisturbed ink.
-    if (leg > 1) close(remaining(approach), initial);
-    previous = last;
+    // Seek backwards. The photographic columns also have pending stock.
+    if (leg > 1) for (const t of [first, 0]) close(remaining(t), initial);
   }
 });
 
-test('the two knights and king finish their internal circulation on the crane', () => {
-  for (const id of ['e2', 'g1', 'h8', 'f1', 'd8', 'c7']) close(shot(id, 21).solid, 1);
+test('the two knights and king finish circulating as the camera rises', () => {
+  for (const id of ['e2', 'g1', 'h8', 'f1', 'd8', 'c7']) close(shot(id, 12).solid, 1);
   for (const id of ['b8', 'b1', 'e1']) {
-    const above = portion(receiver(id), flight[2].exit);
-    assert.ok(above.caught > 0.99 && above.solid < 0.1);
-    assert.ok(shot(id, ORDER_SECONDS - 5.1).solid > 0.5);
-    close(shot(id, ORDER_SECONDS - 4.4).solid, 1);
+    close(shot(id, 13).caught, 1);
+    assert.ok(shot(id, 13).solid < .01);
+    const setting = shot(id, 14).solid;
+    assert.ok(setting > .14 && setting < .6);
+    close(shot(id, 14.8).solid, 1);
   }
-  assert.ok(shot('c8', 26).solid > 0 && shot('c8', 28).solid < 1);
+  assert.ok(shot('c8', 13).solid > 0 && shot('c8', 14).solid < 1);
+});
+
+test('a substantial share of the collected pigment keeps travelling in the local 3D carving', () => {
+  for (const { id } of flight) {
+    const r = receiver(id);
+    const returning = sum(r.folds, f => f.laps ? f.mass : 0) / r.mass;
+    assert.ok(returning > .4 && returning < .65, id);
+    const end = elapsed(sceneAt(r, r.last));
+    for (const seconds of [end, end + .4]) {
+      const t = flowAt(r, orderTime(seconds));
+      const later = flowAt(r, orderTime(seconds + .045));
+      let active = 0;
+      // Weight parcel labels by the derivative of the cubic supply.
+      // Distance is local, independent of camera and object motion.
+      for (const f of r.folds) {
+        for (let i = 0; i < 20; i++) {
+          const u = (i + .5) / 20;
+          const a = pathCenter(f, u, t), b = pathCenter(f, u, later);
+          const speed = Math.hypot(...b.map((v, j) => v - a[j])) / (.045 * r.height);
+          if (speed > .16) active += 6 * u * (1 - u) / 20 * f.mass;
+        }
+      }
+      assert.ok(active > r.mass * (seconds === end ? .49 : .38), id + ' at ' + seconds);
+    }
+  }
 });
 
 test('the internal current continues after the supply runs out', () => {
@@ -217,9 +229,11 @@ test('the internal current continues after the supply runs out', () => {
     const last = portion(r, sceneAt(r, r.last));
     close(last.caught, 1);
     close(last.moving, 0);
-    if (r.o.leg && r.o.kind === 'P') assert.ok(last.solid < .05, 'keep the pawn crown fluid through collection');
-    const later = portion(r, sceneAt(r, r.last + 0.23 * (r.stop - r.last)));
-    assert.ok(last.solid > 0 && last.solid < 0.99 && later.solid > last.solid && later.solid < 1);
+    assert.ok(last.solid < (r.o.leg ? .01 : .99));
+    const progress = [.23, .5, .8, .95, 1].map(u => portion(r, sceneAt(r, r.last + u * (r.stop - r.last))).solid);
+    assert.ok(progress.some(v => v > last.solid && v < 1), r.o.id);
+    for (let i = 1; i < progress.length; i++) assert.ok(progress[i] >= progress[i - 1] - 1e-10);
+    close(progress.at(-1), 1);
   }
 });
 
@@ -454,7 +468,7 @@ test('the 17-share stock, its withdrawals and its remainder all quadruple for ea
       52 * original,
     );
     const rolls = independent.filter(b => b.black === black);
-    assert.equal(rolls.length, 40);
+    assert.equal(rolls.length, black ? 42 : 38);
     assert.ok(sum(rolls, b => b.take) > 4.8 * original);
   }
   // Check the two main inlets too. A change confined to the remote
@@ -553,9 +567,7 @@ test('the dense centres of the 80 currents stay clear of the forming pieces', ()
   // Sample the segment from the lens to each carving during its close
   // pass. Outer membranes can frame the figure while the core of each
   // roll (the inner half of its radius) stays out of this corridor.
-  const passes = flight.flatMap(({ pieces, pass }) =>
-    pieces.map((id, i) => [id, pass[i] - 0.12, pass[i] + 0.26]),
-  );
+  const passes = flight.map(({ id, pass }) => [id, pass - .12, pass + .26]);
   for (const [w, h] of [
     [1440, 900],
     [390, 844],
@@ -731,12 +743,12 @@ test('retiming or moving one incoming current changes its landing region and lea
   assert.ok(without[2] < left[2] && withMore[2] > right[2]);
 });
 
-test('the neck, muzzle and crest of the same knight can be liquid, setting and set at once', () => {
-  const r = pieces.find(r => r.o.id === 'b8');
+test('the base, brow and neck of the same knight can be set, setting and liquid at once', () => {
+  const r = receiver('b8');
   const p = [
-    [0.045, 0.43, 0.03],
-    [0.35, 0.61, 0],
-    [-0.23, 0.585, 0.095],
+    [-.125, .204, .081],
+    [.135, .822, .004],
+    [.027, .562, .028],
   ];
   const distance = sampler(fields.N, r.height);
   assert.ok(
@@ -752,9 +764,9 @@ test('the neck, muzzle and crest of the same knight can be liquid, setting and s
   const forward = Array.from({ length: 501 }, (_, i) => at(r.start + ((r.stop - r.start) * i) / 500));
   assert.deepEqual(forward[0], [0, 0, 0]);
   assert.deepEqual(forward.at(-1), [1, 1, 1]);
-  const t = 11.99;
-  const [throat, muzzle, mane] = at(t);
-  assert.ok(throat === 1 && muzzle > 0 && muzzle < 1 && mane === 0);
+  const t = 13.26;
+  const [base, brow, neck] = at(t);
+  assert.ok(base === 1 && brow > 0 && brow < 1 && neck === 0);
   // A pressure threshold supports the first facet. A parcel beds in
   // later, after it has completed any return loops. Check real labels
   // close to those three sites, all at the same instant.
@@ -763,14 +775,13 @@ test('the neck, muzzle and crest of the same knight can be liquid, setting and s
     assert.ok(fold.arrive + u * fold.sweep < t);
     const site = rest(fold, u);
     assert.ok(distance(...site) >= 0);
-    assert.ok(Math.hypot(...site.map((x, i) => x - point[i])) < 0.055);
+    assert.ok(Math.hypot(...site.map((x, i) => x - point[i])) < .002);
     return field.locked(r, fold, u, t);
   };
-  assert.equal(lock(32, 0.825, p[0]), 1);
-  const cheek = lock(39, 0.39, p[1]);
-  assert.ok(cheek > 0.2 && cheek < 0.9);
-  // The crest takes a different route. Follow its return to the same patch.
-  assert.equal(lock(57, 0.299, p[2]), 0);
+  assert.equal(lock(50, .485, p[0]), 1);
+  const forehead = lock(31, .24, p[1]);
+  assert.ok(forehead > .2 && forehead < .9);
+  assert.equal(lock(16, .11, p[2]), 0);
   for (let j = 500; j >= 0; j--) {
     assert.deepEqual(forward[j], at(r.start + ((r.stop - r.start) * j) / 500));
     if (j) assert.ok(forward[j].every((x, k) => x >= forward[j - 1][k]));

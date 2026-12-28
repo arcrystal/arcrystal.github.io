@@ -5,10 +5,10 @@
 // node tools/site/order_study.mjs --view flight --film --player --native --size 1280x720@2
 // node tools/site/order_study.mjs --view flight --film --clip 0.75,2.25
 // node tools/site/order_study.mjs --view pull --film --ledger --size 2560x1440
-// node tools/site/order_study.mjs --view fixed --square g1 --center 4.65,1.59,8.32 --distance 6.45 --width 10.3 --yaw 203 --pitch 6 --at 3,4,5,6,7
-// node tools/site/order_study.mjs --view fixed --freeze 9.65 --at 9.65,11.8 --core --upstream --leg 3
+// node tools/site/order_study.mjs --view fixed --square g1 --center 5.16,2.76,12.02 --distance 6.45 --width 10.3 --yaw 203 --pitch 6 --at 3,4,5,6,7
+// node tools/site/order_study.mjs --view fixed --freeze 9.86 --at 8.99,11.57 --core --upstream --leg 8
 // node tools/site/order_study.mjs --view close --states 10,35,60,85 --received --yaw 0
-// node tools/site/order_study.mjs --view close --film --received --range 10.97426,10.97426,9 --orbit 360
+// node tools/site/order_study.mjs --view close --film --received --range 10.89135,10.89135,9 --orbit 360
 // node tools/site/order_study.mjs --view close --pulse 21 --film --range 10.4,12.45,6
 // node tools/site/order_study.mjs --view close --received --pulse 21 --regions 463,620,40/806,635,40 --range 10.4,12.45,6
 // node tools/site/order_study.mjs --view ride --square e2 --at 2.6,3.2,4.1
@@ -47,7 +47,7 @@ const { values: options } = parseArgs({
     pulse: { type: 'string' }, // one train, including all its branches
     regions: { type: 'string' }, // optical depth in x,y,r circles in output pixels, from top left
     banks: { type: 'string' },
-    leg: { type: 'string' }, // one bend's sources, including any shared rolls
+    leg: { type: 'string' }, // sources for one encounter along the flight
     dry: { type: 'boolean' }, // exclude falling columns and the low wash
     attenuation: { type: 'string' }, // water haze for fixed-distance studies
     orbit: { type: 'string' }, // final yaw of an orbit around the receiver
@@ -97,10 +97,10 @@ assert.ok(filters.attenuation === undefined ||
   (view === 'fixed' && filters.attenuation >= 0 && filters.attenuation <= 1), 'Expected fixed water attenuation from 0 to 1');
 assert.ok(!options.orbit || (close && film && Number.isFinite(+options.orbit)));
 if (filters.pulse !== undefined || filters.banks || options.leg !== undefined) {
-  const { receiver, banks } = await import('./order-world.mjs');
+  const { receiver, banks, flight: encounters } = await import('./order-world.mjs');
   if (options.leg !== undefined) {
-    assert.ok(view === 'fixed' && !filters.banks && ['1', '2', '3'].includes(options.leg),
-      'Choose --view fixed and one of --leg 1, --leg 2 or --leg 3 instead of --banks');
+    assert.ok(view === 'fixed' && !filters.banks && encounters.some(s => s.leg === +options.leg),
+      'Choose --view fixed and --leg 1 through ' + encounters.length + ' instead of --banks');
     filters.banks = banks.filter(b => b.leg === +options.leg).map(b => b.id);
   }
   assert.ok(!filters.banks || filters.banks.every(i => banks[i]));
@@ -163,7 +163,7 @@ assert.ok(count > 0 && size.width > 0 && size.height > 0 && size.deviceScaleFact
 const defaults =
   flight || view === 'ride'
     ? [
-        0, 1.69, 2.08, 2.61, 3.89, 4.58, 5.22, 6.38, 7.33, 7.86, 8.56, 9.65, 10.79, 11.29, 11.8, 12.95, 14.35, 15.62,
+        0, 1.69, 2.08, 2.61, 4.17, 4.78, 5.47, 6.38, 6.92, 8.08, 8.87, 9.65, 10.83, 11.29, 11.65, 12.95, 14.35, 15.62,
         15.89, 16.49, 17.32,
       ]
     : [6.6, 7.57, 8.3, 8.51, 9.43, 10.31, 11.1, 11.83, 12.5, 13.6];

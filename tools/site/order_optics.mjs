@@ -4,7 +4,7 @@
 // fixed. Readback stalls the GPU. Run order_check separately for timing.
 //
 // node tools/site/order_optics.mjs --suite entry --hz 12
-// node tools/site/order_optics.mjs --layout portrait --theme dark
+// node tools/site/order_optics.mjs --layout portrait --theme dark --out scene-shots/ink-flight/measurements
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -26,7 +26,7 @@ const { values: options } = parseArgs({
     theme: { type: 'string', default: 'light' },
     footprints: { type: 'boolean', default: false },
     hz: { type: 'string', default: '12' },
-    out: { type: 'string', default: 'scene-shots/ink-channel/measurements' },
+    out: { type: 'string', default: 'scene-shots/ink-flight/measurements' },
   },
 });
 const { out, layout, suite, theme } = options;
@@ -39,7 +39,7 @@ const enabled = name => name === suite || suite === 'all';
 const seconds = t => ORDER_SECONDS * orderRaw(transitP(t / DURATION));
 const round = x => +x.toFixed(6);
 const entries = leads.map((_, i) => banks.find(b => b.cap === i));
-const flown = ['#e5', ...flight.flatMap(shot => shot.pieces)];
+const flown = ['#e5', ...flight.map(shot => shot.id)];
 const sum = (items, get) => items.reduce((n, item) => n + get(item), 0);
 const fraction = (items, t, denominator) => {
   let travelling = 0,
@@ -535,7 +535,7 @@ async function entry(page, info) {
     assert.ok(record.exit?.drawn > 0.75, 'inlet ' + i + ' left too early');
     if (hz >= 10) {
       assert.ok(record.peak > 0.02, 'inlet ' + i + ' is hard to distinguish');
-      assert.ok(record.continuous >= (i < 2 ? 2.5 : 1.8), 'inlet ' + i + ' is too brief');
+      assert.ok(record.continuous >= (i < 2 ? 2.1 : 1.7), 'inlet ' + i + ' is too brief');
     }
     console.log('inlet', i, b.id, JSON.stringify(record, roundNumbers));
     return record;
@@ -628,12 +628,11 @@ async function transport(page, info) {
     const duration = seen.length / hz;
     const beforePass = seen.filter(x => x.elapsed <= closestView.elapsed).length / hz;
     if (hz >= 10) {
-      // A sustained quarter percent and at least one broad sweep.
-      // Allow a shorter turn for the peripheral men. The first complete
-      // collection must be legible for substantially longer.
-      assert.ok(peak.supported > 0.01, id + ' transportation has little optical support');
-      assert.ok(continuous >= (id === 'e2' ? 2.4 : 1), id + ' loses its supply in flight');
-      assert.ok(beforePass >= 1, id + ' is passed before the current reads');
+      // Require a broad sweep and a continuous readable supply for
+      // most of the time from first withdrawal through final arrival.
+      assert.ok(peak.supported > .035, id + ' transportation has little optical support');
+      assert.ok(continuous >= Math.max(1.45, .66 * (to - from)), id + ' loses its supply in flight');
+      assert.ok(beforePass >= 1.45 && closestView.elapsed > to, id + ' is passed before the current reads');
     }
     console.log(id, round(peak.supported), round(duration), round(continuous), round(beforePass));
     return {
@@ -655,13 +654,14 @@ async function transport(page, info) {
     // if the leading strands are hidden. Time the first sustained
     // screen contribution of each piece, excluding the opening square.
     const visible = shots.filter(s => s.id !== '#e5').map(shot => {
-      const run = shot.runs.find(r => r.count / hz >= .25);
-      return { id: shot.id, first: run.first };
+      const run = shot.runs.reduce((a, b) => a.count >= b.count ? a : b);
+      return { id: shot.id, ...run };
     });
     for (let i = 1; i < visible.length; i++) {
-      const gap = visible[i].first - visible[i - 1].first;
-      const [low, high] = i % 3 === 0 ? [3, 4.1] : [2, 2.9];
-      assert.ok(gap > low && gap < high, visible[i].id + ' visible after ' + gap + ' s');
+      const current = visible[i], previous = visible[i - 1];
+      const gap = current.first - previous.first;
+      assert.ok(gap > .59 && gap < 1.64, current.id + ' visible after ' + gap + ' s');
+      assert.ok(previous.last - current.first >= .13, 'lost the handoff to ' + current.id);
     }
   }
   return { hz, shots };
@@ -670,77 +670,59 @@ async function transport(page, info) {
 async function channel(page, info) {
   const read = (t, camera, ids) => page.eval((...args) => window.channel(...args), t, camera, ids);
   const shots = [];
-  for (const { leg, approach, pass, exit: end } of flight) {
-    const ids = banks.filter(b => b.leg === leg).map(b => b.id);
+  const sources = leg => banks.filter(b => b.leg === leg).map(b => b.id);
+  for (const [index, { leg, id, approach, pass, exit: end }] of flight.entries()) {
+    const ids = sources(leg);
+    const r = receiver(id);
+    const start = sceneAt(r, Math.min(...r.folds.map(f => f.depart)));
     const camera = view(approach, info.w, info.h, info.box);
     const fixed = [];
-    for (const t of [approach, ...pass, end]) {
+    for (const t of [start, approach, collectionTime(r, .65), pass, end]) {
       const local = await read(t, camera, ids);
       const all = await read(t, camera);
       fixed.push({ t, elapsed: seconds(t), local, all });
     }
+    // The local supply must vanish from these exact rays. An overlapping
+    // cloud ahead can still occupy the water behind the departing piece.
     const exit = await read(end);
-    const next = flight.find(shot => shot.leg === leg + 1);
-    // Sample the shoulder during the turn. A narrower phone sees
-    // clear water longer before the next plume crosses its edge.
-    const t = next && end + 0.4 * (next.approach - end);
-    const preview = next && { t, ...await read(t, undefined, banks.filter(b => b.leg === next.leg).map(b => b.id)) };
-    const shot = { leg, ids, fixed, exit, preview };
+    const shot = { leg, id, ids, fixed, exit };
     shots.push(shot);
-    console.log('Stationary', leg, 'local', fixed.map(f => round(f.local.mean)), 'all', fixed.map(f => round(f.all.mean)));
-    console.log('In flight', leg, 'exit', exit, 'next', preview);
-    assert.ok(fixed[0].local.mean > 0.15 && fixed[0].local.center > 0.24);
-    assert.equal(fixed.at(-1).local.mean, 0, 'residual local ink in bend ' + leg);
-    assert.ok(exit.mean < 0.12 && exit.center < 0.08, 'obscured exit in bend ' + leg);
-    if (preview) {
-      const edge = leg === 1 ? 'left' : 'right';
-      assert.ok(preview[edge] > preview.center + 0.025, 'next supply should enter from the ' + edge);
-
-      // Follow the very same loose folds from the last framed piece
-      // through the turn. Compare the final colour with and without
-      // them, keeping all other ink, depth and lighting in place.
-      const lips = banks.filter(b => b.leg === next.leg && b.reach).map(b => b.id);
-      assert.ok(lips.length, 'no connecting ink before bend ' + next.leg);
-      const start = seconds(pass.at(-1)), span = seconds(next.approach) - start;
-      const steps = Math.ceil(span * hz);
-      const samples = [];
-      for (let i = 0; i <= steps; i++) {
-        const elapsed = start + span * i / steps;
-        const t = DURATION * orderEase(elapsed / ORDER_SECONDS);
-        const [image] = await page.eval((t, ids) => window.measureScreen(t, [ids], true), t, lips);
-        samples.push({ elapsed, t, ...image });
-      }
-      shot.turn = { ids: lips, samples };
-      const least = Math.min(...samples.map(s => s.supported));
-      console.log('Turn', leg, 'minimum visible support', round(least));
-      assert.ok(least > 0.01, 'lost the connecting ink after bend ' + leg);
-      assert.ok(samples.every(s => s.travellingTau === 0), 'early withdrawal in bend ' + next.leg);
+    console.log('Stationary', id, 'local', fixed.map(f => round(f.local.mean)), 'all', fixed.map(f => round(f.all.mean)));
+    const peak = Math.max(fixed[0].local.mean, fixed[1].local.mean);
+    assert.ok(peak > .04 && fixed[2].local.mean < .75 * peak, 'weak draw around ' + id);
+    assert.equal(fixed.at(-1).local.mean, 0, 'residual local ink around ' + id);
+    const next = flight[index + 1];
+    if (!next) continue;
+    // Follow the incoming colour in the actual camera while the leading
+    // silhouette fills. Test final pixels both with and without these
+    // labels, including occlusion by all other pieces and their currents.
+    const incoming = sources(next.leg);
+    const from = seconds(collectionTime(r, .65)), to = seconds(pass);
+    const count = Math.ceil((to - from) * hz);
+    const samples = [];
+    for (let i = 0; i <= count; i++) {
+      const elapsed = from + (to - from) * i / count;
+      const t = DURATION * orderEase(elapsed / ORDER_SECONDS);
+      const [image] = await page.eval((t, ids) => window.measureScreen(t, [ids], true), t, incoming);
+      samples.push({ t, elapsed, ...image });
     }
+    shot.preview = { id: next.id, ids: incoming, samples };
+    const least = Math.min(...samples.map(s => s.supported));
+    console.log('Ahead', next.id, 'minimum support', round(least), 'at pass', round(samples.at(-1).supported));
+    assert.ok(least > .01, 'lost sight of the ink ahead at ' + id);
   }
-  // Bound the clear intervals in player time. Sample the continuous
-  // shot, including the reserves and any other supplies on the horizon.
+  // Sample all the loose and travelling supply along the moving lens.
+  // Keep the complete trace, including the climb into clear water.
   const rows = [];
   for (let i = Math.ceil(seconds(CROSSING) * hz); i <= (seconds(flight.at(-1).exit) + 1.5) * hz; i++) {
     const elapsed = i / hz;
     const t = DURATION * orderEase(elapsed / ORDER_SECONDS);
     rows.push({ t, elapsed, ...await read(t) });
   }
-  for (const shot of shots) {
-    const { approach, pass, exit } = flight[shot.leg - 1];
-    const entering = rows.filter(row => row.t >= approach - 0.25 && row.t < pass[0]);
-    const peak = entering.reduce((a, b) => a.mean > b.mean ? a : b);
-    const clear = row => row.center < 0.10 && row.mean < 0.14;
-    const frame = rows.findIndex(row => row.t >= exit);
-    let lo = frame, hi = frame;
-    while (lo > 0 && clear(rows[lo - 1])) lo--;
-    while (hi < rows.length && clear(rows[hi])) hi++;
-    const duration = (hi - lo) / hz;
-    shot.peak = peak;
-    shot.clear = { start: rows[lo].elapsed, duration };
-    console.log('Bend', shot.leg, 'peak', round(peak.mean), 'clear', duration.toFixed(2), 'seconds');
-    assert.ok(shot.exit.mean < peak.mean * 0.4, 'little density change at bend ' + shot.leg);
-    if (hz >= 12) assert.ok(duration >= 0.33, 'brief clearing at bend ' + shot.leg);
-  }
+  const drawing = rows.filter(row => row.t <= collectionTime(receiver(flight.at(-1).id), .95));
+  assert.ok(drawing.every(r => r.mean > .0025), 'empty stretch before the last intake');
+  console.log('Continuous supply', round(Math.min(...drawing.map(r => r.mean))),
+    'peak', round(Math.max(...drawing.map(r => r.mean))));
   return { hz, shots, rows };
 }
 

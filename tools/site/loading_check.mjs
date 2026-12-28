@@ -59,7 +59,9 @@ try {
          super(url,options);
          if(ink){
            this.addEventListener('message',e=>{
-             if(e.data?.all?.length===96 && e.data?.banks?.length===212)jobs.delivered++;
+             const {all,banks}=e.data||{};
+             if(all?.length===96 && banks?.length===217 &&
+                new Set(banks.map(b=>b.leg).filter(Boolean)).size===9)jobs.delivered++;
            });
            const stop=this.terminate.bind(this);
            this.terminate=()=>{jobs.closed++;stop();};

@@ -58,6 +58,8 @@ export function* compilePassage() {
       const load = mass / (f.routes.length * o.size * o.size * length);
       f.detail = 0.68 + 0.32 * ease(0.007, o.kind === 'N' ? 0.101 : 0.051, load);
       f.extent = Math.min(1.117, 0.383 + 0.41 * length);
+      // Long return circuits need more subdivisions through the turn.
+      if (o.leg && !o.tile && f.laps) f.extent *= 1 + .35 * ease(1.33, 3.12, length);
       f.stretch = ease(0.03, 0.19, mass);
     }
     deposits.fill(body);

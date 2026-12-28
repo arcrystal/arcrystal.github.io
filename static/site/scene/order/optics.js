@@ -66,17 +66,17 @@ void main() {
   float slope=clamp(1.837*(light-.382)+.517,0.,1.);
   float bounce=.512+(light-.536)*1.748;
   light=mix(light,mix(bounce,slope,dye.x),crowd*.8);
-  vec3 carbon=mix(vec3(.057,.032,.082),vec3(.27,.192,.37),smoothstep(.037,.833,light));
+  vec3 carbon=mix(vec3(.049,.031,.081),vec3(.31,.225,.416),smoothstep(.037,.833,light));
   // Roll the ivory highlights into warm white. A tightly wound cheek
   // still has separation between the facing and backlit turns.
-  vec3 milk=mix(vec3(.445,.385,.592),vec3(1.,.989,.961),.437+.563*smoothstep(-.131,.803,light));
+  vec3 milk=mix(vec3(.32,.298,.523),vec3(1.,.988,.947),.389+.611*smoothstep(-.155,.924,light));
   // The far turns see less of the overhead window than a tangent
   // crease on the near side. Preserve colour in the white return.
   // Thick creases cast a lavender shadow into the milky middle.
   // Use log thickness here. Even two nearly opaque turns still differ.
-  float shadow=smoothstep(.88,4.6,log(1.+amount.w));
-  milk-=shadow*vec3(.209,.241,.137)*clamp(1.19-1.3*light,.179,1.);
-  carbon+=crowd*vec3(.028,.015,.045)*smoothstep(.14,.57,light);
+  float shadow=smoothstep(.91,3.87,log(1.+amount.w));
+  milk-=shadow*vec3(.219,.266,.162)*clamp(1.19-1.27*light,.284,1.);
+  carbon+=crowd*vec3(.03,.026,.065)*smoothstep(.14,.57,light);
   vec3 col=mix(water(uv),mix(milk,carbon,dye.x),sqrt(transmission(distance/max(.01,attenuation))));
   // Weak refraction by a nearby fold. Opposed samples measure the
   // gradient of column concentration. Limit the displacement to

@@ -475,7 +475,7 @@ export function knight(send) {
     1.49,
   );
   send(0.39, 0.412, [[1, temple, forehead, ear, bridge, muzzle, drip]], 0.91, 1.42);
-  send(0.56, 0.424, [[1, tail, arch, forehead, brow, eye]], 0.96, 1.44);
+  send(0.56, 0.424, [[1, tail, arch, forehead, brow, eye, blaze, muzzle, drip, flare]], 0.96, 1.44, 1);
   send(0.49, 0.431, [[1, throat, sweep, arch, mane]], 0.94, 1.31);
   send(0.47, 0.448, [[1, lift, eddy, bowl]], 0.98, 1.4, 1);
   // Neck and breast flow in counter-rotation on different depth planes.
@@ -528,12 +528,14 @@ export function knight(send) {
     1.31,
     0.59,
     [
-      [2, eye, bridge, nostril, jaw, inside],
-      [1, eye, temple, veil],
+      [2, eye, bridge, nostril, jaw, inside, arch, forehead, brow],
+      [1, eye, temple, veil, arch, forehead, brow],
     ],
     1.06,
+    1,
+    1,
   );
-  send(1.07, 0.602, [[1, lip, spine, eddy, bowl]], 0.96, 1.18);
+  send(1.07, 0.602, [[1, lip, spine, eddy, bowl, lap]], 0.96, 1.18, 1);
   send(
     1.64,
     0.615,
@@ -544,7 +546,7 @@ export function knight(send) {
     1.15,
     1.08,
   );
-  send(1.4, 0.624, [[1, throat, returnFlow, flank, sweep]], 1.03);
+  send(1.4, 0.624, [[1, throat, returnFlow, flank, sweep, arch, forehead, brow]], 1.03, 1, 1);
   send(0.88, 0.637, [[1, crest, ear, temple, mane]], 1.15, 1.05, 1);
   // The heavy lower return comes back up through the shoulder. These
   // paths revisit the *same* connections after taking different turns.
@@ -552,27 +554,39 @@ export function knight(send) {
     1.54,
     0.648,
     [
-      [2, sail, sweep, arch, forehead],
-      [1, sail, sweep, crest],
+      [2, sail, sweep, arch, forehead, brow, inside, flood],
+      [1, sail, sweep, crest, brow, inside, flood],
     ],
     1.09,
     1.2,
+    1,
   );
   send(1.65, 0.659, [[1, bowl, skirt, lip, flank]], 1.11);
-  send(1.03, 0.665, [[1, curl, veil, tassel]], 1.1);
-  send(1.36, 0.679, [[1, face, blaze, muzzle, jawline, eye, bridge]], 0.753);
+  send(1.03, 0.665, [[1, curl, veil, tassel, forehead]], 1.1, 1, 1);
+  send(
+    1.36,
+    0.679,
+    [
+      [1, face, blaze, muzzle, jawline, eye, bridge, nostril, jaw, inside, arch, forehead],
+    ],
+    0.753,
+    1,
+    1,
+  );
   send(1.53, 0.694, [[1, spine, up, plunge]], 1.23, 0.91, 1);
-  send(1.47, 0.705, [[1, arch, forehead, ear, bridge, nostril, jaw, throat]], 1.08, 0.94);
+  send(1.47, 0.705, [[1, arch, forehead, ear, bridge, nostril, jaw, throat, sweep]], 1.08, 0.94, 1);
   send(1.61, 0.718, [[1, returnFlow, foot, roll, bowl]], 1.18, 1.2);
   send(1.28, 0.729, [[1, mane, crest, face, temple]], 1.21, 1.1, 1);
   send(
     1.83,
     0.743,
     [
-      [2, lift, breastbone, sweep, plunge],
-      [1, lift, up, deep, forehead, ear],
+      [2, lift, breastbone, sweep, plunge, foot],
+      [1, lift, up, deep, forehead, ear, blaze, muzzle, drip, returnFlow, foot],
     ],
     1.11,
+    1,
+    1,
   );
   send(1.47, 0.756, [[1, lip, foot, lap, pool]], 1.1);
   send(
@@ -584,23 +598,25 @@ export function knight(send) {
     ],
     1.19,
   );
-  send(1.63, 0.774, [[1, arch, forehead, face, blaze, nostril, jawline, inside]], 1.11, 0.91);
-  send(1.55, 0.781, [[1, skirt, sail, returnFlow, spine]], 1.02);
-  send(1.59, 0.798, [[1, up, crest, lock, veil]], 1.23);
-  send(1.67, 0.805, [[1, bowl, lift, eddy, lip]], 1.16);
-  send(1.62, 0.812, [[1, tail, deep, forehead, brow, eye]], 1.19);
+  send(1.63, 0.774, [[1, arch, forehead, face, blaze, nostril, jawline, inside]], 1.11, 0.91, 1);
+  send(1.55, 0.781, [[1, skirt, sail, returnFlow, spine, eddy, bowl]], 1.02, 1, 1);
+  send(1.59, 0.798, [[1, up, crest, lock, veil, plunge, spine]], 1.23, 1, 1);
+  send(1.67, 0.805, [[1, bowl, lift, eddy, lip, spine, hollow]], 1.16, 1, 1);
+  send(1.62, 0.812, [[1, tail, deep, forehead, brow, eye, blaze, muzzle, drip, flare]], 1.19, 1, 1);
   send(1.89, 0.825, [[1, throat, sweep, flood, bowl]], 1.21);
-  send(1.81, 0.832, [[1, breastbone, returnFlow, foot, skirt]], 1.17);
+  send(1.81, 0.832, [[1, breastbone, returnFlow, foot, skirt, lip, spine]], 1.17, 1, 1);
   // The last concentrated wave enters below the crest. Carry it
   // up the rising arch before dividing it at the nostril.
   send(
     1.46,
     0.849,
     [
-      [3, forehead, face, blaze, muzzle, jaw, eye, bridge, muzzle],
-      [1, forehead, face, blaze, muzzle, drip, flare],
+      [3, forehead, face, blaze, muzzle, jaw, eye, bridge, muzzle, jawline, inside, arch],
+      [1, forehead, face, blaze, muzzle, drip, flare, up, arch],
     ],
     1.26,
+    1,
+    1,
   );
   send(1.55, 0.864, [[1, forehead, curl, mane, plunge]], 1.21, 0.92);
   send(

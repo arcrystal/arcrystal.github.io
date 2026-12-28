@@ -118,15 +118,55 @@ function pawn(send) {
   send(1.31, 0.531, [[1, outer, root, inner], [2, outer, back, crosscut]], 1.21);
   send(1.21, 0.564, [[1, high, roll, fall]], 1.04);
   send(1.57, 0.603, [[1, crosscut, inner, drain, back]], 1.16, 1.18, 1);
-  send(1.12, 0.619, [[2, inner, lip, crown], [1, inner, rim, crown]], 1.27);
-  send(1.49, 0.638, [[1, crown, roll, fall, outer]], 1.14);
+  send(
+    1.12,
+    0.619,
+    [
+      [2, inner, lip, crown, roll, fall, crosscut],
+      [1, inner, rim, crown, roll, fall, crosscut],
+    ],
+    1.27,
+    1,
+    1,
+  );
+  send(1.49, 0.638, [[1, crown, roll, fall, outer, root, crest, lip]], 1.14, 1, 1);
   send(1.69, 0.657, [[1, outer, root, crest, rim], [1, outer, back, crosscut]], 1.12, 0.9);
-  send(1.29, 0.692, [[1, rim, crown, roll]], 1.1);
-  send(1.14, 0.715, [[1, roll, fall, low, root]], 1.28);
-  send(1.39, 0.744, [[1, root, inner, lip], [1, root, crest, rim]], 1.26);
-  send(1.71, 0.769, [[2, lip, high, roll, fall], [1, lip, crown, roll, fall]], 1.27);
+  send(1.29, 0.692, [[1, rim, crown, roll, fall, crosscut, crest]], 1.1, 1, 1);
+  send(1.14, 0.715, [[1, roll, fall, low, root, crest, lip, crown]], 1.28, 1, 1);
+  send(
+    1.39,
+    0.744,
+    [
+      [1, root, inner, lip, crown, roll, fall, low],
+      [1, root, crest, rim, crown, roll, fall, low],
+    ],
+    1.26,
+    1,
+    1,
+  );
+  send(
+    1.71,
+    0.769,
+    [
+      [2, lip, high, roll, fall, crosscut, crest],
+      [1, lip, crown, roll, fall, crosscut, crest],
+    ],
+    1.27,
+    1,
+    1,
+  );
   send(1.27, 0.797, [[1, fall, outer, back]], 1.29);
-  send(1.41, 0.824, [[1, inner, rim, crown], [1, inner, lip, high]], 1.27);
+  send(
+    1.41,
+    0.824,
+    [
+      [1, inner, rim, crown, roll, fall, crosscut],
+      [1, inner, lip, high, roll, fall, crosscut],
+    ],
+    1.27,
+    1,
+    1,
+  );
   send(1.32, 0.856, [[1, drain, back, outer]], 1.18);
   send(1.26, 0.886, [[1, high, roll, fall]], 1.35);
   send(1.12, 0.919, [[1, low, back, outer]], 1.22);
@@ -208,7 +248,18 @@ function pedestal(scale, bearing) {
 // cut, one rising to the finial, the other curling back inside the
 // short lip. They meet again below the slit on the far side.
 function bishop(send) {
-  const { core, rise, roll, bowl, inlet, lift, surge, low, upper, fall } = pedestal(0.947, 0.34);
+  const { core, rise, toe, roll, bowl, inlet, lift, surge, low, upper, fall } = pedestal(0.947, 0.34);
+  // The returning current doubles back under the crest of the base.
+  const scoop = edge(
+    toe,
+    [0.128, 0.13, 0.104, 0.069],
+    [0.045, 0.089, 0.126, 0.060],
+    [0.084, 0.066, -0.056, 0.072],
+    [-0.062, 0.091, -0.136, 0.07],
+    [-0.11, 0.149, 0.011, 0.073],
+    [-0.039, 0.153, 0.084, 0.071],
+    core,
+  );
   const throat = [-0.025, 0.516, -0.028, 0.047],
     fork = [0.009, 0.668, 0.022, 0.054],
     small = [0.114, 0.795, -0.023, 0.047],
@@ -308,30 +359,40 @@ function bishop(send) {
   send(0.42, 0.351, [[1, roll, lift, far, collar]], 0.71, 1.57);
   send(0.47, 0.374, [[1, curl, reverse, fall]], 0.72, 1.55);
   send(0.39, 0.419, [[2, highLip, hook, inside], [1, highLip, hook, reverse]], 0.83, 1.28);
-  send(0.68, 0.451, [[1, lift, upper, fall, bowl]], 0.96);
+  send(0.68, 0.451, [[1, lift, upper, fall, bowl, roll]], 0.96, 1, 1);
   send(0.91, 0.486, [[1, crown, inside, far]], 0.83);
   send(1.28, 0.512, [[1, low, inlet, lift]], 1, 1.04, 1);
   send(1.17, 0.525, [[2, well, seam, tip], [1, well, highLip]], 0.99);
   send(0.87, 0.542, [[1, hook, reverse, near, collar, lowLip]], 0.89, 1.42, 1);
-  send(1.19, 0.555, [[1, roll, lift, upper, near]], 0.88);
+  send(1.19, 0.555, [[1, roll, scoop, upper, near]], 0.88);
   send(1.43, 0.59, [[1, far, collar, up, tip, curl, inside]], 1.03, 1.16, 1);
-  send(1.41, 0.612, [[1, bowl, surge, low], [1, bowl, roll, lift]], 1.12);
+  send(1.41, 0.612, [[1, bowl, surge, low], [1, bowl, inlet, scoop]], 1.12);
   send(1.31, 0.616, [[1, crown, reverse, fall]], 1.17);
-  send(1.34, 0.632, [[1, near, well, lowLip, hook]], 1.14);
-  send(1.23, 0.654, [[2, collar, seam, tip, curl], [1, collar, highLip, hook]], 1.01);
-  send(1.59, 0.669, [[1, inlet, bowl, surge]], 1.19);
-  send(1.46, 0.68, [[1, lift, low, roll]], 1.04, 0.99, 1);
-  send(1.48, 0.706, [[1, inside, far, well]], 1.18);
-  send(1.37, 0.733, [[1, seam, crown, inside], [1, seam, tip, curl]], 1.12);
-  send(1.21, 0.745, [[1, reverse, fall, lift]], 1.22);
-  send(1.72, 0.772, [[1, surge, low, roll], [1, surge, upper, near]], 1.14);
-  send(1.41, 0.784, [[1, up, crown, reverse]], 1.17);
-  send(1.56, 0.81, [[1, highLip, hook, inside, low]], 1.18);
-  send(1.61, 0.837, [[1, near, collar, up], [1, near, well, lowLip]], 1.18);
-  send(1.61, 0.856, [[1, lift, upper, fall, bowl]], 1.21);
+  send(1.34, 0.632, [[1, near, well, lowLip, hook, reverse]], 1.14, 1, 1);
+  send(
+    1.23,
+    0.654,
+    [
+      [2, collar, seam, tip, curl, reverse, near],
+      [1, collar, highLip, hook, reverse, near],
+    ],
+    1.01,
+    1,
+    1,
+  );
+  send(1.59, 0.669, [[1, inlet, scoop, low]], 1.19, 1, 1);
+  send(1.46, 0.68, [[1, scoop, low, roll]], 1.04, 0.99, 1);
+  send(1.48, 0.706, [[1, inside, far, well, lowLip, hook]], 1.18, 1, 1);
+  send(1.37, 0.733, [[1, seam, crown, inside, far, well], [1, seam, tip, curl, reverse, near, well]], 1.12, 1, 1);
+  send(1.21, 0.745, [[1, reverse, fall, lift, far, well, lowLip, hook]], 1.22, 1, 1);
+  send(1.72, 0.772, [[1, surge, low, inlet], [1, surge, upper, near]], 1.14);
+  send(1.41, 0.784, [[1, up, crown, reverse, near, well]], 1.17, 1, 1);
+  send(1.56, 0.81, [[1, highLip, hook, inside, low, surge, far, well]], 1.18, 1, 1);
+  send(1.61, 0.837, [[1, near, collar, up, crown, reverse], [1, near, well, lowLip, hook, reverse]], 1.18, 1, 1);
+  send(1.61, 0.856, [[1, scoop, upper, fall, bowl, roll]], 1.21, 1, 1);
   send(1.29, 0.872, [[1, surge, far, collar]], 1.26);
   send(1.32, 0.905, [[1, tip, curl, reverse, fall]], 1.13);
-  send(1.22, 0.919, [[1, low, roll, bowl]], 1.17);
+  send(1.22, 0.919, [[1, low, inlet, scoop]], 1.17);
 }
 
 // A fast upwelling spreads under the parapet. Each pair of merlons
@@ -456,10 +517,10 @@ function rook(send) {
   send(0.42, 0.385, [[2, thrust, north, plunge], [1, thrust, sw, inside]], 0.78, 1.41);
   send(0.55, 0.403, [[1, low, inlet, lift, turns]], 0.83, 1.49, 1);
   send(0.44, 0.418, [[1, ne, pool], [1, south, pool]], 0.81, 1.57, 1);
-  send(0.81, 0.438, [[1, lance, cross, brim, inside]], 0.93);
-  send(0.84, 0.467, [[1, plunge, upper, fall, bowl]], 1.13);
+  send(0.81, 0.438, [[1, lance, cross, brim, inside]], 0.93, 1, 1);
+  send(0.84, 0.467, [[1, plunge, upper, fall, bowl, surge, up, thrust, brim]], 1.13, 1, 1);
   send(1.36, 0.501, [[1, roll, bowl, surge, up], [1, roll, lift, turns]], 1.05);
-  send(1.19, 0.527, [[1, swell, north], [2, swell, west]], 1.07);
+  send(1.19, 0.527, [[1, swell, north, inside], [2, swell, west, inside]], 1.07, 1, 1);
   send(1.21, 0.538, [[1, plunge, up, thrust, east]], 1.14, 1.31, 1);
   send(1.29, 0.563, [[1, lance, cross, ne, inside]], 1.04, 1.18, 1);
   send(1.42, 0.577, [[1, lift, low, roll], [1, lift, up, cross]], 1.17);
@@ -467,17 +528,17 @@ function rook(send) {
   send(1.28, 0.603, [[1, fall, bowl, surge, upper]], 1.17, 1.09, 1);
   send(1.61, 0.623, [[1, inside, lance, thrust, crest], [1, inside, lance, cross, eddy]], 1.19);
   send(1.17, 0.639, [[1, up, cross, west, plunge], [1, up, cross, crest, outer]], 1.11);
-  send(1.38, 0.661, [[1, bowl, surge, turns, low]], 1.09);
+  send(1.38, 0.661, [[1, bowl, surge, turns, low, roll]], 1.09, 1, 1);
   send(1.49, 0.678, [[1, brim, plunge, low], [1, brim, outer, ne]], 1.14);
-  send(1.3, 0.694, [[1, surge, upper, swell, east]], 1.23);
-  send(1.42, 0.71, [[1, cross, sw, inside, fall]], 1.13);
-  send(1.46, 0.739, [[1, roll, lift, up, thrust]], 1.21);
+  send(1.3, 0.694, [[1, surge, upper, swell, east, plunge, low]], 1.23, 1, 1);
+  send(1.42, 0.71, [[1, cross, sw, inside, fall, lift, up]], 1.13, 1, 1);
+  send(1.46, 0.739, [[1, roll, lift, up, thrust, eddy, low]], 1.21, 1, 1);
   send(1.37, 0.749, [[1, plunge, upper, swell, south], [1, plunge, up, cross, eddy]], 1.15);
   send(1.46, 0.761, [[2, inside, swell, brim], [1, inside, lance, cross, north]], 1.16);
   send(1.49, 0.781, [[1, low, inlet, lift, upper]], 1.26);
-  send(1.68, 0.813, [[1, ne, outer, east, plunge]], 1.19);
-  send(1.52, 0.827, [[1, up, thrust, south], [1, up, cross, north]], 1.22);
-  send(1.58, 0.852, [[1, roll, bowl, surge, turns]], 1.21);
+  send(1.68, 0.813, [[1, ne, outer, east, plunge, up, thrust]], 1.19, 1, 1);
+  send(1.52, 0.827, [[1, up, thrust, south, plunge], [1, up, cross, north, plunge]], 1.22, 1, 1);
+  send(1.58, 0.852, [[1, roll, bowl, surge, turns, low]], 1.21, 1, 1);
   send(1.47, 0.872, [[1, west, inside, fall]], 1.27);
   send(1.29, 0.898, [[1, lance, cross, sw]], 1.15);
   send(1.13, 0.919, [[1, brim, pool, brim], [2, brim, outer, crest]], 1.24);
@@ -625,26 +686,36 @@ function queen(send) {
   send(0.76, 0.489, [[1, fan, tine[3]], [1, fan, tine[1]], [0.7, fan, tine[5]]], 0.96, 1.22);
   send(1.16, 0.518, [[1, upper, right, collar, fan, pin, pearl, back]], 0.96, 1.46, 1);
   send(1.08, 0.527, [[1, low, roll, lift], [1, low, surge]], 1.04, 1.23, 1);
-  send(1.18, 0.54, [[2, inside, collar, fanBack, tine[6]], [1, inside, collar, fan, tine[1]]], 0.92);
+  send(1.18, 0.54, [[2, inside, collar, fanBack, tine[6], back], [1, inside, collar, fan, tine[1], back]], 0.92, 1, 1);
   send(1.34, 0.565, [[1, up, orient, fan, wave, back]], 1.07, 1.24, 1);
   send(1.27, 0.576, [[1, inlet, lift, upper, fall, bowl]], 1.13, 1.34, 1);
   send(1.32, 0.592, [[1, tine[2], curl, tine[0], back]], 1.08);
   send(1.44, 0.607, [[1, reverse, fall, lift, up]], 1.12);
   send(1.39, 0.622, [[2, pin, pearl, curl], [1, pin, pearl, reverse]], 1.03);
   send(1.51, 0.635, [[1, roll, lift, low], [1, roll, bowl, inlet]], 1.23);
-  send(1.22, 0.654, [[1, wave, reverse, right, orient]], 1.14);
+  send(1.22, 0.654, [[1, wave, reverse, right, orient, fan]], 1.14, 1, 1);
   send(1.41, 0.662, [[1, fanBack, tine[7], curl, tine[3]]], 1.09);
   send(1.51, 0.677, [[1, surge, inside, collar]], 1.03);
-  send(1.67, 0.696, [[1, low, inlet, bowl, surge]], 1.24);
-  send(1.51, 0.721, [[1, back, up, orient, fan], [1, back, inside, collar, fanBack]], 1.11);
+  send(1.67, 0.696, [[1, low, inlet, bowl, surge]], 1.24, 1, 1);
+  send(1.51, 0.721, [[1, back, up, orient, fan, wave], [1, back, inside, collar, fanBack, wave]], 1.11, 1, 1);
   send(1.59, 0.729, [[1, tine[4], curl, tine[5], back]], 1.14);
-  send(1.64, 0.741, [[1, lift, upper, fall, bowl]], 1.27);
-  send(1.42, 0.761, [[1, collar, fan, pin, pearl], [1, collar, fanBack, tine[2]]], 1.12);
-  send(1.54, 0.776, [[1, reverse, right, orient, fanBack]], 1.21);
+  send(1.64, 0.741, [[1, lift, upper, fall, bowl, roll]], 1.27, 1, 1);
+  send(
+    1.42,
+    0.761,
+    [
+      [1, collar, fan, pin, pearl, reverse, right],
+      [1, collar, fanBack, tine[2], reverse, right],
+    ],
+    1.12,
+    1,
+    1,
+  );
+  send(1.54, 0.776, [[1, reverse, right, orient, fanBack, wave]], 1.21, 1, 1);
   send(1.76, 0.793, [[1, roll, lift, low, roll]], 1.26);
-  send(1.63, 0.804, [[1, fan, tine[5], reverse], [1, fan, tine[1], back]], 1.07);
+  send(1.63, 0.804, [[1, fan, tine[5], reverse, right, orient], [1, fan, tine[1], back, up, orient]], 1.07, 1, 1);
   send(1.41, 0.83, [[1, bowl, surge, inside, collar]], 1.19);
-  send(1.26, 0.851, [[1, wave, curl, tine[0]], [2, wave, curl, tine[4]]], 1.2);
+  send(1.26, 0.851, [[1, wave, curl, tine[0], curl], [2, wave, curl, tine[4], curl]], 1.2, 1, 1);
   send(1.49, 0.869, [[1, up, orient, fan, pin]], 1.18);
   send(1.62, 0.883, [[1, pearl, reverse, fall]], 1.22);
   send(1.36, 0.902, [[1, inlet, lift, low]], 1.17);
@@ -792,36 +863,37 @@ function king(send) {
   send(1.11, 0.473, [[1, drop, fall, lift, surgeUp]], 1, 0.88);
   send(1.04, 0.504, [[1, rush, rest, arc], [2, rush, turn, inward, inside]], 0.93, 1.16, 1);
   send(0.37, 0.511, [[2, inward, spire, top, sink], [1, inward, spire, west, sink]], 0.73, 1.38);
-  send(1.34, 0.523, [[1, surge, surgeUp, lower, low]], 0.94);
+  send(1.34, 0.523, [[1, surge, surgeUp, lower, low]], 0.94, 1, 1);
   send(1.37, 0.55, [[1, roll, bowl, surge, upper]], 1.21);
   send(1.26, 0.563, [[1, up, collar, hold, peak, down]], 1.12, 0.98, 1);
   send(1.31, 0.574, [[1, inlet, lift, low], [2, inlet, bowl, surge]], 1.23);
   send(1.29, 0.604, [[1, turn, down, lower, low]], 1.05, 0.9);
-  send(1.58, 0.617, [[1, upper, left, deep, collar]], 1.17, 0.76);
-  send(1.13, 0.629, [[1, arc, rush, turn, inward, spire, east, sink]], 1.03, 1.15);
+  send(1.58, 0.617, [[1, upper, left, deep, collar, rush, peak, down, lower]], 1.17, 0.76, 1);
+  send(1.13, 0.629, [[1, arc, rush, turn, inward, spire, east, sink, rest]], 1.03, 1.15, 1);
   send(1.36, 0.648, [[1, bowl, inlet, lift, surgeUp]], 1.26);
   send(1.25, 0.668, [[1, drop, fall, bowl], [1, drop, left, deep]], 1.19, 0.87);
-  send(1.47, 0.693, [[1, rush, turn, down, lower]], 1.26, 0.72);
+  send(1.47, 0.693, [[1, rush, turn, down, lower, surgeUp, up, arc]], 1.26, 0.72, 1);
   send(1.58, 0.708, [[1, surge, low, roll, lift, upper]], 1.22);
   send(1.36, 0.719, [[1, collar, hold, rest], [2, collar, rush, peak, down]], 1.19, 0.79);
   send(
     0.97,
     0.736,
     [
-      [2, inward, spire, top, sink],
-      [1, inward, spire, east, sink],
-      [1, inward, spire, west, sink],
+      [2, inward, spire, top, sink, peak],
+      [1, inward, spire, east, sink, peak],
+      [1, inward, spire, west, sink, peak],
     ],
     1.11,
     0.94,
+    1,
   );
   send(1.52, 0.745, [[1, bowl, surge, surgeUp, up]], 1.14, 0.89);
-  send(1.64, 0.765, [[1, inside, drop, left, deep]], 1.21);
+  send(1.64, 0.765, [[1, inside, drop, left, deep, arc, rush, peak, inward]], 1.21, 1, 1);
   send(1.38, 0.778, [[1, turn, inward, inside, rush]], 1.22, 0.91, 1);
-  send(1.65, 0.797, [[1, lower, upper, fall, bowl]], 1.26);
+  send(1.65, 0.797, [[1, lower, upper, fall, bowl, surge, surgeUp]], 1.26, 1, 1);
   send(1.27, 0.816, [[1, spire, west, sink, rest], [1, spire, top, sink, peak]], 1.09);
-  send(1.72, 0.832, [[1, surgeUp, deep, arc, hold]], 1.21, 0.92);
-  send(1.51, 0.844, [[1, roll, lift, low]], 1.26);
+  send(1.72, 0.832, [[1, surgeUp, deep, arc, hold, peak, down, lower]], 1.21, 0.92, 1);
+  send(1.51, 0.844, [[1, roll, lift, low]], 1.26, 1, 1);
   send(1.49, 0.867, [[1, peak, down, lower, surgeUp]], 1.19, 0.92);
   send(1.29, 0.883, [[1, up, collar, rush, rest]], 1.22);
   send(1.12, 0.911, [[1, turn, inward, spire, east, sink]], 1.06);

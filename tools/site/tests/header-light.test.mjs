@@ -32,9 +32,9 @@ for (const touch of [false, true]) {
 
 test('the gallery gives way to pale lettering over the ink, then dark lettering over the sand', () => {
   const probe = seconds => headerLight('ink', transitP(orderEase(seconds/ORDER_SECONDS)), false, false);
-  assert.equal(probe(.62).strength, 0);
+  assert.equal(probe(.55).strength, 0);
   assert.ok(probe(1.13).strength > .2 && probe(1.13).shade === 0);
-  assert.ok(probe(1.76).shade > .5, 'pale type before entering the water');
+  assert.ok(probe(1.53).shade > .5, 'pale type before entering the water');
   assert.equal(probe(2.12).shade, 1);
   assert.equal(probe(7.95).shade, 1);
   assert.equal(probe(ORDER_SECONDS - 2.4).shade, 0);

@@ -67,15 +67,7 @@ export const SCREENS_PER_SECOND = .6;
 // Both controls traverse the same nine screens and the same source time.
 export const ORDER_SCREENS = 9;
 const FLOW_SECONDS = 20;
-// Extra player seconds on each straight, eased in and out before
-// the next turn. The dive and the landing run at their original rate.
-// Ease in, reach cruising speed, start accelerating, resume flight, extra seconds.
-const passages = [
-  [2.59, 5.18, 8.91, 10.47, 4.06],
-  [11.05, 13.69, 17.77, 19.33, 4.90],
-  [20.50, 22.05, 26.59, 31.50, 6.04],
-];
-export const ORDER_SECONDS = passages.reduce((s, row) => s + row[4], FLOW_SECONDS);
+export const ORDER_SECONDS = 18;
 export const ORDER_SCENE = Object.freeze({ duration: 17.4, impact: 15.62 });
 
 // A seam's hold (home.js): PIN screens of scroll with the seam held full screen. Its transit is
@@ -207,32 +199,30 @@ const LENS_PACE = lead => [[-0.2, lead], [-0.142, lead], [-0.124, 1.48], [0.054,
   [0.55, 1.98], [0.562, 2.23], [0.734, 2.23], [0.746, 2.97], [0.994, 2.97], [1.006, 1.86], [1.074, 1.86], [1.086, 2.68], [1.2, 2.68]];
 const FOLIO_TABLE = paceTable(FOLIO_PACE);
 
-// Scene second and relative time to spend there. Integrating the
-// smoothly varying weights keeps velocity continuous at every cue.
-// Stay with the opening roll, lift over the tower, then hang between
-// the two horses. Pick up speed on the crane before the impact.
+// Native ink clock. All the folds of a piece share this mapping from
+// authored pulse times to seconds, independently of the camera clock.
 const inkFlow = paceTable([
   [0, .92], [1.67, .92], [2.56, 1.19], [3.43, 1.36],
   [4.51, 1.071], [5.81, 1.194], [7.21, 1.075], [8.42, 1.14],
   [9.94, 1.104], [10.76, 1.54], [11.24, 1.91], [11.72, 1.39], [12.42, .94],
   [13.12, .91], [14.32, 1.02], [15.02, .90], [15.71, 1.15], [17.4, 1.01],
 ].map(([t, weight]) => [transitP(t / ORDER_SCENE.duration), weight]));
-// The native ink clock is independent of how long the camera spends
-// looking at it. Invert the combined clock once for both play and seek.
 export const inkSeconds = t => FLOW_SECONDS * inkFlow.inverse(transitP(t / ORDER_SCENE.duration));
 export const inkTime = seconds => ORDER_SCENE.duration * inkFlow.ease(seconds / FLOW_SECONDS);
-// Ramp the camera's speed in player time. The integral of each
-// smoothstep is one half, so these three coasts add exactly their
-// allotted seconds. The speed through the turns stays continuous.
-const cruise = [[-.2, 1]];
-for (const [a, b, c, d, extra] of passages) {
-  const speed = 1 - 2 * extra / (c + d - a - b);
-  for (const [s, v] of [[a, 1], [b, speed], [c, speed], [d, 1]])
-    cruise.push([transitP(s / ORDER_SECONDS), v]);
-}
-const inkPace = paceTable(cruise, 8192);
-export const orderEase = raw => inkFlow.ease(inkPace.inverse(transitP(raw)));
-export const orderRaw = p => inkPace.ease(inkFlow.inverse(p));
+
+// Scene second and relative time to spend there. Integrate smoothly
+// varying weights to keep velocity continuous for playback and seek.
+// Keep the dolly moving through each pickup. Spread the fastest turns
+// across the approach, and carry the climb straight into the landing.
+const inkPace = paceTable([
+  [0, .92], [1.64, .92], [2.64, 1.27], [3.85, 1.58], [4.68, 1.56],
+  [5.65, 1.23], [6.62, 1.10], [7.53, 1.32], [8.38, 1.38],
+  [9.45, 1.08], [10.19, 1.14], [10.84, 1.27], [11.52, 1.65],
+  [12.23, 1.36], [13.12, 1.04], [14.48, .972], [15.62, 1.13],
+  [16.61, .614], [17.4, .558],
+].map(([t, weight]) => [transitP(t / ORDER_SCENE.duration), weight]), 8192);
+export const orderEase = inkPace.ease;
+export const orderRaw = inkPace.inverse;
 export const orderElapsed = t => ORDER_SECONDS * orderRaw(transitP(t / ORDER_SCENE.duration));
 export const orderTime = seconds => ORDER_SCENE.duration * orderEase(seconds / ORDER_SECONDS);
 // Preserve the original lens clock for the camera and light paths. The

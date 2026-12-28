@@ -20,15 +20,20 @@ paths.S = guides('S');
 export const bodies = cast();
 export const { banks, receivers } = reservoirs(bodies, paths);
 
-// Independent shot marks in scene seconds. Test the three visible
-// passes in each bend, not just the later point of least distance
-// (a subject can be behind the eye by then). The approach is also
-// the fixed camera for the before/after withdrawal check. The last
-// strands arrive between the full silhouette and the clear exit.
+// Independent shot marks in scene seconds. Hold the approach camera
+// to compare the same water before and after each pass. Check the
+// silhouette while it is visible, before the point of least distance
+// where a piece can be behind the eye.
 export const flight = [
-  { leg: 1, pieces: ['e2', 'g1', 'h8'], approach: 3.18, pass: [3.89, 4.58, 5.22], exit: 5.43 },
-  { leg: 2, pieces: ['f1', 'c7', 'd8'], approach: 6.21, pass: [7.29, 7.915, 8.56], exit: 8.74 },
-  { leg: 3, pieces: ['b8', 'b1', 'e1'], approach: 9.44, pass: [10.79, 11.225, 11.80], exit: 11.82 },
+  { leg: 1, id: 'e2', approach: 3.03, pass: 4.17, exit: 4.40 },
+  { leg: 2, id: 'h8', approach: 3.73, pass: 4.78, exit: 5.04 },
+  { leg: 3, id: 'g1', approach: 4.52, pass: 5.47, exit: 5.76 },
+  { leg: 4, id: 'c7', approach: 5.63, pass: 6.92, exit: 7.19 },
+  { leg: 5, id: 'f1', approach: 6.69, pass: 8.08, exit: 8.41 },
+  { leg: 6, id: 'd8', approach: 7.75, pass: 8.87, exit: 9.16 },
+  { leg: 7, id: 'b1', approach: 9.15, pass: 10.83, exit: 11.16 },
+  { leg: 8, id: 'b8', approach: 9.86, pass: 11.29, exit: 11.57 },
+  { leg: 9, id: 'e1', approach: 10.58, pass: 11.65, exit: 11.91 },
 ];
 
 // Percentages in the review are actual mass through the intake. At
@@ -58,17 +63,17 @@ export function collectionTime(r, share) {
 export function closestApproach(r, { w, h, box }) {
   const mid = [0, r.o.tile ? 0 : r.height / 2, 0];
   const start = collectionTime(r, 0.35);
-  const end = Math.min(12.95, sceneAt(r, r.last) + 1);
   let distance = Infinity,
     t;
-  for (let s = start; s <= end; s += 1 / 240) {
+  // A long arc can keep closing after collection, especially when
+  // both the camera and the knight are rising into the same turn.
+  for (let s = start; s <= 12.95; s += 1 / 240) {
     const p = localPoint(mid, pose(r.o, s));
     const { eye } = view(s, w, h, box);
     const d = Math.hypot(...p.map((v, i) => v - eye[i]));
-    if (d < distance) {
-      distance = d;
-      t = s;
-    }
+    if (d > distance) break;
+    distance = d;
+    t = s;
   }
   return { t, distance };
 }

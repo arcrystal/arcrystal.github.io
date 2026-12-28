@@ -32,23 +32,23 @@ export function random(seed) {
 }
 
 // Spatial control points in board squares. The dolly goes around the
-// first bank, over the rook and down across the channel to the king.
+// first bank, past the rook and down across the channel to the king.
 // Seconds, east, height, south. A guide shapes the arc between timed
 // landmarks without imposing another speed change.
 const guide = 'guide';
 const route = [
-  [0, 0, 4.6, 18.6],
-  [1.32, 0, 4.1, 17],
-  [2.15, 0, 2.80, 15.55],
-  [3.10, .035, 1.73, 14.16],
-  [3.86, .68, .67, 12.72, guide],
-  [4.43, 2.10, .63, 11.48],
-  [5.17, 4.19, 2.09, 9.86, guide],
-  [6.14, 5.21, 3.36, 7.28],
-  [6.97, 4.08, 3.31, 5.62, guide],
-  [7.68, 2.20, 2.13, 5.08, guide],
-  [8.51, -.24, .57, 4.78],
-  [9.56, -2.73, -.18, 4.02, guide],
+  [0, 0, 4.6, 24.6],
+  [1.32, 0, 4.1, 23],
+  [2.15, 0, 2.80, 21.55],
+  [3.10, .035, 1.73, 20.16],
+  [3.86, .68, .67, 18.52, guide],
+  [4.43, 2.10, .63, 16.87],
+  [5.25, 4.02, 2.14, 14.54, guide],
+  [6.14, 4.78, 3.36, 11.68],
+  [6.97, 3.55, 3.16, 9.32, guide],
+  [7.68, 1.49, 1.88, 7.67, guide],
+  [8.51, -.61, .47, 6.06],
+  [9.56, -2.73, -.18, 4.36, guide],
   [10.39, -3.26, .48, 2.48, guide],
   [11.10, -2.51, 1.84, 1.68],
   [11.82, -2.8, 4.34, 1.86, guide],
@@ -62,18 +62,18 @@ const route = [
 // Seconds, yaw, pitch and bank in degrees, tangent of half vertical FOV.
 const gaze = [
   [2.15, 0, 0, 0, .53],
-  [3.10, 14, -16, -3, .553],
-  [3.91, 45.6, -5.7, -6, .568],
-  [4.38, 50.7, 8, -5, .571],
-  [4.95, 35, 15.9, -1, .581],
-  [5.57, -.8, 1.4, 4.5, .605],
-  [6.22, -41.3, -18.4, 7.5, .597],
-  [6.90, -73.1, -26, 6, .563],
-  [7.54, -81, -23, 3, .539],
-  [8.14, -74, -16, -1, .536],
-  [8.81, -46.25, -1, -6, .551],
-  [9.56, -4.35, 10, -8, .572],
-  [10.32, 16.5, 8, -6, .629],
+  [3.10, 12, -15, -3, .553],
+  [3.91, 35, -5.7, -6, .578],
+  [4.38, 36.8, 8, -5, .591],
+  [4.95, 27, 14, -1, .607],
+  [5.57, -2.1, 1.4, 4.5, .579],
+  [6.22, -36, -18.4, 7.5, .513],
+  [6.90, -56, -25, 6, .546],
+  [7.54, -58, -23, 3, .563],
+  [8.14, -48, -16, -1, .564],
+  [8.81, -30, -1, -6, .575],
+  [9.56, -5, 9, -8, .599],
+  [10.32, 14, 8, -6, .629],
   [10.78, 24, 2, -5, .666],
   [11.32, 39, -18, -4, .682],
   [11.95, 42, -44, -5, .65],
@@ -148,9 +148,9 @@ export function track(t) {
 // Off-axis framing on phones. Let each feeding current lead the eye
 // across the turn before looking down into the slower return.
 const pan = curve([
-  [3.1, 0], [3.86, -.173], [4.67, .044], [5.32, -.059],
-  [6.45, .058], [7.22, .05], [7.94, -.105],
-  [8.74, .32], [9.72, 0], [10.86, 0],
+  [3.1, 0], [3.86, -.156], [4.67, .167], [5.32, -.059],
+  [6.45, .058], [7.22, .026], [8.03, -.185],
+  [8.64, .19], [9.47, -.052], [10.29, -.06], [10.86, 0],
 ], { stopAtStart: true, stopAtEnd: true });
 
 // Round the aspect cap so a moving lens can cross it smoothly.
@@ -173,7 +173,7 @@ export function view(t, w, h, rect) {
   const [x, y, z, yaw, pitch, roll, tan] = track(t);
   const dock = ease(IMPACT - 2.56, IMPACT, t);
   // Widen gently during the paired encounters on narrow screens.
-  const group = ease(2.38, 3.51, t) * (1 - glide(11.64, 13.64, t));
+  const group = ease(2.38, 3.51, t) * (1 - glide(11.64, 14.63, t));
   const tighten = glide(5.36, 6.87, t) * glide(9.84, 8.42, t);
   // On a foldable cover or a tall split window the ordinary portrait
   // cap can cut through both manes. Once submerged, keep the horizontal
@@ -184,7 +184,7 @@ export function view(t, w, h, rect) {
   const field = Math.pow(framed, 0.67 + 0.255 * group - 0.122 * tighten);
   const portrait = limit(Math.max(1, field), 1.64 + 0.38 * group) * tall;
   // Step back along the channel on phones. Keep both bases in frame
-  // as the eye passes from the white knight to the black rook.
+  // as the eye passes from the black rook to the white knight.
   const setback = 0.52 * ease(1.2, 2.1, aspect) * glide(1.66, 3.23, t) * glide(12.26, 10.94, t);
   const cp = Math.cos(pitch),
     sp = Math.sin(pitch),
@@ -210,15 +210,16 @@ export function view(t, w, h, rect) {
   const pair = glide(approach, 10.94, t) * glide(12.43, 11.29, t);
   const crop = h / (w * portrait);
   // Move in with the last jets while both lips remain in frame. Let
-  // parallax take over as the two white bodies separate on the turn.
+  // parallax take over as the pawn and rook separate on the turn.
   const intake = (0.152 + 0.124 * narrow) * glide(3.02, 3.93, t) * glide(5.12, 3.74, t);
   const crest = narrow * glide(6.32, 7.1, t) * glide(8.15, 7.13, t);
   // Tablets have less setback. Open the lens over the rook and queen,
   // then close it again on the way into the last bank.
   const midAspect = glide(.705, .97, aspect) * glide(1.82, 1.315, aspect);
   const widen = (.16 * glide(3.85, 5.18, t) + .132 * glide(6.54, 7.96, t)) * glide(10.27, 8.55, t);
-  const width = 1 - intake + 0.025 * crest + midAspect * widen +
-    (0.101 + 0.454 * glide(0.53, 1.132, crop) + 0.142 * tablet) * pair;
+  const dive = .077 * midAspect * glide(3.18, 4.06, t) * glide(5.27, 4.25, t);
+  const width = 1 - intake + dive + 0.025 * crest + midAspect * widen +
+    (0.101 + 0.473 * glide(0.53, 1.132, crop) + 0.142 * tablet) * pair;
   const opening = glide(2.61, 3.29, t) * glide(4.21, 3.52, t);
   const shift =
     0.024 * glide(0.38, 0.68, crop) * pair -
@@ -239,10 +240,10 @@ export function view(t, w, h, rect) {
 // interface each column bends away to open a passage through the middle.
 export const leads = [
   // print X, arrival, lateral bank, depth, ink
-  [0.415, IMMERSED, -0.67, 10.86, true],
-  [0.74, 1.42, 0.36, 11.46, false],
-  [0.132, 2.13, -1.01, 11.68, false],
-  [0.908, 2.18, 3.01, 10.62, true],
+  [0.415, IMMERSED, -0.67, 16.86, true],
+  [0.74, 1.42, 0.36, 17.46, false],
+  [0.132, 2.13, -1.01, 17.68, false],
+  [0.908, 2.18, 3.01, 16.62, true],
 ];
 
 // Native timing for the poses and pulse distribution. pigment.js scores
@@ -251,32 +252,29 @@ export const leads = [
 // The one early square takes carbon from the photographs on the dive.
 const pulls = {
   '#e5': [1, 1.68, 2.92],
-  e2: [1, 2.33, 2.58, 6.13],
-  g1: [1, 2.96, 2.04, 6.34],
-  h8: [1, 3.61, 1.37, 6.38],
-
-  f1: [2, 6.395, 1.39, 9.55],
-  c7: [2, 6.71, 1.46, 9.66],
-  d8: [2, 6.87, 1.44, 9.56],
-
-  b8: [3, 9.67, 1.68, 12.83],
-  b1: [3, 9.84, 1.64, 12.96],
-  e1: [3, 10.23, 1.32, 13.15],
-
+  e2: [1, 2.33, 2.58, 8.14],
+  h8: [2, 3.61, 1.37, 6.64],
+  g1: [3, 2.96, 2.04, 7.22],
+  c7: [4, 6.71, 1.46, 10.17],
+  f1: [5, 6.395, 1.39, 9.84],
+  d8: [6, 6.87, 1.44, 9.92],
+  b1: [7, 9.84, 1.64, 14.63],
+  b8: [8, 9.67, 1.68, 13.67],
+  e1: [9, 10.23, 1.32, 13.56],
   c8: [0, 6.93, 3.54, 13.37],
 };
 
 // Centre at the base, scale, feeding side, heading and lean. The two
 // large knights follow their own splines below.
 const encounters = {
-  '#e5': [1.61, -0.465, 8.04, 1.24, -1, .6, -.29],
-  e2: [3.37, -.18, 11.08, 1.64, 1, -.18, -.388],
-  g1: [3.96, .60, 8.64, 1.29, -1, -.45, .047],
-  h8: [5.54, 1.40, 7.89, 1.46, 1, .46, -.058],
-  f1: [-.105, .225, 5.415, 1.64, -1, 1.625, .251],
-  c7: [-.765, .09, 3.755, 1.52, -1, .49, -.078],
-  d8: [-3.97, -.76, 4.08, 1.69, 1, .56, .11],
-  e1: [-1.15, -.1, -.65, 1.56, 1, .22, -.065],
+  '#e5': [1.61, -0.465, 14.04, 1.24, -1, .6, -.29],
+  e2: [3.30, -0.09, 16.04, 1.64, 1, -.18, -.388],
+  h8: [3.42, 1.04, 13.81, 1.46, 1, .46, .047],
+  g1: [5.16, 2.12, 12.02, 1.29, 1, 2.868, -.026],
+  c7: [1.16, 1.42, 8.63, 1.52, -1, .49, .282],
+  f1: [-.99, -.61, 4.19, 1.64, -1, .373, .149],
+  d8: [-3.75, -0.78, 3.51, 1.69, 1, .56, .11],
+  e1: [-1.15, -.1, -.45, 1.56, 1, .22, -.065],
   c8: [-3.608, .137, .31, 1.6, -1, 1.375, .013],
 };
 
@@ -300,8 +298,8 @@ const distance = {
   g8: [11.74, 0.04, -6.72, 5.42, 5.81],
   h1: [12.89, 2.75, 1.04, 5.03, 4.68],
   a1: [-11.08, -1.16, 5.12, 4.92, 3.66],
-  b8: [-5.87, .57, -4.65, 3.28],
-  b1: [4.93, -.82, -1.92, 3.07],
+  b8: [-6.47, .1, -4.45, 3.28],
+  b1: [-1.60, -1.48, -1.89, 3.07],
 };
 
 // Opposing knights converge in front of the king. The crane travels
@@ -310,14 +308,15 @@ const sentries = {
   b8: curve([
     [9.38, ...distance.b8.slice(0, 3)],
     [10.78, -3.52, -.56, -3.68],
-    [11.44, -2.18, .34, -2.19],
+    [11.44, -2.24, .34, -2.23],
     [11.99, -3.73, 1.49, .62],
     [12.86, -4.4, 2.41, -2.5],
   ], { stopAtStart: true, stopAtEnd: true }),
   b1: curve([
-    [9.38, ...distance.b1.slice(0, 3)],
-    [10.72, 1.40, -.79, -1.16],
-    [11.43, 1.26, .12, .16],
+    [8.46, -3.8, -1.74, -2.88],
+    [9.48, ...distance.b1.slice(0, 3)],
+    [10.72, 1.1, -.64, -1.26],
+    [11.43, 1.42, .12, .16],
     [11.99, -.66, 1.85, 2.56],
     [12.86, -3.7, 3.87, 5.72],
   ], { stopAtStart: true, stopAtEnd: true }),
@@ -355,7 +354,7 @@ const clearance = {
 };
 const underpass = {
   b4: [10.18, 12.28, 0, 0, -.54],
-  c5: [10.38, 12.12, 0, 0, .32],
+  c5: [9.64, 12.12, .18, 0, .38],
   e3: [10.78, 12.81, .54, .62, .87],
   c4: [10.5, 12.84, 0, -2.59, .4],
   e4: [8.8, 12.43, 0, -.88, 0],
@@ -466,12 +465,21 @@ export function tide(t) {
   return BED.lift * (1 - fall ** 3) + .082 * Math.sin(22 * d) * Math.exp(-9 * d) * clamp(1 - 2 * d);
 }
 
+// Return the first pieces behind the eye to separate lanes for the
+// final climb. Time interval followed by the offset in board squares.
+const returnLanes = {
+  e2: [6.85, 10.51, 0, 0, -5.05],
+  h8: [7.24, 10.85, 2.22, .43, -5.99],
+  c7: [8.78, 11.04, -1.925, -1.33, -4.875],
+  f1: [9.14, 11.38, .875, .89, 1.255],
+};
+
 export function pose(o, t) {
   const f = ease(o.leave, o.land, t),
     lift = Math.sin(f * Math.PI);
   const g = clamp((t - o.start) / o.span);
   // The sentries hold opposing profiles throughout their approach.
-  const twirl = o.guard ? 0 : 1 - ease(0, 0.98, g);
+  let twirl = o.guard ? 0 : 1 - ease(0, 0.98, g);
   const k = o.seed + 0.6 * t;
   // Separate long-distance travel from seating. On the crane an open
   // grid appears below the armies, then the diagonals roll into place.
@@ -480,7 +488,7 @@ export function pose(o, t) {
   const front = Math.sin(Math.PI * lock);
   const horse = o.star && o.kind === 'N';
   const tower = o.star && o.kind === 'R';
-  const tilt = o.guard && !o.black ? -.066 : tower ? .20 : horse ? .25 : 0;
+  const tilt = o.guard && !o.black ? -.066 : tower ? .20 : horse ? .139 : 0;
   let [x, y, z] = o.guard ? sentries[o.id](t) : [o.x0, o.y0, o.z0];
   if (o.outer) {
     const away = glide(12.98, 9.65, t);
@@ -489,23 +497,45 @@ export function pose(o, t) {
     z += o.outer[2] * away;
   }
   if (o.star && o.kind === 'K') {
-    const beyond = glide(11.85, 10.47, t);
-    x += .68 * beyond + .48 * offset([10.16, 11.99], t);
-    z += .33 * offset([10.54, 12.76], t) - 2.93 * beyond;
-    y += (.57 - .35 * beyond) * glide(12.64, 11.8, t);
+    const beyond = glide(11.84, 10.69, t);
+    x += .68 * beyond + 1.09 * offset([10.31, 11.99], t) - .41 * offset([11.35, 12.72], t);
+    z += .1 * offset([10.54, 12.76], t) - 2.93 * beyond;
+    y += (.51 - .17 * beyond) * glide(12.64, 11.8, t) + .59 * offset([11.36, 12.54], t);
   }
   if (o.tile && o.star) {
     // The first square takes the carbon current underneath the pawn.
     const under = glide(6.3, 3.93, t);
     x += 1.29 * under;
     y -= .33 * under;
-    z += 1.25 * under;
+    z += 1.25 * under - 6 * glide(5.16, 9.38, t);
   }
-  if (tower) {
-    const over = 1 - glide(4.15, 5.52, t);
-    x += 1.37 * over;
-    y += 1.13 * glide(5.07, 3.82, t) + .27 * glide(5.87, 5.09, t);
-    z += 1.72 * over;
+  if (o.star && !o.tile) {
+    if (o.id === 'c7') {
+      // The pawn travels with its cloud under the knight's base.
+      twirl = glide(6.85, 4.71, t);
+      const sweep = glide(7.26, 4.96, t);
+      x += 1.64 * sweep;
+      y += .84 * sweep;
+      z -= .78 * sweep;
+    } else if (o.id === 'f1') {
+      const turn = glide(7.72, 8.89, t) * glide(10.75, 9.08, t);
+      z -= 1.16 * turn;
+      x += .63 * turn;
+    } else if (horse) {
+      const approach = glide(5.57, 4.54, t);
+      const turn = glide(5.46, 6.17, t) * glide(7.22, 6.33, t);
+      x += .72 * approach + .90 * turn;
+      y += .13 * approach + .32 * turn;
+      z += .12 * approach;
+    }
+    const lane = returnLanes[o.id];
+    if (lane) {
+      const [from, to, dx, dy, dz] = lane;
+      const away = glide(from, to, t);
+      x += dx * away;
+      y += dy * away;
+      z += dz * away;
+    }
   }
   const spread = 1 - ease(12.04, firstSquare, t);
   const span = o.tile ? 1 + .46 * spread : 1.23;

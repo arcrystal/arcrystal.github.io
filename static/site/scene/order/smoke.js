@@ -186,9 +186,15 @@ vec3 interior(float u,float v,float k,float arrival,out float bound,out float co
   // lead a wide moving sheet would hit the mouth like a rigid strip.
   float lead=max(0.,arrival-g)*flow.z/(.82*flow.y);
   float clock=phase*flow.z-lead/(1.+1.27*lead);
-  float roll=k+1.93*clock+.53*sin(k-6.31*clock)+6.38*v;
+  // A broad ridge of pigment rides each returning strip. Its phase is
+  // a parcel label, so a crest follows the bend and reappears at a fork.
+  float returning=step(.5,material.y)*(1.-bound);
+  float crestU=6.283185*u+extra.w;
+  float braid=sin(crestU+.46*sin(2.*crestU)+1.8*v);
+  float ribbon=returning*(.63*braid+.37*cos(1.67*crestU-2.29*v));
+  float roll=k+.71*ribbon+1.93*clock+.53*sin(k-6.31*clock)+6.38*v;
   float billow=sin(6.28*clock+1.16*k)+.43*cos(9.71*clock-k);
-  float width=1.034+.117*billow+.054*sin(13.3*phase+1.7*k);
+  float width=1.015+.117*billow+.054*sin(13.3*phase+1.7*k);
   // Local pressure pushes the margins of the pleat into the gaps
   // between neighbouring currents before the liquid locks.
   width*=1.+.059*compression+.35*lamina.y;
@@ -196,10 +202,11 @@ vec3 interior(float u,float v,float k,float arrival,out float bound,out float co
   // grows towards the margins, carrying thin, translucent skirts.
   float margin=smoothstep(.007,.82,abs(v));
   width*=.381+.724*margin+.199*cos(8.33*clock+k);
+  width*=1.-.29*ribbon;
   float lip=2.16*roll+.79*sin(8.2*phase+k);
-  float fine=4.71*lip+2.7*billow+.69*sin(2.01*lip+5.4*phase);
+  float fine=3.87*lip+2.14*billow+.49*sin(2.01*lip+5.4*phase);
   float edge=.508*v+1.142*v*v*v+(.088+.209*abs(v))*sin(roll)+.043*sin(lip)
-             +.023*cos(2.17*lip+2.*k)+.009*sin(fine);
+             +.023*cos(2.17*lip+2.*k)+.006*sin(fine);
   vec3 p=spine+width*((edge+.087*billow)*row(s,1.)+
     ((.63+.197*v*v)*cos(roll)+.156*sin(lip+.72)+.064*cos(2.33*lip+3.*phase))*row(s,2.));
   float age=data.w+(rippleTime-lag)*.82;
@@ -222,6 +229,9 @@ vec3 interior(float u,float v,float k,float arrival,out float bound,out float co
     p.xy+=edge*(.012+.011*cos(roll))*(1.-.31*smoothstep(.824,.955,spine.y))*vec2(flutter-.26,cos(age+24.*spine.x+18.*spine.z));
     p.z+=.03*edge*margin*sin(1.56*roll+age);
     p.x+=live*.007*sin(12.7*p.y+age)*head;
+    // The mane sweeps back under the arch as pressure reaches the
+    // cheek. The tips keep curling past the outline during the flyby.
+    p.x+=smoothstep(.33,.66,g)*live*node.w*.49*max(0.,-.224-p.x);
     p.xy=spiral(p.xy,vec2(-.32,.73),.068,-1.55*live);
     p.xy=spiral(p.xy,vec2(-.369,.521),.051,2.05*live);
     p.xy=spiral(p.xy,vec2(-.257,.315+.013*cos(age+11.*p.z)),.082,live*(-.914+.73*sin(age+7.*p.z)));
@@ -303,10 +313,49 @@ vec3 interior(float u,float v,float k,float arrival,out float bound,out float co
   if(material.x==${role.N}.) stir*=.757+.18*node.w-.39*head;
   p=shear(p,11.76,.012*stir,age);
   p=shear(p,24.1,.0093*stir,-1.3*age);
-  p=shear(p,51.7,.0057*stir,age*1.1);
-  p=shear(p,103.,.00345*stir,age*1.67);
-  p=shear(p,219.,.00151*stir,age*.92);
+  p=shear(p,51.7,.0041*stir,age*1.1);
+  p=shear(p,103.,.0021*stir,age*1.67);
+  p=shear(p,219.,.00092*stir,age*.92);
 
+  // A fold entrains the liquid either side of it. Advect all three
+  // dimensions with a shared local current. Every turn is measured in
+  // the piece's own coordinates, independently of the moving lens.
+  if(material.x!=${role.S}.) {
+    float dt=-material.w*(g-.516);
+    float speed=3.87*dt*inversesqrt(1.+14.72*dt*dt);
+    float wind=speed*smoothstep(0.,.078,q)*free;
+    float shaft=wind*freedom;
+    // At the pedestal the moving train takes the long way around
+    // the axis before climbing back into the narrow stem.
+    p.xz=rot(shaft*(1.-stem)*(.84+.13*sin(17.*p.y)))*p.xz;
+    if(material.x==${role.N}.) {
+      // Two pockets in the arch of the neck and another under
+      // the brow. Their axes are oblique through the chest.
+      vec2 neck=p.xy*vec2(1.,.858);
+      float along=p.z*.1;
+      float spin=wind*.62;
+      neck=spiral(neck,vec2(-.047+along,.347),0.119,spin*1.17);
+      neck=spiral(neck,vec2(.024-along,.656),.077,-spin*.79);
+      neck=spiral(neck,vec2(-.069-along,.507),.084,-spin*.83);
+      p.xy=neck/vec2(1.,.858);
+      float rise=smoothstep(.02,.17,q)*free;
+      float train=dt*6.95;
+      float swell=15.7*p.y-4.8*p.x+4.91*p.z-train;
+      float twist=.61*sin(swell)+.39*cos(1.42*swell+4.32*p.x-.71*train);
+      float arch=stem*(1.-.66*head)*(1.-smoothstep(.106,.275,p.x));
+      float swing=rise*arch*twist;
+      p.zy=spiral(p.zy,vec2(.017,.522+.263*p.x),.117,-.75*spin);
+      p.xz=rot(.236*swing)*p.xz;
+      p.x+=.032*swing;
+      p.y+=rise*arch*.016*sin(11.34*p.x+13.7*p.z-train+.5*swell);
+    } else {
+      p.xz=rot(shaft*stem*(.63+.59*cos(9.*p.y)))*p.xz;
+      vec2 loop=vec2(length(p.xz),p.y);
+      vec2 crest=spiral(loop,vec2(.137,.41*data.z),.086,shaft*1.33*smoothstep(.014,.071,loop.x));
+      p.xz*=crest.x/max(.0001,loop.x);
+      p.y=crest.y;
+    }
+  }
   // Translate the whole roll back to the carving while it still has
   // width. The last bit of its cross section goes into the surface.
   // Drag on the exposed fringe starts turning it back on its
@@ -410,11 +459,11 @@ vec3 plungeFlow(vec3 P,vec3 Q,float s,float u,float v,float k) {
   float d=sin(s*3.14159265);
   vec3 origin=anchor.xyz;
   // Rolls a little below the inlet are taken up in the same bend.
-  vec3 junction=mix(vec3(-.67,.64,10.86),vec3(.41,1.04,11.46),ivory);
+  vec3 junction=mix(vec3(-.67,.64,16.86),vec3(.41,1.04,17.46),ivory);
   // The western shoulder slips over the hook. The dark eastern
   // inlet dives under the sheet and turns back through its foot.
   if(flow.w>3.) {
-    origin=mix(origin,vec3(2.39,-1.64,8.62),smoothstep(.01,.67,s));
+    origin=mix(origin,vec3(2.39,-1.64,14.62),smoothstep(.01,.67,s));
     origin.y-=.71*d;
   } else if(flow.w>2.) {
     origin=mix(origin,junction,smoothstep(.0,.42,s));
@@ -621,7 +670,7 @@ void main(){
   float horse=float(material.x==${role.N}.);
   float rangeOfFlow=mix(.045,.017,horse);
   float strain=smoothstep(mix(.51,.27,horse),mix(.948,.92,horse),travel);
-  float diffuse=mix(.197,.025,horse);
+  float diffuse=mix(.184,.03,horse);
   float sheet=float(material.x==${role.S}.);
   float force=pack*pack;
   force*=force;
@@ -651,7 +700,7 @@ void main(){
     if(carrying!=(sectionCut==2)) depthInfo.y=0.;
   }
   foldInfo=vec4(foldInfo.x,pack*smoothstep(.49,.88,s),
-    mix(.083,.0025,neck),mix(62.,11.,neck));
+    mix(.083,.0032,neck),mix(62.,16.,neck));
   dyeInfo=vec2(data.x,floor(fract(current.z*1.83)*${VARIANTS}.));
 }`;
 
@@ -714,21 +763,23 @@ void main(){
     float weight=dye*depthInfo.z;
     // Separate the illuminance of the folds from the proportion
     // of carbon. A dense ivory pool can be in shadow, too.
-    float light=key+.096*thick*(1.-2.*black);
+    float pressed=foldInfo.y;
+    float light=mix(key,.41*windowLight+.23*shaft+.18*face+.095,pressed*.66)
+                +.096*thick*(1.-2.*black);
     // A column of freely suspended ink has no compressed meniscus.
     // Skip the reflection work until the first turn reaches a junction.
     if (foldInfo.y>0. || foldInfo.x>0.) {
       float glint=(lightCos+normal.z)*lightDirection.w;
       float lobe=glint*glint;
-      float soft=.377*lobe;
+      float soft=.276*lobe;
       float shade=clamp(.54*crossSection-.65,0.,1.);
-      float press=.28*(face-.612);
+      float press=.165*(face-.612);
       if(black>.5)press+=soft-.262*windowLight+.133-.346*shade;
       else {
         float vein=smoothstep(.71,4.63,crossSection);
         // Light penetrates the fibres of a crest. On the reverse
         // side the folded edge screens the light from the trough.
-        press+=-.041+.387*vein-.083*thick+.112*sin(31.*uv.x+uv.y*6.)+.284*(face-.48);
+        press+=-.041+.293*vein-.11*thick+.112*sin(14.*uv.x+uv.y*5.)+.23*(face-.48);
       }
       light+=foldInfo.y*press;
       // Narrow wet reflections stay attached to the actual pleat as
