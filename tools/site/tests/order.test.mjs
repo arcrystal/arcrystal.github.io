@@ -11,7 +11,7 @@ import { deposition } from '../../../static/site/scene/order/deposition.js';
 import { orderEase, orderRaw, ORDER_SECONDS, ORDER_SCREENS, transitP } from '../../../static/site/lerp.js';
 import { playbackDistance } from '../../../static/site/player.js';
 import { bodies, banks, collectionTime, flight, receiver, receivers } from '../order-world.mjs';
-import { bankPosition, inventory, suspended, transferred } from '../../../static/site/scene/order/pigment.js';
+import { bankPosition, inventory, sceneAt, suspended, transferred } from '../../../static/site/scene/order/pigment.js';
 
 const layouts = [
   [1440, 900, [575, 155, 568, 475]],
@@ -53,12 +53,12 @@ const delivered = (o, t) => {
 };
 
 test('the player holds alongside the first current without adding any manual scroll distance', () => {
-  close(ORDER_SECONDS, 20);
+  close(ORDER_SECONDS, 35);
   close(ORDER_SCREENS, 9);
   const chapter = { start: 3200, end: 3200 + 900 * ORDER_SCREENS, seconds: ORDER_SECONDS };
   close(playbackDistance(1000 / 60, 900, chapter) * 60 * ORDER_SECONDS, 8100);
   close(elapsed(CROSSING), 2.02, 0.005);
-  close(elapsed(IMPACT), 18.03, 0.005);
+  close(ORDER_SECONDS - elapsed(IMPACT), 1.974, 0.005);
   assert.ok(waterline(1.22) > waterline(1.42));
   close(waterline(CROSSING), 0);
   for (let t = 0; t <= CROSSING; t += 0.02) {
@@ -71,7 +71,7 @@ test('the player holds alongside the first current without adding any manual scr
   // their original planes. These bounds are in real player seconds.
   for (const [, , , z] of leads.slice(0, 2)) {
     assert.ok(track(scene(4.1))[2] > z + 1.2);
-    assert.ok(track(scene(5.45))[2] < z);
+    assert.ok(track(scene(8.9))[2] < z);
   }
 });
 
@@ -104,7 +104,8 @@ test('the eye turns right, clears the rook, descends diagonally left and cranes 
         v = delta(next.eye, prev.eye),
         gaze = delta(next.fwd, prev.fwd);
       const speed = Math.hypot(...v);
-      assert.ok(speed < 5.85 && (t > IMPACT - 0.4 || speed > 0.9), 'camera speed at ' + t);
+      const gathering = flight.some(({ approach, exit }) => t >= approach && t <= exit);
+      assert.ok(speed < 5.85 && (t > IMPACT - 0.4 || speed > (gathering ? .39 : .9)), 'camera speed at ' + t);
       if (velocity) assert.ok(Math.hypot(...delta(v, velocity)) < 6.6, 'abrupt turn at ' + t);
       assert.ok(Math.hypot(...gaze) < 1.2, 'gaze jumped at ' + t);
       if (turn) assert.ok(Math.hypot(...delta(gaze, turn)) < 2.25, 'angular acceleration at ' + t);
@@ -313,8 +314,8 @@ test('all 96 bodies have distinct histories, a supply line and a destination', (
     assert.ok(o.start + o.span < o.land && o.land < IMPACT);
     const { folds, start, end, last, mass } = receivers[o.index];
     assert.ok(o.span > (o.leg ? 1.28 : 2.8));
-    assert.ok(elapsed(last) - elapsed(start) > 1.4);
-    const t = start + .62 * (end - start);
+    assert.ok(elapsed(sceneAt(receivers[o.index], last)) - elapsed(sceneAt(receivers[o.index], start)) > 2);
+    const t = sceneAt(receivers[o.index], start + .62 * (end - start));
     assert.ok(folds.length >= (o.tile ? 10 : 30));
     const cargo = folds.map(f => transferred(f, t));
     assert.ok(cargo.some(c => c.caught > 0) && cargo.some(c => c.free > 0));
@@ -366,22 +367,23 @@ test('the nine pieces and the first square gather every local source from severa
   assert.equal(new Set(featured.filter(r => !r.o.tile).map(r => r.o.kind)).size, 6);
   for (const { o, start, end, stop, mass, folds, pools } of featured) {
     assert.ok(pools.length >= 4);
-    const centers = pools.map(b => bankPosition(b, start));
+    const atStart = sceneAt(receivers[o.index], start);
+    const centers = pools.map(b => bankPosition(b, atStart));
     assert.ok(centers.some(p => p[1] < o.y0) && centers.some(p => p[1] > o.y0));
     const z = centers.map(p => p[2]);
     assert.ok(Math.max(...z) - Math.min(...z) > 2.2);
     const loose = t => folds.reduce((sum, f) => sum + transferred(f, t).free, 0);
-    const early = start + 0.33 * (end - start),
-      late = start + 0.8 * (end - start);
+    const early = sceneAt(receivers[o.index], start + 0.33 * (end - start)),
+      late = sceneAt(receivers[o.index], start + 0.8 * (end - start));
     assert.ok(loose(early) > 0.45 * mass && loose(late) < 0.04 * mass, o.id);
     const active = folds.filter(f => transferred(f, early).travelling > 0);
     assert.ok(new Set(active.map(f => f.bank)).size >= 3);
     for (const bank of pools) {
       const drawn = folds.filter(f => f.bank === bank);
       assert.ok(drawn.length > 0 && drawn.every(f => f.arrive + f.sweep < stop));
-      const at = bankPosition(bank, start), after = bankPosition(bank, start + .4);
+      const at = bankPosition(bank, atStart), after = bankPosition(bank, atStart + .4);
       assert.ok(Math.hypot(...at.map((x, j) => x - after[j])) > .01, 'the loose ink drifts');
-      close(suspendedMass(bank, stop), 0);
+      close(suspendedMass(bank, sceneAt(receivers[o.index], stop)), 0);
     }
   }
 });
@@ -389,7 +391,7 @@ test('the nine pieces and the first square gather every local source from severa
 test('each piece and square receives an exclusive, finite share of its own pigment', () => {
   const allocated = new Set();
   for (const { o, mass, start, end, stop, folds } of receivers) {
-    const t = start + .78 * (end - start);
+    const t = sceneAt(receivers[o.index], start + .78 * (end - start));
     let total = 0, travelling = 0;
     for (const f of folds) {
       assert.equal(f.bank.black, o.black);
@@ -402,7 +404,7 @@ test('each piece and square receives an exclusive, finite share of its own pigme
       travelling += transferred(f, t).travelling;
       let reserve = f.mass;
       for (let i = 0; i <= 40; ++i) {
-        const { free } = transferred(f, f.depart + i / 40 * f.peel);
+        const { free } = transferred(f, sceneAt(f, f.depart + i / 40 * f.peel));
         assert.ok(free >= -1e-12 && free <= reserve + 1e-12, 'withdrawals never refill a bank');
         reserve = free;
       }
@@ -421,8 +423,8 @@ test('the main suspension lasts through the close views, drains before the strik
     assert.ok(amount>=0 && amount<=prev);
     prev = amount;
   }
-  assert.ok(suspended(scene(13)) > .95);
-  assert.ok(suspended(scene(16.5)) < .1);
+  assert.ok(suspended(scene(25)) > .95);
+  assert.ok(suspended(scene(ORDER_SECONDS - 3.5)) < .1);
   close(suspended(IMPACT-.03),0);
   for (const bank of banks) {
     const [, y] = bankPosition(bank, IMPACT);
@@ -464,15 +466,15 @@ test('one square hints at the board, then the other 63 close in staggered groups
   const tiles = receivers.filter(r => r.o.tile);
   const field = deposition();
   for (const r of tiles) field.fill(r);
-  const begun = t => tiles.filter(r => r.firstSet < t);
-  const closed = t => tiles.filter(r => r.stop <= t);
+  const begun = t => tiles.filter(r => sceneAt(r, r.firstSet) < t);
+  const closed = t => tiles.filter(r => sceneAt(r, r.stop) <= t);
   assert.deepEqual(
     begun(11.39).map(r => r.o.id),
     ['e5'],
   );
   assert.equal(closed(5.1).length, 1);
   assert.equal(closed(12.5).length, 1);
-  assert.ok(begun(12.25).length > 20 && begun(12.25).length < 48);
+  assert.ok(begun(12.0).length > 20 && begun(12.0).length < 48);
   assert.ok(closed(13.4).length > 12 && closed(13.4).length < 32);
   assert.equal(closed(IMPACT - 0.8).length, 64);
   for (const r of tiles.filter(({ o }) => ['e1', 'f1'].includes(o.id))) {
@@ -642,7 +644,8 @@ test('water stays visible between the knight and rook as they finish their intak
     const t = flight[0].pass[2], cam = view(t, ...layout);
     const tower = contour(cam, t, rook, shells[1]);
     const horse = contour(cam, t, knight, shells[0]);
-    close(delivered(rook, t), 1);
+    assert.ok(delivered(rook, t) > .93);
+    close(delivered(rook, flight[0].exit), 1);
     assert.ok(tower.left > 0 && tower.right < .9 && tower.height > (portrait ? .2 : .5));
     assert.ok(horse.left < -1 && horse.right < 0);
   }
@@ -712,6 +715,22 @@ test('a roll approaches the lens on the last turn and peels into the black knigh
     close(suspendedMass(bank, 9.42), bank.initial);
     assert.ok(second.depth > 0 && second.depth < first.depth * .6, 'the camera closes on the roll');
     assert.deepEqual(first.p, shot(layouts[0], 9.42).p, 'same world point across layouts and reverse seeks');
+  }
+});
+
+test('the upper current to the king stays ahead of the lens between the knights', () => {
+  const king = receiver('e1');
+  const roll = king.pools.find(b => b.drift && b.pos[1] > 0);
+  const first = Math.min(...roll.folds.map(f => sceneAt(f, f.depart)));
+  const last = Math.max(...roll.folds.map(f => sceneAt(f, f.arrive + f.sweep)));
+  for (const layout of layouts) {
+    for (let i = 0; i <= 120; i++) {
+      const t = first + (last - first) * i / 120;
+      const { eye, fwd } = view(t, ...layout);
+      const delta = bankPosition(roll, t).map((p, j) => p - eye[j]);
+      assert.ok(fwd.reduce((d, v, j) => d + v * delta[j], 0) > 0);
+      assert.ok(Math.hypot(...delta) > 1.25 * roll.radius, 'keep the camera outside the unfurling roll');
+    }
   }
 });
 

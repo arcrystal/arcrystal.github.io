@@ -58,7 +58,7 @@ export const vs = `#version 300 es
 precision highp float;
 uniform vec3 eye, right, up, fwd;
 uniform vec4 lens;
-uniform float t;
+uniform float t,rippleTime;
 layout(location=0) in vec3 a;
 layout(location=1) in vec3 n;
 layout(location=2) in vec4 center;
@@ -82,7 +82,7 @@ vec4 project(vec3 p){
     vec2 through=corridor(p,t);
     float amount=(.43+.57*through.x)*through.y;
     windowLight=mix(windowLight,.64*windowLight+.71*amount-.16,activeWater);
-    shaft=activeWater*caustic(p,t)*(.47+.88*amount);
+    shaft=activeWater*caustic(p,rippleTime)*(.47+.88*amount);
   } else shaft=0.;
   return vec4(vec2(dot(right,delta),dot(up,delta))*lens.xy+lens.zw*range,
               1.001*range-.055,range);
@@ -103,7 +103,7 @@ uniform vec3 eye, right, up, fwd;
 uniform vec4 lens;
 uniform vec2 res;
 uniform float strike;
-uniform float t,uNight,attenuation;
+uniform float t,rippleTime,uNight,attenuation;
 uniform sampler2D grain;
 in float range;
 in float windowLight;
@@ -160,12 +160,12 @@ float scatter(vec3 spot) {
 // Gravity waves underneath a travelling train of capillary waves. The
 // narrow specular lobes separate only near the underside of the water.
 vec2 slopeOfWater(vec2 p){
-  vec2 bend=sin(vec2(dot(p,vec2(5.4,6.6))-.97*t,dot(p,vec2(-3.9,10.8))+1.17*t));
+  vec2 bend=sin(vec2(dot(p,vec2(5.4,6.6))-.97*rippleTime,dot(p,vec2(-3.9,10.8))+1.17*rippleTime));
   p+=bend*vec2(.036,.026);
   vec4 a=vec4(5.2,-13.8,18.4,-9.7)*p.x+vec4(19.3,23.3,11.7,37.2)*p.y
-    +vec4(-1.59,1.85,1.65,-2.14)*t;
+    +vec4(-1.59,1.85,1.65,-2.14)*rippleTime;
   vec4 b=vec4(-28.1,15.9,55.7,-41.3)*p.x+vec4(33.6,60.2,29.5,78.4)*p.y
-    +vec4(-2.33,2.82,-3.15,3.63)*t;
+    +vec4(-2.33,2.82,-3.15,3.63)*rippleTime;
   vec4 s=sin(a),c=sin(b);
   vec2 slope=vec2(dot(s,vec4(.135,-.21,.26,-.085)),dot(s,vec4(.53,.35,.165,.32)));
   slope+=vec2(dot(c,vec4(-.15,.052,.106,-.04)),dot(c,vec4(.18,.21,.056,.088)));
@@ -179,10 +179,12 @@ void main(){
   vec3 ray=fwd+right*dir.x+up*dir.y;
   vec3 sight=normalize(ray);
   float slope=(.91*sight.x+.41*sight.z-.19+.04*eye.x)/(1.73-.81*sight.y);
-  float f=fb(vec2(14.*slope,.31*t+.34*p.y));
-  float haze=fb(vec2(4.,7.)*p+vec2(.4*eye.x+.09*eye.z,t*.22));
+  float f=fb(vec2(14.*slope,.31*rippleTime+.34*p.y));
+  float haze=fb(vec2(4.,7.)*p+vec2(.4*eye.x+.09*eye.z,rippleTime*.22));
   vec3 rayColor=mix(vec3(.98,.924,1.),vec3(.754,.643,1.),uNight);
-  vec3 lavender=mix(vec3(.915,.808,1.075),vec3(.768,.648,.995),uNight);
+  // Keep the blue backlight behind the dark folds. Cooler scattered
+  // light at night separates the two skies even through dense ink.
+  vec3 lavender=mix(vec3(.915,.808,1.075),vec3(.684,.615,.995),uNight);
   vec3 depth=mix(vec3(.189,.104,.368),vec3(.071,.043,.144),uNight);
   float opening=1.-smoothstep(10.75,13.62,t);
   vec3 c=water(p);
@@ -207,8 +209,8 @@ void main(){
     opening=.24;
   }
   vec3 waterSpot=eye+sight*(4.8+1.3*(haze-.5));
-  float caustics=.56*caustic(waterSpot,t)+.28*caustic(eye+sight*7.2,t)+.16*caustic(eye+sight*11.4,t);
-  float beam=grainNoise(vec2(54.*slope+.54*t,.31*t+.25*p.y));
+  float caustics=.56*caustic(waterSpot,rippleTime)+.28*caustic(eye+sight*7.2,rippleTime)+.16*caustic(eye+sight*11.4,rippleTime);
+  float beam=grainNoise(vec2(54.*slope+.54*rippleTime,.31*rippleTime+.25*p.y));
   float rays=(.36+beam*beam)*smoothstep(.26,.9,f+.13*beam);
   c+=rayColor*opening*((.062+.104*p.y)*(rays-.18)+.067*caustics+.058*(haze-.5));
   float dTop=tank>.5 ? 1.-p.y : .156*(.77-sight.y)+.051*(6.4-eye.y)/6.;
@@ -228,7 +230,7 @@ void main(){
     // must run on the whole quad, including the side in open water.
     if(dTop<.102+1.5*fwidth(dTop)){
       l=slopeOfWater(wave);
-      vec2 ripples=slopeOfWater(wind+vec2(.016*l.y,.011*l.x)+vec2(-.042,.03)*t);
+      vec2 ripples=slopeOfWater(wind+vec2(.016*l.y,.011*l.x)+vec2(-.042,.03)*rippleTime);
       l+=limit*vec2(.24*ripples.y,-.47*ripples.x);
     }
     ceiling*=mix(.41+.43*(1.-smoothstep(1.8,4.5,t)),1.,tank);

@@ -1,3 +1,4 @@
+import { inkSeconds, orderElapsed } from '../../lerp.js';
 import { optics, resolveF } from './optics.js';
 import { EXTENT, VARIANTS } from './filaments.js';
 import { role } from './condensation.js';
@@ -5,7 +6,7 @@ import { LIGHT_GRID, skylight } from './illumination.js';
 import { TYPES } from '../staunton.js';
 import { KNOTS } from './anatomy.js';
 import { dims } from './deposition.js';
-import { inventory, supplied, bankPosition, featured, inletStudy, SUPPLY } from './pigment.js';
+import { flowAt, inventory, supplied, bankPosition, featured, inletStudy, SUPPLY } from './pigment.js';
 import { prepareFields } from './fields.js';
 import { foldV, foldF } from './smoke.js';
 import { BED, IMPACT, pose, tide, view, ease, clamp, compactView } from './passage.js';
@@ -366,12 +367,16 @@ async function build(gl, image, cancelled, make, dispose) {
     // projection and lighting only need to be sent once per frame.
     bound.clear();
     const line = study?.camera ? 0 : waterline(t);
+    // Keep small eddies and refracted light alive on the slow passes.
+    // The large rolls stay registered with the turns and the waterline.
+    const ripple = t + .75 * (orderElapsed(t) - inkSeconds(t));
     const casting = shadows && !isolate && t > IMPACT - 3.72;
     function use({ id, uniform: u }) {
       gl.useProgram(id);
       if (bound.has(id)) return;
       bound.add(id);
       gl.uniform1f(u.t, t);
+      if (u.rippleTime) gl.uniform1f(u.rippleTime, ripple);
       if (u.attenuation) gl.uniform1f(u.attenuation, study?.attenuation ?? 1);
       if (u.uNight) gl.uniform1f(u.uNight, +night);
       if (u.strike) gl.uniform1f(u.strike, IMPACT);
@@ -425,7 +430,10 @@ async function build(gl, image, cancelled, make, dispose) {
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     use(sky);
-    for (const o of all) states[o.index] = pose(o, t);
+    for (const r of receivers) {
+      const state = states[r.o.index] = pose(r.o, t);
+      state.ink = flowAt(r, t);
+    }
     const plunge = study?.camera ? view(t, w, h, rect) : camera;
     flow.prepare(t, plunge, w, h);
     if (t < 13.62) {
@@ -560,8 +568,10 @@ async function build(gl, image, cancelled, make, dispose) {
         // layers. Gradually release subdivisions as the source drains.
         let load = b.free;
         if (b.take > 0.1 * b.free) {
-          for (const f of b.folds)
-            if (t < f.depart + f.peel) load += f.mass * (1 - ease(f.depart, f.depart + f.peel, t));
+          for (const f of b.folds) {
+            const ink = states[f.owner].ink;
+            if (ink < f.depart + f.peel) load += f.mass * (1 - ease(f.depart, f.depart + f.peel, ink));
+          }
         }
         // As in prepare(), keep the subdivision budget in sheet units.
         load *= 0.15 / SUPPLY;
@@ -618,8 +628,9 @@ async function build(gl, image, cancelled, make, dispose) {
       const { o, start, stop } = body;
       if (isolate && (chosen !== o.index || study.reserveOnly)) continue;
       const p = states[o.index],
+        ink = p.ink,
         span = stop - start,
-        g = clamp((t - start) / span);
+        g = clamp((ink - start) / span);
       const kind = o.kind,
         height = body.height;
       const centre = localPoint([0, o.tile ? 0 : height * 0.5, 0], p);
@@ -627,7 +638,7 @@ async function build(gl, image, cancelled, make, dispose) {
       const edge = margin(centre, d) / p.size;
       const seen = edge > -(o.tile ? 1.31 : 0.69 * height + 0.215);
       const focus = isolate ? 1 : ease(-0.48, 0.32, edge);
-      if (t >= body.firstSet && seen && !study?.liquid && !study?.core && study?.pulse === undefined) {
+      if (ink >= body.firstSet && seen && !study?.liquid && !study?.core && study?.pulse === undefined) {
         const key = o.tile && g === 1 ? 'flat' : o.star && kind === 'P' ? 'pawn' : kind;
         const occupant = o.tile ? occupants.get(o.id) : o;
         const down = occupant ? ease(occupant.land - 0.32, occupant.land, t) : 0;
@@ -647,7 +658,7 @@ async function build(gl, image, cancelled, make, dispose) {
         ];
         groups[key].push(...record);
       }
-      if (t >= stop || study?.surface) continue;
+      if (ink >= stop || study?.surface) continue;
       const bands = integrate ? combined[kind] : streams[o.index];
       if (!integrate) for (const band of bands) band.data.length = 0;
       const distance = Math.max(
@@ -672,16 +683,16 @@ async function build(gl, image, cancelled, make, dispose) {
       for (const fold of body.folds) {
         const { bank: b, guide, depart, arrive, sweep, phase, mass } = fold;
         if (study?.pulse !== undefined && study.pulse !== fold.pulse) continue;
-        if (study?.received && t <= arrive) continue;
-        if ((study?.upstream || study?.travelling) && t >= arrive + sweep) continue;
+        if (study?.received && ink <= arrive) continue;
+        if ((study?.upstream || study?.travelling) && ink >= arrive + sweep) continue;
         if (accept && !accept(b)) continue;
-        if (t <= depart) {
+        if (ink <= depart) {
           b.rest += mass * supplied(fold, b.entry);
           continue;
         }
-        if (!seen && t > arrive + sweep) continue;
+        if (!seen && ink > arrive + sweep) continue;
         if (!seen && !b.visible && d < -p.size && b.depth < 0) continue;
-        const moving = ease(depart, arrive + sweep, t);
+        const moving = ease(depart, arrive + sweep, ink);
         const signal = isolate ? 1 : fold.detail;
         const target = signal * fold.extent * demand;
         const pulled = 4 * moving * (1 - moving);

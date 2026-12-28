@@ -37,7 +37,7 @@ test('the gallery gives way to pale lettering over the ink, then dark lettering 
   assert.ok(probe(1.76).shade > .5, 'pale type before entering the water');
   assert.equal(probe(2.12).shade, 1);
   assert.equal(probe(7.95).shade, 1);
-  assert.equal(probe(17.6).shade, 0);
+  assert.equal(probe(ORDER_SECONDS - 2.4).shade, 0);
   assert.equal(probe(ORDER_SECONDS).strength, 0);
 });
 

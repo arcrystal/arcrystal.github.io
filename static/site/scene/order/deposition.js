@@ -115,6 +115,9 @@ export function deposition() {
     // is already packed. The final men close before they seat on the board.
     const hero = !tile && (o.guard || o.star);
     const hold = o.guard ? 0.032 : tile ? 0.024 : o.star ? 0.03 : 0.016;
+    // The spherical crowns of the two passing pawns fill first. Keep
+    // them liquid while their thin necks are still taking in pigment.
+    const crownDelay = hero && o.kind === 'P' ? 0.09 : 0;
     let earliest = 1,
       last = 0;
     for (let k = 0; k < NZ; k++)
@@ -168,7 +171,7 @@ export function deposition() {
       const thin = 1 - ease(0.0015, 0.016, (total[id] / body.mass + neighbours / 5) * 0.5);
       const supported = neighbours ? front / neighbours : late[id];
       const ready = mix(dense[id], Math.max(supported, dense[id]), hero ? 0.654 : 0.73);
-      const dwell = hold * (0.56 + 0.94 * thin);
+      const dwell = hold * (0.56 + 0.94 * thin) + crownDelay;
       const begin = ready + Math.min(dwell, 0.46 * (1 - ready));
       const finish = Math.min(
         1,

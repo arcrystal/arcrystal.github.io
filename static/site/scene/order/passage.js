@@ -245,10 +245,9 @@ export const leads = [
   [0.908, 2.18, 3.01, 10.62, true],
 ];
 
-// A bend exposes the next group before the first intake opens. These
-// times belong to the path, so seeking back across either turn restores
-// exactly the same unbroken plumes. No trigger depends on the viewport.
-// Leg (0 for outer water), first pull, intake span, end of circulation.
+// Native timing for the poses and pulse distribution. pigment.js scores
+// those pulses against the player after the jet and branch delays are known.
+// Leg (0 for outer water), start, intake span, end of circulation.
 // The one early square takes carbon from the photographs on the dive.
 const pulls = {
   '#e5': [1, 1.68, 2.92],

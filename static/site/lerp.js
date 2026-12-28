@@ -66,7 +66,16 @@ export const SCREENS_PER_SECOND = .6;
 // The player dwells on the formations without lengthening the scroll.
 // Both controls traverse the same nine screens and the same source time.
 export const ORDER_SCREENS = 9;
-export const ORDER_SECONDS = 20;
+const FLOW_SECONDS = 20;
+// Extra player seconds on each straight, eased in and out before
+// the next turn. The dive and the landing run at their original rate.
+// Ease in, reach cruising speed, start accelerating, resume flight, extra seconds.
+const passages = [
+  [2.59, 5.18, 8.91, 10.47, 4.06],
+  [11.05, 13.69, 17.77, 19.33, 4.90],
+  [20.50, 22.05, 26.59, 31.50, 6.04],
+];
+export const ORDER_SECONDS = passages.reduce((s, row) => s + row[4], FLOW_SECONDS);
 export const ORDER_SCENE = Object.freeze({ duration: 17.4, impact: 15.62 });
 
 // A seam's hold (home.js): PIN screens of scroll with the seam held full screen. Its transit is
@@ -165,8 +174,8 @@ export function glassRaw(P) {
 // flight and climb gain distance for the four seasons (makeFolioPacing).
 const FOLIO_PACE = [[-0.2, 6.0], [-0.08, 1.2], [0.15, 1.2], [0.3, 1.0], [0.44, 0.85], [0.76, 0.95], [0.94, 1.5], [1.1, 1.9], [1.2, 1.7]];
 // A pace table: P sampled finely, the raw progress at each the running sum of the stretch.
-function paceTable(PACE) {
-  const N = 2048, Ps = new Float64Array(N + 1), raw = new Float64Array(N + 1);
+function paceTable(PACE, N = 2048) {
+  const Ps = new Float64Array(N + 1), raw = new Float64Array(N + 1);
   const w = x => {
     for (let i = 1; i < PACE.length; i++) if (x <= PACE[i][0]) {
       const [a, wa] = PACE[i - 1], [b, wb] = PACE[i], t = (x - a) / (b - a);
@@ -202,14 +211,30 @@ const FOLIO_TABLE = paceTable(FOLIO_PACE);
 // smoothly varying weights keeps velocity continuous at every cue.
 // Stay with the opening roll, lift over the tower, then hang between
 // the two horses. Pick up speed on the crane before the impact.
-const inkPace = paceTable([
+const inkFlow = paceTable([
   [0, .92], [1.67, .92], [2.56, 1.19], [3.43, 1.36],
   [4.51, 1.071], [5.81, 1.194], [7.21, 1.075], [8.42, 1.14],
   [9.94, 1.104], [10.76, 1.54], [11.24, 1.91], [11.72, 1.39], [12.42, .94],
   [13.12, .91], [14.32, 1.02], [15.02, .90], [15.71, 1.15], [17.4, 1.01],
 ].map(([t, weight]) => [transitP(t / ORDER_SCENE.duration), weight]));
-export const orderEase = inkPace.ease;
-export const orderRaw = inkPace.inverse;
+// The native ink clock is independent of how long the camera spends
+// looking at it. Invert the combined clock once for both play and seek.
+export const inkSeconds = t => FLOW_SECONDS * inkFlow.inverse(transitP(t / ORDER_SCENE.duration));
+export const inkTime = seconds => ORDER_SCENE.duration * inkFlow.ease(seconds / FLOW_SECONDS);
+// Ramp the camera's speed in player time. The integral of each
+// smoothstep is one half, so these three coasts add exactly their
+// allotted seconds. The speed through the turns stays continuous.
+const cruise = [[-.2, 1]];
+for (const [a, b, c, d, extra] of passages) {
+  const speed = 1 - 2 * extra / (c + d - a - b);
+  for (const [s, v] of [[a, 1], [b, speed], [c, speed], [d, 1]])
+    cruise.push([transitP(s / ORDER_SECONDS), v]);
+}
+const inkPace = paceTable(cruise, 8192);
+export const orderEase = raw => inkFlow.ease(inkPace.inverse(transitP(raw)));
+export const orderRaw = p => inkPace.ease(inkFlow.inverse(p));
+export const orderElapsed = t => ORDER_SECONDS * orderRaw(transitP(t / ORDER_SCENE.duration));
+export const orderTime = seconds => ORDER_SCENE.duration * orderEase(seconds / ORDER_SECONDS);
 // Preserve the original lens clock for the camera and light paths. The
 // glass rests for 0.99 screens before the first current leaves a summit.
 const lensSpan = pin => 5.2 * pin + HOLD.leadIn;

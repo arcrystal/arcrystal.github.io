@@ -16,7 +16,7 @@ import { orderEase, orderRaw, ORDER_SECONDS, transitP } from '../../static/site/
 import { CROSSING, DURATION, IMPACT, leads, pose, view } from '../../static/site/scene/order/passage.js';
 import { TALL } from '../../static/site/scene/staunton.js';
 import { localPoint } from '../../static/site/scene/order/currents.js';
-import { transferred } from '../../static/site/scene/order/pigment.js';
+import { sceneAt, transferred } from '../../static/site/scene/order/pigment.js';
 import { banks, closestApproach, collectionTime, flight, receiver } from './order-world.mjs';
 
 const { values: options } = parseArgs({
@@ -582,8 +582,8 @@ async function passage(page, info) {
 async function transport(page, info) {
   const subjects = flown.map(id => {
     const r = receiver(id);
-    const from = seconds(Math.min(...r.folds.map(f => f.depart)));
-    const to = seconds(r.last);
+    const from = seconds(sceneAt(r, Math.min(...r.folds.map(f => f.depart))));
+    const to = seconds(sceneAt(r, r.last));
     return { id, r, from, to, samples: [] };
   });
   const first = Math.floor(Math.min(...subjects.map(r => r.from)) * hz);
@@ -650,22 +650,35 @@ async function transport(page, info) {
       samples,
     };
   });
+  if (hz >= 10) {
+    // A mathematically staggered draw can still read as simultaneous
+    // if the leading strands are hidden. Time the first sustained
+    // screen contribution of each piece, excluding the opening square.
+    const visible = shots.filter(s => s.id !== '#e5').map(shot => {
+      const run = shot.runs.find(r => r.count / hz >= .25);
+      return { id: shot.id, first: run.first };
+    });
+    for (let i = 1; i < visible.length; i++) {
+      const gap = visible[i].first - visible[i - 1].first;
+      const [low, high] = i % 3 === 0 ? [3, 4.1] : [2, 2.9];
+      assert.ok(gap > low && gap < high, visible[i].id + ' visible after ' + gap + ' s');
+    }
+  }
   return { hz, shots };
 }
 
 async function channel(page, info) {
   const read = (t, camera, ids) => page.eval((...args) => window.channel(...args), t, camera, ids);
   const shots = [];
-  for (const { leg, approach, pass } of flight) {
+  for (const { leg, approach, pass, exit: end } of flight) {
     const ids = banks.filter(b => b.leg === leg).map(b => b.id);
     const camera = view(approach, info.w, info.h, info.box);
     const fixed = [];
-    for (const t of [approach, ...pass]) {
+    for (const t of [approach, ...pass, end]) {
       const local = await read(t, camera, ids);
       const all = await read(t, camera);
       fixed.push({ t, elapsed: seconds(t), local, all });
     }
-    const end = pass.at(-1);
     const exit = await read(end);
     const next = flight.find(shot => shot.leg === leg + 1);
     // Sample the shoulder during the turn. A narrower phone sees
@@ -688,7 +701,7 @@ async function channel(page, info) {
       // them, keeping all other ink, depth and lighting in place.
       const lips = banks.filter(b => b.leg === next.leg && b.reach).map(b => b.id);
       assert.ok(lips.length, 'no connecting ink before bend ' + next.leg);
-      const start = seconds(end), span = seconds(next.approach) - start;
+      const start = seconds(pass.at(-1)), span = seconds(next.approach) - start;
       const steps = Math.ceil(span * hz);
       const samples = [];
       for (let i = 0; i <= steps; i++) {
@@ -707,17 +720,17 @@ async function channel(page, info) {
   // Bound the clear intervals in player time. Sample the continuous
   // shot, including the reserves and any other supplies on the horizon.
   const rows = [];
-  for (let i = Math.ceil(seconds(CROSSING) * hz); i <= 15 * hz; i++) {
+  for (let i = Math.ceil(seconds(CROSSING) * hz); i <= (seconds(flight.at(-1).exit) + 1.5) * hz; i++) {
     const elapsed = i / hz;
     const t = DURATION * orderEase(elapsed / ORDER_SECONDS);
     rows.push({ t, elapsed, ...await read(t) });
   }
   for (const shot of shots) {
-    const { approach, pass } = flight[shot.leg - 1];
+    const { approach, pass, exit } = flight[shot.leg - 1];
     const entering = rows.filter(row => row.t >= approach - 0.25 && row.t < pass[0]);
     const peak = entering.reduce((a, b) => a.mean > b.mean ? a : b);
     const clear = row => row.center < 0.10 && row.mean < 0.14;
-    const frame = rows.findIndex(row => row.t >= pass.at(-1));
+    const frame = rows.findIndex(row => row.t >= exit);
     let lo = frame, hi = frame;
     while (lo > 0 && clear(rows[lo - 1])) lo--;
     while (hi < rows.length && clear(rows[hi])) hi++;
@@ -807,7 +820,7 @@ async function density(page, info) {
     }
     const stages = [0.1, 0.35, 0.6, 0.85, 0.95, 0.99, 1];
     const times = stages.map(share => collectionTime(r, share));
-    for (let i = 1; i <= 4; i++) times.push(r.last + ((r.stop - r.last) * i) / 4);
+    for (let i = 1; i <= 4; i++) times.push(sceneAt(r, r.last + ((r.stop - r.last) * i) / 4));
     const samples = [];
     for (const [i, t] of times.entries()) {
       const image = await page.eval(

@@ -125,8 +125,9 @@ vec3 suspension(float u,float v,float skin) {
     p=shear(p,9.09,.046,-age*.92);
   }
   p=shear(p,17.6,.0244,age*1.31);
-  p=shear(p,39.9,.0081,-age*1.64+.45);
-  p=shear(p,83.,.0031,age*1.81);
+  float ripple=seed+rippleTime*(.29+.061*sin(seed));
+  p=shear(p,39.9,.0081,-ripple*1.64+.45);
+  p=shear(p,83.,.0031,ripple*1.81);
   p.y*=1.18+.34*sin(1.31*seed+.8*u);
   // Limit the swing of the longer ends as the water rolls.
   p.xy=rot(current.y+(longFold ? .133 : .31)*sin(age*.63))*p.xy;
@@ -201,7 +202,7 @@ vec3 interior(float u,float v,float k,float arrival,out float bound,out float co
              +.023*cos(2.17*lip+2.*k)+.009*sin(fine);
   vec3 p=spine+width*((edge+.087*billow)*row(s,1.)+
     ((.63+.197*v*v)*cos(roll)+.156*sin(lip+.72)+.064*cos(2.33*lip+3.*phase))*row(s,2.));
-  float age=data.w+(t-lag)*.82;
+  float age=data.w+(rippleTime-lag)*.82;
   float stem=smoothstep(.127,.291,spine.y);
   float head=smoothstep(.62,.86,spine.y);
   float freedom=1.;
@@ -335,7 +336,7 @@ vec3 interior(float u,float v,float k,float arrival,out float bound,out float co
     // shear rolls over the leading corner and falls back through the
     // middle. Each bed has its own axis, slope and returning eddies.
     float calm=(1.-.43*compression)*live*(1.-.83*lamina.y);
-    float push=data.w+(t-lag)*.48;
+    float push=data.w+(rippleTime-lag)*.48;
     float skew=sin(3.4*data.w);
     vec2 front=vec2(.27,.16)*sin(vec2(push,-age));
     vec2 wake=vec2(.29,.28)*vec2(cos(age),sin(push*1.86));
@@ -442,9 +443,9 @@ vec3 plungeFlow(vec3 P,vec3 Q,float s,float u,float v,float k) {
   l.yz=spiral(l.yz,vec2(.26,.39),.24,1.4*d);
   l=shear(l,4.21,.061*d,.38*t);
   l=shear(l,8.77,.022*d,-.69*t+phase);
-  l=shear(l,18.64,.012*d,1.07*t);
-  l=shear(l,43.71,.0051*d,-1.31*t);
-  l=shear(l,110.4,.0023*d,1.67*t);
+  l=shear(l,18.64,.012*d,1.07*rippleTime);
+  l=shear(l,43.71,.0051*d,-1.31*rippleTime);
+  l=shear(l,110.4,.0023*d,1.67*rippleTime);
   return heart+l;
 }
 // The high chambers have more than one way in. A pair of sweeps
@@ -493,9 +494,9 @@ vec3 gather(vec3 P,vec3 Q,float s,float u,float v,float k) {
   p.xy=spiral(p.xy,vec2(-.21,.204),.32,1.03*fold*sin(3.54*s+f));
   p=shear(p,4.78,.073*mid,.61*t+f);
   p=shear(p,9.4,.034*mid,-.69*t+f);
-  p=shear(p,19.5,.0174*mid,.9*t+f);
-  p=shear(p,41.3,.0071*mid,-1.12*t);
-  p=shear(p,96.,.0027*mid,1.47*t);
+  p=shear(p,19.5,.0174*mid,.9*rippleTime+f);
+  p=shear(p,41.3,.0071*mid,-1.12*rippleTime);
+  p=shear(p,96.,.0027*mid,1.47*rippleTime);
   return e+p*r;
 }
 vec3 channelFlow(vec3 P,vec3 Q,float s,float u,float v,float k) {
@@ -548,9 +549,9 @@ vec3 channelFlow(vec3 P,vec3 Q,float s,float u,float v,float k) {
   q.xy=spiral(q.xy,vec2(-.45,-.35),.29,1.73*cos(.45*t)*mid);
   q=shear(q,4.71,.095*mid,.46*t);
   q=shear(q,10.2,.039*mid,-.56*t+arm);
-  q=shear(q,23.7,.014*mid,.68*t);
-  q=shear(q,52.2,.0061*mid,-.81*t);
-  q=shear(q,118.,.0022*mid,.98*t);
+  q=shear(q,23.7,.014*mid,.68*rippleTime);
+  q=shear(q,52.2,.0061*mid,-.81*rippleTime);
+  q=shear(q,118.,.0022*mid,.98*rippleTime);
   return heart+q*center.w;
 }
 void main(){

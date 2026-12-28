@@ -221,7 +221,7 @@ scene or a missing View Transition API skips the short animation.
 ## Seams
 
 The player moves at **0.6 viewport heights per second** until the Chess
-chapter, where it covers the measured distance in 20 seconds. These are nominal
+chapter, where it covers the measured distance in 35 seconds. These are nominal
 travel distances and times. They exclude loading, travel between chapters
 and the reading stops of two seconds at each landing and 3.3 seconds at
 the end. `home.js` measures the actual chapter boundaries, including any
@@ -631,11 +631,11 @@ photograph throughout.
 ### Ink finding order
 
 The gallery, camera, pigment and 96 moving objects all use one scroll
-position. The player takes 20 seconds to traverse the same nine screen
+position. The player takes 35 seconds to traverse the same nine screen
 heights a visitor can scrub by hand. In `static/site/lerp.js`,
 `orderEase(raw) * ORDER_SCENE.duration` gives scene seconds, from 0 to 17.4.
-For a cue at scene time `t`, the elapsed player time in seconds is
-`ORDER_SECONDS * orderRaw(transitP(t / ORDER_SCENE.duration))`. Keep scene
+Use `orderElapsed(t)` for the elapsed player seconds at scene time `t`.
+Use `orderTime(seconds)` for the inverse. Keep scene
 coordinates out of elapsed-time tools such as `seam_shots.mjs --seconds`.
 
 On a cold entry the player holds the last gallery frame until the ink
@@ -649,14 +649,14 @@ A late image cannot restart the discarded shot.
 | Player time | What to look for |
 | --- | --- |
 | 0–2.02 s | The twelve prints melt into their reflections. Carbon meets the water at 1.15 s and ivory at 1.34 s. |
-| 2.02–5.81 s | Ivory curls into the e2 pawn. Carbon gathers into the e5 square below it. Follow the g1 knight up to the h8 rook. |
-| 5.81–7.23 s | Follow the pale thread past the tower and over two dark folds into the cloud on the left. |
-| 7.23–9.68 s | The f1 bishop, c7 pawn and d8 queen draw in the second cloud. Watch the space around the crown open up. |
-| 9.68–10.97 s | A dark curl hangs beyond the crown. The camera turns along it to reveal the cloud on the right. |
-| 10.97–14.15 s | The b8 and b1 knights face one another. Their last threads uncover the e1 king as the camera rises. |
-| 14.15–17.05 s | The folded sheets flatten into a grid. The first square lands at 15.47 s. |
-| 17.05–18.03 s | The ranks descend in overlapping rows and the loaded frame hits the sand. |
-| 18.03–20 s | Silt breaks at the corners. The pressure wave gathers the low shoals into dunes behind the live game. |
+| 2.02–10.10 s | Carbon feeds the e5 square. The e2 pawn starts pulling ivory at 2.35 s, the g1 knight at 4.96 s and the h8 rook draws carbon at 7.48 s. |
+| 10.10–11.09 s | Follow the pale thread past the tower and over two dark folds into the cloud on the left. |
+| 11.09–18.80 s | The f1 bishop opens the second pull. The c7 pawn joins at 13.56 s, then the d8 queen at 16.12 s. Watch the space around the crown open up. |
+| 18.80–19.68 s | A dark curl hangs beyond the crown. The camera turns along it to reveal the cloud on the right. |
+| 19.68–28.11 s | The b8 knight draws first, then b1 at 22.16 s. The e1 king starts pulling between them at 24.54 s. |
+| 28.11–32.05 s | The folded sheets flatten into a grid. The first square lands at 30.43 s. |
+| 32.05–33.03 s | The ranks descend in overlapping rows and the loaded frame hits the sand. |
+| 33.03–35 s | Silt breaks at the corners. The pressure wave gathers the low shoals into dunes behind the live game. |
 
 The scene lives in `static/site/scene/order/`. Start at the visible change
 you want to make.
@@ -705,14 +705,26 @@ surface and its departing sheets use the same stretch and twist.
 extended ends in view when adjusting culling or detail in `ocean.js`.
 
 A cloud can drift before its first departure. In scene seconds, the
-second and third bends come into view at the edge before 6.38 and 9.65.
+second and third bends come into view at the edge before 6.21 and 9.44.
 At these two approach marks all of their supply is still loose.
 The first currents leave a little later. At the three framed passes
 within each bend, the front piece has received roughly 40% of its own
-mass, the middle one about 77% and the last one all of it. These are
+mass, the middle one about 77% and the last one 95–100%. The last
+strands reach the rook and queen before each bend clears. These are
 the moments the camera shows each subject clearly. By closest physical
 approach it may have passed out of frame. Check both in `order_optics.mjs`.
 The last incoming thread can disappear while the interior is still moving.
+
+**Timing a pull.** The cues in `pigment.js` give the first withdrawal
+in player seconds. The schedule aligns the earliest fold with its cue,
+then advances all the folds of that piece at 0.7× on the original
+20-second ink clock. This extends each pull by about 43%. The other
+pieces and squares count back from their original setting times.
+Use `flowAt(receiver, t)` to read the local time for release, transport,
+deposition and shadow at scene time `t`. Use `sceneAt(receiver, local)`
+for the inverse. After the last arrival some pieces circulate while the
+camera catches up. The intake continues to use the same clock during
+scrubbing, including in reverse.
 
 `filaments.js` concentrates the dye along overlapping turns and normalises
 each cross section. In `smoke.js` the optical footprint contracts with the
@@ -779,7 +791,7 @@ the import maps. Check the actual page with `node tools/site/order_check.mjs`.
 The [study and measurement tools](../tools/site/README.md#inspecting-ink-collection)
 can isolate an inlet, fix a lens, trace a branch or compare fluid and
 carving coverage. For a served page, try
-`node tools/site/seam_shots.mjs --seam ink --seconds 1.34,2.02,3.32,4.29,5.09,5.81,6.47,7.21,8.28,8.87,9.68,10.47,10.94,12.42,13.32,14.15,15.47,17.05,18.03,18.56,20 --size 1440x900@2`
+`node tools/site/seam_shots.mjs --seam ink --seconds 1.34,2.02,2.35,5.24,7.90,9.81,10.11,10.73,12.59,15.39,18.51,18.82,19.18,21.79,25.23,26.65,28.59,30.43,32.05,33.03,35 --size 1440x900@2`
 and repeat at `390x844@3`.
 
 On the first visit, `previews.js` waits for the board to land and plays

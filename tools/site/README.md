@@ -36,7 +36,7 @@ Google Chrome already on the machine over the DevTools protocol.
 | `order_check.mjs` | Exercises the homepage in Chrome at desktop and phone sizes. Checks the shadows under all twelve prints, direct seeks, reverse scrolling, resizing, accessibility and the title wash. Compares pixels across the live board handoff and hit-tests both links on short screens. Pass `--player-only --theme dark --out /tmp/timing` to time only the real player in dark mode. |
 | `order_study.mjs` | Capture Photography → Chess locally in Chrome. Use `--view flight --film --player --size 1600x900@1.6 --native` for a device-resolution master or `--view close --yaw 35 --states 10,35,60,85 --received` for PNGs by mass. Defaults to b8 and `scene-shots/wisteria-passage`. Films need ffmpeg. See the stationary views below. |
 | `order_optics.mjs` | Compare rendered colour and optical depth with selected pigment removed, measure carving coverage and check repeated frames on both layouts. |
-| `seam_shots.mjs` | Screenshots at selected points on the transition clock. Use `--seam ink --seconds 1.12,2.20,4.44,5.41,6.58,7.25,7.87,9.03,10.44,14.36` for elapsed seconds on the served version, or `--at=0,0.25,0.5,1.2` for the shared clock. |
+| `seam_shots.mjs` | Screenshots at selected points on the transition clock. Use `--seam ink --seconds 1.12,2.20,5.24,9.81,10.73,12.59,18.51,19.18,21.79,26.65,30.43,33.03` for elapsed seconds on the served version, or `--at=0,0.25,0.5,1.2` for the shared clock. |
 | `lighting_check.mjs` | Sample the header over all six homepage transitions on desktop and phone, switch themes in flight, and compare the restored image at a fixed scroll position. Use `--size` for one layout or `--base` for a running local site. |
 | `seam_perf.mjs` | Timed seam playback. Use `--seam all --theme light --passes 4 --json /tmp/day.json` for all six at player speed. Also accepts `--secs`, `--cpu`, `--size`, `--dpr` and `--strict`. |
 | `lens_check.mjs` | Measures brightness and black coverage with the clock frozen. Use `--dim` for the longest dim stretch, `--left` for luminance under the text, `--edge` for tears, `--probe` for the terrain texture on unit 7 and `--roundtrip` to visit Chess and return. For Photography, `--landing` keeps the real print images visible to compare the moving sheets with the clickable gallery before the ink arrives. Other seams use the canvas alone. |
@@ -63,13 +63,20 @@ Racing’s gravitational finale: `node tools/site/accretion_check.mjs /tmp/accre
 
 ## Inspecting ink collection
 
-A normal flight takes 20 seconds. The scene itself runs from 0 to 17.4
+A normal flight takes 35 seconds. The scene itself runs from 0 to 17.4
 on a variable clock. Use `--clip` for elapsed player seconds,
 `--at` for scene seconds, or `--states` for percentages of the selected
 object's mass that have reached it. The last intake can precede the final
 seal. The three arguments to `--range` are start and end in scene seconds,
 then the output length in seconds. Hold the first two values equal and use
 `--orbit` to examine one instant from every side.
+
+For timings in code, `orderTime(seconds)` maps elapsed player seconds
+to scene time. `orderElapsed(t)` reverses that mapping. The two helpers
+live in `static/site/lerp.js`. Each piece and square also has a local
+ink clock. Convert its release and arrival times with `sceneAt(receiver, local)`
+in `pigment.js` before sending them to `--at`. The study's `--states` and
+mass ledger already account for the 0.7× collection rate.
 
 ```sh
 # The automatic player, with a virtual 60 Hz refresh for recording
@@ -79,7 +86,7 @@ node tools/site/order_study.mjs --view flight --film --player --size 390x844@3 -
 # Same lens for the chamber and the e2 pawn's share of that water
 node tools/site/order_study.mjs --view fixed --square e2 --center 2.09,.95,10.34 --distance 8.33 --width 10.04 --yaw 12 --pitch 6 --size 1792x1120 --film --range 1.67,6.22,9
 node tools/site/order_study.mjs --view pull --square e2 --center 2.09,.95,10.34 --distance 8.33 --width 10.04 --yaw 12 --pitch 6 --size 1792x1120 --film --range 1.67,6.22,9 --ledger
-node tools/site/order_study.mjs --view ride --square e2 --film --clip 2.05,5.94 --ledger
+node tools/site/order_study.mjs --view ride --square e2 --film --clip 2.05,7.45 --ledger
 
 # Only material already inside the b8 knight, then one of its forked currents
 node tools/site/order_study.mjs --view close --received --states 10,35,60,85,95,100 --yaw 0
@@ -88,9 +95,9 @@ node tools/site/order_study.mjs --view close --received --pulse 21 --regions 372
 node tools/site/order_study.mjs --view close --received --film --range 10.97426,10.97426,12 --orbit 360 --name orbit
 
 # Lock the b8 sightline. The second pass removes pigment inside pieces and all solid surfaces.
-node tools/site/order_study.mjs --view fixed --freeze 9.65 --size 1440x900@1 --at 9.65,10.79,11.29,11.8 --name chamber
-node tools/site/order_study.mjs --view fixed --freeze 9.65 --size 1440x900@1 --at 9.65,10.79,11.29,11.8 --core --upstream --dry --name water
-node tools/site/order_study.mjs --view fixed --freeze 9.65 --size 1440x900@1 --at 9.65,10.79,11.29,11.8 --core --upstream --dry --leg 3 --name local
+node tools/site/order_study.mjs --view fixed --freeze 9.44 --size 1440x900@1 --at 9.44,10.79,11.225,11.82 --name chamber
+node tools/site/order_study.mjs --view fixed --freeze 9.44 --size 1440x900@1 --at 9.44,10.79,11.225,11.82 --core --upstream --dry --name water
+node tools/site/order_study.mjs --view fixed --freeze 9.44 --size 1440x900@1 --at 9.44,10.79,11.225,11.82 --core --upstream --dry --leg 3 --name local
 
 # Watch the queen's bend from the side with the camera held outside the banks
 node tools/site/order_study.mjs --view fixed --leg 2 --center=-1.92,.84,4.5 --width 8.5 --distance 9.34 --yaw=-25 --pitch 9 --attenuation .23 --film --range 5.97,8.87,7 --name queen

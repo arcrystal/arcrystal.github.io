@@ -86,16 +86,17 @@ export function skylight(data = apertureMap()) {
       let held = free;
       const absorb = b.black ? 1 : 0.68;
       for (const f of b.folds) {
-        if (t >= f.arrive + f.sweep) continue;
-        if (t < f.depart && b.cap < 0) {
+        const { ink } = states[f.owner];
+        if (ink >= f.arrive + f.sweep) continue;
+        if (ink < f.depart && b.cap < 0) {
           held += f.mass;
           continue;
         }
-        const { free, travelling } = transferred(f, t);
+        const { free, travelling } = transferred(f, t, ink);
         held += free;
         if (travelling <= 0) continue;
         const p = states[f.owner];
-        const u = ease(f.depart, f.arrive + f.sweep, t);
+        const u = ease(f.depart, f.arrive + f.sweep, ink);
         const targetY = p.pos[1] + p.size * receivers[f.owner].height * 0.48;
         spread(
           x + u * (p.pos[0] - x),
@@ -120,10 +121,10 @@ export function skylight(data = apertureMap()) {
       spread(x, y, z, radius, held * absorb);
     }
     for (const r of receivers) {
-      if (t <= r.start) continue;
       const p = states[r.o.index];
+      if (p.ink <= r.start) continue;
       let caught = 0;
-      for (const f of r.folds) caught += f.mass * ease(f.arrive, f.arrive + f.sweep, t);
+      for (const f of r.folds) caught += f.mass * ease(f.arrive, f.arrive + f.sweep, p.ink);
       spread(
         p.pos[0],
         p.pos[1] + 0.46 * r.height * p.size,

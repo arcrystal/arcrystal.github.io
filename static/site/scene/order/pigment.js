@@ -3,10 +3,65 @@
 // exactly one source and, for captured material, one receiver. Neither
 // visibility nor tessellation is an input to the transport.
 import { TALL } from '../staunton.js';
+import { inkSeconds, inkTime, orderElapsed, orderTime } from '../../lerp.js';
 import { ease, clamp, random, mix, leads, pose } from './passage.js';
 import { inlets, flanks } from './currents.js';
 
 const { cos, sin, hypot, min, max, PI } = Math;
+
+// First withdrawal in elapsed player seconds, not the first arrival
+// at a carving. A little more space at each turn leaves the next bank
+// undisturbed until the camera has rounded the bend.
+const pulls = {
+  '#e5': 1.61,
+  e2: 2.35, g1: 4.96, h8: 7.48,
+  f1: 11.09, c7: 13.56, d8: 16.12,
+  b8: 19.68, b1: 22.16, e1: 24.54,
+};
+const collectionRate = .7;
+
+// Keep the native clock of each intake, including every branch, return
+// and setting time. A single offset moves the whole intake along the
+// player clock. The off-route pieces work back from their seats. Store
+// just numbers so the preparation can still cross the worker boundary.
+function schedule(r) {
+  const cue = pulls[r.o.tile ? '#' + r.o.id : r.o.id];
+  const first = min(...r.folds.map(f => f.depart));
+  const origin = cue === undefined
+    ? orderElapsed(r.stop) - inkSeconds(r.stop) / collectionRate
+    : cue - inkSeconds(first) / collectionRate;
+  const finish = orderTime(origin + inkSeconds(r.last) / collectionRate);
+  // The earlier intakes can finish well before we fly past them.
+  // Let those pieces circulate in the water until their original set.
+  const coast = r.o.leg && finish < r.last - .18 ? r.last : 0;
+  r.clock = { origin, coast };
+  for (const f of r.folds) f.clock = r.clock;
+}
+
+// Convert once per body, before drawing its folds and their shadows.
+// After the last label crosses, ease the internal current into a slow
+// drift and blend back into the pose clock as the camera catches up.
+export function flowAt({ clock: { origin, coast } }, t) {
+  const local = inkTime((orderElapsed(t) - origin) * collectionRate);
+  if (!coast || local <= coast) return local;
+  const age = local - coast;
+  const drift = coast + age * (.045 + .955 / (1 + age / .061));
+  const blend = max(0, .18 - Math.abs(t - drift));
+  return max(t, drift) + blend * blend / (.18 * 4);
+}
+
+// The inverse lets the studio follow any label back to the camera path.
+export function sceneAt(r, local) {
+  const { origin, coast } = r.clock;
+  if (!coast || local <= coast) return orderTime(origin + inkSeconds(local) / collectionRate);
+  let lo = orderTime(origin + inkSeconds(coast) / collectionRate), hi = local;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (flowAt(r, mid) < local) lo = mid;
+    else hi = mid;
+  }
+  return hi;
+}
 
 // Centre, half length, inclination, optional drift (begin, end, dx, dy, dz).
 // Duplicate centres of the same colour within one bend share a roll.
@@ -25,10 +80,12 @@ const pool = [-1.19, -1.63, 3.72, 1.74, 0.36];
 const eddy = [-0.95, 2.51, 3.62, 1.64, 0.52];
 const high = [0.643, 4.364, -3.186, 1.992, -0.86];
 const low = [2.789, 1.898, -4.962, 2.324, 0.27];
+// Once the two photographic jets break, let their tips drift into
+// the channel so the slower withdrawal stays in view on narrow screens.
 const beds = {
-  e5: [cap(0, 0.72, 0.24), [-3.72, -0.73, 10.78, 2.16, 0.95], [-2.44, -2.16, 8.44, 1.73, -0.33], east],
+  e5: [cap(0, 0.72, 0.24, [2.42, 3.42, 1.76, -.38, -.61]), [-3.72, -0.73, 10.78, 2.16, 0.95], [-2.44, -2.16, 8.44, 1.73, -0.33], east],
   e2: [
-    cap(1, 0.71, 0.19),
+    cap(1, 0.71, 0.19, [2.63, 3.84, .78, -.33, -.41]),
     [0.56, 1.07, 11.23, 0.49, 0.06, null, -1, 2],
     pawnBed,
     crest,
@@ -81,7 +138,9 @@ const beds = {
   ],
   e1: [
     [.065, -1.01, -.59, 1.56, .691, [6.54, 11.76, -2.1645, 0.296, 2.2052]],
-    [-.28, 2.37, -.68, 1.63, .72, [6.83, 12.21, -2.5826, -0.1554, 2.58001]],
+    // Keep the upper roll ahead of the camera as it lifts between
+    // the knights. Its two outgoing sheets used to cross the lens.
+    [-.28, 2.37, -.68, 1.63, .72, [6.83, 12.21, -2.26, .84, -1.16]],
     high,
     low,
     [-1.122, -1.65, -4.727, 1.56, -0.11],
@@ -174,7 +233,7 @@ const carbonCrossings = [
   ['d8', 0.07, 1, -0.86, 3.7, 5.41, 2.21, -0.27, 0.61],
   ['#e5', 0.83, 1, -1.76, -0.6, 9.04, 1.11, 0.47, 1.09, 4.7],
   ['h8', 0.41, 1, 6.41, 2.91, 11.48, 1.67, -0.84, 0.48],
-  ['d8', 0.34, 1, .65, 1.65, 3.74, 1.68, -1.18, -0.77],
+  ['d8', 0.34, 1, .65, 1.65, 3.74, 1.68, -1.18, -0.77, null, [6.08, 8.16, -.52, 1.13, -.85]],
   ['h8', 0.88, 2.2, 6.46, 3.34, 8.09, 1.63, 0.87, -0.04, 2.23],
   ['g8', 0.35, 1, 22.12, 1.18, 3.81, 2.85, -0.51, 0.73],
   ['h8', 0.69, 9.2, 5.87, 3.92, 9.68, 1.52, 0.66, 0.14, 4.58],
@@ -320,11 +379,11 @@ export function inletStudy(bank, t, flux, { index, pulse, reserveOnly, ambient }
   });
 }
 
-export function transferred(fold, t) {
+export function transferred(fold, t, local = flowAt(fold, t)) {
   const { depart, peel, arrive, sweep, mass, bank } = fold;
   const share = bank.cap < 0 ? 1 : supplied(fold, inventory(bank, t).share);
-  const gone = mass * ease(depart, depart + peel, t);
-  const caught = mass * ease(arrive, arrive + sweep, t);
+  const gone = mass * ease(depart, depart + peel, local);
+  const caught = mass * ease(arrive, arrive + sweep, local);
   return { free: mass * share - gone, travelling: gone - caught, caught };
 }
 
@@ -728,6 +787,7 @@ export function reservoirs(bodies, anatomy) {
       f.run = unit * time;
       r.last = max(r.last, f.arrive + f.sweep);
     }
+  for (const r of receivers) schedule(r);
   return { banks, receivers };
 }
 
@@ -749,9 +809,20 @@ export function bankPosition(b, t, caps, out = [0, 0, 0]) {
   out[0] = pos[0] + r * 0.19 * sin(time) + cos(a) * coast;
   out[1] = pos[1] + r * 0.176 * cos(time * 1.31) + 0.16 * sin(k + t * 0.58);
   out[2] = pos[2] + r * 0.163 * sin(time * 0.87) + sin(a) * coast;
-  // The deep current runs south throughout the flight, well before
-  // the two knights withdraw their first sheets.
-  if (b.leg === 3) out[2] += .62 * (t - 9.86);
+  // Let the tips round the bend ahead of the denser part of each
+  // cloud. Nothing is withdrawn as the next supply drifts into view.
+  if (b.leg === 2) {
+    const turn = ease(5.51, 6.52, t) * ease(7.84, 6.52, t);
+    out[0] += .89 * turn - (b.reach ? .83 : .97) * ease(6.31, 5.28, t);
+    out[2] -= .67 * turn;
+  }
+  if (b.leg === 3) {
+    out[2] += .62 * (t - 9.86);
+    const drift = ease(9.35, 8.42, t);
+    out[0] += (b.reach ? .89 : 1.02) * drift;
+    out[2] -= (b.reach ? 1.08 : 1.17) * drift;
+    if (b.reach) out[1] += (pos[1] > 0 ? .55 : -.55) * drift;
+  }
   if (b.drift) {
     const [from, to, x, y, z] = b.drift;
     const current = ease(from, to, t);
@@ -768,25 +839,26 @@ export function bankPosition(b, t, caps, out = [0, 0, 0]) {
 // Only splitting the delivered mass between liquid and solid needs
 // quadrature. The three totals above are exact even between samples.
 export function account(receiver, t, locked) {
+  const local = flowAt(receiver, t);
   let free = 0,
     travelling = 0,
     liquid = 0,
     solid = 0;
   for (const f of receiver.folds) {
-    const d = transferred(f, t);
+    const d = transferred(f, t, local);
     free += d.free;
     travelling += d.travelling;
     if (d.caught === 0) continue;
-    if (t >= receiver.stop) {
+    if (local >= receiver.stop) {
       solid += d.caught;
       continue;
     }
     let set = 0;
-    const end = clamp((t - f.arrive) / f.sweep);
+    const end = clamp((local - f.arrive) / f.sweep);
     for (let i = 0; i < 48; i++) {
       const a = (i / 48) * end,
         b = ((i + 1) / 48) * end;
-      set += f.mass * (ease(0, 1, b) - ease(0, 1, a)) * locked(receiver, f, (a + b) * 0.5, t);
+      set += f.mass * (ease(0, 1, b) - ease(0, 1, a)) * locked(receiver, f, (a + b) * 0.5, local);
     }
     solid += set;
     liquid += d.caught - set;

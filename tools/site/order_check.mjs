@@ -275,18 +275,23 @@ async function relight(page) {
 
   // Changing appearance while stationary relights both canvases without
   // needing another wheel event or advancing any of the formations.
-  for (const t of [1.61, 5.15, 6.15, 7.78, 9.76, IMPACT-.18, IMPACT+.64]) {
+  // Include the overlapping banks around c7 and both knight profiles.
+  let minimum = Infinity;
+  for (const t of [1.61, 5.15, 6.15, 7.78, 7.84, 7.915, 9.76, 11.225, IMPACT-.18, IMPACT+.64]) {
     await seek(page, rawAt(t));
     const y = await page.eval(() => scrollY);
     const day = await sample(page);
     await toggle();
     assert.equal(await theme(), 'dark');
     const night = await sample(page);
-    assert.ok(difference(day, night) > 18, `distinct underwater light at scene time ${t}`);
+    const change = difference(day, night);
+    minimum = Math.min(minimum, change);
+    assert.ok(change > 18, `distinct underwater light at scene time ${t}, measured ${change.toFixed(2)}`);
     await toggle();
     assert.equal(await page.eval(() => scrollY), y);
     assert.ok(difference(day, await sample(page)) < 3, `same position after relighting at scene time ${t}`);
   }
+  console.log('Minimum mean channel change on relighting', minimum.toFixed(2));
   if (original !== 'light') await toggle();
 }
 

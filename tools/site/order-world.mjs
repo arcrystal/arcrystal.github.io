@@ -7,7 +7,7 @@ import { sculpt } from '../../static/site/scene/order/sculpt.js';
 import { volume } from '../../static/site/scene/order/volume.js';
 import { guides } from '../../static/site/scene/order/anatomy.js';
 import { deposition } from '../../static/site/scene/order/deposition.js';
-import { reservoirs, inventory, supplied, transferred, account } from '../../static/site/scene/order/pigment.js';
+import { reservoirs, sceneAt, inventory, supplied, transferred, account } from '../../static/site/scene/order/pigment.js';
 
 export const paths = {},
   fields = {};
@@ -23,11 +23,12 @@ export const { banks, receivers } = reservoirs(bodies, paths);
 // Independent shot marks in scene seconds. Test the three visible
 // passes in each bend, not just the later point of least distance
 // (a subject can be behind the eye by then). The approach is also
-// the fixed camera for the before/after withdrawal check.
+// the fixed camera for the before/after withdrawal check. The last
+// strands arrive between the full silhouette and the clear exit.
 export const flight = [
-  { leg: 1, pieces: ['e2', 'g1', 'h8'], approach: 3.18, pass: [3.89, 4.58, 5.22] },
-  { leg: 2, pieces: ['f1', 'c7', 'd8'], approach: 6.38, pass: [7.33, 7.86, 8.56] },
-  { leg: 3, pieces: ['b8', 'b1', 'e1'], approach: 9.65, pass: [10.79, 11.29, 11.80] },
+  { leg: 1, pieces: ['e2', 'g1', 'h8'], approach: 3.18, pass: [3.89, 4.58, 5.22], exit: 5.43 },
+  { leg: 2, pieces: ['f1', 'c7', 'd8'], approach: 6.21, pass: [7.29, 7.915, 8.56], exit: 8.74 },
+  { leg: 3, pieces: ['b8', 'b1', 'e1'], approach: 9.44, pass: [10.79, 11.225, 11.80], exit: 11.82 },
 ];
 
 // Percentages in the review are actual mass through the intake. At
@@ -40,9 +41,9 @@ export function receiver(square) {
 
 export function collectionTime(r, share) {
   if (!(share >= 0 && share <= 1)) throw RangeError('Expected a mass fraction between 0 and 1');
-  if (share === 1) return r.last;
-  let low = r.start,
-    high = r.last;
+  if (share === 1) return sceneAt(r, r.last);
+  let low = sceneAt(r, r.start),
+    high = sceneAt(r, r.last);
   for (let i = 0; i < 38; i++) {
     const t = (low + high) / 2;
     const mass = r.folds.reduce((n, f) => n + transferred(f, t).caught, 0);
@@ -57,7 +58,7 @@ export function collectionTime(r, share) {
 export function closestApproach(r, { w, h, box }) {
   const mid = [0, r.o.tile ? 0 : r.height / 2, 0];
   const start = collectionTime(r, 0.35);
-  const end = Math.min(12.95, r.last + 1);
+  const end = Math.min(12.95, sceneAt(r, r.last) + 1);
   let distance = Infinity,
     t;
   for (let s = start; s <= end; s += 1 / 240) {
@@ -102,9 +103,9 @@ export function ledger(square) {
   return { sample, mass: r.mass, ids: r.pools.map(b => b.id) };
 }
 
-// Unwrap the travel of one material coordinate, including any extra
-// circuits. This mirrors the analytic clock in smoke.js. The diagnostic
-// reports a guide section, before the transverse roll and displacement.
+// This pair of guide probes works in the fold's local time. Pass
+// flowAt(f, t) for a scene sample. Unwrap the travel of one material
+// coordinate including extra circuits, before transverse displacement.
 export function pathProgress(f, u, t) {
   const start = f.arrive + u * f.sweep;
   if (t <= start) return 0;
