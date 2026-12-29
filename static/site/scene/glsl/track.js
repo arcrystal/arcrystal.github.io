@@ -115,7 +115,9 @@ vec3 trPaintLap(vec3 col,float phase,float radial,float laneWidth,float aa,float
  vec3 white=mix(vec3(1.,.88,.60),vec3(.70,.93,1.13),uNight*lamp);
  vec3 sheen=mix(vec3(1.,.42,.098),mix(vec3(1.,.56,.19),vec3(.85,.44,.22),uNight),lamp);
  col+=sheen*(1.05*halo+.29*exp(-d/(.40*laneWidth)))*wick*spill;
- col+=white*(.89*head+.62*tail)*hotLine;
+ // Keep the long reflection but resolve the point where paint meets rubber.
+ float tip=exp(-lag*lag*6800.)*live;
+ col+=white*(.56*head+.71*tip+.62*tail)*hotLine;
  col+=white*(.13+.10*uNight)*lamp*live*spill*exp(-470.*(lag+.005)*(lag+.005)-5.*(radial-j)*(radial-j));
  // Pick out the crowns of the actual embedded grains one last time.
  // The reflection runs across each lane between its two paint heads,
@@ -188,7 +190,7 @@ vec3 trStadium(vec3 col,vec2 p,float a,float inner,float laneWidth,float scale,f
    if(straight>0. && age>.92) {
      float flash=exp(-475.*(age-1.023)*(age-1.023))*smoothstep(.92,.96,age)*(1.-smoothstep(1.072,1.125,age));
      float pool=exp(-abs(p.x-seam)/(.72*laneWidth+aa));
-     col+=mix(vec3(1.,.74,.35),vec3(.61,.87,1.),uNight)*(.46*pool+.39*tape)*straight*flash;
+     col+=mix(vec3(1.,.74,.35),vec3(.61,.87,1.),uNight)*(.32*pool+.55*tape)*straight*flash;
    }
  } else {
    col=mix(col,trChalk(p),max(paint,marks)*appear*mix(.28,.91,solid));

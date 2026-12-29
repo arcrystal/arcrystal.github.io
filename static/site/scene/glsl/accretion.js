@@ -458,7 +458,9 @@ vec3 acSurface(vec3 col,vec2 screen,float P){
   float scatter=exp(-abs(arc)*5.)*(1.-shadow);
   float ribbon=acBell((arc-.088-.16*patchy)/max(.011+.08*penumbra,.76*rimAA));
   vec3 tint=mix(vec3(.51,.79,1.),vec3(1.,.57,.23),smoothstep(.553,.688,P));
-  float glimmer=(.04+.12*limb)*scatter+(.78-.32*peak)*rim;
+  // As the shadow resolves, draw the diffuse light onto the facing arc.
+  float focus=limb*sweep*(1.-smoothstep(.548,.614,P));
+  float glimmer=(.04+.12*limb-.08*focus)*scatter+(.78-.32*peak+.32*focus)*rim;
   col+=sweep/(1.+2.8*penumbra)*(1.-trEase((P-.94)/.08))*
        (tint*(light*glimmer+.41*ribbon*farSide)+vec3(.61,.72,.86)*rim*farSide);
  }

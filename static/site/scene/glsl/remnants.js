@@ -15,29 +15,49 @@ vec2 snOrbit(vec2 p, float a) {
   return vec2(p.x*c-p.y*s,p.x*s+p.y*c);
 }
 vec2 snCompression(float pull) {
-  // Vertical collapse leads radial contraction. Keep some thickness so
-  // that a distant fold can travel in front of the closer one.
-  float aspect=mix(1.,uRegion.z<700. ? .61 : .43,pull*(1.6-.6*pull));
-  // As material drains onto the planetary orbits the remaining
-  // reservoir is compressed into the innermost dust lanes.
+  // Incline the dust itself while keeping the centre and scale of
+  // the sky fixed. The outer shell is still expanding at this point.
+  float tip=smoothstep(0.,.48,pull);
+  float aspect=mix(1.,uRegion.z<700. ? .61 : .395,tip);
   float wind=1.-.54*smoothstep(.69,1.,pull);
-  return vec2(1.,aspect)*wind/(1.+pull*(.36+1.82*pull));
+  return vec2(1.,aspect)*wind/(1.+pull*(.17+1.79*pull));
 }
 float snShear(float r,float turn) {
-  return turn*(1.34+2.67/(.42+r));
+  // Fast inner material winds through the slower outer tail. Limit
+  // angular velocity in the small, optically thick core.
+  return turn*(.39+4.79/(.39+r*(.78+.43*r)));
+}
+// Two local overturning motions, one in the first long arm, the
+// other behind the copper fold. Each map preserves distance to its
+// own axis. To recover a parcel, undo them in the opposite order.
+vec2 snEddy(vec2 p,vec2 c,float k,float spin) {
+  vec2 d=p-c;
+  return c+snOrbit(d,spin*exp(-k*dot(d,d)));
+}
+float snDepth(float pull) {
+  return .42*smoothstep(.0,.32,pull)*(1.-smoothstep(.5,1.,pull));
 }
 vec2 snPlane(vec2 u, float pull) {
-  return snOrbit(u,-SN_TILT)/snCompression(pull);
+  vec2 d=snOrbit(u,-SN_TILT)/snCompression(pull);
+  // Perspective division on the inclined sheet. The horizon is
+  // beyond the emissive envelope even for a tall crop.
+  return d/max(.14,1.+d.y*snDepth(pull));
 }
 vec2 snMaterial(vec2 u,vec2 motion) {
   vec2 p=snPlane(u,motion.x);
-  return snOrbit(p,snShear(length(p),motion.y));
+  p=snOrbit(p,snShear(length(p),motion.y));
+  p=snEddy(p,vec2(-.65,.31),6.6,-4.83*motion.x);
+  return snEddy(p,vec2(.39,-.42),9.,5.92*motion.x);
 }
 // The inner stellar flow takes over once the two phases have joined.
 vec2 snMaterial(vec2 u,float pull) { return snMaterial(u,vec2(pull)); }
 vec2 snCarried(vec2 original,vec2 motion) {
-  vec2 moving=snOrbit(original,-SN_TILT-snShear(length(original),motion.y));
-  return snOrbit(moving*snCompression(motion.x),SN_TILT);
+  // snMaterial works in the disc's frame, snCarried in sky coordinates.
+  vec2 p=snOrbit(original,-SN_TILT);
+  p=snEddy(p,vec2(.39,-.42),9.,-5.92*motion.x);
+  p=snEddy(p,vec2(-.65,.31),6.6,4.83*motion.x);
+  vec2 moving=snOrbit(p,-snShear(length(p),motion.y));
+  return snOrbit(moving*snCompression(motion.x),SN_TILT)/max(.14,1.-moving.y*snDepth(motion.x));
 }
 `;
 
@@ -60,7 +80,7 @@ vec2 snMotion(float P) {
   if(P<=SN_DRIFT || P>=.318) return vec2(pull);
   float start=acClocks(SN_DRIFT).y;
   float time=(acClocks(P).y-start)/(acClocks(.318).y-start);
-  float turn=.74*acIntegratedRamp(time,.025,.29)+.17*acIntegratedRamp(time,.58,1.);
+  float turn=.34*acIntegratedRamp(time,.03,.32)+.48*acIntegratedRamp(time,.34,.78);
   return vec2(pull,mix(turn,pull,smoothstep(.273,.318,P)));
 }
 // Back-project once per ray. Unspent giants, flares, knots and the
@@ -288,6 +308,13 @@ vec4 snWall(vec2 p, float age, float sd, float face, float px, float warmth) {
   shock+=tint*(amber*(.018+.11*crack+.08*foam+.7*knot)+wire*.47);
   shock+=rim*(.23*lip+.33*line+.52*wire*crack+.97*wire*knot);
   shock+=SN_WHITE*(.89*lip*line+1.34*foam*knot*amber+.25*wire*foam);
+  // The shock outruns the slower knots. Its reflection crosses the
+  // inner threads on the way back, at a different time on each lobe.
+  float localAge=age-.105*dot(n,vec2(cos(sd),sin(sd)))-.074*wind.y;
+  float build=smoothstep(.025,.19,localAge)*(1.-smoothstep(.55,.96,localAge));
+  float lead=snLayer(arc-.022-.108*smoothstep(.05,.67,localAge)-.041*tide,.006+px);
+  float echo=snLayer(arc-.061+.235*smoothstep(.19,.9,localAge),.043+px);
+  shock+=build*(rim*lead*(.16+.26*gate+.32*foam)+oxygen*echo*(.46*web+.31*crack+.38*knot));
   light=light*(1.-front)+shock*field;
   // Isolated radiative filaments cross the cavities in front of the
   // broad sheet. The pressure varies along the strand, so it sometimes
@@ -442,7 +469,8 @@ vec4 snDust(vec2 q,float pull,float P,float scale) {
   float line=snLayer(edge+.29*fold,.015)+.67*snLayer(edge-.082+.15*bank,.006);
   float scatter=smoothstep(-.08,.27,bank+.36*fold);
   float fog=smoothstep(.06,.41,fold-.71*bank)*snLayer(y-.11,.23);
-  float dots=point*(.17+2.7*scatter)*grain*grain+.034*scatter*grit*grit*grit;
+  float dots=point*(.04+.34*scatter)*grain*grain+.019*scatter*grit*grit*grit;
+  dots*=1.-smoothstep(.05,.29,pull);
   // The same bunched grains glint along the illuminated edge of
   // a fold. Vary the line thickness with the projected footprint.
   float wave=4.*(1.-left)*left;

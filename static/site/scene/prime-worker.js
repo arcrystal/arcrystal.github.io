@@ -33,6 +33,16 @@ function draw(gl, targets, program, job) {
   const { name, depth, blend = 'opaque' } = job;
   gl.useProgram(program);
   const location = key => gl.getUniformLocation(program, key);
+  // Keep the mountain volume off the default 2D image unit on the
+  // very first draw, before the full terrain is available.
+  if (name === 'peaks') {
+    gl.uniform1i(location('uClouds'), 8);
+    gl.uniform1f(location('uH'), .2);
+    gl.uniform1f(location('uDpr'), 1);
+    gl.uniform2f(location('uRes'), 1, 1);
+    gl.uniform2f(location('uView'), 1, 1);
+    gl.uniform4f(location('uRegion'), 0, 0, 1, 1);
+  }
   if (job.grid) {
     for (const key of ['uGrid', 'uGrid2', 'uRegion']) gl.uniform4f(location(key), 1, 1, 1, 1);
     gl.uniform2f(location('uView'), 1, 1);

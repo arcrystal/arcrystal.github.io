@@ -46,6 +46,9 @@ export const STARDUST = Object.freeze({
   delay: .04, finish: .402, stagger: .62, reference: .355,
   flight: .51, front: -.46, tail: .63, first: .115, train: .896, scatter: .081, solid: .095,
   solar: .31, solarTrain: .087, solarScatter: .017,
+  // Near folds of the expanding remnants. Each strip and its grains
+  // are evaluated in the same frame as the original central cloud.
+  folds: Object.freeze({ start: .109, end: .390, arms: 9, strips: 12, segments: 144, wide: 17280, tall: 7200 }),
   // High angular momentum leaves a loose population between orbits.
   // Its optical tracers outlive the streams feeding individual worlds.
   orbit: Object.freeze({ start: .301, lit: .412, drain: .519, end: .598, wide: 7600, tall: 2600 }),

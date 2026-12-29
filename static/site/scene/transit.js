@@ -26,6 +26,7 @@ import { createAfterimage, AFTERIMAGE_JOBS } from './afterimage.js';
 import { createLens } from './lens-resources.js';
 import { LENS } from './lens-plan.js';
 import { UNIT_PROGRAMS } from './glsl/units.js';
+import { PEAKS_JOB } from './glsl/index.js';
 import { transitP, carveMaze, vortexPlan, vortexPlanTexels } from '../lerp.js';
 import { SPOTS, CLICK, SKY, SN, NOVAE, WORLDS, STARDUST, ICE_SPRAY } from './dew-config.js';
 
@@ -35,7 +36,7 @@ import { SPOTS, CLICK, SKY, SN, NOVAE, WORLDS, STARDUST, ICE_SPRAY } from './dew
 // worlds are drawn live where they show, so no snapshots are kept.
 const KINDS = {
   '0-3': { id: 'cubes', units: ['cubes:back', 'flow', 'cubes:front'], plan: true, mips: true },   // About Me → Science: a vortex
-  '3-2': { id: 'dew', units: ['embers', 'streams', 'motes', 'trails', 'fieldlines', 'worlds', 'shards', 'ringDust', 'meets'], mipsA: true },   // Racing draws its destination live. Only the Science sky is sampled.
+  '3-2': { id: 'dew', units: ['embers', 'currents', 'stardust', 'streams', 'motes', 'trails', 'fieldlines', 'worlds', 'shards', 'ringDust', 'meets'], mipsA: true },   // Racing draws its destination live. Only the Science sky is sampled.
   '2-4': { id: 'peaks', units: [], live: true },                     // Racing → Outdoors: paint into the White Mountains into art glass
   '4-5': { id: 'lens', units: ['lensDiscs'], live: true },           // Outdoors → Photography: Sidereal with a thin-lens fallback
 };
@@ -107,11 +108,25 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   }
   const jobs = [
     ...VORTEX_JOBS,
+    PEAKS_JOB,
     ...AFTERIMAGE_JOBS,
     ...Object.entries(UNIT_PROGRAMS).map(([name, def]) => ({ name, vs: def.vs, fs: def.fs, def })),
   ];
   let completed = 0;
   const stopCompiling = compilePrograms(gl, jobs, (name, prog) => {
+    if (name === 'peaks' && prog) {
+      const { p, U } = prog;
+      gl.useProgram(p);
+      gl.uniform1i(U.uTerrain, 4);
+      gl.uniform1i(U.uReach, 5);
+      gl.uniform1i(U.uTerrainDetail, 6);
+      gl.uniform1i(U.uPlate, 7);
+      gl.uniform1i(U.uClouds, 8);
+      gl.uniform1f(U.uH, .2); // Warm the linen fallback before the terrain arrives.
+      gl.uniform1f(U.uDpr, 1);
+      gl.uniform2f(U.uRes, 1, 1);
+      if (!primed && scratch) warm(prog, { blend: 'opaque' });
+    }
     const def = UNIT_PROGRAMS[name];
     if (!primed && prog && def && scratch) warm(prog, def);
     programs[name] = prog;
@@ -128,6 +143,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
   const kindOf = s => KINDS[`${s.a}-${s.b}`] || null;
   const tiers = new Map();   // a seam's kind → how it is playing: { whole, seen } (prepare)
   function usable(K) {
+    if (K.id === 'peaks') return !!programs.peaks;
     if (K.id === 'lens' && afterimage.ready()) return true;
     for (const u of K.units) if (!programs[u.split(':')[0]]) return false;
     return true;
@@ -521,7 +537,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
         case 'cosmos': return VORTEX_JOBS.every(settled) && programs.cubes !== undefined && programs.flow !== undefined;
         case 'glass': return dew.failed(w, h) || (dew.ready(w, h) &&
           [...KINDS['3-2'].units, 'drops'].every(name => programs[name] !== undefined));
-        case 'folio': return terrain.ready(w, h) || terrain.failed();
+        case 'folio': return programs.peaks === null || (!!programs.peaks && (terrain.ready(w, h) || terrain.failed()));
         case 'darkroom': return afterimage.ready() || (AFTERIMAGE_JOBS.every(settled) &&
           (programs.lensDiscs === null || terrain.failed() || lens.failed() || lens.ready(w, h)));
         default: return true;
@@ -659,6 +675,13 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const snap = K.live ? null : snaps.get(K.id);
       if (!snap && !K.live) return false;
       const [, , w, h] = s.region;
+      if (K.id === 'peaks') {
+        const terrainReady = terrain.bind(w, h);
+        const drew = drawGround({ ...s, terrainReady }, programs.peaks);
+        terrain.unbind();
+        restore();
+        return drew;
+      }
       if (K.id === 'lens') {
         const P = transitP(s.p);
         // Develop against the actual darkroom. Once the paper has
@@ -687,8 +710,7 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       const reach = K.plan ? planTexture(K.id, w, h, ground) : null;
       gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, reach);
       gl.activeTexture(gl.TEXTURE0);
-      // (Outdoors' mountains: their heightfield, on unit 4, in the same flag.)
-      const iceReady = K.id === 'dew' ? snap.planMode && dew.bind(w, h) : K.id === 'peaks' ? terrain.bind(w, h) : false;
+      const iceReady = K.id === 'dew' && snap.planMode && dew.bind(w, h);
       // The drops from the first until the last has split, the shards and their lines until the last has
       // fused (the drops' lenses read Science's snapshot, unit 0, and its gas, unit 3).
       const P = transitP(s.p ?? 0), st = K.id === 'dew' && iceReady && renderPane ? dew.stats(w, h) : null;
@@ -708,7 +730,11 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
       // uFirst marks the first captured grain so its seed never changes.
       const dust = STARDUST.orbit;
       const loose = orbits && P > dust.start && P < dust.end ? (w < 700 ? dust.tall : dust.wide) : 0;
+      const folds = STARDUST.folds;
+      const swirl = orbits && P > folds.start && P < folds.end;
       const counts = {
+        currents: swirl ? folds.arms * folds.strips : 0,
+        stardust: swirl ? (w < 700 ? folds.tall : folds.wide) : 0,
         embers: orbits && P >= (w<700 ? NOVAE.tall : NOVAE.wide)[0] && P < NOVAE.spent ? s.sky?.ink?.count ?? 0 : 0,
         streams: orbits && P > .20 && P < WORLDS.still ? st.worlds - 1 : 0,
         motes: loose + (orbits && P > st.motesFrom && P < WORLDS.still ? st.motes : 0),
@@ -730,7 +756,6 @@ export function createTransit(gl, { renderWorld, renderPane, coarse, board3d, re
         return true;
       }
       const unbindGas = () => { if (gas) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); } };
-      if (K.id === 'peaks') terrain.unbind();
       if (!drew || !K.units.length) { unbindGas(); return drew; }
       // The units keep the ground's scissor: while the strip scrolls in or out, they stay in it.
       for (const unit of K.units) {

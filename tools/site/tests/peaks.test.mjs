@@ -6,8 +6,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PEAKS48, PEMI, peak, TERRAIN, FT, makeTerrain, makeDetail, sample, toHalf, erode, flood, TARNS, COVER, FAMILY, coverAt, HIKED, makePlate, mipChain, CANOPY } from '../../../static/site/scene/terrain-plan.js';
 import { PAINT, makeSplashes, makeMold, makePaint, paintClock, paintHoldP, paintWindow, paintColour, fingerCount, spreadFactor } from '../../../static/site/scene/paint-plan.js';
+import { makeCloudBank } from '../../../static/site/scene/cloud-bank.js';
+import { flightPeaks } from '../../../static/site/scene/white-mountains.js';
+import { summitMarks } from '../../../static/site/scene/glsl/peaks-map.js';
 import { seasonAt } from '../../../static/site/scene/glsl/peaks-weather.js';
 import { DIVE, FLY, RISE, appendFlight, sampleFlight } from '../../../static/site/scene/peaks-flight.js';
+import { fragment, PEAKS_JOB } from '../../../static/site/scene/glsl/index.js';
+import { collectPrimeJobs } from '../../../static/site/scene/prime-jobs.js';
 import { PEAKS_GLSL } from '../../../static/site/scene/glsl/peaks.js';
 import { GLASS, REDS, SUMMIT_CELLS, JEWELS, leadCell, FOLIO, spanOf, summitFrame } from '../../../static/site/scene/glsl/folio.js';
 
@@ -70,6 +75,55 @@ test('half floats: the texture keeps heights to a few metres', () => {
   v.forEach((x, i) => near(back(h[i]), x, Math.max(1e-4, Math.abs(x) * 1e-3), `${x}`));
   const d = makeDetail(32, 4);
   for (let k = 0; k < 32; k++) near(d.data[k * 4], d.data[(31 * 32 + k) * 4], 0.35, 'the detail tile repeats');
+});
+
+test('only the dedicated flight samples the cloud volume, including during warmup', () => {
+  const jobs = collectPrimeJobs().filter(job => job.fs.includes('sampler3D uClouds'));
+  assert.deepEqual(jobs.map(j => j.name), ['peaks']);
+  assert.equal(jobs[0].fs, PEAKS_JOB.fs);
+  assert.ok(PEAKS_JOB.fs.includes(PEAKS_GLSL));
+  assert.ok(PEAKS_JOB.fs.includes(FOLIO), 'ends on the same glass as the resting page');
+  assert.doesNotMatch(fragment(), /uClouds|groundPeaks\(/);
+});
+
+test('cloud banks wrap across the wind and admit skylight from above', () => {
+  const { n, layers, data } = makeCloudBank();
+  assert.equal(data.length, 4*n*n*layers);
+  assert.deepEqual(makeCloudBank().data, data, 'the same bank after a resize or revisit');
+  const stride = 4*n*n;
+  let cloud = 0, shadow = 0, grazing = 0;
+  let across = 0, boundary = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const d = data[i], x = i/4 % n, y = Math.floor(i/(4*n)) % n;
+    if (i < stride || i >= data.length - stride) assert.equal(d, 0, 'open vertical ends');
+    if (i >= data.length - stride) {
+      for (const channel of [1, 2, 3]) assert.equal(data[i+channel], 255);
+    } else if (data[i+1] > data[i+stride+1]) assert.fail('light increases under an overlying cloud');
+    if (d > 128) cloud++;
+    if (data[i+1] < 64) shadow++;
+    if (Math.abs(data[i+2]-data[i+3]) > 48) grazing++;
+    const dx = (d - data[i + (x ? -4 : 4*(n-1))])**2;
+    const dy = (d - data[i + (y ? -4*n : 4*n*(n-1))])**2;
+    across += dx+dy;
+    if (!x) boundary += dx;
+    if (!y) boundary += dy;
+  }
+  const count = n*n*layers;
+  assert.ok(cloud > .1*count && cloud < .7*count, 'separate billows and clear air');
+  assert.ok(shadow > .1*count && grazing > .04*count, 'shadow and two distinct directions of light');
+  assert.ok(boundary*n < across*2, 'neighbouring clouds meet without a visible seam');
+});
+
+test('the first ten markers follow the Pemi trail, and all 48 seat on their own glass cells', () => {
+  const trail = summitMarks.filter(m => m.km >= 0).sort((a,b) => a.km-b.km);
+  assert.deepEqual(trail.map(m => m.name), ['Flume', 'Liberty', 'Lincoln', 'Lafayette', 'Garfield',
+    'Galehead', 'South Twin', 'West Bond', 'Bond', 'Bondcliff']);
+  assert.deepEqual(summitMarks.map(m => m.name), HIKED);
+  for (const m of summitMarks) {
+    assert.deepEqual(m.pane, SUMMIT_CELLS.get(m.name));
+    assert.deepEqual(m.p, flightPeaks.find(p => p.name === m.name).p);
+    assert.ok(REDS.some(({ c, h }) => c.every((v,i) => Math.abs(v-m.pane[i]) < h[i])), m.name);
+  }
 });
 
 test('forest crown slopes repeat without a seam and flatten at a distance', () => {

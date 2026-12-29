@@ -284,7 +284,6 @@ vec3 transitGround(int a, vec2 q, vec2 px) {
   float P = transitP(uH);
   if (a == 0) return groundCubes(q, px, P);
   if (a == 3) return groundDew(q, px, P);
-  if (a == 2) return groundPeaks(q, px, P);
   return groundLens(q, px, P);
 }
 `;

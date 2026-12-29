@@ -496,15 +496,19 @@ its length past the right edge, and one light keeps lapping (`trRunner`).
 The white mark pulls taut across the back straight. The bends uncurl into
 wooden legs, the straights become supports and the infield turns over to
 show linen. Follow the last stripe to the brass screw in the upper clamp.
-The camera pushes in at P −.072. The first pigment lands at −.04 as the
-last joint closes at −.021. By .115 the linen fills the view.
+The wood keeps the curve of the original lane as it straightens. The
+field has a thick edge with folded linen and tacks, visible as it rolls
+past edge-on. The camera pushes in at P −.072. The first drop shadows the
+cloth just before it lands at −.04. The last joint closes at −.021. By
+.115 the linen fills the view.
 
 `scene/easel-plan.js` begins with the exact resting track projection.
 `scene/paint-plan.js` and `scene/peaks-flight.js` share a view of the same
 ground. A worker decodes local USGS elevation and water data. Two sweeps
-of pigment spread into the valleys and forest. A high saddle between Lincoln
-and Lafayette carries warm light from paint into granite and on to the
-metal edges of the glass.
+of pigment spread into the valleys and forest. Bristles part the wet
+paint into ridges and leave fine tapered ends. As the relief rises,
+the window glint becomes sidelight on the saddle between Lincoln and
+Lafayette. The same saddle catches the last light on the bronze.
 
 The low flight from P .42 to .76 spans about 3.43 screens on desktop and
 2.19 on touch. It banks around Lafayette in snow, crosses the Pemi in the
@@ -513,31 +517,51 @@ climb goes to changing the camera pitch. The final view looks straight
 down. Gold contours rise, the Pemi Loop appears and the lines straighten
 into the leading of the window.
 
-From P .467 to .732 the low cloud bank rides below the summits.
-`scene/glsl/peaks-weather.js` integrates four layers along the view ray,
-stopping at the first terrain hit. Wind carries spindrift from measured
-crests. A moving opening in the cloud field admits sunlight across
-the valley. The same opening projects shadows onto the ground.
+The flight has a separate WebGL program in `scene/glsl/index.js`.
+The terrain worker builds a single 3D texture of water content and
+transmitted light in `scene/cloud-bank.js`. The three light channels
+record how much reaches a point from above and from either side.
+
+From P .467 to .732 a low cloud bank rides below the summits.
+`scene/glsl/peaks-weather.js` integrates the volume up to the first
+ridge, including the last partial step. A break in the clouds admits
+sunlight across the valley and casts the corresponding shadow on the
+ground. Wind carries spindrift off the measured crests. A maple leaf,
+three depths of falling snow and the first windblown petals follow the
+same scroll clock in `scene/glsl/peaks-wind.js`.
 
 During the thaw at P .55–.662, look for an opening over the stream and
 a green valley behind a snow-covered shoulder. The lower stands bud first,
-while the lee side of the ridge holds its snow. The depth of the cloud bank,
-scattered light and snow in `scene/glsl/peaks.js` follow the same season
-clock. The flight and the underlying terrain stay fixed.
+while the lee side of the ridge holds its snow. Patches of sunlight
+move across the flowering trees and the bright tips of the spruce.
+In summer the flight sees the cloud volume from the side as two banks
+of cumulus beyond Washington. Two hawks beat their wings at different
+rates, bank and glide in front of the clouds.
 
-Watch the notch in the snowy shoulder at P .582–.59. A narrow strip of
-sky reflects in the mapped stream at 29.41 km east, 35.12 km north in
-the terrain grid. As the viewing angle steepens, the brightest reflection
-moves downstream to a bend still hidden by the bank. The water stays in
-the taller portrait frame a little longer. `tools/site/tests/peaks-flight.test.mjs`
-checks both bends against the water data and traces sightlines through
-the ridge at three viewport sizes.
+Watch the notch in the snowy shoulder at P .582–.59. The opening in
+the clouds catches the crests of the ripples at 29.41 km east, 35.12 km
+north in the terrain grid. A streak of gold slips between two strips
+of reflected blue. As the viewing angle steepens, the brightest light
+moves downstream to a bend still hidden by the bank. In portrait the
+clouds part farther around the ridge and the water stays in view a
+little longer. `tools/site/tests/peaks-flight.test.mjs` checks both
+bends against the water data and traces sightlines through the ridge
+at three viewport sizes.
 
-At P 1 the view is overhead. Leave the trail, the 48 triangles and the
-1,000-foot index contours in place as the glass comes up through them.
-Low ground settles first. Sun rakes the exposed faces on the far ridges,
-then catches the bronze. During the final dissolve the window slides
-up to give the skyline room. The first light to stay lit is on Jackson.
+As the view levels out overhead, `scene/glsl/peaks-map.js` engraves
+200-foot contours with a heavier line every 1,000 feet. On narrow
+screens the final ascent brings the west side of the Pemi Loop inside
+the frame. A point of light traces the trail, including the return leg
+of each spur. It lights the first ten summit triangles according to
+distance travelled. The other 38 emerge across the surrounding ranges.
+
+At P 1 the glass begins to come through the map. Low ground settles
+first. A single displacement bends all the lines at a joint so they
+stay connected as the leading straightens. The triangles fold down
+in climbing order into the red panes of the resting window, each at
+its own geographic address. The window slides up to give the skyline
+room. The last glint comes to rest on the selected summit, initially
+Jackson.
 
 Both the top view and the resting window sample the flight's elevation
 texture. Its slope catches light through the coloured glass. The smaller

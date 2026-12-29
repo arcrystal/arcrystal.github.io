@@ -9,13 +9,14 @@ import { NOISE } from './common.js';
 import { FLIGHT, SEAM_TEX } from './flight.js';
 import { ACCRETION_COMMON, MIRROR_GLINT } from './accretion.js';
 import { TRACK_GLSL, RUBBER } from '../track-plan.js';
-import { DEW, FIELD, FREEZE, CLICK, SKY, SHARD_TEXELS, WORLDS, ICE_SPRAY } from '../dew-config.js';
+import { DEW, FIELD, FREEZE, CLICK, SKY, SHARD_TEXELS, WORLDS, STARDUST, ICE_SPRAY } from '../dew-config.js';
 import { PALETTE, rgb } from '../palette.js';
 import { photoGLSL } from '../photo-palette.js';
 import { LENS_UNITS } from './lens.js';
 import { WORLD_PATHS, WORLD_SKIN, WORLD_OPTICS, WORLDS_VS, WORLDS_FS, MEETS_VS, MEETS_FS, MOTES_VS, MOTES_FS, STREAM_VS, STREAM_FS, TRAILS_VS, TRAILS_FS } from './worlds.js';
 import { RING_VS, RING_FS } from './ring-debris.js';
 import { INK_VS, INK_FS } from './science-ink.js';
+import { RIVER_VS, RIVER_FS, STARDUST_VS, STARDUST_FS } from './whirlpool.js';
 const pv3 = h => `vec3(${rgb(h).map(x => x.toFixed(4)).join(', ')})`;
 
 const HEAD = /* glsl */ `#version 300 es
@@ -1358,8 +1359,9 @@ void main() {
     float opacity=cov*reach*min(1.,seam*(.19+depth)+.095*scatter);
     float veins=abs(noise(chip*.24+7.3)+.19*grit-.55);
     float branch=exp(-veins*64.-distanceIn*.072)*depth;
-    vec3 copper=vec3(1.,.285,.037)*(scatter*(.42+.37*tip)+branch);
+    vec3 copper=vec3(1.,.285,.037)*(scatter*(.42+.17*tip)+branch);
     vec3 gold=vec3(1.,.66,.28)*seam*(.55+light+tip);
+    gold+=vec3(1.,.86,.61)*tip*(.56*seam+.38*branch);
     web=vec4((copper+gold)*strength,opacity);
   }
   web *= vImage;
@@ -1621,6 +1623,8 @@ export const UNIT_PROGRAMS = {
   // The scroll's solar system (glsl/worlds.js): the dust in the galaxies' arms, each world's thread of
   // light, the planets and their sun, and, over the pieces, the light where two of them meet.
   embers: { vs: VHEAD + SNOW_HEAD + INK_VS, fs: FHEAD + INK_FS, strip: true, verts: 4, blend: 'over' },
+  currents: { vs: VHEAD + SNOW_HEAD + RIVER_VS, fs: FHEAD + NOISE + RIVER_FS, strip: true, verts: 2 * (STARDUST.folds.segments + 1), blend: 'over' },
+  stardust: { vs: VHEAD + SNOW_HEAD + STARDUST_VS, fs: FHEAD + STARDUST_FS, verts: 6, blend: 'over' },
   streams: { vs: VHEAD + SNOW_HEAD + STREAM_VS, fs: FHEAD + NOISE + STREAM_FS, strip: true, verts: 4, blend: 'over' },
   motes: { vs: VHEAD + SNOW_HEAD + MOTES_VS, fs: FHEAD + MOTES_FS, verts: 6, blend: 'add' },
   trails: { vs: VHEAD + SNOW_HEAD + TRAILS_VS, fs: FHEAD + TRAILS_FS, strip: true, verts: 96, blend: 'add' },

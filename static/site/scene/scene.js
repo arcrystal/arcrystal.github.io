@@ -1,5 +1,5 @@
 // The scene: one WebGL2 canvas fixed behind every page, drawing the styles' worlds, the seams where
-// two meet and the expand effects from a single fragment shader (glsl/). It outlives router swaps.
+// two meet and the expand effects (glsl/). It outlives router swaps.
 //
 // Pages register hosts. Every frame the scene calls each host's update(dt), which does the host's
 // own DOM work and returns what to draw (or null): a viewport region and the uniforms. Before the
@@ -16,8 +16,8 @@ import { startSlots } from './staunton.js';
 export const STYLE_ID = { house: 0, ink: 1, glass: 2, cosmos: 3, folio: 4, darkroom: 5 };
 const UNIFORMS = ['uRes', 'uDpr', 'uTime', 'uNight', 'uOrbitPhase', 'uStorm', 'uFormation', 'uMode', 'uA', 'uB', 'uH', 'uVel', 'uPointer', 'uPtrOn', 'uCard', 'uCardR', 'uKeep',
   'uCardMix', 'uRegion', 'uCrystal', 'uHover', 'uE', 'uPoint', 'uOrigin', 'uView', 'uTexA', 'uTexB', 'uSim', 'uSimOn', 'uGrid',
-  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGone', 'uGas', 'uTerrain', 'uTerrainDetail', 'uPlate', 'uPlateOn', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On',
-  'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uEasel', 'uFieldView', 'uRiver', 'uSkyCopy', 'uSkyStar', 'uGlass', 'uRelief'];
+  'uReach', 'uBaked', 'uIceAtlas', 'uIceSpectrum', 'uIceReady', 'uIceDetail', 'uNoDrops', 'uSkyP', 'uGone', 'uGas', 'uTerrain', 'uPlate', 'uPlateOn', 'uB3', 'uB3Mask', 'uB3Box', 'uB3On',
+  'uLensField', 'uLensAcc', 'uLensTier', 'uLensPool', 'uFieldView', 'uRiver', 'uSkyCopy', 'uSkyStar', 'uGlass', 'uRelief'];
 // The reach takes its time: it grows out to every edge before the new world fills in behind it.
 const COVER_MS = 1300, REVEAL_MS = 1200, CLOSE_MS = 260, FOG_MS = 900;
 const EFFECT_PX = 6e6;
@@ -216,7 +216,6 @@ function createScene() {
         gl.uniform1i(U.uIceSpectrum, 7);
         gl.uniform1i(U.uGas, 3);
         gl.uniform1i(U.uTerrain, 4);
-        gl.uniform1i(U.uTerrainDetail, 6);
         gl.uniform1i(U.uPlate, 7);
         gl.uniform1i(U.uB3, 11);
         gl.uniform1i(U.uB3Mask, 12);
@@ -323,19 +322,46 @@ function createScene() {
     gl.uniform4fv(U.uSkyStar,sky?.star ?? empty);
   }
   // s.clip, where given, is the part of the region to show (a held seam scrolling in or out).
-  function draw(s) {
-    const [x, y, w, h] = s.region;
+  function clipRegion(s) {
     const [cx, cy, cw, ch] = s.clip || s.region;
     const X0 = Math.max(0, Math.floor(cx * dpr)), Y1 = Math.min(canvas.height, Math.ceil((cy + ch) * dpr));
     const X1 = Math.min(canvas.width, Math.ceil((cx + cw) * dpr)), Y0 = Math.max(0, Math.floor(cy * dpr));
     if (X1 <= X0 || Y1 <= Y0) return false;
     gl.scissor(X0, canvas.height - Y1, X1 - X0, Y1 - Y0);
+    return true;
+  }
+  // Same projection and scissor as the bands on either side. The
+  // terrain and the easel both read the same signed progress P.
+  function drawPeaks(s, { p, U }) {
+    if (!clipRegion(s)) return false;
+    const [x, y, w, h] = s.region, P = transitP(s.p), c = s.card;
+    gl.useProgram(p);
+    gl.uniform2f(U.uView, cssW, cssH);
+    gl.uniform2f(U.uRes, canvas.width, canvas.height);
+    gl.uniform1f(U.uDpr, dpr);
+    gl.uniform4f(U.uRegion, x, y, w, h);
+    gl.uniform1f(U.uH, P);
+    gl.uniform1f(U.uVel, s.vel ?? 0);
+    gl.uniform1f(U.uTime, time);
+    gl.uniform1f(U.uNight, lastNight);
+    gl.uniform2f(U.uPointer, ptrX, ptrY);
+    gl.uniform1f(U.uPtrOn, ptrOn);
+    gl.uniform4fv(U.uGlass, s.glass || empty);
+    gl.uniform1f(U.uPlateOn, transit.bindPlate() ? 1 : 0);
+    gl.uniform1f(U.uRelief, s.terrainReady ? 1 : 0);
+    gl.uniform4fv(U.uCard, c || empty);
+    if (c && P <= EASEL.close + .001) gl.uniform4fv(U.uEasel, easelPose(w, h, c, P, easel));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return true;
+  }
+  function draw(s) {
+    if (!clipRegion(s)) return false;
+    const [x, y, w, h] = s.region;
     const paused = motion.paused;
     gl.uniform1i(U.uMode, s.mode);
     if (s.a === STYLE_ID.folio || s.b === STYLE_ID.folio) {
       gl.uniform4fv(U.uGlass, s.glass || empty);
-      // The incoming flight already has its heightfield on unit 4.
-      const measured = s.b === STYLE_ID.folio ? s.iceReady : s.glass && transit?.bindHeight();
+      const measured = s.b !== STYLE_ID.folio && s.glass && transit?.bindHeight();
       gl.uniform1f(U.uRelief, measured ? 1 : 0);
     }
     gl.uniform4f(U.uRegion, x, y, w, h);
@@ -354,10 +380,6 @@ function createScene() {
     const lp = s.lensPool;
     gl.uniform4f(U.uLensPool, lp ? lp[0] : 0, lp ? lp[1] : 0, lp ? lp[2] : 0, lp ? lp[3] : 0);
     const c = s.card;
-    if (s.mode === 8 && s.a === STYLE_ID.glass && s.b === STYLE_ID.folio && c) {
-      const P = transitP(s.h);
-      if (P <= EASEL.close + .001) gl.uniform4fv(U.uEasel, easelPose(w,h,c,P,easel));
-    }
     gl.uniform4f(U.uCard, c ? c[0] : 0, c ? c[1] : 0, c ? c[2] : 0, c ? c[3] : 0);
     gl.uniform1f(U.uCardR, s.cardR ?? 24);
     // (The text over a darkroom, which its motes leave clear: glsl/darkroom.js drKeep.)
@@ -609,7 +631,11 @@ function createScene() {
     adapt(dt, list.some(s => (s.a === 2 && (s.mode === 2 || s.mode === 3)) || (s.b === 2 && s.mode === 6)));
   }
 
-  const drawGround = s => { gl.useProgram(program); return draw(s); };
+  const drawGround = (s, peaks) => {
+    if (peaks) return drawPeaks(s, peaks);
+    gl.useProgram(program);
+    return draw(s);
+  };
   const restoreMain = () => gl.useProgram(program);
 
   // Dynamic resolution: drop the buffer scale when frames run long, recover when they are quick.

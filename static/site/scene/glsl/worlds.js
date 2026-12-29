@@ -659,20 +659,24 @@ void main() {
       // The early inclined streams spread along the ring at different
       // rates, filling the final two gaps from opposite sides.
       float sweep=.48+.29*sin(arc+1.63*rr)+.18*cos(2.*arc+rr)+.12*(band-.5);
-      cover*=smoothstep(sweep-.17,sweep+.17,1.37*(1.-engage)-.18);
+      float arrival=1.37*(1.-engage)-.18-sweep;
+      cover*=smoothstep(-.17,.17,arrival);
       float shock=0.;
       if (broke > 0.0) {
         // Torn away from the blow outward, grain by grain.
         float grit = wN(vec3(vD * 13.0, 3.0)) * .6 + wN(vec3(vD * 31.0, 9.0)) * .4;
         float front=2.9*broke-1.1*(1.-dot(vD/max(q,1e-3),vAt.xy))-.7*grit;
         cover *= 1.-smoothstep(-.12,.12,front);
-        shock=ridge(front+.13,.21);
+        shock=.67*ridge(front+.13,.21)+.56*ridge(front+.065,.067+footprint);
       }
       vec3 light = vSun * dark + vGlow * .8 + .14;
       vec3 amber = mix(vec3(.94,.355,.068), vec3(1.,.83,.52), smoothstep(.32,.76,band));
       vec3 dust = amber * (.58 + .91 * band) * light;
       float braid = ridge(rr - 1.79, .045 + footprint) + .62 * ridge(rr - 2.18, .022 + footprint);
       dust += vec3(1.,.64,.22) * (.16 + .58*braid) * (.31 + dark);
+      // Sunlight on the newly exposed ice traces the two closing gaps.
+      float glint=ridge(arrival-.066,.082+footprint)*smoothstep(.0,.15,engage);
+      dust+=vec3(1.,.83,.56)*glint*dark*(.29+.71*braid);
       dust += vec3(1.,.71,.34) * crest * (1.25 + 2.8 * braid);
       dust=mix(dust,vec3(.67,.83,1.)*(.09+dark*.42+vGlow*.58),fine*(.19+.61*track));
       dust*=.20+smoothstep(.0,.24,vSun.x+.32*vGlow.x)*.80;

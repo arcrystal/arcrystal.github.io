@@ -4,7 +4,7 @@
 import { VORTEX_JOBS } from './vortex.js';
 import { AFTERIMAGE_JOBS } from './afterimage.js';
 import { UNIT_PROGRAMS } from './glsl/units.js';
-import { VERTEX } from './glsl/index.js';
+import { VERTEX, PEAKS_JOB } from './glsl/index.js';
 import { BOARD3D_FS, BOARD3D_BLIT } from './glsl/board3d.js';
 
 export function collectPrimeJobs() {
@@ -15,6 +15,7 @@ export function collectPrimeJobs() {
       blend: name === 'stormLight' ? 'opaque' : 'over',
       grid: true,
     })),
+    PEAKS_JOB,
     ...AFTERIMAGE_JOBS.map(({ name, vs, fs }) => ({
       name, vs, fs, depth: 24,
       blend: ['nightSky', 'studio'].includes(name) ? 'opaque'

@@ -46,6 +46,15 @@ async function playback() {
   const { SUMMIT_CELLS, summitFrame } = await import('/static/site/scene/glsl/folio.js');
   const canvas = document.querySelector('canvas.scene'), gl = canvas.getContext('webgl2');
   const frame = () => new Promise(requestAnimationFrame);
+  // The flight restores the page program after its draw. Observe the
+  // actual canvas draw, excluding offscreen warmup and snapshot passes.
+  const draw = gl.drawArrays.bind(gl);
+  let range = null;
+  gl.drawArrays = (...args) => {
+    const p = gl.getParameter(gl.CURRENT_PROGRAM);
+    if (p && !gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) && gl.getUniformLocation(p, 'uClouds')) range = p;
+    draw(...args);
+  };
   function seek(P, style = 'folio') {
     const el = document.querySelector(`.seam-hold[data-to="${style}"]`);
     const wrap = el.closest('.seam-wrap');
@@ -71,18 +80,26 @@ async function playback() {
     let state;
     const deadline = performance.now() + 15000;
     do {
+      range = null;
       await frame();
-      const program = gl.getParameter(gl.CURRENT_PROGRAM);
+      const program = range || gl.getParameter(gl.CURRENT_PROGRAM);
       const get = name => gl.getUniform(program, gl.getUniformLocation(program, name));
       // Before Photography opens, transit.js draws the settled glass directly
       // (mode 0, h = 1 - p). Only the incoming flight binds the terrain.
       const flight = style === 'folio';
-      state = {
+      // The dedicated program receives P directly. Keep the shared
+      // program check for comparisons with older builds via --base.
+      state = range ? {
+        P: get('uH'), ready: get('uRelief'), plate: get('uPlateOn'), speed: get('uVel'),
+        terrain: get('uTerrain'), paint: get('uReach'), detail: get('uTerrainDetail'), clouds: get('uClouds'),
+      } : {
         mode: get('uMode'), from: get('uA'), to: get('uB'), P: transitP(flight ? get('uH') : 1 - get('uH')),
         ready: get('uIceReady'), plate: get('uPlateOn'), speed: get('uVel'),
       };
-      const route = flight ? state.mode === 8 && state.from === 2 && state.to === 4 && state.ready
-                           : state.mode === 0 && state.from === 4 && state.to === 5;
+      const mountains = range
+        ? state.terrain === 4 && state.paint === 5 && state.detail === 6 && state.clouds === 8
+        : state.mode === 8 && state.from === 2 && state.to === 4;
+      const route = flight ? mountains && state.ready : state.mode === 0 && state.from === 4 && state.to === 5;
       if (!route || !state.plate || Math.abs(state.P - P) > .001 ||
           (glass && Math.abs(state.speed) > .005) ||
           (P === -.2 && Math.abs(state.speed) > .1)) continue;

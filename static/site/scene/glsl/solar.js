@@ -72,7 +72,8 @@ vec3 solPhotosphere(vec3 n, float t, float pulse, vec3 stage, float px, float P)
   float delay=.031*length(n.xy)+.006*n.x+.004*n.y+.018*(field-.5)+.005*(cells-.5);
   float age=P-.354-delay;
   float burning=smoothstep(-.006,.007,age);
-  float spark=solBell(age/.0064);
+  // Concentrate the ignition light along the moving edge of the flame.
+  float spark=.64*solBell(age/.0064)+.55*solBell(age/.0032);
   float core=1.-smoothstep(.0,.72,length(n.xy));
   float young=1.-burning;
   energy+=young*(.095*core-.128+.31*drift.x)+spark*(.31+.31*field);
@@ -101,7 +102,8 @@ vec3 solPhotosphere(vec3 n, float t, float pulse, vec3 stage, float px, float P)
   float hot=smoothstep(-.0007,.006,breach);
   vec3 exposed=mix(vec3(.013,.041,.143),vec3(1.61,1.94,2.41),smoothstep(.17,.87,energy));
   exposed+=vec3(.36,.59,1.)*(.055+lace*.36+lip);
-  return mix(fire,exposed,hot)+vec3(2.1,1.65,.86)*shock*(.18+1.34*flux*flux);
+  vec3 rim=mix(vec3(2.1,1.65,.86),vec3(1.32,1.74,2.23),smoothstep(-.0004,.0021,breach));
+  return mix(fire,exposed,hot)+rim*shock*(.18+1.34*flux*flux);
 }
 
 // Height and width evolve independently. In the eruption the flux

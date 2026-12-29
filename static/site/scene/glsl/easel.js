@@ -88,6 +88,23 @@ vec3 esRoom(vec2 q, vec2 px, float t) {
     floorCol*=1.-(.43*umbra+.4*exp(-dot(oc,oc)))*smoothstep(.61,.87,t);
   }
   vec3 room=mix(wall,floorCol,smoothstep(-.004,.005,board))*(1.-.19*exp(-abs(board)*83.));
+  // A few dust motes in the shaft from the window. Their parallax
+  // follows the distance to the wall as the easel fills the frame.
+  float angle=q.x-.72*q.y+b.x;
+  float shaft=exp(-6.7*angle*angle)*smoothstep(.16,.78,t);
+  if(shaft>.004){
+    float move=t+.8*uEasel[1].w;
+    vec2 cell=q*16.-vec2(.19,.61)*move;
+    vec2 tag=floor(cell);
+    vec2 grain=hash2(tag+1.04);
+    vec2 centre=.16+.67*grain+.10*sin(17.*grain+move*vec2(1.32,2.8));
+    vec2 d=fract(cell)-centre;
+    float radius=.012+.027*grain.y;
+    float near=exp(-dot(d,d)/(radius*radius));
+    float plume=exp(-61.*dot(d,d));
+    room+=mix(vec3(.98,.89,.58),vec3(.67,.51,.305),uNight)
+        *shaft*(.042*light+.012+(.48*near+.072*plume)*smoothstep(.34,.97,grain.x));
+  }
   return mix(ice,room,sun);
 }
 
@@ -114,20 +131,48 @@ vec3 esPot(vec3 room,vec2 q,float aa,float t) {
   if(p.y<-.085 && p.x<.175){
     for(int i=0;i<9;i++){
       float id=float(i),seed=hash(vec2(id,1.8));
-      float a=(id-4.)*mix(.087,.146,wide)+.103*(seed-.5);
+      float a=(id-4.)*mix(.09,.14,wide)+.176*(seed-.5);
       vec2 b=rot(a)*(p+vec2(.0,.039));
-      float width=.0027+.0024*seed, y=-b.y, length_=.152+.076*hash(vec2(id,3.));
-      float tip=y-length_, h=tip/.043;
-      float r=abs(b.x);
-      float brass=smoothstep(-.048,-.045,tip);
-      float hair=width*(1.+.74*brass)*(1.+.34*sin(4.*h))*(1.-.93*smoothstep(.38,1.,h)*step(.49,seed));
-      float mask=(1.-smoothstep(-aa,aa,max(r-hair,tip-.043)))*smoothstep(.061,.071,y);
-      vec3 ferrule=mix(vec3(.206,.169,.123),vec3(.912,.843,.654),.51-.48*sin(5.*b.x/hair));
+      float y=-b.y, width=.00294+.0019*seed;
+      float tip=y-(.154+.073*hash(vec2(id,3.)));
+      float h=clamp(tip/(.033+.01*seed),0.,1.24);
+      float cut=hash(vec2(id,9.1));
+      // A mix of flat, filbert and pointed rounds. The wet ends
+      // clump and take a little bend away from the shaft.
+      b.x+=width*h*h*(.99*seed-.55);
+      float hairLine=noise(vec2(781.*b.x+17.*id,29.*tip));
+      float hair=width*(1.46+.48*seed)*(.93+.1*hairLine);
+      float end=tip-(.033+.01*seed);
+      if(cut<.33) {
+        hair*=1.+.39*h;
+        end+=b.x*(.74-seed);
+      } else if(cut<.69) {
+        hair*=.99+.22*sin(PI*h);
+        end=max(end,length(vec2(b.x,max(0.,end+hair)))-hair);
+      } else {
+        hair*=.99+.17*sin(TAU*h)-.91*smoothstep(.27,1.,h);
+      }
+      float crimp=.036+.013*cut;
+      float collar=smoothstep(-crimp-aa,-crimp+aa,tip);
+      float steel=width*(1.24+.45*smoothstep(-crimp,.0,tip));
+      float stroke=mix(mix(width,steel,collar),hair,smoothstep(-aa,aa,tip));
+      float mask=(1.-smoothstep(-aa,aa,max(abs(b.x)-stroke,end)))*smoothstep(.061,.071,y);
+      float u=clamp(b.x/max(stroke,aa*.5),-1.,1.);
+      float shine=exp(-abs(u+.39)*6.3);
+      float joint=min(abs(tip+crimp-.004),abs(tip+crimp-.008));
+      float rings=exp(-joint*949.);
+      vec3 ferrule=mix(vec3(.147,.112,.083),vec3(.759,.681,.508),.53-.45*sin(3.77*u));
+      ferrule+=vec3(.76,.89,.96)*(.74*shine+.23*exp(-abs(u-.86)*8.));
+      ferrule*=1.-.54*rings-.56*exp(-abs(tip+.002)*510.);
       vec3 wood=mix(vec3(.172,.066,.03),vec3(.68,.358,.118),seed);
-      vec3 dye=seed<.36?vec3(.051,.129,.116):seed<.69?vec3(.645,.186,.031):vec3(.935,.575,.132);
-      vec3 hairs=mix(vec3(.37,.21,.112),dye,smoothstep(.04,.85,h+noise(vec2(620.*b.x,id))*.27));
-      vec3 br=mix(mix(wood,ferrule,brass),hairs,smoothstep(-aa,aa,tip));
-      col=mix(col,br*(1.-.32*b.x/hair),mask);
+      wood=wood*(1.-.4*u)+shine*.18;
+      vec3 dye=seed<.36?vec3(.022,.108,.094):seed<.69?vec3(.61,.108,.012):vec3(.931,.462,.041);
+      float wet=smoothstep(.2,.78,h+hairLine*.35);
+      vec3 fibres=mix(vec3(.198,.071,.026),vec3(.636,.382,.133),cut);
+      vec3 hairs=mix(fibres,dye,wet)*(.59+.73*hairLine)*(1.-.45*u);
+      hairs+=vec3(.71,.502,.314)*shine*wet*smoothstep(.29,.64,hairLine);
+      vec3 br=mix(mix(wood,ferrule,collar),hairs,smoothstep(-aa,aa,tip));
+      col=mix(col,br*mix(vec3(1.),vec3(.84,.75,.67),uNight),mask);
     }
   }
   float side=p.x/.054;
@@ -137,7 +182,15 @@ vec3 esPot(vec3 room,vec2 q,float aa,float t) {
   float pot=max(edge,max(lip-p.y,p.y+.005*side*side));
   float gleam=exp(-pow(abs(side+.54)*6.,2.));
   vec3 glaze=mix(vec3(.037,.071,.068),vec3(.307,.469,.411),smoothstep(-.64,.84,-side));
-  glaze+=vec3(.38,.38,.321)*gleam*(.61+.2*sin(170.*v))+.025*noise(q*480.);
+  float clay=noise(p*vec2(644.,386.));
+  float glazeWave=sin(172.*v+1.8*clay+.78*side);
+  float pane=exp(-pow(abs(side+.585+.043*glazeWave)*9.7,2.))*
+             (1.-smoothstep(.34,.61,abs(v-.312)));
+  glaze*=.933+.094*clay+.044*glazeWave;
+  glaze+=vec3(.29,.35,.382)*gleam*.55+vec3(.32,.378,.414)*pane;
+  glaze+=vec3(.269,.184,.085)*exp(-abs(side-.9)*11.);
+  glaze*=1.-.46*exp(-abs(v-.078)*62.)-.38*smoothstep(.915,.96,v);
+  glaze=mix(glaze,vec3(.073,.137,.125),smoothstep(.755,.981,clay)*.41);
   float drip=noise(vec2(329.*p.x,v*5.))+noise(q*420.)*.25;
   glaze=mix(glaze,vec3(.823,.529,.191),smoothstep(.88,.93,drip-v));
   glaze*=1.-.61*smoothstep(.72,1.,v);
@@ -257,18 +310,52 @@ vec3 esField(vec3 col,vec2 q,float aa,float P,float mapScale,float pitch) {
   float distanceToFace=sdBox(f,box.xy,box.z);
   float faceAA=aa*mix(1.,1./max(.04,abs(c)),smoothstep(.8,1.,abs(f.y/box.y)));
   float face=(k>.52 && k<1.6 && abs(c)*D>box.w) ? 1.-smoothstep(-faceAA,faceAA,distanceToFace) : 0.;
-  if (abs(s)*D>box.y) {
-    float ky=(D*s-sign(s)*box.y)/(D*s-q.y*c);
-    // The selvage wraps the two semicircular ends as they square up.
-    float chord=max(.0,abs(q.x*ky)-box.x+box.z);
-    float rim=box.y-box.z+sqrt(max(0.,box.z*box.z-chord*chord));
-    ky=(D*s-sign(s)*rim)/(D*s-q.y*c);
+  // The lifting stretcher shades the timber behind its lower edge.
+  if (k>.52 && k<1.6 && abs(c)>.06 && t<.92) {
+    float raise=smoothstep(.04,.26,t)*(1.-smoothstep(.64,.92,t));
+    vec2 offset=vec2(.013,.021/c)*raise;
+    float penumbra=sdBox(f-offset,box.xy,box.z);
+    col*=1.-.38*raise*smoothstep(.06,.35,abs(c))*(1.-smoothstep(-.012,.023,penumbra));
+  }
+  if (s*D>box.y && D*s>q.y*c) {
+    // Intersect the wrapped side of the stretcher, including the two
+    // rounded ends. A projected strip of fixed thickness pulls away
+    // from the turf when the long face turns nearly edge on.
+    vec2 ray=vec2(abs(q.x),q.y*c-D*s);
+    float ky=(s*D-box.y)/(-ray.y);
+    float beyond=ray.x*ky-(box.x-box.z);
+    vec2 normal=vec2(0.,1.);
+    float silhouette=-aa;
+    if (beyond>0.) {
+      vec2 corner=vec2(beyond,box.z);
+      float ray2=dot(ray,ray);
+      float offset=(ray.x*corner.y-ray.y*corner.x)*inversesqrt(ray2);
+      silhouette=offset-box.z;
+      // Near root of the ray in the circular end, measured from the
+      // top tangent. Evaluate in local coordinates even on small screens.
+      float delta=-dot(corner,ray)/ray2-sqrt(max(0.,(box.z*box.z-offset*offset)/ray2));
+      ky+=delta;
+      normal=(corner+delta*ray)/box.z;
+    }
     float lz=-s*q.y*ky+c*D*(1.-ky);
-    vec2 edge=vec2(q.x*ky,lz);
-    float thick=sdBox(edge,vec2(box.x,box.w),.0013);
+    float thick=max(silhouette,abs(lz)-box.w);
     if(ky>.5&&ky<1.6&&thick<aa){
-      vec3 trim=mix(vec3(.42,.317,.18),vec3(.93,.828,.662),.65-.28*lz/box.w);
-      col=mix(col,trim*(.96+.07*noise(edge*531.)),1.-smoothstep(-aa,aa,thick));
+      float x=q.x*ky;
+      float across=lz/box.w;
+      vec2 stitch=vec2(x+sign(x)*box.z*(asin(clamp(normal.x,0.,1.))-normal.x),lz);
+      float tooth=noise(stitch*vec2(840.,460.))-.5;
+      float thread=sin(1530.*stitch.x+tooth*1.7)/(1.+1600.*aa);
+      float fold=exp(-abs(abs(across)-.73)*11.);
+      float edgeLight=exp(-abs(1.-abs(across))*9.);
+      float lit=clamp(.64-.34*across-.34*sign(x)*normal.x,.0,1.);
+      vec3 trim=mix(vec3(.38,.234,.115),vec3(.984,.867,.681),lit);
+      trim*=.94+.12*tooth+.10*thread-.17*fold+.18*edgeLight;
+      // The lap of the folded linen hides the ends of the little tacks.
+      vec2 tack=vec2(mod(stitch.x+.027,.054)-.027,lz+.0005);
+      float stud=length(tack*vec2(.80,1.));
+      trim=mix(trim,vec3(.27,.147,.066),.84*(1.-smoothstep(.001,.0018+aa,stud)));
+      trim+=vec3(.76,.56,.29)*exp(-dot(tack+.00052,tack+.00052)/(.00000045+aa*aa));
+      col=mix(col,trim,1.-smoothstep(-aa,aa,thick));
     }
   }
   if(face<=0.)return col;
@@ -285,7 +372,7 @@ vec3 esField(vec3 col,vec2 q,float aa,float P,float mapScale,float pitch) {
     vec2 xz=vec2(.5*PK_SIZE)+f*m;
     vec4 land=pkT(xz);
     float fp=mapScale*pose.z/(R.y*uEasel[1].x);
-    surface=dewDisplay(pkTone(ptStudio(xz,P,fp,pitch,land)));
+    surface=pkDisplay(pkTone(ptStudio(xz,P,fp,pitch,land)));
     float edge=1.-smoothstep(.0,max(.0027,aa),abs(distanceToFace));
     // Canvas edge, rolled hems and the contact shadow of the clamp.
     float shade=exp(-max(.0,box.y-f.y)*70.)*(1.-smoothstep(.058,.079,abs(f.x-.005)));
@@ -334,11 +421,30 @@ vec3 esStudio(vec2 q,vec2 px,float P,float mapScale,float pitch) {
     if(edge>.029)continue;
     vec2 n=vec2(-axis.y,axis.x)*normal;
     vec2 light=vec2(dot(axis.xy,vec2(.61,.79)),dot(n,vec2(.61,.79)));
+    // Follow the tangent at this point on the bend, through to straight
+    // wood. The curved strip has a cut end and a continuous side wall.
+    if(arc){
+      float k=axis.z/b.z,a=st.x*k;
+      light=vec2(dot(light,vec2(cos(a),-sin(a)))/max(.56,1.+k*st.y),
+                 dot(light,vec2(sin(a),cos(a))));
+    }
     float rising=smoothstep(.025,.27,t);
-    float under=sdBox(st-(.006+.005*sin(cure*PI))*light*rising,b.zw,.001*cure);
-    col*=1.-(.23+.15*cure)*rising*(1.-smoothstep(-.002,.011,under));
-    float edge2=sdBox(st-.004*light*cure,b.zw,.001*cure);
-    col=mix(col,vec3(.255,.126,.064),cure*(1.-smoothstep(-aa,aa,edge2)));
+    float inAir=4.*cure*(1.-cure);
+    float under=sdBox(st-(.008+.008*inAir)*light*rising,b.zw,.001*cure);
+    col*=1.-(.25+.17*cure)*rising*(1.-smoothstep(-.002,.012,under));
+    if(edge>-aa && rising>0.){
+      vec2 span=light*rising*(.004+.005*inAir+.002*(1.-cure));
+      vec2 outward=vec2(-light.y,light.x);
+      // The swept rectangle is clipped by the two tangents of the cut.
+      float cap=abs(dot(st,outward))-dot(b.zw,abs(outward));
+      float side=max(cap,sdBox(st-.5*span,b.zw+.5*abs(span),.001*cure));
+      vec2 z=(sign(span)*st-b.zw)/max(vec2(.00001),abs(span));
+      float bevel=clamp(max(z.x,z.y),.0,1.);
+      vec3 section=mix(vec3(.189,.057,.037),vec3(.391,.191,.081),cure);
+      section*=.65+.54*(1.-bevel)+.07*sin(15.*bevel);
+      section+=vec3(.16,.093,.046)*step(z.y,z.x);
+      col=mix(col,section,rising*(1.-smoothstep(-aa,aa,side)));
+    }
     if(edge>aa)continue;
     vec2 uv=clamp(st/b.zw,-1.,1.);
     vec2 lanes=ES_LANES[i];
@@ -357,7 +463,14 @@ vec3 esStudio(vec2 q,vec2 px,float P,float mapScale,float pitch) {
       float chalk;
       float pixel=aa*TR_LANE*(lanes.y-lanes.x)*.5/b.w;
       vec3 lanesRGB=esLane(i,source,radial,S*R.y,pixel,chalk);
-      material=mix(lanesRGB,wood,finish)+vec3(.22,.145,.043)*exp(-pow(abs(progress-.26)*9.,2.))*(.36+chalk);
+      // A raking reflection follows the individual marks as the
+      // chalk sinks into the grooves. The last line ends in the clamp.
+      float clear=progress-.298+.023*sin(51.*st.x+radial*3.);
+      float line=exp(-clear*clear*245.)*finish*(1.-finish);
+      float wax=exp(-clear*clear*52.)*finish*(1.-finish);
+      material=mix(lanesRGB,wood,finish);
+      material+=vec3(1.,.73,.39)*(.43*wax+1.83*line*chalk);
+      material+=vec3(.51,.35,.19)*wax*exp(-8.*(uv.y+1.));
     }
     // Follow the last two lanes into the top clamp. Their stripe contracts
     // to the head of the brass screw as the first warm pigment falls.
@@ -368,6 +481,16 @@ vec3 esStudio(vec2 q,vec2 px,float P,float mapScale,float pitch) {
       float glint=smoothstep(.08,.49,cure)*(1.-smoothstep(.86,1.,t));
       material+=mix(vec3(.95,.85,.62),vec3(1.3,.64,.19),uNight)
                *exp(-dot(r,r)*mix(.54,1.35,uNight))*glint;
+    }
+    if(i==8 || i==7 || i==6){
+      float at=i==8?0.:(i==7?.59:.87)*b.z;
+      vec2 head=vec2(abs(st.x)-at,st.y);
+      float radius=i==8?.009:i==7?.004:.0048;
+      float turn=smoothstep(.48,1.,cure);
+      // Reflected light sweeps across the domed fixings as they seat.
+      float stripe=(head.y+.57*head.x)/radius+3.5-4.7*turn;
+      float rim=1.-smoothstep(.71,1.26,length(head)/radius);
+      material+=vec3(1.,.812,.53)*exp(-stripe*stripe*7.)*rim*turn;
     }
     col=mix(col,material,1.-smoothstep(-aa,aa,edge));
   }

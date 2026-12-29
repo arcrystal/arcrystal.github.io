@@ -2,28 +2,28 @@
 // knows where its forest, tarn or exposed ledge will rise. One year passes along Franconia Ridge,
 // across the Pemigewasset and toward the Presidentials, before the map becomes the existing glass.
 import { FT, TERRAIN, COVER, CANOPY } from '../terrain-plan.js';
-import { flightPeaks, pemiLoop } from '../white-mountains.js';
+import { flightPeaks } from '../white-mountains.js';
 import { PAINT } from '../paint-plan.js';
 import { EXAG, FLIGHT_GLSL } from '../peaks-flight.js';
 import { WEATHER_GLSL, THAW_REACH } from './peaks-weather.js';
+import { WIND_GLSL } from './peaks-wind.js';
+import { MAP_GLSL } from './peaks-map.js';
 import { PAINT_GLSL } from './paint.js';
 import { EASEL_GLSL } from './easel.js';
 
 const f = x => Number(x).toFixed(4);
 const summit = name => flightPeaks.find(p => p.name === name).p.map(f).join(', ');
-const pemi = [];
-for (const [x, z] of pemiLoop) {
-  const prev = pemi.at(-1);
-  pemi.push([x, z, prev ? prev[2] + Math.hypot(x - prev[0], z - prev[1]) : 0]);
-}
-const bounds = fn => [0, 1].map(i => f(fn(...pemi.map(v => v[i])))).join(', ');
 export const PEAKS_GLSL = /* glsl */ `
 uniform sampler2D uTerrainDetail;
+uniform sampler2D uReach;
+vec3 pkDisplay(vec3 c) {
+  c = max(c, 0.);
+  return mix(12.92*c, 1.055*pow(c,vec3(1./2.4))-.055, step(vec3(.0031308),c));
+}
 const float PK_SIZE = ${f(TERRAIN.size)}, PK_EX = ${f(EXAG)}, PK_KMFT = ${FT};
-const vec4 PK_48[48] = vec4[48](${flightPeaks.map(p => `vec4(${f(p.p[0])}, ${f(p.p[1])}, ${f(p.ft)}, 0.0)`).join(', ')});
-const vec3 PK_PEMI[${pemi.length}] = vec3[${pemi.length}](${pemi.map(p => `vec3(${p.map(f).join(', ')})`).join(', ')});
 ${FLIGHT_GLSL}
 ${WEATHER_GLSL}
+${WIND_GLSL}
 
 // The height of solid ground and the top of standing water in unexaggerated kilometres, then
 // stream coverage and hardwood colour. The surveyed rock remains unchanged under the trees.
@@ -142,7 +142,10 @@ vec3 pkLand(vec2 xz, vec3 n, vec4 t, float fp, bool closeView, out vec3 nl) {
   vec3 decid = pkDeciduous(pkLeafAvg(hue), hue, bareBranch, open, mature, .5);
   vec3 evergreen = mix(PK_SPRUCE, PK_FIR, clamp(.38 + b.y + .4 * g.x, .0, 1.));
   evergreen *= vec3(1.0 + .1 * mature, 1.0 - .2 * mature, 1.);
-  evergreen += vec3(.057, .087, .012) * open * (1. - mature);
+  // Pale shoots on the spruce tips catch the first clear light. Keep
+  // the old needles dark in the gaps between the flowering hardwoods.
+  float shoot = open*(1.-mature)*smoothstep(-.71,.26,.44*d.x+g.y+.19*b.x);
+  evergreen += vec3(.087,.144,.026)*shoot;
   // Spring colour reads at three distances: ribbons of flowering hardwoods,
   // copses on the near shoulder, then individual crowns among the new leaves.
   // Keep those stands as lighter hardwoods once their petals have fallen.
@@ -151,16 +154,23 @@ vec3 pkLand(vec2 xz, vec3 n, vec4 t, float fp, bool closeView, out vec3 nl) {
   vec2 relief = crowns.ba;
   if (pkLeafOut > .0) {
     vec4 copse = pkDT(xz + .037 * g, .62, fp);
-    float buds = -.54 * b.y - .62 * g.y + .76 * copse.g + .68 * d.y + .81 * grain;
-    float stand = smoothstep(.075, .52, buds);
+    float buds = -.57*b.y - .57*g.y + .8*copse.g + .59*d.y + .71*grain + .094*d.x;
+    float stand = smoothstep(.011, .529, buds);
     spruce *= 1. - .64 * mature * stand;
     decid += vec3(.037, .024, .004) * mature * stand;
     relief += .39 * mature * copse.ba;
-    float timing = pkLeafOut - .47 * grove;
-    bloom = smoothstep(.06, .39, timing) * (1. - smoothstep(.08, .67, mature))
-          * (1. - snow) * stand;
-    flowers = mix(vec3(.95, .163, .212), vec3(1.26, .74, .68),
-                  smoothstep(-.73, .67, .67 * g.x + .53 * b.x + .9 * d.x + .34 * grain));
+    // A wave of buds follows the melt uphill. A copse in the lee keeps
+    // its blossom for a few more turns of the wind than the valley floor.
+    float warm = dot(n.xz,PK_SUN.xz) + .56*copse.g + .283*b.y;
+    float timing = pkLeafOut-.56*grove+.178*warm;
+    float fade = smoothstep(.057,.58,mature+.107*warm);
+    bloom = smoothstep(.055,.418,timing)*(1.-fade)*(1.-snow)*stand;
+    float crown = smoothstep(-.66,.59,.63*g.x+.45*b.x+.68*d.x+.48*grain);
+    float pale = smoothstep(.12,.88,timing);
+    flowers = mix(vec3(.852,.103,.178),vec3(1.17,.737,.726),crown*(.65+.32*pale));
+    // Cool branches in the interior, silk only on the outer crowns.
+    flowers *= .69+.31*smoothstep(-.31,.53,d.x+.44*copse.g+.11*warm);
+    bloom *= .91+.09*smoothstep(-.62,.16,d.x);
   }
   vec3 forest = mix(mix(decid, evergreen, spruce), flowers, bloom);
   forest *= max(.27, .96 + .19 * b.x + .24 * g.y + .14 * d.x + .39 * d.y + .63 * grain);
@@ -193,7 +203,8 @@ vec3 pkLand(vec2 xz, vec3 n, vec4 t, float fp, bool closeView, out vec3 nl) {
     vec3 nc = normalize(vec3(o.x, mix(h + .41, .53, pine), o.y));
     vec3 leaf = pkDeciduous(mix(pkLeaf(hue, c.z), pkLeafAvg(hue), .44), hue, bareBranch, open, mature, c.z);
     vec3 tree = mix(leaf, evergreen * (.68 + .63 * c.z), pine);
-    tree = mix(tree, flowers, bloom);
+    float bud = smoothstep(.12,.87,nc.y+.19*twig.x);
+    tree = mix(tree,flowers*(.63+.63*bud),bloom*(.58+.42*bud));
     tree = mix(tree, forest, .27) * (1. + .41 * twig.x + .31 * twig.y);
     tree = mix(tree, PK_SNOW, boughs * smoothstep(.12, .98, nc.y + .28 * o.x + .15 * g.y));
     vec3 under = mix(forest * .53, PK_SNOW * .62, snow);
@@ -211,11 +222,29 @@ vec3 pkLand(vec2 xz, vec3 n, vec4 t, float fp, bool closeView, out vec3 nl) {
   // Close the gaps of warm light as the canopy thickens. The sunlit
   // shoulders keep their lighter tips above the deeper summer greens.
   forest*=1.-vec3(.215,.062,.018)*mature*(1.-uNight)*(.95-.25*max(.0,dot(nl,PK_SUN)));
+  float silk = pkSpring*open*(1.-bloom)*(1.-snow);
+  // Transmitted light in the new leaves warms their thin tips. A
+  // little of it reaches the shadow side of each opening in the cloud.
+  forest += vec3(.064,.108,.026)*silk*(.56+.44*nl.y);
+  forest += flowers * bloom * pkBloomLight * vec3(.142,.074,.085)*smoothstep(.31,.87,nl.y);
+  forest*=mix(vec3(1.),vec3(.9,.958,1.),silk*(1.-uNight));
+  forest*=mix(vec3(1.),vec3(.72,.84,1.06),mature*(1.-smoothstep(.04,.35,g.x))*(1.-uNight));
   // The summits remain bare in June and July. Light catches silver faces among the lichen,
   // wind-clipped shrubs and mats of sedge, with darker joints in the wet spring granite.
   vec3 sedge = mix(vec3(.32, .19, .07), vec3(.21, .26, .083), open);
   sedge = mix(sedge, evergreen, .62 * smoothstep(-.05, .29, g.y + .35 * d.y));
   vec3 granite = mix(vec3(.18, .17, .17), vec3(.49, .45, .42), clamp(.51 + .42 * g.y + d.x, .0, 1.));
+  // Narrow ledges cut back through the lichen. Anchoring both the
+  // planes and their light in the granite keeps them under the snow.
+  if (rock>.01 && closeView) {
+    vec2 joint=pkDT(xz*vec2(.78,1.96)+.069*g+.008*d,.68,fp*1.8).rg;
+    float cut=joint.y+.42*joint.x+.29*d.y+.12*grain;
+    float slip=smoothstep(.025,.24,cut)-smoothstep(.23,.46,cut);
+    float jointLight=smoothstep(-.11,.46,joint.x+.19*grain);
+    granite*=.72+.33*jointLight+.19*joint.y+.20*slip;
+    granite+=vec3(.144,.131,.12)*slip*jointLight;
+    nl=normalize(nl+vec3(joint.x,.0,joint.y)*rock*(.34-.21*snow));
+  }
   granite *= 1.0 - .36 * pkSpring * smoothstep(-.22, .49, g.x);
   vec3 land = mix(mix(forest, sedge * (.92 + .5 * d.y), alpine), granite, rock);
   return mix(land, PK_SNOW * (.92 + .11 * d.y), snow * (1. - trees));
@@ -258,74 +287,9 @@ vec3 pkReflect(vec3 p, vec3 rr) {
   return pkSky(rr, p);
 }
 ${PAINT_GLSL}
-// The trail of the Pemi Loop as far as upto (0..1 of its length): the distance to it, and how far
-// along it the nearest point is (km).
-const float PK_LOOP_KM = ${f(pemi.at(-1)[2])};
-float pkTrail(vec2 xz, float upto, out float along) {
-  float d = 1e9;
-  along = 0.0;
-  // Only pixels near the loop need to visit the trail segments. Distances along the
-  // route are precomputed, including the two out-and-back summit spurs.
-  if (any(lessThan(xz, vec2(${bounds(Math.min)}) - 1.)) ||
-      any(greaterThan(xz, vec2(${bounds(Math.max)}) + 1.))) return d;
-  for (int i = 0; i + 1 < ${pemi.length}; i++) {
-    vec3 a = PK_PEMI[i], ab = PK_PEMI[i + 1] - a;
-    float remain = upto - a.z;
-    if (remain <= 0.) break;
-    vec2 pa = xz - a.xy;
-    float u = clamp(dot(pa, ab.xy) / dot(ab.xy, ab.xy), 0., min(1., remain / ab.z));
-    vec2 delta = pa - ab.xy * u;
-    float dd = dot(delta, delta);
-    if (dd < d) { d = dd; along = a.z + ab.z * u; }
-  }
-  return sqrt(d);
-}
+${MAP_GLSL}
 // Narkowicz's fit of the ACES filmic curve.
 vec3 pkTone(vec3 x) { x = max(x * .9, vec3(0.)); return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0.0, 1.0); }
-// The map's marks as it is seen from straight above: contour lines drawing themselves in, low to high
-// (every 200 ft, stronger every 1,000), the Pemi Loop's trail, the 48; fading as the window is leaded.
-// kpx: pixels a km; plan: how straight down the camera looks.
-vec3 pkMarks(vec3 col, vec2 xz, float ft, float P, float kpx, float plan) {
-  if (plan <= 0.0 || P < .6) return col;
-  float lead = smoothstep(1.0, 1.088, P);
-  float rise = mix(600.0, 6600.0, smoothstep(.8, .97, P));
-  float w = max(.5, fwidth(ft));
-  float c200 = abs(fract(ft / 200.0 + .5) - .5) * 200.0, c1000 = abs(fract(ft / 1000.0 + .5) - .5) * 1000.0;
-  float minor = (1. - smoothstep(w * .11, w * .94, c200)) * (1. - smoothstep(32., 115., w));
-  float line = max(.29 * minor, 1. - smoothstep(w * .13, w * .94, c1000)) * (1.0 - lead);
-  float drawn = (1. - smoothstep(rise - 60., rise + 60., ft)) * plan;
-  vec3 ink = mix(vec3(.33, .19, .041), vec3(.95, .72, .345), smoothstep(.9, 1.02, P));
-  ink *= mix(vec3(1.), vec3(1.24,.95,.69),uNight);
-  col *= 1. - mix(.44,.31,uNight) * plan;
-  col = mix(col, ink, line * drawn * .54);
-  col += vec3(1.0, .85, .55) * exp(-pow(abs(ft - rise) / 72.0, 2.0)) * line * plan * 2.0;
-  float upto = PK_LOOP_KM * smoothstep(.853, .99, P);
-  float along, dT = pkTrail(xz, upto, along) * kpx;
-  float dash = .5 + .5 * smoothstep(-.64, -.18, cos(along * 11.));
-  float trace = plan * (1. - lead);
-  col = mix(col, vec3(.048, .009, .003), (1. - smoothstep(1.8, 3., dT)) * trace);
-  col = mix(col, vec3(1.46, .18, .024) * dash, (1. - smoothstep(.9, 1.95, dT)) * trace);
-  col += vec3(2.2, 1.12, .28) * exp(-dT * .34 - abs(upto - along) * .89) * trace;
-  float tri = 100.;
-  for (int k = 0; k < 48; k++) {
-    vec2 d = (xz - PK_48[k].xy) * kpx;
-    if (dot(d, d) > 100.0) continue;
-    float s = 4.2 + 2.75 * (PK_48[k].z - 4000.0) / 2300.0;
-    tri = min(tri, max(abs(d.x) * .866 + d.y * .5, -d.y) - s * .5);
-  }
-  float marks = trace * smoothstep(.872, .933, P);
-  col = mix(col, vec3(.026, .009, .003), (1. - smoothstep(.7, 1.8, tri)) * marks);
-  return mix(col, vec3(1.77, 1.12, .39), (1. - smoothstep(-.53, .66, tri)) * marks);
-}
-// The last sun catches the water. The same light picks up the contour lines when the
-// landscape is flat. Use the identical shading on both sides of the 3D → map boundary.
-vec3 pkPaper(vec3 alb, vec3 n, vec4 tt) {
-  float direct = max(dot(n, PK_SUN), 0.);
-  vec3 lit = alb * (pkDay * direct + pkAmbient * (.55 + .45 * n.y));
-  float streams = smoothstep(.42, 1., tt.b);
-  lit = mix(lit, mix(vec3(.96,.62,.2),vec3(.44,.27,.08),uNight), streams * .74);
-  return mix(lit, vec3(.03, .166, .236), step(PK_WET, tt.g - tt.r));
-}
 
 // One narrow spine of warm light. Follow the high saddle from Lincoln
 // to Lafayette through the painted relief, sunlit granite and gilt came.
@@ -335,62 +299,150 @@ float pkFranconia(vec2 xz,float ft){
   return (1.-smoothstep(.04,2.45,dot(d,d)))*smoothstep(3900.,5000.,ft);
 }
 
+// The window reflection in the wet oil narrows onto the high points
+// as the sheet rises. Carry its warm edge across the same saddle that
+// catches the last light on the way back up.
+vec3 pkFirstLight(vec2 xz, float height, float convex, float crest,
+                  float outward, float shadow, float P) {
+  float sweep=smoothstep(.178,.321,P)*(1.-smoothstep(.36,.485,P));
+  float roll=dot(xz-vec2(25.,31.),vec2(.74,.67));
+  float at=roll+2.65*height-1.7*crest-119.*(P-.312);
+  float fold=pkDT(xz,1.63,.031).g;
+  float passage=at+.54*fold;
+  float broad=exp(-.024*passage*passage);
+  float thread=exp(-.46*passage*passage);
+  vec4 grit=pkDT(xz+fold*.071,.87,.018);
+  float facet=grit.y+.54*grit.x-.27*grit.b+.48*fold;
+  float edge=smoothstep(.027,.168,convex+.045*facet)*smoothstep(.74,1.49,height);
+  float ridge=edge*edge*(.24+1.28*smoothstep(-.26,.61,facet));
+  float sheen=shadow*(.17+.83*smoothstep(.0,.79,outward));
+  float rim=ridge*(.076+.41*broad+.78*thread)*(.42+.95*crest);
+  vec3 amber=mix(vec3(1.47,.736,.186),vec3(.79,.319,.089),uNight);
+  vec3 sky=mix(vec3(.082,.091,.137),vec3(.018,.021,.049),uNight);
+  return sweep*(amber*rim*sheen+sky*(.24+.14*facet+.52*ridge)*(1.-.81*sheen));
+}
+
+// Allow for the western side of the Loop on narrow screens. Compose
+// the atlas during the existing ascent. The low flight and the resting
+// window both retain their original framing.
+float pkMapOffset() {
+  float trailWest=PK_SIZE*.5-PK_WEST;
+  return min(0.,.398*fgSpan()*R.x/R.y-trailWest);
+}
+
 vec3 pkFinale(vec2 px, float P) {
-  vec2 xz = fgMap(px) + uGlass.zw*smoothstep(1.005,1.195,P);
+  vec2 framing = mix(vec2(pkMapOffset(),0.),uGlass.zw,smoothstep(1.005,1.195,P));
+  vec2 xz = fgMap(px) + framing;
   float kpx = R.y / fgSpan(), fp = 1.0 / kpx;
   vec4 tt = pkT(xz);
   vec3 n = pkNormal(xz, fp), nl;
   vec3 alb = pkLand(xz, n, tt, fp, true, nl);
   float crest=pkFranconia(xz,tt.r/PK_KMFT);
   alb*=1.+vec3(.37,.19,.055)*crest;
-  vec3 M = pkTone(pkMarks(pkPaper(alb, n, tt), xz, tt.r / PK_KMFT, P, kpx, 1.0));
-  // Low ground seats first. On the far side of the field it takes
-  // longer for the high illuminated faces to fold down into the glass.
-  vec2 uv = px / R;
-  float ft = tt.r / PK_KMFT;
-  float height = smoothstep(1050.,5250.,ft);
-  float depth = .62*(1.-uv.y) + .38*height;
-  float local = P - .041*depth;
-  float lead = smoothstep(.994, 1.093, local)*smoothstep(.996, 1.02, P);
+  vec3 M = pkTone(pkContours(pkPaper(alb,n,tt),xz,tt.r/PK_KMFT,P,1.));
+  // Press the metal into the relief from the southwest, following
+  // the light uphill. Sample the whole network at one displaced point
+  // so lines meeting at a joint stay joined as they pull straight.
+  vec2 uv=px/R;
+  float ft=tt.r/PK_KMFT;
+  float high=smoothstep(1130.,5290.,ft);
+  float north=smoothstep(12.,61.,xz.y);
+  float east=smoothstep(9.,62.,xz.x);
+  float valley=.52*north + .32*east + .16*high;
+  float local=P-.071*valley;
+  float open=smoothstep(1.,1.021,P);
+  float wire=smoothstep(.979,1.043,local)*open;
+  float seat=smoothstep(.995,1.069,local);
+  float light=smoothstep(1.009,1.078,local)*open;
+  float settle=smoothstep(1.081+.052*valley,1.155+.041*valley,P);
+  vec2 slope=-n.xz/max(.22,n.y);
+  vec2 warp=vec2(0.);
+  if (uPlateOn>.5 && seat<1.) {
+    // Bring the plate's isoheights towards those in the measured
+    // terrain. Limit the bend to a fraction of the module in cliffs.
+    vec2 e=vec2(.58,.0);
+    vec2 g=vec2(fgFt(xz+e)-fgFt(xz-e),fgFt(xz+e.yx)-fgFt(xz-e.yx))*(PK_KMFT/1.16);
+    float error=tt.r-fgFt(xz)*PK_KMFT;
+    vec2 offset=g*error/(dot(g,g)+.047);
+    warp=(1.-seat)*(.64*offset/(.62+length(offset))+.16*slope);
+  }
   float sdM[FG_NB], solder = 1e3, sd[FG_NB];
   for (int k = 0; k < FG_NB; k++) sdM[k] = 1.0;
-  if (uPlateOn > .5) fgLeading(xz, sdM, solder);
-  vec2 e = vec2(.2,0.);
-  vec2 slope = vec2(pkT(xz+e).r-pkT(xz-e).r, pkT(xz+e.yx).r-pkT(xz-e.yx).r) / .4;
-  float gft = length(slope) / PK_KMFT;
-  for (int k = 0; k < FG_NB; k++) sd[k] = mix((FG_T[k] - ft) / max(gft,30.) / FG_M,sdM[k],lead);
-  float fill = 8.*smoothstep(1.018,1.142,local);
-  float reds = 48.*smoothstep(1.077,1.177,P);
-  float previousSun = gSun;
-  gSun = .54*smoothstep(1.024,1.081,local)*(1.-smoothstep(1.087,1.15,local));
-  vec3 col = fgShade(px,xz,sd,solder,lead,fill,reds,M);
-  gSun = previousSun;
-  float seam = exp(-gFgNear*.48);
-  col *= 1. - .5*smoothstep(1.03,1.17,P)*pow(length((uv-vec2(.5,.48))*vec2(1.,1.15)),2.4);
-  // Keep sun on the surveyed ridges as their gold contours straighten.
-  // The light moves up-slope and north into the Presidential Range.
-  float west = smoothstep(-.09,.38,dot(slope,vec2(-.87,-.5)));
-  float pass = smoothstep(1.012,1.071,local)*(1.-smoothstep(1.088,1.155,local));
-  float w = clamp(fwidth(ft),.5,160.);
-  float stroke = (1.-smoothstep(.08*w,1.23*w,abs(fract(ft/1000.+.5)-.5)*1000.));
-  float bronze = 4.*lead*(1.-lead)*seam*(1.+2.8*crest);
-  float lit = height*(.14+.86*west);
-  float gilt = pass*(lit*(.42+.78*stroke)+stroke*.15);
-  vec3 sun = mix(vec3(.68,.4,.094),vec3(.72,.32,.064),uNight);
-  float settle = smoothstep(1.145,1.198,P);
-  float sheet = smoothstep(.02,.98,gFgLit)*smoothstep(1.041,1.135,local);
-  float backlight = mix(sheet*(1.-.46*seam)*(1.-.87*gFgRuby),1.,settle);
-  vec3 rest = fgWindow(col,xz,uv,4.*settle*(1.-settle));
-  col = mix(col,rest,backlight);
-  col += sun * (.55*bronze+gilt) * (1.-settle);
-  // The last bright rim contracts around the selected cell. On first
-  // arrival that is Jackson, summit 48. Never replace it on reversal.
-  float catchLight = smoothstep(1.151,1.183,P);
-  vec2 d = xz-uGlass.xy;
-  float reflection = exp(-dot(d,d)*.104)*catchLight*(1.-settle);
-  col += reflection*(sun*(.31+seam)+vec3(.95,.24,.064)*gFgRuby);
-  float shade = .37*(1.-smoothstep(.0,95.,px.y))*(1.-smoothstep(1.08,1.17,P));
-  return mix(dewDisplay(M),fgDisp(col),smoothstep(1.,1.047,P))*(1.-shade);
+  if (uPlateOn > .5) fgLeading(xz+warp, sdM, solder);
+  int band=0;
+  for(int k=0; k<FG_NB; k++) {
+    sd[k]=sdM[k]*(1.+.64*(1.-seat));
+    band+=int(sd[k]<0.);
+  }
+  // The same backlit glass that remains behind the hiking log. Keep
+  // the transient hot highlight on the moving metal, not in the sheet.
+  vec3 glass=fgShade(px,xz,sd,solder,1.,8.,48.,vec3(0.));
+  glass*=1.-.5*pow(length((uv-vec2(.5,.48))*vec2(1.,1.15)),2.4);
+  float glint=4.*settle*(1.-settle);
+  vec3 rest=fgWindow(glass,xz,uv,glint);
+  float seam=gFgNear;
+  float rim=exp(-seam*.51);
+  float join=solder*FG_M*kpx;
+  float left=smoothstep(-.25,.51,dot(slope,vec2(-.87,-.5)));
+  float pass=4.*wire*(1.-wire);
+  float fill=4.*light*(1.-light);
+  // Deep, cool glass in shadow. Broad ripples in the sheet bend a
+  // narrow bar of skylight as it crosses from pane to pane. The
+  // engraved relief is still visible through its transparent centre.
+  const vec3 dyes[7]=vec3[7](vec3(.016,.085,.149),vec3(.012,.163,.185),
+    vec3(.399,.157,.017),vec3(.059,.289,.145),vec3(.012,.143,.082),
+    vec3(.56,.455,.257),vec3(.852,.319,.028));
+  vec3 dye=mix(dyes[band],vec3(.638,.024,.005),gFgRuby);
+  vec2 q=xz+warp;
+  vec2 wave=pkDT(q,13.6,fp).rg;
+  vec2 streak=vec2(.84*q.x-.53*q.y,.53*q.x+.84*q.y)+.23*wave;
+  float waviness=pkDT(streak*vec2(.59,1.73),5.83,fp).g;
+  float ripple=pkDT(streak+.081*waviness,1.81,fp).g;
+  float west=smoothstep(-.61,.64,dot(slope,vec2(-1.43,-.74))+.27*wave.x);
+  float hollow=exp(-seam*.093);
+  float clear=.49+.73*west+.19*wave.y+.154*waviness+.059*ripple;
+  float path=(local-1.059)*69.+.23*waviness+.106*ripple+.20*wave.x;
+  float bar=exp(-path*path*1.19);
+  float gleam=exp(-path*path*8.04);
+  vec3 sun=mix(vec3(1.,.608,.169),vec3(.947,.487,.091),uNight);
+  vec3 sky=mix(vec3(.478,.711,.94),vec3(.298,.664,.92),uNight);
+  vec3 transmitted=dye*(.339+.52*clear+.374*bar);
+  transmitted*=mix(vec3(1.49,1.66,1.48),vec3(.66,.79,.91),uNight);
+  transmitted+=glass*(.66+.49*rim)+M*.156;
+  transmitted*=.49+.51*smoothstep(1.3,5.6,seam);
+  transmitted+=sky*(.18*gleam+.094*bar)*(.54+.43*hollow)*(.39+.59*west);
+  vec3 col=mix(M,transmitted,light);
+  // Rounded copper came. Across a cut edge the bright bevel and its
+  // shadow face in opposite directions. Derive both from the actual
+  // seam, including the diamonds at the tarns and each summit's ruby.
+  vec2 gradient=vec2(dFdx(seam),dFdy(seam))*uDpr;
+  float slant=clamp(dot(gradient,vec2(-.568,.817)),-1.,1.);
+  float radius=mix(.61,clamp(FG_M*kpx*.091,1.1,2.16),seat);
+  float metal=1.-smoothstep(radius-.61,radius+.79,seam);
+  float crown=exp(-1.46*abs(seam-.29*radius));
+  float lip=exp(-1.51*abs(seam-radius-1.08));
+  float facet=.42+.58*smoothstep(-.18,.47,waviness+.34*left);
+  float burn=(.23*pass+.245*fill+.72*gleam)*facet;
+  vec3 bronze=vec3(.014,.009,.006)+sun*(.166+.56*pass+.13*fill+.36*gleam)
+              *crown*(.69+.4*slant);
+  bronze+=sun*exp(-.57*join)*(.37+.54*fill);
+  col=mix(col,bronze,metal*wire);
+  vec3 bevel=mix(sky*.24,sun,.5+.5*slant);
+  col+=bevel*wire*lip*(.117+.41*burn)*(.81+.66*slant);
+  col+=dye*hollow*light*(.12+.37*bar)*(.93-.67*slant);
+  col+=sun*rim*(.71*burn+.039*pass)*(1.+1.18*crest);
+  col+=sun*high*left*burn*max(.0,.49+n.x)*.41;
+  // The active summit is a real pane, even after a selection and a
+  // reverse scroll. Let the last glint run in toward that specific cell.
+  vec2 d=xz-uGlass.xy;
+  float r=length(d);
+  float focus=smoothstep(1.124,1.163,P);
+  float ray=exp(-r*mix(.32,1.18,focus));
+  col=mix(col,rest,settle);
+  col+=glint*focus*ray*(sun*(.19+.56*rim)+vec3(.55,.09,.02)*gFgRuby);
+  col=pkMarks(col,xz,P,kpx,1.);
+  float shade=.37*(1.-smoothstep(.0,95.,px.y))*(1.-smoothstep(1.08,1.17,P));
+  return mix(pkDisplay(col),fgDisp(col),open)*(1.-shade);
 }
 ${EASEL_GLSL}
 vec3 groundPeaks(vec2 q, vec2 px, float P) {
@@ -404,13 +456,13 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
   // during a cold seek. Only pigment and relief need the terrain worker.
   float pitch = 3.2 * fgSpan() / Sz.y;
   if (P < ES_CLOSE) return esStudio(q,px,P,fgSpan(),pitch);
-  if (uIceReady < .5) {
+  if (uRelief < .5) {
     // If the worker is unavailable, let the window spread over the linen.
     float edge = length((q/Sz-.5)*1.38)+.19*fbm3(q*.009);
     float wet = smoothstep(edge-.04,edge+.04,(P-ES_CLOSE)*1.55);
     float hw;
     vec3 cloth=ptCanvas(fgMap(q),pitch,1.,hw);
-    return mix(dewDisplay(pkTone(cloth)),sceneFolio(px),wet);
+    return mix(pkDisplay(pkTone(cloth)),sceneFolio(px),wet);
   }
   // The shared scene offsets px with scroll velocity. Keep the map in the same fixed
   // coordinates as the camera, easing that offset back in only as the glass settles.
@@ -419,6 +471,7 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
   float focal;
   pkCamera(P, ro, fw, rt, up, focal);
   vec2 uv = vec2(q.x - Sz.x * .5, Sz.y * .5 - q.y) / Sz.y;
+  if (P>.817) uv.x+=pkMapOffset()*smoothstep(.817,.94,P)/fgSpan();
   vec3 rd = normalize(fw * focal + rt * uv.x + up * uv.y);
   // Before it rises, the painting is flat under the camera straight above it: drawn in two dimensions.
   if (gPkHeave <= 0.0) {
@@ -426,7 +479,7 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
     float fp = ro.y / (focal * Sz.y);
     vec4 tt = pkT(xz);
     vec3 c = pkTone(ptStudio(xz, P, fp, pitch, tt));
-    return dewDisplay(c);
+    return pkDisplay(c);
   }
   // Clip to the measured rectangle and the height of Washington. Never march a clamped texel
   // into the distance. Near-horizontal rays must advance fast enough to reach the second range.
@@ -455,7 +508,8 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
     t += dt;
   }
   vec3 col;
-  float plan = smoothstep(.81, .926, P);
+  float plan = smoothstep(.81,.909,P);
+  float mapScale = 0.;
   if (hitT > 0.) {
     float a = prevT, b = hitT;
     for (int i = 0; i < 6; i++) {
@@ -494,6 +548,23 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
       skyC*=mix(vec3(1.),vec3(.48,.64,.81),pkInversion);
       sunC*=mix(vec3(1.),mix(vec3(.61,.79,.98),vec3(.99,.95,.65),valley),pkInversion);
       sunC+=vec3(.48,.234,.068)*summit*pkInversion*(1.-uNight);
+      // Hold blue in the lees as the warm edge reaches the far firs.
+      sunC*=1.-.36*pkMelt*(1.-uNight);
+      float shade=smoothstep(.0,.54,abs(n.x-.51*n.z));
+      sunC*=mix(vec3(1.),vec3(.49,.73,1.),shade*pkMelt*summit*(1.-uNight));
+      skyC*=1.-.20*pkMelt*(1.-uNight);
+    }
+    if (pkBloomLight > .0) {
+      // A ragged slit between the banks follows the upper wind.
+      // The bright edge picks up the tops of the flowering trees.
+      vec2 cloud=p.xz+PK_SUN.xz*(3.4-p.y)/PK_SUN.y-pkWind();
+      vec2 crosswind=vec2(.81*cloud.x+.585*cloud.y,.81*cloud.y-.585*cloud.x);
+      float edge=pkVapour(crosswind/vec2(33.,91.))+.41*pkVapour(cloud/18.);
+      float sun=smoothstep(-.316,.153,edge+.21*(p.y-1.11));
+      float rim=smoothstep(-.11,.42,edge)*smoothstep(.93,1.71,p.y);
+      vec3 tint=mix(vec3(.366,.532,.783),vec3(1.29,1.069,.829),sun);
+      sunC*=mix(vec3(1.),tint+vec3(.35,.166,.035)*rim,pkBloomLight);
+      skyC*=mix(vec3(1.),vec3(.912,.992,1.110),pkBloomLight*(1.-sun));
     }
     if (water > PK_WET && P > PT_REAL0 + .04) {
       // A lake: level, rippled by the wind; its colour by depth, the bed showing in the shallows; the
@@ -508,6 +579,18 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
       vec3 under = mix(body, bed * .6, exp(-dep / .0018)) * (sunC * max(PK_SUN.y, 0.0) * sh * .5 + skyC * 1.4);
       vec3 refl = pkReflect(vec3(p.x, p.y + .001, p.z), rr);
       col = mix(under, refl, F) + sunC * 2.5 * pow(max(dot(rr, PK_SUN), 0.0), 350.0) * sh;
+      // At easel distance the mapped tarns subtend only a few pixels.
+      // Reflect a broken strip of sky across the lake, fading into
+      // the resolved reflection as the view comes level.
+      if (P<.449) {
+        vec2 uvLake=p.xz*vec2(.79,1.69)-.07*pkWind();
+        float band=pkDT(uvLake,3.31,fp*1.7).g;
+        float bank=pkDT(uvLake+.04*band,1.49,fp*1.7).g;
+        float slit=smoothstep(.19,.64,band+.42*bank);
+        vec3 bright=mix(vec3(.75,.72,.63),vec3(.41,.249,.176),uNight);
+        col=mix(col,col*(.39+.25*sh+.39*band)+bright*slit*(.45+.55*sh),
+                1.-smoothstep(.358,.449,P));
+      }
       if (P < PT_REAL1) {
         vec3 blue = ptLand(p.xz, tt, -n.xz / max(n.y, .2), fp);
         col = mix(blue, col, smoothstep(PT_REAL0 + .04, PT_REAL1, P));
@@ -523,6 +606,12 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
       // the rise. The autumn valleys keep their brushwork a little longer.
       float ridge = smoothstep(0., PK_WHITE, tt.r / PK_KMFT);
       float real = smoothstep(PT_REAL0, mix(PT_REAL1, PK_HEAVE1, ridge), P);
+      // Forest first breaks through in broken streaks along the brushwork.
+      if(real>0. && real<1.){
+        vec2 fibre=pkDT(p.xz+vec2(.18,-.23)*n.y,3.49,fp).rg;
+        float split=smoothstep(-.43,.38,.86*fibre.y+.55*fibre.x);
+        real+=real*(1.-real)*1.24*(split-.5);
+      }
       if (real > .0) alb = pkLand(p.xz, n, tt, mix(groundPixel, fp, plan), true, nl);
       float pGloss = 0.0;
       if (real < 1.0) {
@@ -546,8 +635,11 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
         float sheen = max(.0, dot(reflect(rd, nl), PK_SUN));
         studio = ptLight(alb, p.xz, difS, sheen, pGloss);
       }
-      if (real <= .0) return dewDisplay(pkTone(studio));
       float ha = .25 * (pkT(p.xz + vec2(.6, 0.)).r + pkT(p.xz - vec2(.6, 0.)).r + pkT(p.xz + vec2(0., .6)).r + pkT(p.xz - vec2(0., .6)).r);
+      vec3 glint=vec3(.0);
+      if(P>.178 && P<.485)
+        glint=pkFirstLight(p.xz,tt.r,tt.r-ha,crest,dot(n,PK_SUN),sh,P);
+      if (real <= .0) return pkDisplay(pkTone(studio+glint));
       float ao = clamp(.76 + (tt.r - ha) * 3.4, .38, 1.);
       // The shore: wet and dark just above the water (where there is water near).
       alb *= 1.0 - .35 * smoothstep(-.004, -.0005, water) * real;
@@ -570,7 +662,25 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
       // the sunward granite along the same painted saddle.
       lit += mix(vec3(.54,.27,.083),vec3(1.,.48,.119),uNight)
           * crest * dif * dif * smoothstep(.68,.98,ao)*(1.-pkFreeze);
-      lit = mix(studio, lit, real);
+      if (pkMelt>0.) {
+        float elevation=smoothstep(1.13,1.89,p.y);
+        float edge=smoothstep(.03,.46,dot(n.xz,pkGapDirection)+.22*nl.y);
+        float crestLight=smoothstep(.44,.91,ao)*elevation;
+        float path=smoothstep(-.47,.17,pkVapour((p.xz-pkWind())/44.));
+        vec3 gold=mix(vec3(.97,.434,.115),vec3(.67,.275,.089),uNight);
+        lit+=gold*edge*crestLight*pkSunbreak()*(.26+.54*path)*(.56+.44*alb.r);
+      }
+      if(pkSummer>0. && P<.91){
+        // The last clearing crosses the cirques first. The high points
+        // hold the light while the forest drops out beneath the map.
+        float granite = smoothstep(3940.,5670.,tt.r/PK_KMFT);
+        float ridge = smoothstep(.0,.155,tt.r-ha);
+        float beam = smoothstep(.00,.62,dot(nl,PK_SUN));
+        float sun = pkSummer*(1.-smoothstep(.838,.91,P));
+        vec3 glow = mix(vec3(.74,.47,.217),vec3(.515,.216,.073),uNight);
+        lit += glow*sun*granite*beam*(.12+.72*ridge)*(.42+.58*sh);
+      }
+      lit = mix(studio, lit, real)+glint;
       if (river > 0.0) {
         float F = .02 + .98 * pow(1.0 - max(-rd.y, 0.0), 5.0);
         vec3 reflected = reflect(rd, vec3(0.0, 1.0, 0.0));
@@ -586,11 +696,18 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
           // A break in the cloud deck slides down the stream and under
           // the near shoulder as the angle of reflection grows steeper.
           float slope = dot(reflected.xz,vec2(.28,2.28))/max(.12,reflected.y);
-          float slit = smoothstep(.92,.99,tt.b + .050*ripple);
-          float gleam = (.31 + .69*smoothstep(-.21,.21,ripple)) *
-                        exp(-3.1*(slope-3.03)*(slope-3.03));
+          float slit = smoothstep(.85,.99,tt.b + .073*ripple);
+          float current = pkVapour(surface/vec2(.53,.176) + pkWind()*.34);
+          float crest = smoothstep(-.19,.24,ripple+.47*current);
+          float offset = slope-3.03+.069*current;
+          float gleam = slit*(.144+.856*crest)*exp(-1.83*offset*offset);
           vec3 pool = mix(vec3(.021,.065,.118),vec3(.004,.019,.061),uNight);
-          pool += mix(sky*vec3(2.7,3.48,4.1), sky*.62+vec3(1.3,1.62,2.1), uNight)*slit*gleam;
+          // Keep cool reflected sky to either side of the narrow warm
+          // path. Only the crests facing the opening catch its centre.
+          vec3 skylight = mix(sky*vec3(2.7,3.48,4.1),sky*.62+vec3(1.3,1.62,2.1),uNight);
+          float path = pkSunbreak()*exp(-8.2*offset*offset);
+          pool += mix(skylight,vec3(3.61,1.51,.396),path)*gleam;
+          pool += vec3(2.27,1.21,.439)*path*gleam*gleam;
           rv = mix(rv,pool,smoothstep(.04,.34,lead));
         }
         lit = mix(lit, rv, river * .82);
@@ -601,7 +718,8 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
     col = pkSea(col,ro,rd,t);
     float fade = 1. - smoothstep(.1, 8., pkMargin(p.xz));
     col = mix(col, pkHorizon(rd), fade * pkAir);
-    col = pkMarks(col, p.xz, tt.r / PK_KMFT, P, 1. / fp, plan);
+    col = pkContours(col,p.xz,tt.r/PK_KMFT,P,plan);
+    mapScale = 1./fp;
   } else col = pkSoar(pkSky(rd, ro), rd, focal);
 
   col = pkSpindrift(col,ro,rd,hitT > .0 ? t : 100.);
@@ -610,6 +728,8 @@ vec3 groundPeaks(vec2 q, vec2 px, float P) {
   float top = 1. - smoothstep(.0, 95., q.y);
   float dusk = smoothstep(.758, .794, P);
   col *= 1. - .19 * pkAir * smoothstep(.23, .82, length(q / Sz - .5));
-  return dewDisplay(pkTone(col)) * (1. - .37 * top * dusk);
+  col = pkTone(col);
+  if (mapScale>0. && plan>0.) col=pkMarks(col,ro.xz+rd.xz*t,P,mapScale,plan);
+  return pkDisplay(col) * (1. - .37 * top * dusk);
 }
 `;

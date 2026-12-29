@@ -2,11 +2,11 @@
 // terrain-worker.js while the page is idle, uploaded a few rows at a time, then kept; and the paint's
 // plan for the screen's shape (paint-plan.js), made by the same worker. Filtered
 // (RGBA16F, linear), on texture unit 4 while the seam draws; its fine relief, a repeating tile with its
-// mipmaps, on 6.
+// mipmaps, on 6. The 3D volume on 8 is only bound for the flight.
 import { paintKey } from './paint-plan.js';
 import { toHalf } from './terrain-plan.js';
 export function createTerrainResources(gl, coarse) {
-  let tex = null, detail = null, ready = false, asked = false, dead = false, worker = null, info = null;
+  let tex = null, detail = null, bank = null, ready = false, asked = false, dead = false, worker = null, info = null;
   let failed = false;
   const idle = fn => setTimeout(fn, 0);
   // Outdoors' plate (terrain-plan.js makePlate, shipped as data/plate.bin): heights for the art-glass
@@ -45,7 +45,25 @@ export function createTerrainResources(gl, coarse) {
     gl.activeTexture(gl.TEXTURE0);
     return t;
   }
-  async function upload({ N, data, ...rest }) {
+  function cloudTile({ n, layers, data }) {
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE8);
+    gl.bindTexture(gl.TEXTURE_3D, t);
+    // At a grazing angle a single step can cross several voxels.
+    gl.texStorage3D(gl.TEXTURE_3D, 3, gl.RGBA8, n, n, layers);
+    gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, n, n, layers, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAX_LEVEL, 2);
+    gl.generateMipmap(gl.TEXTURE_3D);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_3D, p, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_3D, null);
+    gl.activeTexture(gl.TEXTURE0);
+    return t;
+  }
+  async function upload({ N, data, clouds, ...rest }) {
+    bank = cloudTile(clouds);
     detail = tile(rest);
     const t = gl.createTexture();
     gl.activeTexture(gl.TEXTURE4);
@@ -143,15 +161,21 @@ export function createTerrainResources(gl, coarse) {
       gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, detail);
       gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, plan.t);
+      gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_3D, bank);
       gl.activeTexture(gl.TEXTURE0);
       return true;
     },
-    unbind() { for (const u of [gl.TEXTURE4, gl.TEXTURE5, gl.TEXTURE6]) { gl.activeTexture(u); gl.bindTexture(gl.TEXTURE_2D, null); } gl.activeTexture(gl.TEXTURE0); },
+    unbind() {
+      for (const u of [gl.TEXTURE4, gl.TEXTURE5, gl.TEXTURE6]) { gl.activeTexture(u); gl.bindTexture(gl.TEXTURE_2D, null); }
+      gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_3D, null);
+      gl.activeTexture(gl.TEXTURE0);
+    },
     dispose() {
       dead = true; worker?.terminate(); worker = null;
+      if (bank) gl.deleteTexture(bank);
       if (tex) gl.deleteTexture(tex); if (detail) gl.deleteTexture(detail); if (plate) gl.deleteTexture(plate);
       plans.forEach(v => gl.deleteTexture(v.t)); plans.clear();
-      tex = detail = plate = null; ready = false;
+      tex = detail = bank = plate = null; ready = false;
     },
   };
 }
