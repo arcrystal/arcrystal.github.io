@@ -1,6 +1,6 @@
 // Distances are in live board squares. All animation here is a function of
 // scene time, including the history of bodies now behind the lens.
-import { frameCamera, startSlots, TYPES } from '../staunton.js';
+import { frameCamera, startSlots, TYPES, TALL } from '../staunton.js';
 import { ORDER_SCENE } from '../../lerp.js';
 export const { duration: DURATION, impact: IMPACT } = ORDER_SCENE;
 // The submerged tray still transmits the darkroom until first contact.
@@ -32,7 +32,9 @@ export function random(seed) {
 }
 
 // Spatial control points in board squares. The dolly goes around the
-// first bank, past the rook and down across the channel to the king.
+// first bank, past the rook and down across the channel to the queen.
+// Keep the full control tracks. Later knots affect the length and
+// tangents of earlier bends, even after the camera leaves this route.
 // Seconds, east, height, south. A guide shapes the arc between timed
 // landmarks without imposing another speed change.
 const guide = 'guide';
@@ -57,8 +59,7 @@ const route = [
   [IMPACT, ...frameCamera(1.2).eye],
 ];
 
-// Look into the next bend a little before the eye gets there. At the
-// low point let the king hold our gaze as the dolly cranes backwards.
+// Look into the next bend a little before the eye gets there.
 // Seconds, yaw, pitch and bank in degrees, tangent of half vertical FOV.
 const gaze = [
   [2.15, 0, 0, 0, .53],
@@ -84,14 +85,14 @@ const gaze = [
 
 // Solve the cubic spline once, matching velocity and acceleration at
 // every join. The first column is the parameter, in seconds or squares.
-function curve(keys, { stopAtStart, stopAtEnd } = {}) {
+function curve(keys, { stopAtStart, stopAtEnd, initial } = {}) {
   const n = keys.length - 1;
   const slopes = keys.map(row => row.map(() => 0));
   const span = i => keys[i + 1][0] - keys[i][0];
   for (let j = 1; j < keys[0].length; j++) {
     const weight = [0];
     const rate = i => (keys[i + 1][j] - keys[i][j]) / span(i);
-    if (!stopAtStart) slopes[0][j] = rate(0);
+    if (!stopAtStart) slopes[0][j] = initial?.[j - 1] ?? rate(0);
     if (!stopAtEnd) slopes[n][j] = rate(n - 1);
     for (let i = 1; i < n; i++) {
       const a = span(i - 1), b = span(i);
@@ -139,16 +140,22 @@ function dolly() {
 
 const eyeAt = dolly();
 const lookAt = curve(gaze, { stopAtStart: true, stopAtEnd: true });
+const channel = t => [...eyeAt(t), ...lookAt(t)];
+const { queen: queenPass, assembly: ASSEMBLY } = ORDER_SCENE;
+// Brake along the incoming tangent. Integrate 1 - smoothstep so the
+// eye, the lens and even the portrait crop come to rest together.
+function cameraTime(t) {
+  if (t <= queenPass) return t;
+  const span = .72;
+  const u = clamp((t - queenPass) / span);
+  return queenPass + span * (u - u ** 3 + .5 * u ** 4);
+}
+
 export function track(t) {
-  const [yaw, pitch, bank, tan] = lookAt(t);
   const rad = Math.PI / 180;
-  const eye = eyeAt(t);
-  eye[2] += .224 * glide(2.12, -.18, t) + .118 * glide(3.37, 1.54, t);
-  const crane = .147 * offset([11.52, IMPACT], t);
-  const [x, y, z] = eye;
-  eye[1] = y * Math.cos(crane) + z * Math.sin(crane);
-  eye[2] = z * Math.cos(crane) - y * Math.sin(crane);
-  return [...eye, rad * yaw, rad * pitch - crane, rad * bank, tan];
+  const [x, y, z, yaw, pitch, roll, tan] = channel(cameraTime(t));
+  const setback = .224 * glide(2.12, -.18, t) + .118 * glide(3.37, 1.54, t);
+  return [x, y, z + setback, rad * yaw, rad * pitch, rad * roll, tan];
 }
 
 // Off-axis framing on phones. Let each feeding current lead the eye
@@ -171,45 +178,26 @@ export function glide(a, b, t) {
   return u ** 3 * (10 + u * (-15 + 6 * u));
 }
 
-// The screen window becomes the actual Chess viewport, continuously. We
-// never swap cameras. The off-axis projection stays valid outside that box.
-export function view(t, w, h, rect) {
-  const [bx, by, bw, bh] = rect;
-  const cam = frameCamera(bw / bh);
-  const [x, y, z, yaw, pitch, roll, tan] = track(t);
-  const dock = glide(IMPACT - 1.76, IMPACT, t);
+// The channel has its own fixed vanishing point behind the queen.
+export function view(time, w, h) {
+  const t = cameraTime(time);
+  const [x, y, z, yaw, pitch, roll, tan] = track(time);
   // Widen gently during the paired encounters on narrow screens.
-  const group = ease(2.38, 3.51, t) * (1 - glide(11.64, 14.63, t));
+  const group = ease(2.38, 3.51, t);
   const tighten = glide(5.36, 6.87, t) * glide(9.84, 8.42, t);
   // On a foldable cover or a tall split window the ordinary portrait
   // cap can cut through both manes. Once submerged, keep the horizontal
   // angle of a 2.26:1 phone and expose more water above and below.
   const aspect = h / w;
   const framed = limit(aspect, 2.26);
-  const tall = 1 + (aspect / framed - 1) * glide(1.93, 3.18, t) * glide(13.84, 11.62, t);
+  const tall = 1 + (aspect / framed - 1) * glide(1.93, 3.18, t);
   const field = Math.pow(framed, 0.67 + 0.255 * group - 0.122 * tighten);
   const portrait = limit(Math.max(1, field), 1.64 + 0.38 * group) * tall;
   // Step back along the channel on phones. Keep both bases in frame
   // as the eye passes from the black rook to the white knight.
-  const setback = 0.52 * ease(1.2, 2.1, aspect) * glide(1.66, 3.23, t) * glide(12.26, 10.94, t);
-  const cp = Math.cos(pitch),
-    sp = Math.sin(pitch),
-    cy = Math.cos(yaw),
-    sy = Math.sin(yaw);
-  const fwd = [cp * sy, sp, -cp * cy],
-    r = [cy, 0, sy],
-    u = [-sy * sp, cp, cy * sp];
-  const basis = (p, q, s) => p.map((v, j) => Math.cos(roll) * v + s * Math.sin(roll) * q[j]);
-  const blend = (a, b) => a.map((v, i) => mix(v, b[i], dock));
-  // The route already aims at the board. Correct only the difference
-  // in the live box's aspect, so the dolly never accelerates twice.
-  const end = route.at(-1);
-  const eye = [x, y, z].map((v, i) => v - setback * fwd[i] + dock * (cam.eye[i] - end[i + 1]));
-  const d = Math.max(0, t - IMPACT);
-  const recoil = -.027 * Math.sin(d * 27) * Math.exp(-d * 8) * clamp(1 - 2 * d);
-  // As the two sentries meet, open the lens and leave a little more
-  // space behind the dark mane. The framing correction scales with the
-  // cropped field and is gone before docking. Eye, aim and roll are shared.
+  const setback = 0.52 * ease(1.2, 2.1, aspect) * glide(1.66, 3.23, t);
+  const { right, up, fwd } = axes(yaw, pitch, roll);
+  const eye = [x, y, z].map((v, i) => v - setback * fwd[i]);
   const narrow = glide(1.02, 1.78, aspect);
   const tablet = glide(0.79, 1.045, aspect) * glide(1.925, 1.345, aspect);
   const approach = 9.58 - 0.69 * glide(0.62, 1.78, aspect) - 0.26 * tablet;
@@ -231,33 +219,71 @@ export function view(t, w, h, rect) {
     0.024 * glide(0.38, 0.68, crop) * pair -
     0.102 * opening * glide(0.99, 1.83, aspect) +
     (narrow ? pan(t)[0] * narrow : 0);
-  const crane = glide(11.95, 13.37, t);
-  // Leave a window for both wheeling ranks. On a short landscape
-  // screen the header would otherwise cut through the returning crowns.
-  const short = ease(649, 354, h) * ease(.97, .59, aspect);
-  const reach = 1 + crane * (.012 - .316 * glide(.61, 2.18, aspect) - .127 * short
-    + .224 * glide(13.74, 14.91, t));
-  const room = .11 + .027 * glide(13.97, 14.87, t);
-  // Hold the crown below the navigation until its final descent.
-  // On two-column layouts the card can sit high above screen centre.
-  const overhead = Math.max(0, 66 - by + .197 * bh);
-  const crown = offset([13.93, IMPACT], t);
-  const centre = .079 * crane * (1 - dock) + room * short * crane * glide(IMPACT, 14.82, t)
-    + 2 * overhead / h * crown;
-  const wideRanks = 1 - limit(aspect, 2.1) / aspect * (1 - .047 * glide(1.11, 1.62, aspect));
-  const margin = glide(985, 590, h) * glide(410, 616, h) * glide(1.11, .69, aspect);
-  const f = mix(reach / (tan * portrait * width), bh / h / cam.tanY, dock)
-    * (1 - .088 * short * offset([13.6, IMPACT], t))
-    * (1 - wideRanks * offset([12.93, IMPACT], t))
-    * (1 - .081 * margin * offset([12.23, IMPACT], t));
-  return {
-    eye,
-    right: blend(basis(r, u, 1), cam.right),
-    up: blend(basis(u, r, -1), cam.up),
-    fwd: blend(fwd, cam.fwd),
-    window: [(f * h) / w, f, ((2 * bx) / w + bw / w - 1) * dock + shift,
-      (1 - (2 * by) / h - bh / h) * dock + recoil - .025 * pair / portrait - centre],
-  };
+  const f = 1 / (tan * portrait * width);
+  return { eye, right, up, fwd, window: [(f * h) / w, f, shift, -.025 * pair / portrait] };
+}
+
+function axes(yaw, pitch, roll) {
+  const cp = Math.cos(pitch),
+    sp = Math.sin(pitch),
+    cy = Math.cos(yaw),
+    sy = Math.sin(yaw);
+  const fwd = [cp * sy, sp, -cp * cy],
+    r = [cy, 0, sy],
+    u = [-sy * sp, cp, cy * sp];
+  const basis = (p, q, s) => p.map((v, j) => Math.cos(roll) * v + s * Math.sin(roll) * q[j]);
+  return { right: basis(r, u, 1), up: basis(u, r, -1), fwd };
+}
+
+// Put the sand at the back of the held shot. Its surface and the live
+// board share one fixed perspective, including the off-centre desktop box.
+export function bedView(w, h, [bx, by, bw, bh]) {
+  const { eye, right, up, fwd, tanY, elev } = frameCamera(bw / bh);
+  const f = bh / h / tanY;
+  return { eye, right, up, fwd, elev,
+    window: [f * h / w, f, (2 * bx + bw) / w - 1, 1 - (2 * by + bh) / h] };
+}
+
+const dot = (v, a) => v[0] * a[0] + v[1] * a[1] + v[2] * a[2];
+
+// Hand the coordinate system to the seabed while everything visible is
+// still in channel space. fromChannel keeps those sources on the same
+// rays. Once a square appears the board axes and the lens never turn.
+export function boardView(t, w, h, rect, room = view(t, w, h), bed = bedView(w, h, rect)) {
+  if (t <= queenPass) return room;
+  const d = Math.max(0, t - IMPACT);
+  const recoil = -.027 * Math.sin(d * 27) * Math.exp(-d * 8) * clamp(1 - 2 * d);
+  const fall = ease(ASSEMBLY, IMPACT, t);
+  const settle = glide(14.25, IMPACT, t);
+  const scale = .62 + .14 * fall + .24 * settle;
+  const [fx, fy, ox, oy] = bed.window;
+  const high = Math.max(0, Math.min(.45, 1 - oy - 150 / h - .216 * fy));
+  const drift = .12 * glide(1.38, .84, h / w);
+  const back = [fx * scale, fy * scale, ox, oy + high * (1 - fall) + recoil + drift * glide(14, ASSEMBLY, t)];
+  // Wakes sample earlier poses with this same departure projection.
+  // Only the approaching board grows after the first square appears.
+  const launch = [fx * .62, fy * .62, ox, oy + high + drift];
+  const u = glide(queenPass, ASSEMBLY, t);
+  if (u === 1) return { ...bed, window: back, room, launch, aspect: h / w };
+  const [, , , yaw, pitch, roll] = track(t);
+  const face = axes(yaw * (1 - u), mix(pitch, -bed.elev, u), roll * (1 - u));
+  const eye = room.eye.map((v, i) => mix(v, bed.eye[i], u));
+  const window = room.window.map((v, i) => mix(v, back[i], u));
+  return { eye, ...face, window, room, launch, aspect: h / w };
+}
+
+// Express an ink source in the board's coordinates while leaving its
+// position and apparent radius in the surrounding water undisturbed.
+export function fromChannel(p, room, board) {
+  if (room === board) return;
+  const delta = p.map((v, i) => v - room.eye[i]);
+  const [fx, fy, ox, oy] = room.window;
+  const depth = dot(delta, room.fwd);
+  const x = dot(delta, room.right) + (ox - board.window[2]) * depth / fx;
+  const y = dot(delta, room.up) + (oy - board.window[3]) * depth / fy;
+  const z = depth * board.window[1] / fy;
+  for (let i = 0; i < 3; i++)
+    p[i] = board.eye[i] + board.right[i] * x + board.up[i] * y + board.fwd[i] * z;
 }
 
 // First contact is in the travelling camera's coordinates. Below the
@@ -302,7 +328,7 @@ const encounters = {
   c8: [-3.608, .137, .31, 1.6, -1, 1.375, .013],
 };
 
-// Eight sheets rise from the lower current as the crane reveals the grid.
+// Eight sheets rise from the lower current to form the grid.
 // Base position, size, yaw and bank. The seat order determines their timing.
 const shoal = {
   e1: [3.1, 3.48, 6.26, 1.32, .81, .39],
@@ -326,8 +352,7 @@ const distance = {
   b1: [-1.60, -1.48, -1.89, 3.07],
 };
 
-// Opposing knights converge in front of the king. The crane travels
-// through the notch between their muzzles before they return to file b.
+// Opposing knights converge in front of the king, then return to file b.
 const sentries = {
   b8: curve([
     [9.38, ...distance.b8.slice(0, 3)],
@@ -349,25 +374,24 @@ const sentries = {
 // Light starts at a8. The two dark neighbours of h1 answer half a
 // beat later. The fronts pass through one another in the centre.
 const firstSquare = 13.05;
-function seat(o) {
+function driftEnd(o) {
   const d = o.file + 8 - o.rank;
   if (o.kind === 'S') return firstSquare + .113 * (o.black ? 14 - d : d);
-  // An answering wave from opposite ends of the two pawn ranks.
+  // These reference times set the ink supply and lift before the climb.
+  // Changing the arrival order must not move the earlier plumes.
   const line = o.black ? 7 - o.file : o.file;
   if (o.kind === 'P') return 14.031 + .115 * line + (o.black ? 0 : .052);
-  // The corners take the weight first. The crowns are the last
-  // silhouettes to sink through the converging arcs.
   const finish = { R: 14.544, N: 14.741, B: 15.015, Q: 15.103, K: 15.264 };
   return finish[o.kind] + .029 * line + (o.black ? .078 : 0);
 }
 
-// Stagger the paths crossing beneath the crane. Each offset peaks
+// Stagger the paths crossing under the knights. Each offset peaks
 // between its two times, with zero velocity and acceleration at the ends.
 const clearance = {
   f1: [7.26, 11.27, -.28, .46, .99],
   e2: [12.55, 13.84, .08, -.35, -.58],
   c8: [9.23, 13.77, -3.36, .91, -1.62],
-  // Carry the queen beneath the dark mane until the crane clears it.
+  // Carry the queen beneath the dark mane until the two paths separate.
   d8: [9.83, 13.84, -2.04, -.07, -5.78],
   c7: [9.12, 13.12, 1.36, -1.60, 2.84],
   d7: [10.94, 13.68, .76, -.21, .47],
@@ -450,37 +474,41 @@ export function cast() {
     const [east, level, south, scale, onset] = rail || far || [x0, y0, z0, size];
     const launch = rand(), sway = rand();
     const leave = guard ? 12.5 : tile && star ? 9.34 : (tile ? 9.86 : 10.84) + launch * 1.22;
-    const land = seat(o);
+    const end = driftEnd(o);
     let begin, span;
     if (pull) {
       [, begin, span] = pull;
     } else if (tile) {
       // The tiles draw laterally from below the passage. Their final
-      // folds flatten in staggered groups as the crane exposes the grid.
-      const across = land - firstSquare;
-      const close = Math.min(land - 0.24, 11.957 + 0.93 * across + 0.72 * sway - 0.17 * launch);
+      // folds flatten in staggered groups as the grid closes.
+      const across = end - firstSquare;
+      const close = Math.min(end - 0.24, 11.957 + 0.93 * across + 0.72 * sway - 0.17 * launch);
       span = 3.65 + 1.17 * launch;
       begin = close - span;
     } else {
-      begin = Math.min(far ? onset : start, land - 3.45 - 0.13 * sway);
+      begin = Math.min(far ? onset : start, end - 3.45 - 0.13 * sway);
       if (id === 'c1') begin = 5.56;
-      if (o.rank === 7) begin = Math.min(land - 3.74, Math.max(begin, 9.68 + .75 * sway));
+      if (o.rank === 7) begin = Math.min(end - 3.74, Math.max(begin, 9.68 + .75 * sway));
       // Let the returning pawns finish compacting on the turn. Keep
       // the last bishop liquid right down to the waiting back rank.
-      span = far ? 3.62 : Math.min(duration, land - begin - (o.rank === 7 ? .79 : .16));
-      if (id === 'f8') span = land - begin - .15;
+      span = far ? 3.62 : Math.min(duration, end - begin - (o.rank === 7 ? .79 : .16));
+      if (id === 'f8') span = end - begin - .15;
     }
     const seed = rand() * 6.283;
     const arch = tile ? .16 + rand() * .6 : 1.18 + rand() * 1.1;
     const bend = tile ? .17 * south + (rand() - .5) * .54 : (rand() - .5) * 2.22;
     const heading = yaw ?? rand() * 3.8 - 1.9;
     const lean = slant ?? (rand() - .5) * (tile ? 2.72 : 1.16);
+    const inkLand = tile ? end : arrivals[id][0];
+    // Bring the two tile fronts forward together. Spread the returning
+    // ranks out from the king's final beat, keeping their original order.
+    const advance = tile ? 1.94 : (arrivals.e8[0] - inkLand) * .69;
     return {
       ...o, index, id, star, tile, guard, leg,
       outer: leg ? null : tile ? [0, -9.8, 0] : outerCurrent(east),
       detour: (tile ? underpass : clearance)[id],
       x0: east, y0: tile && !star ? (rail ? -2.42 - .26 * level : level - 1.27) : level, z0: south, size: scale,
-      start: begin, span, seal: pull?.[3], hand, seed, leave, land,
+      start: begin, span, seal: pull?.[3], hand, seed, leave, driftEnd: end, inkLand, advance, land: inkLand - advance,
       arc: [bend, arch, tile ? -.22 * east : -hand * arch * .64],
       bank: bend * .25,
       yaw: guard ? (o.black ? .16 : 2.04) : rail ? rail[4] : heading,
@@ -493,7 +521,7 @@ export function cast() {
 export function tide(t) {
   const d = Math.max(0, t - IMPACT);
   const fall = clamp(1 + (t - IMPACT) / 0.76);
-  return BED.lift * (1 - fall ** 3) + .082 * Math.sin(22 * d) * Math.exp(-9 * d) * clamp(1 - 2 * d);
+  return BED.lift * (1 - .43 * ease(ASSEMBLY, IMPACT, t) - .57 * fall ** 3) + .082 * Math.sin(22 * d) * Math.exp(-9 * d) * clamp(1 - 2 * d);
 }
 
 // Return the first pieces behind the eye to separate lanes for the
@@ -505,38 +533,75 @@ const returnLanes = {
   f1: [9.14, 11.38, .875, .89, 1.255],
 };
 
-// The two ranks follow opposite sides of a single turning current.
-function gather(o, pos, rot, t) {
-  const pawn = o.kind === 'P';
-  const turn = ease(11.99, 13.04, t);
-  const free = ease(o.land, o.land - 1.28, t);
-  const reach = turn * free;
-  const arc = 1.012 * turn * ease(Math.min(o.land, pawn ? 14.51 : 14.72), 12.82, t);
-  const hand = o.black ? 1 : -1;
-  const line = hand * o.x;
-  const crest = Math.sin(2.85 * t + .79 * line + (pawn ? 0 : 1.7));
-  const fan = !pawn && !o.black ? ease(13.04, 14.28, t) * ease(o.land, o.land - .91, t) : 0;
-  const x = pos[0] + (.069 * o.x - .225 * hand) * reach;
-  const z = pos[2] - (pawn ? .16 : .63) * hand * reach + 1.16 * fan;
-  pos[0] = x * Math.cos(arc) + z * Math.sin(arc);
-  pos[2] = z * Math.cos(arc) - x * Math.sin(arc);
-  pos[1] += (.33 + .53 * crest + (pawn ? 0 : .44)) * reach - .33 * fan;
-  rot[0] += (.17 * hand * reach - .22 * fan) * Math.cos(o.spin);
-  rot[1] += arc;
-  rot[2] -= (.14 + .065 * crest) * hand * reach;
+const gatherStart = 11.99;
+// Arrival in scene seconds, then the east, upward and southward bow
+// of each flight in board squares. Interleave different areas of the
+// board, leaving time for each tile and its ink to finish arriving.
+const arrivals = {
+  f2: [13.779,   .43,   .31,   .28],
+  b2: [13.890,  -.45,   .22,  -.32],
+  f7: [13.971,  -.44,  -.18,   .13],
+  c8: [14.030,  -.37,   .78,  -.95],
+  g1: [14.083,  1.18,   .66,   .33],
+  h7: [14.147,   .84,   .11,   .75],
+  d2: [14.210,  -.18,   .55,  -.94],
+  a8: [14.285, -1.05,   .69,  -.87],
+  g7: [14.348,   .65,   .35,  -.52],
+  c1: [14.392, -1.05,   .95,  1.37],
+  c2: [14.457,  -.37,   .27,  -.86],
+  h8: [14.497,  1.56,   .74,  -.48],
+  d7: [14.550,   .63,   .86,   .89],
+  e2: [14.598,  -.33,   .34,  -.91],
+  d8: [14.640,  -.63,   .56, -1.86],
+  a2: [14.692, -1.65,  -.11,   .44],
+  b7: [14.741,  -.24,   .55,   .36],
+  f1: [14.783,  -.60,   .55,  1.14],
+  a1: [14.837, -1.33,   .85,  1.45],
+  g8: [14.883,   .56,  1.16, -1.63],
+  e7: [14.929,  -.18,   .44,  1.32],
+  h2: [14.969,  1.85,  -.16,   .16],
+  b1: [15.025,  -.63,  1.52,  1.21],
+  a7: [15.062, -2.03,   .02,   .95],
+  g2: [15.108,  1.17,   .41,  -.66],
+  f8: [15.151,  -.17,  1.09, -2.28],
+  b8: [15.208, -1.48,  1.39, -1.43],
+  d1: [15.252,  -.27,   .56,  2.23],
+  h1: [15.296,  1.75,   .70,  1.94],
+  c7: [15.337,  .285,   .48,  2.68],
+  e1: [15.381,  -.09,   .10,   .48],
+  e8: [15.429,  -.15,   .61, -2.83],
+};
+
+function gather(o, pos, rot, u) {
+  const [, dx, dy, dz] = arrivals[o.id];
+  // Each piece leans through its own arc. Vary the crest and the
+  // bank by stable seed so a scrub follows exactly the same path.
+  const phase = u + .34 * Math.sin(o.seed) * u * (1 - u);
+  const reach = Math.sin(Math.PI * phase) ** 2;
+  pos[0] += dx * reach;
+  pos[1] += dy * reach;
+  pos[2] += dz * reach;
+  rot[0] += .21 * Math.sin(o.seed) * reach;
+  rot[1] += .48 * Math.cos(o.seed) * reach;
+  rot[2] -= .19 * Math.sin(3 * o.seed) * reach;
 }
 
-export function pose(o, t) {
-  const f = ease(o.leave, o.land, t),
+// The original path also defines where each intake draws its ink.
+// Keep it independent of the screen and of the new landing schedule.
+export function authoredPose(o, t, rise = tide(t)) {
+  const f = ease(o.leave, o.driftEnd, t),
     lift = Math.sin(f * Math.PI);
   const g = clamp((t - o.start) / o.span);
   // The sentries hold opposing profiles throughout their approach.
   let twirl = o.guard ? 0 : 1 - ease(0, 0.98, g);
   const k = o.seed + 0.6 * t;
-  // Separate long-distance travel from seating. On the crane an open
-  // grid appears below the armies, then the diagonals roll into place.
-  const bank = ease(o.leave, o.tile ? (o.star ? 12.04 : 12.84) : 13.84, t);
-  const lock = ease(o.land - (o.tile ? .72 : .98), o.land, t);
+  // Stagger the end of the approach with each landing. Ease the time
+  // shift in from zero so the incoming velocity survives the join.
+  const upright = o.inkLand - .15;
+  const approachEnd = Math.min(upright, 13.74 + .42 * (o.inkLand - 14));
+  const travel = o.tile ? t : t + (13.84 - approachEnd) * ease(gatherStart, approachEnd, t);
+  const bank = ease(o.leave, o.tile ? (o.star ? 12.04 : 12.84) : 13.84, travel);
+  const lock = ease(o.inkLand - (o.tile ? .72 : .98), o.inkLand, t);
   const front = Math.sin(Math.PI * lock);
   const horse = o.star && o.kind === 'N';
   const tower = o.star && o.kind === 'R';
@@ -592,8 +657,11 @@ export function pose(o, t) {
   const spread = 1 - ease(12.04, firstSquare, t);
   const span = o.tile ? 1 + .46 * spread : 1.23;
   const gap = o.tile ? -.79 - .13 * Math.cos(o.seed) : (o.kind === 'P' ? 1.03 : 1.6);
-  const target = (v, axis) => o.tile ? v * span : mix(v * span, v, lock) + .09 * front * axis;
-  const step = o.tile ? 1 - bank : (1 - bank) + .1 * bank * (1 - lock);
+  // Finish the lateral approach and level the base just before contact.
+  // The last fraction of the drop is vertical relative to the board.
+  const aligned = o.tile ? lock : ease(upright - 1.06, upright, t);
+  const target = v => o.tile ? v * span : mix(v * span, v, aligned);
+  const step = o.tile ? 1 - bank : (1 - bank) + .1 * bank * (1 - aligned);
   const roll = o.tile ? .91 - .87 * twirl : tilt + .11 * Math.sin(k);
   // Let the cross-current subside as two diagonals join. Align
   // neighbouring edges before each last corner rolls onto the bed.
@@ -601,14 +669,13 @@ export function pose(o, t) {
   const eddy = level * (1 - lock) * glide(13.29, 12.32, t);
   const lean = 0.42 * level + (0.247 * Math.cos(k) - 0.1) * eddy;
   const wind = 0.187 * Math.sin(2.41 * o.seed + t) * eddy;
-  const rise = tide(t);
-  const shift = o.detour ? offset(o.detour, t) : 0;
+  const shift = o.detour ? offset(o.detour, travel) : 0;
   const settle = o.tile ? -.064 : 0;
   const pos = [
-    mix(x + .09 * Math.cos(k), target(o.x, o.hand), bank) + lift * o.arc[0] * (1 - bank),
+    mix(x + .09 * Math.cos(k), target(o.x), bank) + lift * o.arc[0] * (1 - bank),
     mix(y + .13 * Math.sin(k), rise + mix(gap, settle, lock), bank)
       + lift * o.arc[1] * (1 - bank) + front * (o.tile ? .21 : .22),
-    mix(z + .12 * Math.sin(k), target(o.z, -o.hand), bank) + lift * o.arc[2] * (1 - bank),
+    mix(z + .12 * Math.sin(k), target(o.z), bank) + lift * o.arc[2] * (1 - bank),
   ];
   // The entire bed rises in one swell. The early square rejoins it
   // from above before the two diagonals begin to close.
@@ -627,10 +694,156 @@ export function pose(o, t) {
     (o.slant + .13 * Math.cos(k) + twirl * o.hand * .83) * step + lift * o.bank * (1 - bank) + .172 * Math.cos(k + t) * eddy,
   ];
   const size = mix(o.size, o.tile ? 0.84 + 0.16 * lock * lock : 1, bank);
-  if (t > 11.99 && !o.tile && t < o.land) gather(o, pos, rot, t);
+  if (!o.tile && t > gatherStart && t < upright) gather(o, pos, rot, (t - gatherStart) / (upright - gatherStart));
   return {
     pos, rot, size,
     g,
     f,
   };
+}
+
+// Coordinates in the held shot. Depth runs along the sightline, so a
+// piece coming from the near water crosses in front of the forming grid.
+function pointAt(camera, [fx, fy, ox, oy], x, y, depth) {
+  return camera.eye.map((v, i) => v + depth * (camera.fwd[i] +
+    camera.right[i] * (x - ox) / fx + camera.up[i] * (y - oy) / fy));
+}
+
+// Start at different edges and heights. The four pieces still visible
+// in the channel have their own departure marks, well inside the frame.
+// Scene time, screen x and y, fraction of the short side, model scale.
+const foreground = {
+  d8: [10.52, -.44, -.06, .56, 1.69],
+  b8: [11.65, .20, .42, .22, 1.46],
+  b1: [11.82, .61, -.17, .23, 1.37],
+  e1: [12.15, .65, .28, .19, 1.25],
+};
+
+// At crowded crossings, separate the offscreen marks by hand.
+// Screen x and y, then apparent scale per square of height.
+const lanes = {
+  g1: [.43, -1.48, .24],
+  g7: [.90, 1.36, .19],
+  d2: [-1.38, -.63, .31],
+  a2: [-.63, -1.27, .28],
+  e2: [.47, -1.39, .18],
+  c2: [-1.52, -.85, .40],
+  f2: [1.45, -.63, .18],
+  g8: [.45, 1.30, .25],
+  f1: [.41, -1.56, .17],
+  f7: [.22, 1.38, .24],
+};
+
+function entry(o, camera, lens) {
+  const { seed, id } = o;
+  const height = TALL[o.kind];
+  let x, y, size, span;
+  if (foreground[id]) {
+    [, x, y, span, size] = foreground[id];
+  } else {
+    const wing = Math.sin(seed) > -.22;
+    const [left, top, scale] = lanes[id] || [
+      Math.sign(o.x) * (wing ? 1.26 : .13 + .81 * Math.abs(Math.cos(seed * 3))),
+      (o.black ? 1 : -1) * (wing ? .37 + .43 * Math.sin(2 * seed) : 1.32),
+      .28 + .12 * Math.cos(2.37 * seed),
+    ];
+    x = left;
+    y = top;
+    span = scale * height;
+    size = 1.15 + .51 * (.5 + .5 * Math.sin(3.12 * seed));
+  }
+  const depth = .5 * lens[1] * height * size / (span * Math.min(1, 1 / camera.aspect));
+  const center = pointAt(camera, lens, x, y, depth);
+  const rot = id === 'd8' ? [-.9, .08, .08] :
+    [-.9 * Math.cos(o.spin) + .16 * Math.cos(seed), o.spin + .45 * Math.sin(seed), .23 * Math.sin(2 * seed)];
+  const axis = localUp(rot);
+  return { pos: center.map((v, i) => v - axis[i] * .5 * height * size), rot, size };
+}
+
+function localUp([a, b, c]) {
+  const x = Math.sin(b) * Math.sin(a), y = Math.cos(a);
+  return [x * Math.cos(c) - y * Math.sin(c), x * Math.sin(c) + y * Math.cos(c), Math.cos(b) * Math.sin(a)];
+}
+
+function angle(a, b, u) {
+  return a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * u;
+}
+
+function depart(o, t, camera, source) {
+  const near = foreground[o.id];
+  const start = near ? near[0] : Math.max(ASSEMBLY, o.land - 2.65 - .58 * Math.cos(2.4 * o.seed));
+  const p = entry(o, camera, t < ASSEMBLY ? camera.window : camera.launch);
+  if (t < ASSEMBLY) {
+    const blend = glide(queenPass, o.id === 'd8' ? 9.21 : 10.33, t);
+
+    // Move the silhouette's midpoint first, then recover its base
+    // after turning. Interpolating the bases clips the crown in portrait.
+    const half = .5 * source.size * TALL[o.kind];
+    const axis = localUp(source.rot);
+    const mid = source.pos.map((v, i) => v + half * axis[i]);
+    fromChannel(mid, camera.room, camera);
+    const axisEnd = localUp(p.rot);
+    const finish = p.pos.map((v, i) => v + .5 * TALL[o.kind] * p.size * axisEnd[i]);
+    p.rot = p.rot.map((v, i) => angle(source.rot[i], v, glide(queenPass, ASSEMBLY, t)));
+    p.size = mix(source.size, p.size, blend);
+    const up = localUp(p.rot);
+    p.pos = finish.map((v, i) => mix(mid[i], v, blend) - .5 * TALL[o.kind] * p.size * up[i]);
+    return p;
+  }
+  if (!near) p.size *= glide(start - .20, start + .27, t);
+  const upright = o.land - .15;
+  const phase = clamp((t - start) / (upright - start));
+  // Flatten the two high arcs early to clear the navigation on short screens.
+  const high = o.id === 'e8' || o.id === 'f8';
+  const run = high ? Math.min(1, phase / .79) : phase;
+  const u = glide(0, o.black && !near ? .83 : .94, phase);
+  const lift = Math.sin(Math.PI * u);
+  const lock = ease(o.land - .96, o.land, t);
+  const hover = (o.kind === 'P' ? .86 : high ? .94 : 1.31) * (1 - lock) + .18 * Math.sin(Math.PI * lock);
+  const target = [o.x, tide(t) + hover, o.z];
+  p.pos = p.pos.map((v, i) => mix(v, target[i], u));
+  p.pos[1] += lift * .42;
+  p.size = mix(p.size, 1, u);
+  p.rot = p.rot.map((v, i) => angle(v, i === 1 ? o.spin : 0, u));
+  if (run > 0 && run < 1) gather(o, p.pos, p.rot, run);
+  // Keep the queen below the mane and send the king around the pawns.
+  if (o.id === 'd8') p.pos[2] += 6.1 * lift;
+  if (o.id === 'b8') p.pos[2] += 3.1 * lift;
+  if (o.id === 'e1') p.pos[0] += 2.7 * lift;
+  if (o.black && !near) p.pos[2] += (o.kind === 'P' ? .4 : 2.35) * lift;
+  if (t >= upright) p.rot = [0, o.spin, 0];
+  return p;
+}
+
+export function pose(o, t, camera) {
+  if (t <= queenPass) return authoredPose(o, t);
+  // Isolated studies use the intake coordinates, without the screen framing.
+  if (camera && !camera.launch) return authoredPose(o, t);
+  camera ??= boardView(t, 1440, 900, [707, 99, 560, 467]);
+  const local = t + o.advance * glide(queenPass, ASSEMBLY, t);
+  // The ranks behind the lens still shade the plumes. Let their
+  // light and supply die away before moving them to the entry marks.
+  if (t < ASSEMBLY && (o.tile || !foreground[o.id])) {
+    const p = authoredPose(o, t);
+    p.supply = glide(9.49, queenPass, t);
+    p.size *= p.supply;
+    if (t > 9.49) {
+      const mark = o.tile ? authoredPose(o, local) : entry(o, camera, camera.launch);
+      const u = glide(9.49, ASSEMBLY, t);
+      p.pos = p.pos.map((v, i) => mix(v, mark.pos[i], u));
+    }
+    return p;
+  }
+  if (o.tile) {
+    const p = authoredPose(o, local);
+    p.pos[1] += tide(t) - tide(local);
+    const open = ASSEMBLY + .18 * (o.driftEnd - firstSquare) + .09 * (o.id === 'a8' ? 0 : 1 + Math.sin(o.seed));
+    p.size *= glide(open, open + .48, t);
+    return p;
+  }
+  const source = t < ASSEMBLY && foreground[o.id] ? authoredPose(o, local) : null;
+  const p = depart(o, t, camera, source);
+  p.g = clamp((local - o.start) / o.span);
+  p.f = ease(o.leave, o.driftEnd, local);
+  return p;
 }

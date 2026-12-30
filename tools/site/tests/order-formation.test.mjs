@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { inkSeconds, orderEase, ORDER_SECONDS, orderRaw, orderTime, transitP } from '../../../static/site/lerp.js';
-import { DURATION, IMPACT, leads, pose, view } from '../../../static/site/scene/order/passage.js';
+import { createHash } from 'node:crypto';
+import { formationElapsed, formationTime, inkSeconds, ORDER_SCENE, ORDER_SECONDS, orderElapsed as elapsed, orderTime } from '../../../static/site/lerp.js';
+import { DURATION, IMPACT, leads, pose, view, boardView, fromChannel, ease } from '../../../static/site/scene/order/passage.js';
 import { currents, inlets, INLET_SAMPLES, localPoint, transitTime } from '../../../static/site/scene/order/currents.js';
 import {
   account,
@@ -16,7 +17,8 @@ import {
 } from '../../../static/site/scene/order/pigment.js';
 import { deposition, rest } from '../../../static/site/scene/order/deposition.js';
 import { KNOTS } from '../../../static/site/scene/order/anatomy.js';
-import { sampler } from '../../../static/site/scene/order/condensation.js';
+import { sampler, shellSamples } from '../../../static/site/scene/order/condensation.js';
+import { sculpt } from '../../../static/site/scene/order/sculpt.js';
 import { DENSITY, EXTENT, filaments, VARIANTS } from '../../../static/site/scene/order/filaments.js';
 import {
   bodies,
@@ -42,12 +44,22 @@ const portion = (r, t) => {
   const { travelling, liquid, solid } = account(r, t, field.locked);
   return { moving: travelling / r.mass, caught: (liquid + solid) / r.mass, solid: solid / r.mass };
 };
-const elapsed = t => ORDER_SECONDS * orderRaw(transitP(t / DURATION));
-const shot = (id, seconds) =>
-  portion(
-    pieces.find(r => r.o.id === id),
-    DURATION * orderEase(seconds / ORDER_SECONDS),
-  );
+const shot = (id, seconds) => portion(receiver(id), orderTime(seconds));
+
+test('incoming curls through the queen keep their original timing and direction', () => {
+  // The bend can depend on a future target, even before it enters the shot.
+  // Compare all active folds to the original passage at WebGL precision.
+  const hash = createHash('sha256');
+  for (const r of receivers) {
+    const stop = flowAt(r, ORDER_SCENE.queen);
+    for (const f of r.folds) {
+      if (f.depart > stop) continue;
+      const values = [r.o.index, f.bank.id, f.depart, f.arrive, f.sweep, f.mass, f.run, +f.flip, ...f.bend];
+      hash.update(JSON.stringify(values.map(Math.fround)));
+    }
+  }
+  assert.equal(hash.digest('hex'), '717b3152826e6a1ed3dbfd94cf779ea8056118309177e2c3864bf4b84f5c6662');
+});
 
 test('all 96 receivers gather continuously and seat the last delivery before landing', () => {
   assert.equal(pieces.length, 32);
@@ -55,11 +67,14 @@ test('all 96 receivers gather continuously and seat the last delivery before lan
   for (const r of receivers) {
     let previous = 0;
     for (let frame = 0; frame <= 60 * ORDER_SECONDS; frame++) {
-      const t = DURATION * orderEase(frame / (60 * ORDER_SECONDS));
-      const g = sum(r.folds, f => transferred(f, t).caught) / r.mass;
-      assert.ok(g >= previous - 1e-12 && g <= 1 + 1e-12 && g - previous < 0.025, r.o.id + ' at ' + t);
-      if (flowAt(r, t) <= r.start) close(g, 0);
-      if (flowAt(r, t) >= r.last) close(g, 1);
+      const t = orderTime(frame / 60), local = flowAt(r, t);
+      const g = sum(r.folds, f => transferred(f, t, local).caught) / r.mass;
+      // Keep the close passes at their original rate. The grid and
+      // returning ranks collect more ink per frame as they catch up.
+      const limit = t <= ORDER_SCENE.queen ? .025 : r.o.tile ? .037 : .03;
+      assert.ok(g >= previous - 1e-12 && g <= 1 + 1e-12 && g - previous < limit, r.o.id + ' at ' + t);
+      if (local <= r.start) close(g, 0);
+      if (local >= r.last) close(g, 1);
       previous = g;
     }
     assert.ok(r.last < r.stop && sceneAt(r, r.stop) <= r.o.land + 1e-9);
@@ -69,16 +84,23 @@ test('all 96 receivers gather continuously and seat the last delivery before lan
   assert.ok(landing > 2 && landing < 32);
 });
 
-test('the intake clock carries every part of a fork through the flyby at a common rate', () => {
+test('the intake clock reverses every branch and advances the outer supplies only after the queen', () => {
+  const firstTile = Math.min(...receivers.filter(r => r.o.tile).map(r => r.o.land));
   for (const r of receivers) {
     const first = Math.min(...r.folds.map(f => f.depart));
-    const origin = elapsed(sceneAt(r, first)), end = elapsed(sceneAt(r, r.last));
-    const rate = (inkSeconds(r.last) - inkSeconds(first)) / (end - origin);
-    if (!r.o.leg) close(rate, 1);
+    // Recover the unshifted clock from the endpoints of each featured
+    // intake. The other supplies originally counted back from setting.
+    const start = r.o.leg ? first : r.stop;
+    const origin = formationElapsed(r.o.leg ? sceneAt(r, first) : r.stop);
+    const rate = r.o.leg ? (inkSeconds(r.last) - inkSeconds(first)) /
+      (formationElapsed(sceneAt(r, r.last)) - origin) : 1;
     const check = local => {
-      const seconds = origin + (inkSeconds(local) - inkSeconds(first)) / rate;
-      close(flowAt(r, orderTime(seconds)), local);
-      close(elapsed(sceneAt(r, local)), seconds);
+      const t = sceneAt(r, local);
+      close(flowAt(r, t), local);
+      const original = formationTime(origin + (inkSeconds(local) - inkSeconds(start)) / rate);
+      if (r.o.leg || t <= ORDER_SCENE.queen) close(t, original);
+      else if (t >= firstTile) close(original - t, r.o.advance);
+      else assert.ok(original >= t - 1e-9 && original <= t + r.o.advance + 1e-9);
     };
     for (const f of r.folds) {
       assert.equal(f.clock, r.clock);
@@ -109,7 +131,7 @@ test('nine withdrawals follow one cadence including the turns', () => {
       if (drawn > share * r.mass) hi = mid;
       else lo = mid;
     }
-    return elapsed(hi);
+    return formationElapsed(hi);
   };
   for (const share of [0, .01, .1]) {
     const starts = route.map(r => onset(r, share));
@@ -128,7 +150,7 @@ test('nine withdrawals follow one cadence including the turns', () => {
   }
 });
 
-test('alternating pieces draw from a distance and fill just before the eye passes', () => {
+test('alternating pieces finish their draws during the close passes and the held shot', () => {
   assert.equal(flight.length, 9);
   for (const [i, { id, leg, approach, pass, exit }] of flight.entries()) {
     const r = receiver(id);
@@ -136,16 +158,26 @@ test('alternating pieces draw from a distance and fill just before the eye passe
     assert.equal(r.o.black, i % 2 === 1);
     const first = sceneAt(r, Math.min(...r.folds.map(f => f.depart)));
     const last = sceneAt(r, r.last);
-    const duration = elapsed(last) - elapsed(first);
+    const duration = formationElapsed(last) - formationElapsed(first);
     assert.ok(duration > 1.87 && duration < 3.2, id);
     const early = portion(r, approach);
     assert.ok(first < approach && early.moving > .43 && early.caught < .46 && early.solid === 0, id);
     assert.ok(approach < collectionTime(r, .5) && portion(r, pass - .26).caught < .98, id);
     close(last, pass, .015);
-    for (const [w, h] of [[1440, 900], [390, 844]]) {
-      const nearest = closestApproach(r, { w, h, box: [20, 345, 350, 294] });
-      const lead = elapsed(nearest.t) - elapsed(last);
-      assert.ok(lead > .08 && lead < (r.o.guard ? 2 : 1.5), id + ' pass at ' + w);
+    for (const [w, h, box] of [[1440, 900, [707, 99, 560, 467]], [390, 844, [20, 345, 350, 294]]]) {
+      if (leg <= 6) {
+        const nearest = closestApproach(r, { w, h, box });
+        const lead = elapsed(nearest.t) - elapsed(last);
+        assert.ok(lead > .08 && lead < 1.5, id + ' pass at ' + w);
+      } else {
+        // The knights and king finish drawing at a distance. Measure
+        // the actual carving in its board frame on the final delivery.
+        const frame = boardView(last, w, h, box);
+        const p = pose(r.o, last, frame);
+        const centre = localPoint([0, .5 * r.height, 0], p);
+        const distance = Math.hypot(...centre.map((v, j) => v - frame.eye[j]));
+        assert.ok(distance > 2 * r.height * p.size, id + ' at ' + w);
+      }
     }
     assert.ok(portion(r, exit).solid < .015);
     if (i + 1 < flight.length) {
@@ -187,9 +219,9 @@ test('each plume has a finite local supply and drains independently of the ones 
   }
 });
 
-test('the two knights and king finish circulating as the camera rises', () => {
+test('the two knights and king finish circulating behind the queen', () => {
   for (const id of ['e2', 'g1', 'h8', 'f1', 'd8', 'c7']) close(shot(id, 12.86).solid, 1);
-  const profiles = 13.86, release = 14.86, away = 15.78;
+  const profiles = 13.2, release = 13.55, away = 14.2;
   for (const id of ['b8', 'b1', 'e1']) {
     close(shot(id, profiles).caught, 1);
     assert.ok(shot(id, profiles).solid < .01);
@@ -197,7 +229,35 @@ test('the two knights and king finish circulating as the camera rises', () => {
     assert.ok(setting > .14 && setting < .6);
     close(shot(id, away).solid, 1);
   }
-  assert.ok(shot('c8', profiles).solid > 0 && shot('c8', release).solid < 1);
+  // The bishop sets earlier as it leaves for the back rank.
+  assert.ok(shot('c8', 12.3).solid > 0 && shot('c8', profiles).solid < 1);
+  close(shot('c8', release).solid, 1);
+});
+
+test('the seven late pawns set over several frames during flight', () => {
+  const pawns = pieces.filter(({ o }) => o.kind === 'P' && o.rank === 7 && !o.leg);
+  assert.equal(pawns.length, 7);
+  // Sample the same surface milestones as the vertex shader. The
+  // outer skin can appear before the last liquid in the core sets.
+  const points = shellSamples(sculpt('P'), 256, 124);
+  for (const r of pawns) {
+    assert.ok(sceneAt(r, r.start) > ORDER_SCENE.queen);
+    const patches = Array.from({ length: points.length / 6 }, (_, i) =>
+      field.sample(r, points.slice(i * 6, i * 6 + 3)));
+    const start = elapsed(sceneAt(r, r.firstSet)), end = elapsed(sceneAt(r, r.stop));
+    let skin = 0, solid = 0;
+    for (let i = Math.floor(start * 60); i <= Math.ceil(end * 60); i++) {
+      const t = orderTime(i / 60), g = (flowAt(r, t) - r.start) / (r.stop - r.start);
+      const surface = sum(patches, ([, , a, b]) => ease(a, b, g)) / patches.length;
+      const mass = portion(r, t).solid;
+      assert.ok(surface >= skin && surface - skin < .18, r.o.id + ' surface at ' + t);
+      assert.ok(mass >= solid && mass - solid < .22, r.o.id + ' core at ' + t);
+      skin = surface;
+      solid = mass;
+    }
+    close(skin, 1);
+    close(solid, 1);
+  }
 });
 
 test('a substantial share of the collected pigment keeps travelling in the local 3D carving', () => {
@@ -205,10 +265,12 @@ test('a substantial share of the collected pigment keeps travelling in the local
     const r = receiver(id);
     const returning = sum(r.folds, f => f.laps ? f.mass : 0) / r.mass;
     assert.ok(returning > .4 && returning < .65, id);
-    const end = elapsed(sceneAt(r, r.last));
+    // Compare the same interval of the internal current at every
+    // playback speed. All nine of these intakes keep their cues.
+    const end = formationElapsed(sceneAt(r, r.last));
     for (const seconds of [end, end + .4]) {
-      const t = flowAt(r, orderTime(seconds));
-      const later = flowAt(r, orderTime(seconds + .045));
+      const t = flowAt(r, formationTime(seconds));
+      const later = flowAt(r, formationTime(seconds + .045));
       let active = 0;
       // Weight parcel labels by the derivative of the cubic supply.
       // Distance is local, independent of camera and object motion.
@@ -497,12 +559,13 @@ test('the 17-share stock, its withdrawals and its remainder all quadruple for ea
     if (!r.o.star && !r.o.guard) continue;
     const crossing = r.folds.filter(f => f.bank.independent);
     assert.ok(sum(crossing, f => f.mass) > 0.35 * r.mass, r.o.id);
-    assert.ok(crossing.some(f => elapsed(sceneAt(f, f.depart + f.peel)) - elapsed(sceneAt(f, f.depart + f.sweep)) > 0.3));
+    assert.ok(crossing.some(f =>
+      formationElapsed(sceneAt(f, f.depart + f.peel)) - formationElapsed(sceneAt(f, f.depart + f.sweep)) > 0.3));
   }
   assert.equal(assigned.size, 0);
 });
 
-test('the visible sources drain before the lens passes each featured piece or square', () => {
+test('the visible sources drain during each close pass and the final three formations', () => {
   for (const r of receivers.filter(({ o }) => o.leg)) {
     const id = r.o.id;
     assert.ok(portion(r, collectionTime(r, 0.35)).moving > 0.4, id);
@@ -515,8 +578,9 @@ test('the visible sources drain before the lens passes each featured piece or sq
       [1440, 900, [707, 432, 560, 467]],
       [390, 844, [20, 686, 350, 292]],
     ]) {
-      const { t: pass } = closestApproach(r, { w, h, box });
-      // Sample a quarter of a player second before the closest view.
+      // The knights and king finish drawing deep in the held shot.
+      // Measure their supply against the last delivery.
+      const pass = r.o.leg > 6 ? sceneAt(r, r.last) : closestApproach(r, { w, h, box }).t;
       const clear = orderTime(elapsed(pass) - .25);
       assert.ok(portion(r, clear).caught > 0.8, id);
       assert.ok(portion(r, pass).caught > 0.89, id);
@@ -543,7 +607,7 @@ test('the visible sources drain before the lens passes each featured piece or sq
           const delta = bankPosition(f.bank, t).map((v, i) => v - camera.eye[i]);
           const dot = axis => axis.reduce((s, x, i) => s + x * delta[i], 0);
           const depth = dot(camera.fwd);
-          if (depth < 0.6 || depth > 9) continue;
+          if (depth < 0.6 || depth > (r.o.leg > 6 ? 14 : 9)) continue;
           const [sx, sy, ox, oy] = camera.window;
           const x = Math.abs((dot(camera.right) * sx) / depth + ox);
           const y = Math.abs((dot(camera.up) * sy) / depth + oy);
@@ -569,21 +633,25 @@ test('the dense centres of the 80 currents stay clear of the forming pieces', ()
   // pass. Outer membranes can frame the figure while the core of each
   // roll (the inner half of its radius) stays out of this corridor.
   const passes = flight.map(({ id, pass }) => [id, pass - .12, pass + .26]);
-  for (const [w, h] of [
-    [1440, 900],
-    [390, 844],
+  for (const [w, h, rect] of [
+    [1440, 900, [707, 99, 560, 467]],
+    [390, 844, [20, 374, 350, 292]],
   ]) {
     for (const [id, from, to] of passes) {
       const { o, height } = pieces.find(r => r.o.id === id);
       for (let t = from; t <= to; t += 1 / 30) {
-        const { eye } = view(t, w, h, [575, 155, 568, 475]);
-        const centre = localPoint([0, 0.54 * height, 0], pose(o, t));
+        const room = view(t, w, h);
+        const frame = boardView(t, w, h, rect, room);
+        const { eye } = frame;
+        const centre = localPoint([0, 0.54 * height, 0], pose(o, t, frame));
         const ray = centre.map((v, i) => v - eye[i]);
         const length = Math.hypot(...ray);
         for (const b of independent) {
           // A drained roll has a centre coordinate but no remaining core.
           if (b.free + sum(b.folds, f => transferred(f, t).free) < 1e-8) continue;
-          const delta = bankPosition(b, t).map((v, i) => v - eye[i]);
+          const position = bankPosition(b, t);
+          fromChannel(position, room, frame);
+          const delta = position.map((v, i) => v - eye[i]);
           const along = delta.reduce((dot, v, i) => dot + v * ray[i], 0) / (length * length);
           if (along < 0 || along > 1) continue;
           const distance = Math.hypot(...delta.map((v, i) => v - along * ray[i]));

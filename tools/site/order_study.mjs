@@ -277,7 +277,7 @@ async function prepareStudy(page, url) {
   await page.goto(url);
   return page.eval(
     async (view, square, yaw, night, framing, filters, regions) => {
-      const [{ ocean, loadWash }, { cast, pose, view: flightLens }, { localPoint }, { TALL }] = await Promise.all([
+      const [{ ocean, loadWash }, { cast, authoredPose, view: flightLens }, { localPoint }, { TALL }] = await Promise.all([
         import('/static/site/scene/order/ocean.js'),
         import('/static/site/scene/order/passage.js'),
         import('/static/site/scene/order/currents.js'),
@@ -300,7 +300,7 @@ async function prepareStudy(page, url) {
       const box = [0.49 * w, 0.11 * h, 0.625 * h, 0.521 * h];
       function camera(t, turn = 0) {
         if (framing.freeze !== undefined) return flightLens(framing.freeze, w, h, box);
-        const p = pose(o, t);
+        const p = authoredPose(o, t);
         const center = close
           ? localPoint(framing.center ?? [-0.009, o.tile ? 0 : 0.511 * height, 0], p)
           : (framing.center ?? (square === 'b8' ? [-4, 1.62, -3.9] : [o.x0, o.y0 + 0.5 * height * o.size, o.z0]));

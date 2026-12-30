@@ -2,7 +2,7 @@
 // references to the carvings so tests can sample the actual 3D fields.
 import { TYPES } from '../../static/site/scene/staunton.js';
 import { localPoint } from '../../static/site/scene/order/currents.js';
-import { cast, pose, view } from '../../static/site/scene/order/passage.js';
+import { cast, pose, boardView } from '../../static/site/scene/order/passage.js';
 import { sculpt } from '../../static/site/scene/order/sculpt.js';
 import { volume } from '../../static/site/scene/order/volume.js';
 import { guides } from '../../static/site/scene/order/anatomy.js';
@@ -59,17 +59,18 @@ export function collectionTime(r, share) {
 }
 
 // Find the first close approach to the physical centre of the subject.
-// Exclude the second approach as the camera frames the settled board.
+// Use the projection of the carving, including its travel into depth.
 export function closestApproach(r, { w, h, box }) {
   const mid = [0, r.o.tile ? 0 : r.height / 2, 0];
   const start = collectionTime(r, 0.35);
   let distance = Infinity,
     t;
-  // A long arc can keep closing after collection, especially when
-  // both the camera and the knight are rising into the same turn.
+  // A long arc can keep closing after collection. Stop at the first
+  // minimum, before the piece makes its final approach to the board.
   for (let s = start; s <= 12.95; s += 1 / 240) {
-    const p = localPoint(mid, pose(r.o, s));
-    const { eye } = view(s, w, h, box);
+    const camera = boardView(s, w, h, box);
+    const p = localPoint(mid, pose(r.o, s, camera));
+    const { eye } = camera;
     const d = Math.hypot(...p.map((v, i) => v - eye[i]));
     if (d > distance) break;
     distance = d;

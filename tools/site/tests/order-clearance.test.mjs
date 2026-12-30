@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fields, receivers, collectionTime } from '../order-world.mjs';
-import { IMPACT, pose } from '../../../static/site/scene/order/passage.js';
+import { IMPACT, pose, boardView } from '../../../static/site/scene/order/passage.js';
 import { localPoint } from '../../../static/site/scene/order/currents.js';
 import { sculpt } from '../../../static/site/scene/order/sculpt.js';
 import { shellSamples, sampler } from '../../../static/site/scene/order/condensation.js';
@@ -70,11 +70,17 @@ test('carvings and tumbling squares clear each other from 20% intake through imp
       radius: o.tile ? 0.72 : Math.hypot(height / 2, 0.5),
     };
   });
-  for (let frame = 0; frame <= Math.ceil(hz * IMPACT); frame++) {
+  const layouts = [[1440, 900, [707, 99, 560, 467]], [390, 844, [20, 374, 350, 292]]];
+  if (process.env.ORDER_DENSE) layouts.push([740, 360, [447, 74, 163, 136]], [768, 1024, [104, 384, 560, 467]]);
+  for (const layout of layouts) for (let frame = 0; frame <= Math.ceil(hz * IMPACT); frame++) {
     const t = Math.min(IMPACT, frame / hz);
-    const active = cast.filter(a => a.visible <= t);
-    for (const a of active) {
-      const p = pose(a.o, t);
+    const camera = boardView(t, ...layout);
+    const active = [];
+    for (const a of cast) {
+      if (a.visible > t) continue;
+      const p = pose(a.o, t, camera);
+      if (p.size <= .001) continue; // Matches the renderer's geometry threshold.
+      active.push(a);
       a.pos = p.pos;
       a.size = p.size;
       a.center = localPoint(a.midpoint, p);
@@ -87,7 +93,7 @@ test('carvings and tumbling squares clear each other from 20% intake through imp
         const d = sub(a.center, b.center);
         if (dot(d, d) > (a.radius * a.size + b.radius * b.size) ** 2) continue;
         const clear = a.o.tile && b.o.tile ? separate(a, b) : outside(a, b) && outside(b, a);
-        if (!clear) assert.fail(a.id + ' crossed ' + b.id + ' at ' + t);
+        if (!clear) assert.fail(a.id + ' crossed ' + b.id + ' at ' + t + ' on ' + layout[0]);
       }
   }
 });

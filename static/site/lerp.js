@@ -63,12 +63,11 @@ export const seamAt = h => 0.26 + 0.48 * clamp01(h);
 // flight.
 
 export const SCREENS_PER_SECOND = .6;
-// The player dwells on the formations without lengthening the scroll.
-// Both controls traverse the same nine screens and the same source time.
-export const ORDER_SCREENS = 9;
+// Keep the dive at its original .45 screens per second on both controls.
+export const ORDER_SECONDS = 17;
+export const ORDER_SCREENS = .45 * ORDER_SECONDS;
+export const ORDER_SCENE = Object.freeze({ duration: 17.4, queen: 8.87, assembly: 10.5, impact: 15.62 });
 const FLOW_SECONDS = 20;
-export const ORDER_SECONDS = 20;
-export const ORDER_SCENE = Object.freeze({ duration: 17.4, impact: 15.62 });
 
 // A seam's hold (home.js): PIN screens of scroll with the seam held full screen. Its transit is
 // drawn as if it were already held, on the whole screen; the strip's real place only reveals it. So
@@ -210,10 +209,8 @@ const inkFlow = paceTable([
 export const inkSeconds = t => FLOW_SECONDS * inkFlow.inverse(transitP(t / ORDER_SCENE.duration));
 export const inkTime = seconds => ORDER_SCENE.duration * inkFlow.ease(seconds / FLOW_SECONDS);
 
-// Scene second and relative time to spend there. Integrate smoothly
-// varying weights to keep velocity continuous for playback and seek.
-// Spend the extra two seconds at the meniscus and the return to the
-// board. Keep the speed through the nine encounters and the scroll span.
+// Scene second and relative time to spend there on the original
+// formation clock. The player follows this curve through the queen.
 const inkPace = paceTable([
   [0, 1.085], [.84, 1.33], [1.47, 1.427], [2.05, 1.492], [2.72, 1.305],
   [3.85, 1.58], [4.68, 1.56],
@@ -222,10 +219,46 @@ const inkPace = paceTable([
   [12.23, 1.36], [13.12, 1.23], [14.48, 1.5523], [15.62, 1.39],
   [16.61, .695], [17.4, .558],
 ].map(([t, weight]) => [transitP(t / ORDER_SCENE.duration), weight]), 8192);
-export const orderEase = inkPace.ease;
-export const orderRaw = inkPace.inverse;
-export const orderElapsed = t => ORDER_SECONDS * orderRaw(transitP(t / ORDER_SCENE.duration));
-export const orderTime = seconds => ORDER_SCENE.duration * orderEase(seconds / ORDER_SECONDS);
+// Score ink and ripples on the original timeline. Some plumes are already
+// visible before the queen, even though their last delivery comes later.
+export const formationElapsed = t => FLOW_SECONDS * inkPace.inverse(transitP(t / ORDER_SCENE.duration));
+export const formationTime = seconds => ORDER_SCENE.duration * inkPace.ease(seconds / FLOW_SECONDS);
+
+// Player seconds and scene seconds at the queen, first board reveal,
+// gathering, impact and handoff. Match the incoming speed. A smoothstep
+// ramp averages its two endpoint speeds, so each cue fixes the next one.
+const queenAt = formationElapsed(ORDER_SCENE.queen);
+const orderCues = [
+  [queenAt, ORDER_SCENE.queen], [12, ORDER_SCENE.assembly], [13.1, 11.99],
+  [16.2, ORDER_SCENE.impact], [ORDER_SECONDS, ORDER_SCENE.duration],
+];
+const orderRates = [(ORDER_SCENE.queen - formationTime(queenAt - 1e-5)) / 1e-5];
+for (let i = 1; i < orderCues.length; i++) {
+  const [a, p] = orderCues[i - 1], [b, q] = orderCues[i];
+  orderRates.push(2 * (q - p) / (b - a) - orderRates[i - 1]);
+}
+export function orderTime(seconds) {
+  if (seconds <= queenAt) return formationTime(seconds);
+  if (seconds >= ORDER_SECONDS) return ORDER_SCENE.duration;
+  let i = 0;
+  while (orderCues[i + 1][0] <= seconds) i++;
+  const [a, p] = orderCues[i], b = orderCues[i + 1][0];
+  return p + orderRates[i] * (seconds - a)
+    + (orderRates[i + 1] - orderRates[i]) * integratedRamp(seconds, a, b);
+}
+export function orderElapsed(t) {
+  if (t <= ORDER_SCENE.queen) return formationElapsed(t);
+  if (t >= ORDER_SCENE.duration) return ORDER_SECONDS;
+  let lo = queenAt, hi = ORDER_SECONDS;
+  for (let i = 0; i < 36; i++) {
+    const mid = (lo + hi) / 2;
+    if (orderTime(mid) < t) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+export const orderEase = raw => orderTime(raw * ORDER_SECONDS) / ORDER_SCENE.duration;
+export const orderRaw = P => orderElapsed((P + .2) / 1.4 * ORDER_SCENE.duration) / ORDER_SECONDS;
 // Preserve the original lens clock for the camera and light paths. The
 // glass rests for 0.99 screens before the first current leaves a summit.
 const lensSpan = pin => 5.2 * pin + HOLD.leadIn;

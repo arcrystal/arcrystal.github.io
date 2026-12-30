@@ -129,6 +129,9 @@ export function passage(archive, frames, scope) {
     }
     prepare();
     if (!ready || failed) return;
+    // Rotation or navigation can temporarily collapse the live board.
+    // Keep the last frame until the card has a usable projection again.
+    if (!(w > 0 && h > 0 && box[2] > 0 && box[3] > 0)) return;
     // A cold seek to the first two seconds can beat the photo decodes.
     // Leave the gallery in place until the contact sheet is available.
     if (!packed && p * DURATION < CROSSING) return hide();

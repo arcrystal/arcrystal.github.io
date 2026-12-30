@@ -13,7 +13,7 @@ import { parseSize, withBrowser } from './cdp.mjs';
 import { preparePassage } from './lens-common.mjs';
 import { createServer, REPO_ROOT } from './serve.mjs';
 import { orderEase, orderRaw, ORDER_SECONDS, transitP } from '../../static/site/lerp.js';
-import { CROSSING, DURATION, IMPACT, leads, pose, view } from '../../static/site/scene/order/passage.js';
+import { CROSSING, DURATION, IMPACT, leads, authoredPose, view } from '../../static/site/scene/order/passage.js';
 import { TALL } from '../../static/site/scene/staunton.js';
 import { localPoint } from '../../static/site/scene/order/currents.js';
 import { sceneAt, transferred } from '../../static/site/scene/order/pigment.js';
@@ -791,7 +791,7 @@ async function density(page, info) {
     const r = receiver(id),
       o = r.o;
     function camera(t) {
-      const p = pose(o, t);
+      const p = authoredPose(o, t);
       const height = TALL[o.kind] || 1;
       const point = [-0.009, o.tile ? 0 : 0.511 * height, 0];
       const axis = v => localPoint(v, { pos: [0, 0, 0], rot: p.rot, size: 1 });

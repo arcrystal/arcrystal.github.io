@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { currents } from '../../../static/site/scene/order/currents.js';
-import { BED, IMPACT, view, waveArrival } from '../../../static/site/scene/order/passage.js';
+import { BED, IMPACT, bedView, waveArrival } from '../../../static/site/scene/order/passage.js';
 
 test('a separate fan of sediment rises at each corner and travels with the pressure front', () => {
   const flow = currents();
   function fans(dt) {
     const t = IMPACT + dt, w = 1440, h = 900;
-    flow.prepare(t, view(t, w, h, [575, 155, 568, 475]), w, h);
+    flow.prepare(t, bedView(w, h, [575, 155, 568, 475]), w, h);
     const { wash } = flow.buffers();
     const peaks = [0, 0, 0, 0];
     for (let i = 0; i < wash.length; i += 16) {

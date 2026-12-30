@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import {
   parseHex, toOklab, oklabCss, mixOklab, approach, seamAt, smoothstep, easeInOutCubic,
   transitP, flightAt, HOLD, HELD, ORDER_SCREENS, ORDER_SECONDS, ORDER_SCENE, orderEase, orderRaw, SCREENS_PER_SECOND, holdAt, holdFor, holdEase, easeFor,
+  formationElapsed, formationTime, orderElapsed, orderTime,
   layerArrival, filmArrival, filmU, filmNeg, carveMaze, VORTEX, vortexWindOn, vortexPace, coreEase, vortexTurn, vortexAt,
   vortexBand, vortexWide, vortexClearY, vortexSharp, vortexFunnel, vortexHug, vortexSweep, vortexSwarm, vortexSwerve, vortexRise, vortexOrbit,
   vortexPlan, vortexPlanTexels,
@@ -17,8 +18,8 @@ test('the Photography to Chess scroll follows the same clock on desktop and touc
     const hold = holdFor('ink', pin), ease = easeFor('ink', pin);
     const top = 5000, height = vh + Math.round(vh * pin * hold.pin);
     const start = top - vh, distance = vh * ORDER_SCREENS;
-    assert.equal(ORDER_SCREENS, 9);
-    assert.equal(ORDER_SECONDS, 20);
+    assert.equal(ORDER_SECONDS, 17);
+    assert.equal(ORDER_SCREENS / ORDER_SECONDS, .45);
     assert.equal(hold.leadIn, 1);
     assert.equal(hold.leadOut, 0);
     assert.ok(Math.abs(height - distance) <= .5);
@@ -34,7 +35,7 @@ test('the Photography to Chess scroll follows the same clock on desktop and touc
   assert.equal(start + span, transitP(1));
 });
 
-test('the dive is invertible and keeps moving through the plumes, profiles and landing', () => {
+test('the dive is invertible and keeps moving through the plumes, assembly and landing', () => {
   const duration = ORDER_SCENE.duration;
   const seconds = t => orderRaw(transitP(t / duration)) * ORDER_SECONDS;
   let prev = 0, rate;
@@ -43,23 +44,32 @@ test('the dive is invertible and keeps moving through the plumes, profiles and l
     assert.ok(Math.abs(orderRaw(transitP(p)) - raw) < 1e-10);
     if (i) {
       const speed = (p - prev) * 4800 * duration / ORDER_SECONDS;
-      assert.ok(speed > .67 && speed < 2.05);
-      if (p * duration < ORDER_SCENE.impact) assert.ok(speed < 1.32);
-      if (rate) assert.ok(Math.abs(speed - rate) < .01, 'no cut in playback rate');
+      // The sand clears more quickly once all the pieces have landed.
+      const settling = p * duration >= ORDER_SCENE.impact;
+      assert.ok(speed > .67 && speed < (settling ? 3.4 : 1.47));
+      if (rate) assert.ok(Math.abs(speed - rate) < (settling ? .016 : .003), 'no cut in playback rate');
       rate = speed;
     }
     prev = p;
   }
   const opening = seconds(4.88) - seconds(2.12);
   assert.ok(opening > 3.56 && opening < 3.68);
-  const travel = seconds(11.52) - seconds(3.85);
-  assert.ok(Math.abs(travel - 8.819) < .002, 'preserve the pace from the first pass to the parting knights');
-  const returnToBoard = seconds(ORDER_SCENE.impact) - seconds(12.41);
-  assert.ok(returnToBoard > 3.9 && returnToBoard < 4.1);
-  const profiles = seconds(11.74) - seconds(10.6);
-  assert.ok(profiles > 1.4 && profiles < 1.55);
-  const climb = seconds(13.55) - seconds(12.41);
-  assert.ok(profiles > climb && profiles < 1.4 * climb);
+  const travel = seconds(8.87) - seconds(3.85);
+  assert.ok(Math.abs(travel - 5.928) < .002, 'preserve the pace through the queen');
+});
+
+test('the original timing holds through the queen before the grid appears at twelve seconds', () => {
+  const queen = formationElapsed(8.87);
+  assert.ok(Math.abs(queen - 10.623) < .001);
+  assert.equal(orderElapsed(8.87), queen);
+  for (let frame = 0; frame <= queen * 60; frame++) {
+    assert.equal(orderTime(frame / 60), formationTime(frame / 60));
+  }
+  for (const [seconds, t] of [[12, 10.5], [13.1, 11.99], [16.2, 15.62], [17, 17.4]]) {
+    assert.equal(orderTime(seconds), t);
+    assert.ok(Math.abs(orderElapsed(t) - seconds) < 1e-10);
+  }
+  assert.equal(formationElapsed(ORDER_SCENE.duration), 20, 'the ink still uses its original clock');
 });
 
 test('hex parsing, with and without alpha', () => {

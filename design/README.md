@@ -221,7 +221,7 @@ scene or a missing View Transition API skips the short animation.
 ## Seams
 
 The player moves at **0.6 viewport heights per second** until the Chess
-chapter, where it covers the measured distance in 20 seconds. These are nominal
+chapter, where it covers the measured distance in 17 seconds. These are nominal
 travel distances and times. They exclude loading, travel between chapters
 and the reading stops of two seconds at each landing and 3.3 seconds at
 the end. `home.js` measures the actual chapter boundaries, including any
@@ -235,7 +235,7 @@ widths below 700 CSS pixels use the touch timing.
 | Gravity | Racing | 12.45 | 20.75 s | 12.45 | 20.75 s |
 | The mountains rise | Outdoors | 9.6 | 16 s | 6.6 | 11 s |
 | Sidereal | Photography | 9.6 | 16 s | 6 | 10 s |
-| Ink finding order | Chess | 9 | 20 s | 9 | 20 s |
+| Ink finding order | Chess | 7.65 | 17 s | 7.65 | 17 s |
 
 `scene/opening-plan.js` sets the opening distance. The five seams below it
 use `holdFor`, `holdAt` and `easeFor` in `static/site/lerp.js`. A hold keeps
@@ -655,7 +655,7 @@ photograph throughout.
 ### Ink finding order
 
 The gallery, camera, pigment and 96 moving objects all use one scroll
-position. The player takes 20 seconds to traverse the same nine screen
+position. The player takes 17 seconds to traverse the same 7.65 screen
 heights a visitor can scrub by hand. In `static/site/lerp.js`,
 `orderEase(raw) * ORDER_SCENE.duration` gives scene seconds, from 0 to 17.4.
 Use `orderElapsed(t)` for the elapsed player seconds at scene time `t`.
@@ -678,10 +678,10 @@ A late image cannot restart the discarded shot.
 | 5.14–6.85 s | The h8 rook closes around the dark current as the g1 knight draws a bright stream over its shoulder. |
 | 6.85–8.35 s | Follow the black plume to the c7 pawn and look past it for the white stream curling into the bishop. |
 | 8.35–10.62 s | The f1 bishop opens a diagonal cleft. The d8 queen forms across the channel as the water clears around the bishop. |
-| 10.62–13.70 s | The white knight on b1 draws first, followed by the black knight on b8. The e1 king rises in the opening between them. |
-| 13.70–16.55 s | The lens climbs. The ranks sweep out into two arcs as the first square lands at 15.41 s. |
-| 16.55–18.65 s | The pawn files close from opposite ends while the last squares settle. The back ranks follow. The last king touches down at 18.41 s. |
-| 18.65–20 s | The board hits the sand. A wave carries the last folds of ink out into the dunes behind the live game. |
+| 10.62–12 s | The camera eases to a stop. The d8 queen holds the foreground while the knights and the e1 king gather ink. |
+| 12–13.62 s | The first squares appear behind the queen. Pieces fly in from the edges as the board descends. The first square seats at 12.42 s. |
+| 13.62–16.2 s | The f2 pawn lands as the last diagonal closes. The staggered arrivals continue through the black king at 16.03 s. |
+| 16.2–17 s | The board strikes the sand. The wave clears the last ink and reveals the live game. |
 
 The scene lives in `static/site/scene/order/`. Start at the visible change
 you want to make.
@@ -716,7 +716,7 @@ mass. A shared source can feed more than one destination. Depletion follows
 departures in world space. `illumination.js` estimates the overhead light
 at three depths, so withdrawing a bank can illuminate what lies below.
 
-The camera moves through one continuous volume. The nine passes alternate
+The camera moves through one continuous volume. The nine formations alternate
 ivory and carbon. `pulls` in `passage.js` assigns each featured piece its
 own local supply. The first pass includes the e5 tile. All 133 local
 sources empty completely, even while the next plume is already visible.
@@ -743,9 +743,9 @@ can come after the subject has left the screen. Check the visible intake
 and closest approach separately in `order_optics.mjs`.
 
 **Timing a pull.** Each entry of `intakeCues` in `pigment.js` gives the
-first departure and last arrival in scene seconds. The schedule maps
-that interval into player seconds and fits the piece's local ink clock
-to both ends. All branches of a pulse share its rate. The same clock
+first departure and last arrival in scene seconds. The schedule uses
+`formationElapsed` and `formationTime` to fit the piece's local ink clock
+to both ends independently of playback. All branches of a pulse share its rate. The same clock
 keeps running after intake so the inner turns can finish before the
 surface sets. Other pieces and squares count back from their setting
 times. Use `flowAt(receiver, t)` for the local time at scene time `t` and
@@ -790,15 +790,23 @@ in one sweep. Check the centre ray on the player clock, including the
 shift of the lens on phones. Portrait uses a setback and an off-axis `pan`
 to frame the pawn, rook, crown and two profiles. The lens opens earlier
 on tablets. In a very tall window it preserves the horizontal angle
-during collection, giving the two manes space without changing the
-camera path. `sentries` brings both knights past the lens.
-`clearance` and `underpass` provide room on the
-way back. Each offset ends before the corresponding rank or diagonal
-lands. The last camera uses the actual board rectangle from `home.js`.
+during collection. At the queen, `cameraTime` eases the eye, orientation,
+field of view and portrait crop to rest together. Keep the later `route`
+and `gaze` knots because they determine the earlier spline tangents.
 
-**Assembly.** `seat` and `gather` in `passage.js` give each piece a
-landing time and a curved approach. Leave room above the black king for
-the header and on the right for the last rook in a narrow window.
+The water stays in this view. `bedView` places the sand at the back of
+the shot using the live board rectangle from `home.js`. By 12 player seconds
+`boardView` has placed the squares in that distant frame. `fromChannel`
+holds the loose ink on the same sightlines. The water stays still as the
+board drifts down and grows into its final rectangle.
+
+**Assembly.** In `passage.js`, `foreground` and `lanes` place the returning
+pieces in the held view. Each piece follows its own curve into depth.
+`arrivals` sets the order and the bend of each flight. `gather` varies
+the bank and crest with the seed. The intake guides keep their original
+timing in `inkLand` and `driftEnd`. The outer supplies catch up after the
+queen so each piece is solid by its new landing time. Leave room above the
+black king for the header and on the right for the last rook in a narrow window.
 `wake.js` samples five positions of the same piece relative to the
 falling board. A direct seek reproduces the wake without a frame history.
 `shallows.js` projects rays through a rippled surface onto a repeating
@@ -830,7 +838,7 @@ the import maps. Check the actual page with `node tools/site/order_check.mjs`.
 The [study and measurement tools](../tools/site/README.md#inspecting-ink-collection)
 can isolate an inlet, fix a lens, trace a branch or compare fluid and
 carving coverage. For a served page, try
-`node tools/site/seam_shots.mjs --seam ink --seconds 0.5,0.89,1.36,1.53,1.77,2.51,2.8,3.61,5.14,5.99,6.85,8.35,9.68,10.62,12.62,13.18,13.7,15.41,16.55,17.37,18.41,18.65,18.88,19.44,20 --size 1440x900@2`
+`node tools/site/seam_shots.mjs --seam ink --seconds 0.5,0.89,1.36,1.53,1.77,2.51,2.8,3.61,5.14,5.99,6.85,8.35,9.68,10.62,11.65,12,12.25,12.62,13.18,13.7,14.5,15.41,16.03,16.2,16.45,16.8,17 --size 1440x900@2`
 and repeat at `390x844@3`.
 
 On the first visit, `previews.js` waits for the board to land and plays

@@ -63,7 +63,7 @@ Racing’s gravitational finale: `node tools/site/accretion_check.mjs /tmp/accre
 
 ## Inspecting ink collection
 
-A normal flight takes 20 seconds. The scene itself runs from 0 to 17.4
+A normal flight takes 17 seconds. The scene itself runs from 0 to 17.4
 on a variable clock. Use `--clip` for elapsed player seconds,
 `--at` for scene seconds, or `--states` for percentages of the selected
 object's mass that have reached it. The last intake can precede the final
@@ -85,7 +85,7 @@ node tools/site/order_study.mjs --view flight --film --player --size 390x844@3 -
 
 # Review the spill and the assembly on the live page
 node tools/site/order_study.mjs --view flight --film --clip 0,3.4 --name spill
-node tools/site/order_study.mjs --view flight --film --clip 13.7,20 --name assembly
+node tools/site/order_study.mjs --view flight --film --clip 12,17 --name assembly
 
 # Hold a lens on the first intake, then isolate the white pawn's share
 node tools/site/order_study.mjs --view fixed --center 2.71,1.14,15.94 --distance 10.36 --width 9.51 --yaw 10 --pitch 7 --size 1440x900@1 --film --clip 1.35,7.5 --name opening

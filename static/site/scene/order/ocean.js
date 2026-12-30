@@ -1,4 +1,4 @@
-import { inkSeconds, orderElapsed } from '../../lerp.js';
+import { inkSeconds, formationElapsed } from '../../lerp.js';
 import { optics, resolveF } from './optics.js';
 import { refractionV, refractionF, lightPool } from './shallows.js';
 import { traceWake, WAKE_START, WAKE_STRIDE, wakeV, wakeF } from './wake.js';
@@ -11,7 +11,7 @@ import { dims } from './deposition.js';
 import { flowAt, inventory, supplied, bankPosition, featured, inletStudy, SUPPLY } from './pigment.js';
 import { prepareFields } from './fields.js';
 import { foldV, foldF } from './smoke.js';
-import { BED, IMPACT, pose, tide, view, ease, clamp, compactView } from './passage.js';
+import { BED, IMPACT, pose, tide, view, bedView, boardView, fromChannel, ease, clamp, compactView } from './passage.js';
 import { waterline } from './prints.js';
 import { currents, localPoint } from './currents.js';
 import { skyV, skyF, airV, airF, washV, washF, sprayV, sprayF } from './light.js';
@@ -362,7 +362,15 @@ async function build(gl, image, cancelled, make, dispose) {
   const bound = new Set();
 
   function render(t, w, h, rect, cameraTime = t, night = false, study = null) {
-    const camera = study?.camera || view(cameraTime, w, h, rect);
+    const room = study?.camera || view(cameraTime, w, h);
+    const bed = study?.camera || bedView(w, h, rect);
+    const camera = study?.camera || boardView(cameraTime, w, h, rect, room, bed);
+    // Clear the water as the ranks move into the deeper part of the shot.
+    // Keep the individual material and ink clocks independent of the light.
+    const clarity = 1 - .71 * ease(9.46, 10.64, t) * ease(14.6, 13.08, t);
+    // Once the inlets close, the wash contains only shoals on the sand.
+    // Prepare and draw those in the stationary frame of the bed.
+    const currentView = t > 9 ? bed : room;
     const chosen = study?.index;
     const isolate = chosen !== undefined;
     const subject = isolate && receivers[chosen];
@@ -378,7 +386,7 @@ async function build(gl, image, cancelled, make, dispose) {
     const line = study?.camera ? 0 : waterline(t);
     // Keep small eddies and refracted light alive on the slow passes.
     // The large rolls stay registered with the turns and the waterline.
-    const ripple = t + .75 * (orderElapsed(t) - inkSeconds(t));
+    const ripple = t + .75 * (formationElapsed(t) - inkSeconds(t));
     const casting = shadows && !isolate && t > IMPACT - 3.72;
     function use({ id, uniform: u }) {
       gl.useProgram(id);
@@ -386,14 +394,22 @@ async function build(gl, image, cancelled, make, dispose) {
       bound.add(id);
       gl.uniform1f(u.t, t);
       if (u.rippleTime) gl.uniform1f(u.rippleTime, ripple);
-      if (u.attenuation) gl.uniform1f(u.attenuation, study?.attenuation ?? 1);
+      if (u.attenuation) gl.uniform1f(u.attenuation, study?.attenuation ?? (study?.camera ? 1 : clarity));
       if (u.uNight) gl.uniform1f(u.uNight, +night);
       if (u.strike) gl.uniform1f(u.strike, IMPACT);
-      gl.uniform3fv(u.eye, camera.eye);
-      gl.uniform3fv(u.right, camera.right);
-      gl.uniform3fv(u.up, camera.up);
-      gl.uniform3fv(u.fwd, camera.fwd);
-      gl.uniform4fv(u.lens, camera.window);
+      if (u.bedEye) {
+        gl.uniform3fv(u.bedEye, bed.eye);
+        gl.uniform4fv(u.bedLens, bed.window);
+        gl.uniform3fv(u.bedRight, bed.right);
+        gl.uniform3fv(u.bedUp, bed.up);
+        gl.uniform3fv(u.bedForward, bed.fwd);
+      }
+      const lens = id === sky.id ? room : id === wash.id ? currentView : camera;
+      gl.uniform3fv(u.eye, lens.eye);
+      gl.uniform3fv(u.right, lens.right);
+      gl.uniform3fv(u.up, lens.up);
+      gl.uniform3fv(u.fwd, lens.fwd);
+      gl.uniform4fv(u.lens, lens.window);
       if (u.lightDirection) {
         const project = ([x, y, z]) => -0.445 * x + 0.781 * y + 0.439 * z;
         const x = project(camera.right),
@@ -442,10 +458,10 @@ async function build(gl, image, cancelled, make, dispose) {
     gl.bindVertexArray(null);
     use(sky);
     for (const r of receivers) {
-      const state = states[r.o.index] = pose(r.o, t);
+      const state = states[r.o.index] = pose(r.o, t, camera);
       state.ink = flowAt(r, t);
     }
-    const plunge = study?.camera ? view(t, w, h, rect) : camera;
+    const plunge = study?.camera ? view(t, w, h) : currentView;
     flow.prepare(t, plunge, w, h);
     if (t < 13.62) {
       gl.activeTexture(gl.TEXTURE10);
@@ -551,6 +567,7 @@ async function build(gl, image, cancelled, make, dispose) {
         continue;
       }
       bankPosition(b, t, flow.caps, b.center);
+      fromChannel(b.center, room, camera);
       b.depth = project(camera.fwd, b.center);
       // A long fold can lead the turn while its centre is still well
       // outside the frustum. Include the extra reach of its curled ends
@@ -639,10 +656,12 @@ async function build(gl, image, cancelled, make, dispose) {
     for (const body of receivers) {
       const { o, start, stop } = body;
       if (isolate && (chosen !== o.index || study.reserveOnly)) continue;
+      if (states[o.index].size <= .001) continue;
       const p = states[o.index],
         ink = p.ink,
         span = stop - start,
         g = clamp((ink - start) / span);
+      const supply = p.supply ?? 1;
       const kind = o.kind,
         height = body.height;
       const centre = localPoint([0, o.tile ? 0 : height * 0.5, 0], p);
@@ -699,7 +718,7 @@ async function build(gl, image, cancelled, make, dispose) {
         if ((study?.upstream || study?.travelling) && ink >= arrive + sweep) continue;
         if (accept && !accept(b)) continue;
         if (ink <= depart) {
-          b.rest += mass * supplied(fold, b.entry);
+          b.rest += supply * mass * supplied(fold, b.entry);
           continue;
         }
         if (!seen && ink > arrive + sweep) continue;
@@ -732,7 +751,7 @@ async function build(gl, image, cancelled, make, dispose) {
           height,
           o.seed,
           guide.row,
-          mass * concentration,
+          supply * mass * concentration,
           fold.orbit,
           phase,
           ...b.center,
@@ -790,7 +809,7 @@ async function build(gl, image, cancelled, make, dispose) {
     // Give the wet lacquer the actual time and position of every
     // touchdown. A wave can reach the neighbours of its own square.
     let count = 0;
-    if (!isolate && t > 13.9 && t < IMPACT + .23) {
+    if (!isolate && t > 12 && t < IMPACT + .23) {
       for (const o of occupants.values()) {
         const dt = t - o.land;
         if (dt < -.06 || dt > .42) continue;
@@ -804,8 +823,8 @@ async function build(gl, image, cancelled, make, dispose) {
     gl.uniform1i(solids.uniform.landings, count / 4);
     if (count) gl.uniform4fv(solids.uniform['waves[0]'], contacts, 0, count);
     for (const key in groups) batch(meshes[key], groups[key]);
-    if (t > IMPACT - 2.48 && !isolate) {
-      const r = ease(IMPACT - 2.48, IMPACT - 0.88, t);
+    if (t > 11.49 && !isolate) {
+      const r = ease(11.49, 13.04, t);
       batch(meshes.flat, [0, tide(t) - 0.119 - (1 - r) * 1.6, 0, 2 * BED.half * r, 0, 0, 0, 1, 1, 2, 1, 0, 0, 0, 0, 0]);
     }
     if (integrate && study?.coverage) film.coverage(study.coverage);
@@ -833,7 +852,7 @@ async function build(gl, image, cancelled, make, dispose) {
     }
     if (t > WAKE_START && t < IMPACT && !isolate && !study?.dry && !study?.surface) {
       paths.length = 0;
-      for (const r of receivers) traceWake(paths, r, states[r.o.index], t);
+      for (const r of receivers) traceWake(paths, r, states[r.o.index], t, camera);
       use(wake);
       batch(curl, paths);
     }

@@ -154,6 +154,8 @@ in vec2 uv;
 uniform vec2 sheetSize;
 uniform float boardGap, surfaceLevel;
 uniform float studio;
+uniform vec3 bedEye, bedForward, bedRight, bedUp;
+uniform vec4 bedLens;
 float scatter(vec3 spot) {
   vec2 path=corridor(spot,t);
   return (.066+.86*path.x)*(.68+.32*path.y)+.14*(path.y-.69);
@@ -295,7 +297,9 @@ void main(){
   float dry=0.;
   if(floorLight>0.){
     float harden=smoothstep(-1.56,0.,d);
-    vec2 v=(eye+ray*((eye.y+mix(1.4,${BED.depth},harden))/max(.05,-ray.y))).xz;
+    vec2 q=(p*2.-1.-bedLens.zw)/bedLens.xy;
+    vec3 bedRay=bedForward+bedRight*q.x+bedUp*q.y;
+    vec2 v=(bedEye+bedRay*((bedEye.y+mix(1.4,${BED.depth},harden))/max(.05,-bedRay.y))).xz;
     vec2 outside=v-clamp(v,vec2(-${BED.half}),vec2(${BED.half}));
     float dist=length(outside);
     float driver=fb(v*.93)-.5;
@@ -384,7 +388,7 @@ void main(){
     }
     float contact=1.-clamp(boardGap/${BED.lift},0.,1.);
     sand*=1.-exp(-dist*dist*mix(.27,3.45,contact))*mix(.44,.62,contact)*(1.-.48*dry);
-    c=mix(c,sand,floorLight*mix(.53+.47*smoothstep(-.5,.97,-ray.y),1.,dry));
+    c=mix(c,sand,floorLight*mix(.53+.47*smoothstep(-.5,.97,-bedRay.y),1.,dry));
   }
   c*=1.-.34*dot(p-.5,p-.5)*(1.-dry);
   // The brightest violet shafts reach the blue limit first. Preserve

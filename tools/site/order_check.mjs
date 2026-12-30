@@ -435,9 +435,9 @@ async function formations(page) {
   const cues = [
     [2.68, 'inlets'], [3.18, 'outgoing lip'], [4.17, 'pawn'], [4.78, 'rook'],
     [5.47, 'ivory knight'], [6.38, 'crest'], [6.92, 'carbon pawn'], [8.08, 'bishop'],
-    [8.87, 'queen'], [9.65, 'low turn'], [10.83, 'approaching knights'],
-    [11.29, 'opposing knights'], [11.65, 'king'], [12.56, 'suspended board'], [13.34, 'assembly'],
-    [14.22, 'crossing diagonals'], [15.02, 'ranks'], [IMPACT + .15, 'pressure front'],
+    [8.87, 'queen'], [9.65, 'held queen'], [10.5, 'board reveal'], [10.83, 'first squares'],
+    [11.29, 'opposing knights'], [11.65, 'king'], [12.56, 'crossing diagonals'], [13.34, 'first landings'],
+    [14.22, 'flying ranks'], [15.02, 'last arrivals'], [IMPACT, 'impact'], [IMPACT + .15, 'pressure front'],
   ];
   const direct = [];
   for (const [seconds, name] of cues) {

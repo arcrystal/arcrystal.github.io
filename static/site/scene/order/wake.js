@@ -6,17 +6,17 @@ import { pose, ease, tide } from './passage.js';
 import { localPoint } from './currents.js';
 import { focusedLight } from './shallows.js';
 
-export const WAKE_START = 12.29;
+export const WAKE_START = 10.62;
 export const WAKE_STRIDE = 24;
 
-export function traceWake(out, { o, height }, now, t) {
+export function traceWake(out, { o, height }, now, t, camera) {
   if (o.tile || t <= WAKE_START || t >= o.land + .14) return;
-  const moving = ease(WAKE_START, 12.98, t) * ease(o.land + .14, o.land - .35, t);
+  const moving = ease(WAKE_START, 11.38, t) * ease(o.land + .14, o.land - .35, t);
   const span = Math.min(t - WAKE_START, .288 + .181 * height + .036 * Math.sin(o.seed));
   const at = [0, .28 * height, 0];
   for (let i = 0; i <= 4; i++) {
     const time = t - span * i / 4;
-    const p = i ? pose(o, time) : now;
+    const p = i ? pose(o, time, camera) : now;
     const point = localPoint(at, p);
     // Once the board itself starts to fall it carries the boundary
     // layer with it. Only relative motion can still excite the water.

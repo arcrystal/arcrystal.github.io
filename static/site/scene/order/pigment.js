@@ -3,19 +3,20 @@
 // exactly one source and, for captured material, one receiver. Neither
 // visibility nor tessellation is an input to the transport.
 import { TALL } from '../staunton.js';
-import { inkSeconds, inkTime, orderElapsed, orderTime } from '../../lerp.js';
-import { ease, clamp, random, mix, leads, pose } from './passage.js';
+import { inkSeconds, inkTime, formationElapsed, formationTime, ORDER_SCENE } from '../../lerp.js';
+import { ease, clamp, random, mix, leads, authoredPose, glide, BED } from './passage.js';
 import { inlets, flanks } from './currents.js';
 
 const { cos, sin, hypot, min, max, PI } = Math;
+const { queen, assembly } = ORDER_SCENE;
 
 // Shot marks for the first departure and last delivery, in scene time.
-// Measure intervals on the player clock so the motion of a train stays
-// independent of the camera as it leans into the turns.
+// Keep intake intervals fixed on the formation clock so a change in
+// playback speed cannot move an earlier plume.
 const intakeCues = {
   '#e5': [1.806, 4.34],
   e2: [2.424, 4.17], h8: [3.14, 4.78], g1: [3.86, 5.47],
-  c7: [4.77, 6.92], f1: [5.87, 8.08], d8: [6.91, 8.87],
+  c7: [4.77, 6.92], f1: [5.87, 8.08], d8: [6.91, queen],
   b1: [7.91, 10.83], b8: [8.99, 11.29], e1: [10.02, 11.65],
 };
 
@@ -27,18 +28,33 @@ const destination = o => (o.tile ? '#' : '') + o.id;
 function schedule(r) {
   const cue = intakeCues[destination(r.o)];
   const first = min(...r.folds.map(f => f.depart));
-  const rate = cue ? (inkSeconds(r.last) - inkSeconds(first)) / (orderElapsed(cue[1]) - orderElapsed(cue[0])) : 1;
-  const origin = cue ? orderElapsed(cue[0]) - inkSeconds(first) / rate : orderElapsed(r.stop) - inkSeconds(r.stop);
-  r.clock = { origin, rate };
+  const rate = cue ? (inkSeconds(r.last) - inkSeconds(first)) / (formationElapsed(cue[1]) - formationElapsed(cue[0])) : 1;
+  const origin = cue ? formationElapsed(cue[0]) - inkSeconds(first) / rate : formationElapsed(r.stop) - inkSeconds(r.stop);
+  r.clock = { origin, rate, advance: cue ? 0 : r.o.advance };
   for (const f of r.folds) f.clock = r.clock;
 }
 
-export function flowAt({ clock: { origin, rate } }, t) {
-  return inkTime((orderElapsed(t) - origin) * rate);
+// The named intakes keep their cues. Let the remaining currents catch
+// up with their earlier landings between the queen and the first tile.
+const catchUpEnd = assembly + .6;
+const supplyTime = (t, advance) => advance ? t + advance * glide(queen, catchUpEnd, t) : t;
+
+export function flowAt({ clock: { origin, rate, advance } }, t) {
+  return inkTime((formationElapsed(supplyTime(t, advance)) - origin) * rate);
 }
 
-export function sceneAt({ clock: { origin, rate } }, local) {
-  return orderTime(origin + inkSeconds(local) / rate);
+export function sceneAt({ clock: { origin, rate, advance } }, local) {
+  const at = formationTime(origin + inkSeconds(local) / rate);
+  if (!advance || at <= queen) return at;
+  if (at >= catchUpEnd + advance) return at - advance;
+  // Only the eased interval needs a numerical inverse.
+  let lo = max(queen, at - advance), hi = min(catchUpEnd, at);
+  for (let i = 0; i < 38; i++) {
+    const t = (hi + lo) / 2;
+    if (supplyTime(t, advance) < at) lo = t;
+    else hi = t;
+  }
+  return (lo + hi) / 2;
 }
 
 // Depth of each local inventory along the channel. The drift gives the
@@ -50,7 +66,7 @@ const currents = {
   3: { depth: 4.68, drift: [3.50, 5.47, -.83, 0, .34] },
   4: { depth: 2.90, drift: [4.45, 7.02, 2.87, .76, -1.16] },
   5: { depth: 1.87, drift: [4.55, 7.96, 1.69, 2.16, 1.47] },
-  6: { depth: 1.20, drift: [6.08, 8.87, -.93, .67, .72] },
+  6: { depth: 1.20, drift: [6.08, queen, -.93, .67, .72] },
   7: { depth: 0, drift: [7.36, 10.63, -2.31, -.68, 4.56] },
   8: { depth: 0, drift: [7.97, 10.82, -2.11, 2.09, 1.29] },
   9: { depth: 0 },
@@ -322,7 +338,7 @@ export const collection = o => {
   // currents stay suspended through the foreground pass.
   const start = o.start;
   const end = start + o.span * (o.size > 4 ? 1.63 : 1);
-  const stop = o.seal ?? min(o.land, end + (o.tile ? 0.14 : 0.16) * o.span);
+  const stop = o.seal ?? min(o.inkLand, end + (o.tile ? 0.14 : 0.16) * o.span);
   return { start, end, stop };
 };
 
@@ -407,6 +423,17 @@ function outlying(o) {
   return o.tile ? [inlet(next, 0), inlet(j, 1)] : [inlet(next, 0), inlet(next, 1), inlet(j, 0)];
 }
 
+// Five currents are already visible before their receivers start the
+// final approach. Keep their original world-space guides independent
+// of the moving pieces so the earlier ink follows the same curves.
+const bendTargets = {
+  f8: [0.29552241280606406, 3.9907593849480794, -7.63172536428207],
+  a7: [-8.231835650415302, 3.4055008249009204, 0.38535911742538387],
+  b7: [-7.121531044602598, 2.4126927144513095, 0.2745832499964558],
+  d7: [-5.144575801957757, 1.4178421490609106, -4.488134367033026],
+  f7: [4.578787209882365, 1.7970026469154252, -5.518611575628655],
+};
+
 // Each bank has a preferred lip and a turn in the plane transverse to
 // the pull. Fix both in world space before playback. The target can move
 // quickly (particularly the knights) without flipping the upstream curl.
@@ -415,11 +442,18 @@ function bend(b, receiver) {
   const { o, height, start, end } = receiver;
   const cue = intakeCues[destination(o)];
   const t = cue ? mix(cue[0], cue[1], .57) : mix(start, end, .57);
-  const p = pose(o, t);
+  let target = !o.tile && bendTargets[o.id];
+  if (!target) {
+    // Aim the incoming streams at their original height. A later descent
+    // would otherwise redirect their first curls before the queen.
+    const { pos, size } = authoredPose(o, t, BED.lift);
+    pos[1] += 0.5 * height * size;
+    target = pos;
+  }
   const a = bankPosition(b, t);
-  const x = p.pos[0] - a[0],
-    y = p.pos[1] + 0.5 * height * p.size - a[1],
-    z = p.pos[2] - a[2];
+  const x = target[0] - a[0],
+    y = target[1] - a[1],
+    z = target[2] - a[2];
   const length = hypot(x, y, z);
   const angle = b.curl ?? 1.79 * b.seed + 0.43 * o.seed;
   const sine = sin(angle),
@@ -579,7 +613,7 @@ function launch(receiver, starts) {
   const span = end - start;
   const special = featured(o);
   const bends = new Map(pools.map(b => [b, bend(b, receiver)]));
-  const [x, y, z] = o.outer ? pose(o, start).pos : [o.x0, o.y0, o.z0];
+  const [x, y, z] = o.outer ? authoredPose(o, start, BED.lift).pos : [o.x0, o.y0, o.z0];
   receiver.folds = [];
   for (const { fold: f, pace, release, delay } of starts) {
     const b = f.bank;
@@ -765,10 +799,14 @@ export function reservoirs(bodies, anatomy) {
   // Allocate time for the internal walk only after the inlet clocks
   // have settled. The leading lip and the trailing edge must both
   // complete every return by the time their local material sets.
-  for (const r of receivers)
+  for (const r of receivers) {
+    // The late pawn currents begin after the queen. Finish their
+    // internal rolls early enough for the surface to set gradually
+    // during flight, keeping every incoming parcel on its own cue.
+    const setting = r.o.kind === 'P' && r.o.rank === 7 && !r.o.leg ? .3 : .035;
     for (const f of r.folds) {
       const { pulse, time } = f.guide;
-      const left = r.stop - f.arrive - 0.035;
+      const left = r.stop - f.arrive - setting;
       // The tail still has to make every circuit. Share its time
       // limit across the whole fork so the common trunk stays intact.
       const limit = min(
@@ -786,6 +824,7 @@ export function reservoirs(bodies, anatomy) {
       f.run = unit * time;
       r.last = max(r.last, f.arrive + f.sweep);
     }
+  }
   for (const r of receivers) schedule(r);
   // The tips of the columns move with the camera, independent of the
   // receiving clock. Do not pull on a lip before it crosses the surface.
@@ -805,7 +844,7 @@ export const suspended = t => 1 - ease(10.68, 14.62, t);
 
 // The slow, unclaimed part rides with its bank. The inlet banks stay
 // tied to Photography until their stems have left the top of the shot.
-// On the crane the free ink is swept below and out past the four rails.
+// As the board forms the free ink sinks below the four rails.
 export function bankPosition(b, t, caps, out = [0, 0, 0]) {
   const { pos, seed: k, radius: r, cap } = b;
   const time = 0.36 * t + k;

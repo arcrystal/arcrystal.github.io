@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ORDER_SCREENS, ORDER_SECONDS } from '../../../static/site/lerp.js';
 import { chapterAt, playbackDistance, timedEntryBetween } from '../../../static/site/player.js';
 
 test('playback preserves real-time pace but never skips a shot after a stall', () => {
@@ -13,8 +14,8 @@ test('playback preserves real-time pace but never skips a shot after a stall', (
 
 test('a timed chapter traverses its measured span, including the board lift', () => {
   for (const height of [390, 844, 900]) for (const shift of [0, 121]) {
-    const span = 9 * height + shift;
-    const track = { start: 572.5, end: 572.5 + span, seconds: 19.5 };
+    const span = Math.round(ORDER_SCREENS * height) + shift;
+    const track = { start: 572.5, end: 572.5 + span, seconds: ORDER_SECONDS };
     for (const hz of [24, 60, 120]) {
       const distance = playbackDistance(1000 / hz, height, track);
       assert.ok(Math.abs(distance * hz * track.seconds - span) < 1e-8);
@@ -32,7 +33,7 @@ const chapters = [
 test('a timed shot can wait at the gallery before either a short or long step past its start', () => {
   for (const fraction of [0, .16, .5, .84]) {
     const start = 2500 + fraction;
-    const list = [...chapters.slice(0, 2), { ...chapters[2], start, seconds: 20 }];
+    const list = [...chapters.slice(0, 2), { ...chapters[2], start, seconds: ORDER_SECONDS }];
     const entry = Math.round(start);
     assert.equal(timedEntryBetween(list, 1280, 1320), -1, 'plain chapter');
     assert.equal(timedEntryBetween(list, 2440, entry), -1, 'allowed to reach the live photographs');
